@@ -31,8 +31,10 @@ public class ReturnByDeathScreen extends Screen {
 			float x1, float y1,
 			float x2, float y2,
 			float startT, float endT,
-			float widthPx,
-			boolean primary
+			float widthStartPx,
+			float widthEndPx,
+			float alphaScale,
+			int tier // 0 = primary vein, 1 = secondary fork, 2 = hairline splinter / cross-bridge
 	) {
 	}
 
@@ -62,6 +64,22 @@ public class ReturnByDeathScreen extends Screen {
 		rebuildFractureGeometryIfNeeded(this.width, this.height);
 	}
 
+	/**
+	 * Converts 1 physical framebuffer pixel into scaled GUI coordinates so glass hairlines stay
+	 * razor-thin (~1px) even on GUI Scale 3x or 4x instead of ballooning into thick white bars.
+	 */
+	private float getPhysicalPixelSize() {
+		if (this.client != null && this.client.getWindow() != null) {
+			int fbW = this.client.getWindow().getFramebufferWidth();
+			if (this.width > 0 && fbW > 0) {
+				return Math.max(0.20F, Math.min(1.0F, (float) this.width / (float) fbW));
+			}
+			int scale = Math.max(1, this.client.getWindow().getScaleFactor());
+			return 1.0F / scale;
+		}
+		return 0.5F;
+	}
+
 	private void rebuildFractureGeometryIfNeeded(int sw, int sh) {
 		if (sw <= 0 || sh <= 0 || (sw == builtWidth && sh == builtHeight && !crackSegments.isEmpty())) {
 			return;
@@ -71,21 +89,23 @@ public class ReturnByDeathScreen extends Screen {
 		crackSegments.clear();
 		glassShards.clear();
 
-		Random rng = new Random(0x524244313731L);
+		Random rng = new Random(0x524244313735L);
 		float cx = sw * 0.5F;
 		float cy = sh * 0.50F;
 		float maxReach = (float) Math.hypot(cx, cy) * 1.08F;
 
-		// 1. Build 18 full-screen multi-step radial fracture veins + diagonal forks + micro-splinters + 5 spider-web stress rings
-		int veinCount = 18;
+		// 1. Build 12 natural asymmetric crystalline hairline veins + sharp angular forks + staggered stress bridges
+		int veinCount = 12;
 		int stepsPerVein = 8;
 		float[][] veinNodesX = new float[veinCount][stepsPerVein + 1];
 		float[][] veinNodesY = new float[veinCount][stepsPerVein + 1];
 
 		for (int v = 0; v < veinCount; v++) {
-			double baseAngle = (v * Math.PI * 2.0D / veinCount) + (rng.nextDouble() - 0.5D) * 0.20D;
-			float curX = cx;
-			float curY = cy;
+			double baseAngle = (v * Math.PI * 2.0D / veinCount) + (rng.nextDouble() - 0.5D) * 0.34D;
+			// Tiny micro-ring offset around impact center prevents 12 lines from piling into a white knot
+			float originOffset = 1.8F + rng.nextFloat() * 2.2F;
+			float curX = cx + (float) Math.cos(baseAngle) * originOffset;
+			float curY = cy + (float) Math.sin(baseAngle) * originOffset;
 			veinNodesX[v][0] = curX;
 			veinNodesY[v][0] = curY;
 			double curAngle = baseAngle;
@@ -93,34 +113,37 @@ public class ReturnByDeathScreen extends Screen {
 			for (int s = 1; s <= stepsPerVein; s++) {
 				float stepFrac0 = (s - 1) / (float) stepsPerVein;
 				float stepFrac1 = s / (float) stepsPerVein;
-				curAngle += (rng.nextDouble() - 0.5D) * 0.32D;
-				float dist = maxReach * stepFrac1 * (0.90F + rng.nextFloat() * 0.18F);
+				curAngle += (rng.nextDouble() - 0.5D) * 0.38D;
+				float dist = maxReach * stepFrac1 * (0.88F + rng.nextFloat() * 0.20F);
 				float nx = cx + (float) Math.cos(curAngle) * dist;
 				float ny = cy + (float) Math.sin(curAngle) * dist;
 
 				float startT = stepFrac0 * 0.78F + rng.nextFloat() * 0.05F;
-				float endT = Math.min(0.98F, startT + 0.15F);
-				float thickness = Math.max(1.1F, 2.6F - stepFrac0 * 1.25F);
-				crackSegments.add(new CrackSegment(curX, curY, nx, ny, startT, endT, thickness, true));
+				float endT = Math.min(0.98F, startT + 0.14F);
+				// Physical pixel widths: delicate ~1.55px near impact center tapering to ~0.72px at screen edges!
+				float wStart = Math.max(0.75F, 1.55F - stepFrac0 * 0.78F);
+				float wEnd = Math.max(0.68F, 1.55F - stepFrac1 * 0.84F);
+				float alphaScale = 0.94F - stepFrac0 * 0.22F;
+				crackSegments.add(new CrackSegment(curX, curY, nx, ny, startT, endT, wStart, wEnd, alphaScale, 0));
 
-				// Secondary diagonal glass fork + optional tertiary micro-hairline splinter
-				if (s >= 2 && s <= 7 && rng.nextFloat() < 0.76F) {
+				// Secondary angular glass fork + optional fine micro-hairline splinter
+				if (s >= 2 && s <= 7 && rng.nextFloat() < 0.68F) {
 					double side = rng.nextBoolean() ? 1.0D : -1.0D;
-					double forkAng = curAngle + side * (0.40D + rng.nextDouble() * 0.38D);
-					float forkLen = maxReach * (0.10F + rng.nextFloat() * 0.10F);
+					double forkAng = curAngle + side * (0.38D + rng.nextDouble() * 0.42D);
+					float forkLen = maxReach * (0.09F + rng.nextFloat() * 0.11F);
 					float fx = nx + (float) Math.cos(forkAng) * forkLen;
 					float fy = ny + (float) Math.sin(forkAng) * forkLen;
 					float fStart = Math.min(0.91F, endT - 0.03F);
-					float fEnd = Math.min(0.99F, fStart + 0.13F);
-					crackSegments.add(new CrackSegment(nx, ny, fx, fy, fStart, fEnd, 1.18F, false));
+					float fEnd = Math.min(0.99F, fStart + 0.12F);
+					crackSegments.add(new CrackSegment(nx, ny, fx, fy, fStart, fEnd, 1.05F, 0.58F, 0.74F, 1));
 
-					if (rng.nextFloat() < 0.52F) {
-						double subAng = forkAng - side * (0.32D + rng.nextDouble() * 0.30D);
-						float subLen = forkLen * (0.50F + rng.nextFloat() * 0.32F);
+					if (rng.nextFloat() < 0.46F) {
+						double subAng = forkAng - side * (0.30D + rng.nextDouble() * 0.34D);
+						float subLen = forkLen * (0.48F + rng.nextFloat() * 0.34F);
 						float sx = fx + (float) Math.cos(subAng) * subLen;
 						float sy = fy + (float) Math.sin(subAng) * subLen;
 						float sStart = Math.min(0.94F, fEnd - 0.02F);
-						crackSegments.add(new CrackSegment(fx, fy, sx, sy, sStart, Math.min(1.0F, sStart + 0.09F), 0.85F, false));
+						crackSegments.add(new CrackSegment(fx, fy, sx, sy, sStart, Math.min(1.0F, sStart + 0.09F), 0.78F, 0.45F, 0.55F, 2));
 					}
 				}
 
@@ -131,48 +154,49 @@ public class ReturnByDeathScreen extends Screen {
 			}
 		}
 
-		// Concentric spider-web stress rings connecting adjacent veins
-		int[] webRings = {1, 2, 4, 5, 7};
-		for (int ringStep : webRings) {
-			float ringBaseT = 0.16F + (ringStep / (float) stepsPerVein) * 0.72F;
+		// Staggered, sparse cross-fracture stress hairlines (avoids neat concentric spiderweb circles)
+		int[] bridgeDepths = {1, 3, 5, 6};
+		for (int baseStep : bridgeDepths) {
+			float bridgeBaseT = 0.18F + (baseStep / (float) stepsPerVein) * 0.68F;
 			for (int v = 0; v < veinCount; v++) {
-				if (rng.nextFloat() > 0.84F) continue;
+				if (rng.nextFloat() > 0.48F) continue;
 				int nextV = (v + 1) % veinCount;
-				float x1 = veinNodesX[v][ringStep];
-				float y1 = veinNodesY[v][ringStep];
-				float x2 = veinNodesX[nextV][ringStep];
-				float y2 = veinNodesY[nextV][ringStep];
-				float st = Math.min(0.93F, ringBaseT + rng.nextFloat() * 0.06F);
-				crackSegments.add(new CrackSegment(x1, y1, x2, y2, st, Math.min(1.0F, st + 0.10F), 1.05F, false));
+				int stepB = Math.max(1, Math.min(stepsPerVein - 1, baseStep + (rng.nextInt(3) - 1)));
+				float x1 = veinNodesX[v][baseStep];
+				float y1 = veinNodesY[v][baseStep];
+				float x2 = veinNodesX[nextV][stepB];
+				float y2 = veinNodesY[nextV][stepB];
+				float st = Math.min(0.93F, bridgeBaseT + rng.nextFloat() * 0.07F);
+				crackSegments.add(new CrackSegment(x1, y1, x2, y2, st, Math.min(1.0F, st + 0.10F), 0.85F, 0.70F, 0.58F, 2));
 			}
 		}
 
-		// 2. Build 64 Full-Screen Tempered Glass Shards distributed across 4 concentric rings to the corners!
-		int[] ringCounts = {10, 16, 20, 18};
-		float[] ringRadiusPct = {0.11F, 0.25F, 0.42F, 0.62F};
+		// 2. Build 52 Sleek Translucent Tempered Glass Shards distributed across 4 rings
+		int[] ringCounts = {8, 13, 16, 15};
+		float[] ringRadiusPct = {0.10F, 0.24F, 0.41F, 0.60F};
 		for (int rIdx = 0; rIdx < ringCounts.length; rIdx++) {
 			int count = ringCounts[rIdx];
 			float rPct = ringRadiusPct[rIdx];
 			for (int i = 0; i < count; i++) {
-				double ang = (i * Math.PI * 2.0D / count) + (rng.nextDouble() - 0.5D) * (0.42D / (rIdx + 1));
+				double ang = (i * Math.PI * 2.0D / count) + (rng.nextDouble() - 0.5D) * (0.44D / (rIdx + 1));
 				float distX = (float) Math.cos(ang) * rPct * (0.88F + rng.nextFloat() * 0.24F);
 				float distY = (float) Math.sin(ang) * rPct * (0.88F + rng.nextFloat() * 0.24F);
 				float cxPct = 0.5F + distX;
 				float cyPct = 0.5F + distY;
 
-				float speed = (145.0F + rIdx * 82.0F) + rng.nextFloat() * 150.0F;
-				float vx = (float) Math.cos(ang) * speed + (rng.nextFloat() - 0.5F) * 48.0F;
-				float vy = (float) Math.sin(ang) * speed - (40.0F + rng.nextFloat() * 68.0F);
-				float rotSpd = (rng.nextFloat() - 0.5F) * 9.0F;
-				float flipSpd = (2.6F + rng.nextFloat() * 5.8F) * (rng.nextBoolean() ? 1.0F : -1.0F);
-				float baseRad = (13.0F + rIdx * 8.5F) + rng.nextFloat() * 15.0F;
+				float speed = (150.0F + rIdx * 84.0F) + rng.nextFloat() * 145.0F;
+				float vx = (float) Math.cos(ang) * speed + (rng.nextFloat() - 0.5F) * 44.0F;
+				float vy = (float) Math.sin(ang) * speed - (38.0F + rng.nextFloat() * 64.0F);
+				float rotSpd = (rng.nextFloat() - 0.5F) * 8.5F;
+				float flipSpd = (2.6F + rng.nextFloat() * 5.6F) * (rng.nextBoolean() ? 1.0F : -1.0F);
+				float baseRad = (10.0F + rIdx * 6.5F) + rng.nextFloat() * 11.5F;
 
 				int verts = 3 + rng.nextInt(3); // 3, 4, or 5-sided irregular shard
 				float[] lAng = new float[verts];
 				float[] lRad = new float[verts];
 				for (int k = 0; k < verts; k++) {
-					lAng[k] = (float) ((k * Math.PI * 2.0D / verts) + (rng.nextDouble() - 0.5D) * 0.48D);
-					lRad[k] = baseRad * (0.66F + rng.nextFloat() * 0.48F);
+					lAng[k] = (float) ((k * Math.PI * 2.0D / verts) + (rng.nextDouble() - 0.5D) * 0.52D);
+					lRad[k] = baseRad * (0.62F + rng.nextFloat() * 0.46F);
 				}
 
 				int tintKind = ((i + rIdx) % 4 == 0) ? 1 : (((i + rIdx * 2) % 5 == 0) ? 2 : 0);
@@ -293,9 +317,9 @@ public class ReturnByDeathScreen extends Screen {
 		// 4-edge realistic double-beat ("lub-dub") crimson pulse + rising peripheral soul embers
 		drawPeripheralDeathVignetteAndEmbers(ctx, sw, sh, elapsed, crackP);
 
-		// Subtle frost-glass sheen growing as the screen prepares to crack
+		// Subtle frost-glass sheen growing gently as the screen prepares to crack
 		if (crackP > 0.0D) {
-			int sheenAlpha = (int) Math.round(32 * crackP);
+			int sheenAlpha = (int) Math.round(12 * crackP);
 			ctx.fill(0, 0, sw, sh, (sheenAlpha << 24) | 0xDCE6F7);
 		}
 
@@ -456,7 +480,7 @@ public class ReturnByDeathScreen extends Screen {
 	private void drawVanillaDeathButton(DrawContext ctx, int x, int y, int w, int h, String label, boolean hovered, double crackP) {
 		int bg = hovered ? 0xE03A1420 : 0xD81A1016;
 		ctx.fill(x, y, x + w, y + h, bg);
-		int borderCol = crackP > 0.05D ? 0xFFE2E8F0 : (hovered ? 0xFFF87171 : 0xFF7F1D1D);
+		int borderCol = crackP > 0.05D ? 0xB894A3B8 : (hovered ? 0xFFF87171 : 0xFF7F1D1D);
 		ctx.drawStrokedRectangle(x, y, w, h, borderCol);
 		ctx.fill(x + 1, y + 1, x + w - 1, y + 2, hovered ? 0x66FCA5A5 : 0x38FCA5A5);
 
@@ -558,6 +582,8 @@ public class ReturnByDeathScreen extends Screen {
 	}
 
 	private void drawFullScreenGlassCracks(DrawContext ctx, float crackP) {
+		float px = getPhysicalPixelSize();
+
 		GuiVectorRenderer.submitQuads(ctx, false, 0.0F, 0.0F, this.width, this.height, (quads, pose) -> {
 			for (CrackSegment seg : crackSegments) {
 				if (crackP <= seg.startT) continue;
@@ -568,74 +594,101 @@ public class ReturnByDeathScreen extends Screen {
 				float dx = ex - seg.x1;
 				float dy = ey - seg.y1;
 				float len = (float) Math.hypot(dx, dy);
-				if (len < 0.5F) continue;
+				if (len < 0.35F) continue;
 
 				float nx = -dy / len;
 				float ny = dx / len;
 
-				// Dark tempered-glass depth shadow offset by (+1.0, +1.2)
-				float hwShadow = seg.widthPx * 0.96F;
-				emitQuadLine(quads, pose, seg.x1 + 1.0F, seg.y1 + 1.2F, ex + 1.0F, ey + 1.2F, nx * hwShadow, ny * hwShadow, 0xBC090B10);
+				// Compute true ~1px physical-pixel half-widths, tapering to a needle point while actively growing
+				float curEndW = seg.widthStartPx + (seg.widthEndPx - seg.widthStartPx) * segP;
+				float tipPinch = segP < 0.99F ? 0.28F : 1.0F;
+				float hwStart = seg.widthStartPx * 0.5F * px;
+				float hwEnd = curEndW * 0.5F * px * tipPinch;
 
-				// Subtle prismatic violet-cyan refraction fringe on primary veins
-				if (seg.primary) {
-					float hwFringe = seg.widthPx * 0.72F;
-					emitQuadLine(quads, pose, seg.x1 - 0.8F, seg.y1 - 0.8F, ex - 0.8F, ey - 0.8F, nx * hwFringe, ny * hwFringe, 0x74A5B4FC);
+				// 1. Hairline dark glass-depth shadow offset by <1 physical pixel (+0.65px, +0.75px)
+				float shOffX = 0.65F * px;
+				float shOffY = 0.75F * px;
+				int shadowA = Math.round(92.0F * seg.alphaScale);
+				int shadowAEnd = Math.round(shadowA * (segP < 0.99F ? 0.35F : 0.85F));
+				emitTaperedLine(quads, pose,
+						seg.x1 + shOffX, seg.y1 + shOffY, nx * hwStart * 0.95F, ny * hwStart * 0.95F, (shadowA << 24) | 0x06080E,
+						ex + shOffX, ey + shOffY, nx * hwEnd * 0.95F, ny * hwEnd * 0.95F, (shadowAEnd << 24) | 0x06080E);
+
+				// 2. Subtle translucent cool-ice / amethyst refraction fringe on primary & secondary veins
+				if (seg.tier <= 1) {
+					int refA = Math.round((seg.tier == 0 ? 88.0F : 62.0F) * seg.alphaScale);
+					int refAEnd = Math.round(refA * (segP < 0.99F ? 0.25F : 0.78F));
+					int refRgb = seg.tier == 0 ? 0xC4D7F2 : 0xB8C7E0;
+					emitTaperedLine(quads, pose,
+							seg.x1, seg.y1, nx * hwStart * 1.18F, ny * hwStart * 1.18F, (refA << 24) | refRgb,
+							ex, ey, nx * hwEnd * 1.18F, ny * hwEnd * 1.18F, (refAEnd << 24) | refRgb);
 				}
 
-				// Crisp silver-ice / pale-amethyst outer refraction bevel
-				float hwOuter = seg.widthPx * 0.86F;
-				int outerColor = seg.primary ? 0xE2E2E8F0 : 0xB8CBD5E1;
-				emitQuadLine(quads, pose, seg.x1, seg.y1, ex, ey, nx * hwOuter, ny * hwOuter, outerColor);
+				// 3. Razor-thin crystalline specular core (~0.5-0.9 physical px, semi-translucent — never thick opaque white)
+				int coreA = Math.round((seg.tier == 0 ? 168.0F : (seg.tier == 1 ? 124.0F : 96.0F)) * seg.alphaScale);
+				int coreAEnd = Math.round(coreA * (segP < 0.99F ? 0.35F : 0.82F));
+				int coreRgb = seg.tier == 0 ? 0xEEF5FF : 0xDCE7F5;
+				float coreScale = seg.tier == 0 ? 0.58F : 0.65F;
+				emitTaperedLine(quads, pose,
+						seg.x1, seg.y1, nx * hwStart * coreScale, ny * hwStart * coreScale, (coreA << 24) | coreRgb,
+						ex, ey, nx * hwEnd * coreScale, ny * hwEnd * coreScale, (coreAEnd << 24) | coreRgb);
 
-				// Bright white-crystalline core + travelling fracture-tip glint along primary veins
-				if (seg.primary) {
-					float hwCore = Math.max(0.55F, seg.widthPx * 0.40F);
-					emitQuadLine(quads, pose, seg.x1, seg.y1, ex, ey, nx * hwCore, ny * hwCore, 0xFFFFFFFF);
-
-					if (segP > 0.04F && segP < 0.99F) {
-						float sr = 3.2F;
-						GuiVectorRenderer.putQuad(quads, pose,
-								ex, ey - sr, 0xFFFFFFFF,
-								ex - sr, ey, 0xFFE0E7FF,
-								ex, ey + sr, 0xFFFFFFFF,
-								ex + sr, ey, 0xFFE0E7FF);
-					}
+				// Tiny delicate 1.6px fracture-tip glint only while a primary vein is actively propagating
+				if (seg.tier == 0 && segP > 0.05F && segP < 0.98F) {
+					float sr = 1.6F * px;
+					int tipSparkCol = 0x78E0ECFF;
+					GuiVectorRenderer.putQuad(quads, pose,
+							ex, ey - sr, tipSparkCol,
+							ex - sr, ey, 0x48C7D2FE,
+							ex, ey + sr, tipSparkCol,
+							ex + sr, ey, 0x48C7D2FE);
 				}
 			}
 		});
 
-		// Central impact star glow + 6-ray crystalline flare spikes intensifying right before 7.0s shatter!
-		if (crackP > 0.12F) {
+		// Subtle pinpoint glass-impact refraction at center (delicate 1px needles instead of a thick white flare)
+		if (crackP > 0.08F) {
 			float cx = this.width * 0.5F;
 			float cy = this.height * 0.5F;
-			float glowR = 28.0F + crackP * 84.0F;
-			int centerAlpha = (int) Math.min(220, Math.round(crackP * crackP * 215.0F));
-			GuiVectorRenderer.drawRadialDisc(ctx, true, cx, cy, glowR, 36, (centerAlpha << 24) | 0xF8FAFC, 0x00C4B5FD);
+			float glowR = 9.0F + crackP * 20.0F;
+			int centerAlpha = (int) Math.min(68, Math.round(crackP * crackP * 68.0F));
+			GuiVectorRenderer.drawRadialDisc(ctx, true, cx, cy, glowR, 28, (centerAlpha << 24) | 0xE2EEFF, 0x00C4B5FD);
 
-			int spikeAlpha = (int) Math.min(230, Math.round(crackP * 210.0F));
+			int spikeAlpha = (int) Math.min(115, Math.round(crackP * 110.0F));
 			if (spikeAlpha > 8) {
-				float spikeLen = 18.0F + crackP * 88.0F;
-				float spikeW = 1.6F + crackP * 1.4F;
-				float pad = spikeLen + 4.0F;
+				float spikeLen = 8.0F + crackP * 26.0F;
+				float spikeW = 0.65F * px;
+				float pad = spikeLen + 3.0F;
 				GuiVectorRenderer.submitQuads(ctx, true, cx - pad, cy - pad, cx + pad, cy + pad, (spikes, pose) -> {
-					for (int k = 0; k < 6; k++) {
-						double a = k * (Math.PI / 3.0D) + 0.24D;
+					for (int k = 0; k < 5; k++) {
+						double a = k * (Math.PI * 2.0D / 5.0D) + 0.31D;
 						float cos = (float) Math.cos(a);
 						float sin = (float) Math.sin(a);
-						float px = -sin * spikeW;
-						float py = cos * spikeW;
-						int coreC = (spikeAlpha << 24) | 0xFFFFFF;
-						int tipC = 0x00E0E7FF;
+						float spx = -sin * spikeW;
+						float spy = cos * spikeW;
+						int coreC = (spikeAlpha << 24) | 0xEEF5FF;
+						int tipC = 0x00C7D2FE;
 						GuiVectorRenderer.putQuad(spikes, pose,
 								cx - cos * spikeLen, cy - sin * spikeLen, tipC,
-								cx + px, cy + py, coreC,
+								cx + spx, cy + spy, coreC,
 								cx + cos * spikeLen, cy + sin * spikeLen, tipC,
-								cx - px, cy - py, coreC);
+								cx - spx, cy - spy, coreC);
 					}
 				});
 			}
 		}
+	}
+
+	private static void emitTaperedLine(
+			VertexConsumer buf, Matrix3x2f pose,
+			float x1, float y1, float ox1, float oy1, int col1,
+			float x2, float y2, float ox2, float oy2, int col2
+	) {
+		GuiVectorRenderer.putQuad(buf, pose,
+				x1 - ox1, y1 - oy1, col1,
+				x1 + ox1, y1 + oy1, col1,
+				x2 + ox2, y2 + oy2, col2,
+				x2 - ox2, y2 - oy2, col2);
 	}
 
 	private static void emitQuadLine(
@@ -662,13 +715,13 @@ public class ReturnByDeathScreen extends Screen {
 				: Math.min(1.0D, (elapsed - rewindStartMs) / (double) Math.max(1L, act2Ms - rewindStartMs));
 		double rewindEasedP = ReturnByDeathClientController.easeInOutSine(rewindRawP);
 
-		// 1. Crisp Shatter Flash + Dual Shockwave Distortion Ring at t = 7.00s .. 7.68s
-		if (sinceShatterSec < 0.34D) {
-			int flashAlpha = (int) Math.round(192 * Math.pow(1.0D - sinceShatterSec / 0.34D, 1.35D));
-			ctx.fill(0, 0, sw, sh, (flashAlpha << 24) | 0xF8FAFC);
+		// 1. Subtle Glass-Break Glint + Fine Hairline Shockwave Ring at t = 7.00s .. 7.58s
+		if (sinceShatterSec < 0.18D) {
+			int flashAlpha = (int) Math.round(92 * Math.pow(1.0D - sinceShatterSec / 0.18D, 1.5D));
+			ctx.fill(0, 0, sw, sh, (flashAlpha << 24) | 0xEEF5FF);
 		}
-		if (sinceShatterSec >= 0.0D && sinceShatterSec < 0.68D) {
-			drawShatterShockwave(ctx, sw, sh, (float) (sinceShatterSec / 0.68D));
+		if (sinceShatterSec >= 0.0D && sinceShatterSec < 0.58D) {
+			drawShatterShockwave(ctx, sw, sh, (float) (sinceShatterSec / 0.58D));
 		}
 
 		// 2. Peripheral Reverse-Time Warp Streaks pulling inward during fast-reverse (keeps center 100% clear!)
@@ -726,15 +779,15 @@ public class ReturnByDeathScreen extends Screen {
 		float eased = 1.0F - (float) Math.pow(1.0D - tNorm, 2.6D);
 		float r1 = eased * maxR;
 		float r2 = Math.max(0.0F, eased - 0.14F) * maxR;
-		int a1 = (int) Math.round(175 * (1.0F - tNorm));
-		int a2 = (int) Math.round(115 * (1.0F - tNorm));
+		int a1 = (int) Math.round(112 * (1.0F - tNorm));
+		int a2 = (int) Math.round(78 * (1.0F - tNorm));
 
 		int segs = 64;
 		if (a1 > 4 && r1 > 4.0F) {
-			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, r1 - 9.0F), r1, segs, 0x00E0E7FF, (a1 << 24) | 0xF8FAFC);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, r1 - 3.4F), r1, segs, 0x00E0E7FF, (a1 << 24) | 0xEEF5FF);
 		}
 		if (a2 > 4 && r2 > 4.0F) {
-			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, r2 - 5.5F), r2, segs, 0x00C4B5FD, (a2 << 24) | 0xC4B5FD);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, r2 - 2.2F), r2, segs, 0x00C4B5FD, (a2 << 24) | 0xC4B5FD);
 		}
 	}
 
@@ -831,12 +884,17 @@ public class ReturnByDeathScreen extends Screen {
 	}
 
 	private void drawTumblingGlassShards(DrawContext ctx, int sw, int sh, float tSec) {
-		float fade = Math.max(0.0F, 1.0F - (tSec / 1.95F));
-		int bodyAlpha = (int) Math.round(200 * fade);
-		int glintAlpha = (int) Math.round(248 * fade);
-		if (bodyAlpha <= 3) {
+		float fade = Math.max(0.0F, 1.0F - (tSec / 1.85F));
+		int centerAlphaBase = (int) Math.round(52 * fade);
+		int edgeAlphaBase = (int) Math.round(86 * fade);
+		int litRimAlpha = (int) Math.round(132 * fade);
+		int dimRimAlpha = (int) Math.round(46 * fade);
+		if (edgeAlphaBase <= 3) {
 			return;
 		}
+
+		float unitPx = getPhysicalPixelSize();
+		float bevelHw = 0.50F * unitPx; // True ~1 physical pixel glass rim!
 
 		float dragT = tSec * (1.0F - 0.16F * tSec);
 		GuiVectorRenderer.submitQuads(ctx, false, 0.0F, 0.0F, sw, sh, (vc, pose) -> {
@@ -845,23 +903,28 @@ public class ReturnByDeathScreen extends Screen {
 				float py = s.cyPct * sh + s.vy * dragT + 255.0F * tSec * tSec;
 				float rot = s.rotSpeed * tSec;
 				float flipCos = (float) Math.cos(s.flipSpeed * tSec);
-				float squeeze = Math.max(0.18F, Math.abs(flipCos));
-				boolean specularFlash = Math.abs(flipCos) > 0.88F;
+				float squeeze = Math.max(0.16F, Math.abs(flipCos));
+				boolean specularGlint = Math.abs(flipCos) > 0.94F;
 
 				int baseRgb;
-				if (specularFlash) {
-					baseRgb = 0xFFFFFF;
+				int cAlpha = centerAlphaBase;
+				int eAlpha = edgeAlphaBase;
+				if (specularGlint) {
+					baseRgb = 0xE2EEFF;
+					cAlpha = (int) Math.round(108 * fade);
+					eAlpha = (int) Math.round(135 * fade);
 				} else if (s.tintKind == 1) {
-					baseRgb = 0xB91C1C;
+					baseRgb = 0x5C121B;
 				} else if (s.tintKind == 2) {
-					baseRgb = 0xC4B5FD;
+					baseRgb = 0x6D5FA6;
 				} else {
-					baseRgb = 0xCBD5E1;
+					baseRgb = 0x64748B;
 				}
-				int edgeRgb = (s.tintKind == 2) ? 0xEDE9FE : 0xF8FAFC;
-				int centerCol = (bodyAlpha << 24) | baseRgb;
-				int edgeCol = ((bodyAlpha * 3 / 4) << 24) | edgeRgb;
-				int glintCol = (glintAlpha << 24) | 0xFFFFFF;
+				int edgeRgb = (s.tintKind == 2) ? 0xC4B5FD : (s.tintKind == 1 ? 0xE2959E : 0xCBD5E1);
+				int centerCol = (cAlpha << 24) | baseRgb;
+				int edgeCol = (eAlpha << 24) | edgeRgb;
+				int litRimCol = (litRimAlpha << 24) | 0xE6F0FF;
+				int dimRimCol = (dimRimAlpha << 24) | 0x94A3B8;
 
 				int verts = s.localAngles.length;
 				float[] vxArr = new float[verts];
@@ -874,7 +937,7 @@ public class ReturnByDeathScreen extends Screen {
 					vyArr[k] = py + ly;
 				}
 
-				// Glass shard polygon body (emitted as triangles via degenerate 4th vertex)
+				// Translucent glass shard body (world stays clearly visible behind falling glass)
 				for (int k = 0; k < verts; k++) {
 					int nxt = (k + 1) % verts;
 					GuiVectorRenderer.putTriangle(vc, pose,
@@ -883,14 +946,18 @@ public class ReturnByDeathScreen extends Screen {
 							vxArr[nxt], vyArr[nxt], edgeCol);
 				}
 
-				// Crisp crystalline bevel edge around the shard
+				// Razor-thin ~1px directional bevel rim (only upper/left facets catch light)
 				for (int k = 0; k < verts; k++) {
 					int nxt = (k + 1) % verts;
 					float dx = vxArr[nxt] - vxArr[k];
 					float dy = vyArr[nxt] - vyArr[k];
 					float len = (float) Math.hypot(dx, dy);
-					if (len < 0.4F) continue;
-					emitQuadLine(vc, pose, vxArr[k], vyArr[k], vxArr[nxt], vyArr[nxt], (-dy / len) * 0.72F, (dx / len) * 0.72F, glintCol);
+					if (len < 0.35F) continue;
+					float nx = -dy / len;
+					float ny = dx / len;
+					boolean litEdge = (nx + ny) < 0.0F;
+					emitQuadLine(vc, pose, vxArr[k], vyArr[k], vxArr[nxt], vyArr[nxt],
+							nx * bevelHw, ny * bevelHw, litEdge ? litRimCol : dimRimCol);
 				}
 			}
 		});

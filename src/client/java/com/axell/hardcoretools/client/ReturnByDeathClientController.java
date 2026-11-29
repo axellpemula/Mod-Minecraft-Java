@@ -744,35 +744,38 @@ public final class ReturnByDeathClientController {
 			GuiVectorRenderer.drawRadialDisc(ctx, false, cx, cy, coreRadius, 64, 0xB87A7E87, 0xB87A7E87);
 		}
 
-		// 3. Luminous Dual-Tone Temporal Iris Ring + Rotating Chrono Notches whenever the dome boundary is on screen!
+		// 3. Delicate Dual-Tone Temporal Iris Ring + Hairline Chrono Notches whenever the dome boundary is on screen!
 		if (radiusFraction > 0.01F && radiusFraction < 1.03F) {
 			int segs = 80;
-			float rHaloIn = Math.max(0.0F, coreRadius - 11.0F);
-			float rHaloOut = coreRadius + 11.0F;
-			float rIn = Math.max(0.0F, coreRadius - 4.2F);
-			float rOut = coreRadius + 4.2F;
+			float unitPx = (mc.getWindow() != null && mc.getWindow().getFramebufferWidth() > 0 && sw > 0)
+					? Math.max(0.20F, Math.min(1.0F, (float) sw / (float) mc.getWindow().getFramebufferWidth()))
+					: 0.5F;
+			float rHaloIn = Math.max(0.0F, coreRadius - 7.5F);
+			float rHaloOut = coreRadius + 7.5F;
+			float rIn = Math.max(0.0F, coreRadius - 1.5F);
+			float rOut = coreRadius + 1.5F;
 
-			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, rHaloIn, coreRadius, segs, 0x00C4B5FD, 0x52C4B5FD);
-			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, coreRadius, rHaloOut, segs, 0x58FDE68A, 0x00FDE68A);
-			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, rIn, coreRadius, segs, 0x00F8FAFC, 0xDCF8FAFC);
-			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, coreRadius, rOut, segs, 0xDCF8FAFC, 0x00F8FAFC);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, rHaloIn, coreRadius, segs, 0x00C4B5FD, 0x38C4B5FD);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, coreRadius, rHaloOut, segs, 0x3CFDE68A, 0x00FDE68A);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, rIn, coreRadius, segs, 0x00E2EEFF, 0x84E2EEFF);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, coreRadius, rOut, segs, 0x84E2EEFF, 0x00E2EEFF);
 
-			// 24 rotating radial chrono-notches riding along the iris horizon
+			// 24 rotating hairline radial chrono-notches riding along the iris horizon
 			if (coreRadius > 18.0F) {
 				double spin = -(active ? getElapsedMs() : System.currentTimeMillis()) * 0.0018D;
-				float bound = coreRadius + 10.0F;
+				float bound = coreRadius + 8.0F;
 				GuiVectorRenderer.submitQuads(ctx, true, cx - bound, cy - bound, cx + bound, cy + bound, (vc, pose) -> {
 					for (int i = 0; i < 24; i++) {
 						double a = spin + (i * Math.PI * 2.0D / 24.0D);
 						float cos = (float) Math.cos(a);
 						float sin = (float) Math.sin(a);
-						float halfLen = (i % 6 == 0) ? 7.5F : 4.2F;
+						float halfLen = (i % 6 == 0) ? 5.2F : 3.0F;
 						float r0 = Math.max(0.0F, coreRadius - halfLen);
 						float r1 = coreRadius + halfLen;
-						float hw = (i % 6 == 0) ? 1.25F : 0.85F;
+						float hw = ((i % 6 == 0) ? 0.72F : 0.48F) * unitPx;
 						float ox = -sin * hw;
 						float oy = cos * hw;
-						int col = (i % 6 == 0) ? 0xB0FDE68A : 0x88E2E8F0;
+						int col = (i % 6 == 0) ? 0x88FDE68A : 0x64E2E8F0;
 						float x0 = cx + cos * r0, y0 = cy + sin * r0;
 						float x1 = cx + cos * r1, y1 = cy + sin * r1;
 						GuiVectorRenderer.putQuad(vc, pose,
