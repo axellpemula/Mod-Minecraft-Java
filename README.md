@@ -1,6 +1,6 @@
 # Void Sovereign — Fabric 1.21.11 Edition
 
-Mod **Void Sovereign v1.7.5** (*oleh xVoid Axell*) untuk **Minecraft Java Edition `1.21.11` (Fabric)** dengan **Modern Frosted Dashboard GUI (5 Tema, Ultra-Thin Borders)**, **Chrono Time Stop (`V` — Monochrome World Freeze + Stacked Deferred Damage)**, **Live Weapon Damage & Combat Aim Studio (All-Weapons Catalog, Bag Forge, Aimbot & Aim Silent FOV Circle)**, **Transparent Quick Radial Wheel (`R`)**, **Arcane Gacha Spin Item Upgrader + Divine Pity**, dan **Return by Death (`60s` True Chrono World Rewind)**.
+Mod **Void Sovereign v1.7.5** (*oleh xVoid Axell*) untuk **Minecraft Java Edition `1.21.11` (Fabric)** dengan **Modern Frosted Dashboard GUI (5 Tema, Ultra-Thin Borders)**, **Manhwa Cyan Hologram System Quest (`J` — Hunter Rank, Stat Allocation, Daily/Main/Urgent Quests & System Store)**, **Wheel of Adaptation (3D Halo + Expandable Helmet Sub-Slot)**, **Chrono Time Stop (`V` — Hybrid Shockwave + Monochrome World Freeze)**, **Live Weapon Damage & Combat Aim Studio**, **Transparent Quick Radial Wheel (`R`)**, **Arcane Gacha Spin Item Upgrader + Divine Pity**, dan **Return by Death (`60s` True Chrono World Rewind)**.
 
 ## Persyaratan
 - **Minecraft Java Edition**: `1.21.11`
@@ -26,6 +26,7 @@ File `.jar` siap pakai akan dihasilkan di:
 
 ## Cara Membuka Menu di Dalam Game
 - Tekan tombol **`H`** untuk membuka **Dashboard Utama** *(bisa diubah kapan saja di `Options → Controls → Key Binds → Void Sovereign`)*,
+- Tekan tombol **`J`** untuk membuka **Jendela Hologram System Quest (`[ ! ] SYSTEM`)** *(Hunter Status, Alokasi Stat `STR/VIT/AGI/LUK`, Daily/Main/Urgent Quests, Toggle Penalty & Pin Tracker, serta System Store)*,
 - Tekan tombol **`R`** sekali (tanpa ditahan) untuk membuka **Quick Radial Wheel**,
 - Tekan tombol **`V`** untuk **Hentikan / Jalankan Waktu Dunia (*Time Stop*)** setelah menyalakan toggle **Time Stop** di menu **Protection**,
 - Tekan tombol **`G`** untuk toggle **Fullbright**, **atau**
