@@ -13,6 +13,7 @@ import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -115,6 +116,27 @@ public class ClientStateSnapshot {
 		public int subHits = 0;
 		public int hits = 0;
 		public boolean locked = false;
+	}
+
+	public static class ShadowSoldierItem {
+		public String uid = "";
+		public String entityTypeId = "minecraft:zombie";
+		public String name = "Shadow Soldier";
+		public String grade = "Normal";
+		public int kills = 0;
+		public int regenSecs = 0;
+	}
+
+	public static class AriseSoulItem {
+		public String id = "";
+		public String name = "Monster";
+		public String grade = "Normal";
+		public double x = 0.0;
+		public double y = 0.0;
+		public double z = 0.0;
+		public int tries = 3;
+		public int chance = 65;
+		public int secsLeft = 16;
 	}
 
 	// Persistent UI navigation state across sync packets
@@ -236,11 +258,17 @@ public class ClientStateSnapshot {
 		this.wheelFireAdapted = false;
 		this.adaptations.clear();
 		this.attackAdaptations.clear();
+		this.systemMasterEnabled = true;
 		this.systemAwakened = false;
 		this.systemEnabled = false;
 		this.urgentQuestType = "";
 		this.penaltySecsLeft = 0;
 		this.urgentSecsLeft = 0;
+		this.shadowArmy.clear();
+		this.activeShadowEntityIds.clear();
+		this.ariseSouls.clear();
+		this.unlockedTitles.clear();
+		this.unlockedRunes.clear();
 		WheelClientController.clearAll();
 		UncraftFeature.updateClientRecipeCache(null);
 	}
@@ -271,7 +299,8 @@ public class ClientStateSnapshot {
 	public List<AttackAdaptItem> attackAdaptations = new ArrayList<>();
 
 	// Hunter System Quest ("THE SYSTEM") Client State
-	public int systemActiveSubTab = 0; // 0=Status, 1=Quests, 2=System Store
+	public int systemActiveSubTab = 0; // 0=Status, 1=Quests, 2=Shadows, 3=Skills & Titles, 4=Store
+	public boolean systemMasterEnabled = true;
 	public boolean systemAwakened = false;
 	public boolean systemEnabled = false;
 	public boolean systemPenaltyEnabled = true;
@@ -290,6 +319,18 @@ public class ClientStateSnapshot {
 	public int systemSovereignBoxes = 0;
 	public int systemQuestsCleared = 0;
 	public int systemMonstersSlain = 0;
+	public int systemBlocksMined = 0;
+	public int systemShadowsExtracted = 0;
+	public String activeTitleId = "awakened_one";
+	public Set<String> unlockedTitles = new HashSet<>();
+	public String equippedRuneId = "bloodlust";
+	public int runeCooldownSecs = 0;
+	public Set<String> unlockedRunes = new HashSet<>();
+	public boolean shadowsSummoned = true;
+	public int maxShadows = 3;
+	public List<ShadowSoldierItem> shadowArmy = new ArrayList<>();
+	public Set<Integer> activeShadowEntityIds = new HashSet<>();
+	public List<AriseSoulItem> ariseSouls = new ArrayList<>();
 	public int dailyRun = 0;
 	public int dailyRunGoal = 300;
 	public int dailyKills = 0;
@@ -816,6 +857,7 @@ public class ClientStateSnapshot {
 
 	public void applySystemObject(JsonObject s) {
 		if (s == null) return;
+		this.systemMasterEnabled = bool(s, "masterEnabled", this.systemMasterEnabled);
 		this.systemAwakened = bool(s, "awakened", this.systemAwakened);
 		this.systemEnabled = bool(s, "enabled", this.systemEnabled);
 		this.systemPenaltyEnabled = bool(s, "penaltyEnabled", this.systemPenaltyEnabled);
@@ -839,6 +881,77 @@ public class ClientStateSnapshot {
 		this.systemSovereignBoxes = Math.max(0, numInt(s, "sovereignBoxes", this.systemSovereignBoxes));
 		this.systemQuestsCleared = Math.max(0, numInt(s, "questsCleared", this.systemQuestsCleared));
 		this.systemMonstersSlain = Math.max(0, numInt(s, "monstersSlain", this.systemMonstersSlain));
+		this.systemBlocksMined = Math.max(0, numInt(s, "blocksMined", this.systemBlocksMined));
+		this.systemShadowsExtracted = Math.max(0, numInt(s, "shadowsExtracted", this.systemShadowsExtracted));
+
+		this.activeTitleId = str(s, "activeTitle", this.activeTitleId);
+		if (s.has("unlockedTitles") && s.get("unlockedTitles").isJsonArray()) {
+			this.unlockedTitles.clear();
+			for (JsonElement el : s.getAsJsonArray("unlockedTitles")) {
+				if (!el.isJsonNull()) this.unlockedTitles.add(el.getAsString());
+			}
+		}
+
+		this.equippedRuneId = str(s, "equippedRune", this.equippedRuneId);
+		this.runeCooldownSecs = Math.max(0, numInt(s, "runeCdSecs", 0));
+		if (s.has("unlockedRunes") && s.get("unlockedRunes").isJsonArray()) {
+			this.unlockedRunes.clear();
+			for (JsonElement el : s.getAsJsonArray("unlockedRunes")) {
+				if (!el.isJsonNull()) this.unlockedRunes.add(el.getAsString());
+			}
+		}
+
+		this.shadowsSummoned = bool(s, "shadowsSummoned", this.shadowsSummoned);
+		this.maxShadows = Math.max(1, numInt(s, "maxShadows", this.maxShadows));
+		if (s.has("shadows") && s.get("shadows").isJsonArray()) {
+			this.shadowArmy.clear();
+			for (JsonElement el : s.getAsJsonArray("shadows")) {
+				if (el.isJsonObject()) {
+					JsonObject so = el.getAsJsonObject();
+					ShadowSoldierItem item = new ShadowSoldierItem();
+					item.uid = str(so, "uid", "");
+					item.entityTypeId = str(so, "type", "minecraft:zombie");
+					item.name = str(so, "name", "Shadow Soldier");
+					item.grade = str(so, "grade", "Normal");
+					item.kills = Math.max(0, numInt(so, "kills", 0));
+					item.regenSecs = Math.max(0, numInt(so, "regenSecs", 0));
+					this.shadowArmy.add(item);
+				}
+			}
+		}
+
+		if (s.has("shadowEntityIds") && s.get("shadowEntityIds").isJsonArray()) {
+			this.activeShadowEntityIds.clear();
+			for (JsonElement el : s.getAsJsonArray("shadowEntityIds")) {
+				if (!el.isJsonNull()) {
+					try {
+						this.activeShadowEntityIds.add(el.getAsInt());
+					} catch (Exception ignored) {
+					}
+				}
+			}
+		}
+
+		if (s.has("ariseSouls") && s.get("ariseSouls").isJsonArray()) {
+			this.ariseSouls.clear();
+			for (JsonElement el : s.getAsJsonArray("ariseSouls")) {
+				if (el.isJsonObject()) {
+					JsonObject ao = el.getAsJsonObject();
+					AriseSoulItem soul = new AriseSoulItem();
+					soul.id = str(ao, "id", "");
+					soul.name = str(ao, "name", "Monster");
+					soul.grade = str(ao, "grade", "Normal");
+					soul.x = numDouble(ao, "x", 0.0);
+					soul.y = numDouble(ao, "y", 0.0);
+					soul.z = numDouble(ao, "z", 0.0);
+					soul.tries = Math.max(1, numInt(ao, "tries", 3));
+					soul.chance = Math.max(1, numInt(ao, "chance", 60));
+					soul.secsLeft = Math.max(0, numInt(ao, "secsLeft", 15));
+					this.ariseSouls.add(soul);
+				}
+			}
+		}
+
 		this.dailyRun = Math.max(0, numInt(s, "dailyRun", this.dailyRun));
 		this.dailyRunGoal = Math.max(1, numInt(s, "dailyRunGoal", this.dailyRunGoal));
 		this.dailyKills = Math.max(0, numInt(s, "dailyKills", this.dailyKills));

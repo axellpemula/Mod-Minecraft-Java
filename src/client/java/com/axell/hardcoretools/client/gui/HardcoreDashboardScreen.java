@@ -83,9 +83,9 @@ public class HardcoreDashboardScreen extends Screen {
 	);
 
 	private static final List<InfoEntry> INFO_ENTRIES = List.of(
-			new InfoEntry(icon("system_quest"), "System Quest (Jendela Hologram [J])", "Divine", 0xFF00E5FF,
-					"Tekan [J] kapan saja untuk membuka Jendela Hologram Biru ala Manhwa! Naikkan Level & Hunter Rank (E-Rank s/d Monarch), alokasikan Stat Points bebas (STR, VIT, AGI, LUK), selesaikan Daily Quest, Main Scenario, dan kejutan [ ! ] Urgent Quest, aktifkan/matikan Penalty Zone, serta belanja item langka & buka Mystery Box di System Store.",
-					"Press [J] anytime to unfold the floating cyan Manhwa Hologram System Window! Level up through Hunter Ranks (E-Rank to Monarch), freely allocate STR/VIT/AGI/LUK stat points, clear Daily Quests, Main Scenarios, and dynamic [ ! ] Urgent Quests, toggle Penalty Trials on/off, and unseal Mystery Boxes in the System Store."),
+			new InfoEntry(icon("system_quest"), "System Quest: « ARISE », Rune Skills & 3D Hologram", "Divine", 0xFF00E5FF,
+					"Fitur System ala Manhwa yang bangkit otomatis secara mengejutkan dalam 3D di depan karaktermu! Tekan [J] untuk memantau Status, Quest, Shadow Army, Rune Skills, Secret Titles & Store; tekan [Z] di dekat monster yang gugur untuk mengekstrak prajurit bayangan (« ARISE ») atau memanggil/menyimpan pasukan; tekan [X] untuk melancarkan Rune Skill aktif. Bisa dimatikan 100% ke Vanilla lewat Master Toggle di tab System Quest.",
+					"Manhwa Hunter System that surprises you with a true 3D world-space Awakening! Press [J] to inspect Status, Quests, Shadow Army, Rune Skills, Secret Titles & Store; press [Z] near slain monsters to extract loyal Shadow Soldiers (« ARISE ») or summon/recall your army; press [X] to unleash your equipped Rune Skill. Can be turned 100% OFF for pure vanilla gameplay via the Master Toggle in the System Quest tab."),
 			new InfoEntry(icon("adaptation"), "Wheel of Adaptation & Head Sub-Slot", "Divine", 0xFFFFC94A,
 					"Pasang Wheel of Adaptation pada Pop-out Sub-Slot Kepala di Inventory [E] (tanpa mengorbankan slot Helmet). Roda 3D di atas kepala akan otomatis berputar & bercahaya saat menganalisis mob Vanilla maupun Mod eksternal, proyektil, efek buruk, hingga damage elemen — mereduksi lalu meniadakan 100% damage (Adapted), berevolusi ke Tier II (Reflect/Counter/Flip Buff), serta menembus Armor musuh (Attack Pierce).",
 					"Equip the Wheel of Adaptation inside the Inventory [E] Pop-out Head Sub-Slot without sacrificing your Helmet slot. The overhead 3D Dharma Wheel spins and glows as it dynamically adapts to any Vanilla or external Modded mob, projectile, harmful effect, or damage type—progressively mitigating then 100% nullifying hits, evolving to Tier II counters, and piercing enemy armor."),
@@ -3694,35 +3694,59 @@ public class HardcoreDashboardScreen extends Screen {
 	// ==================== TAB 16: HUNTER SYSTEM QUEST ====================
 	private int renderSystemQuestTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		String sysKey = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.systemQuestKey, "J");
+		String ariseKey = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.shadowAriseKey, "Z");
+		String skillKey = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.hunterSkillKey, "X");
 		int rankIdx = SystemQuestFeature.getRankIndex(s.systemLevel);
 		String rankCode = SystemQuestFeature.RANK_CODES[rankIdx];
 		String rankTitle = SystemQuestFeature.RANK_TITLES[rankIdx];
 
-		int heroH = 56;
-		SystemQuestClientController.drawHologramCard(ctx, x, y, w, heroH, SystemQuestClientController.HOLO_CYAN_NEON, false);
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("system_quest"), x + 8, y + 10, 0.0F, 0.0F, 34, 34, 64, 64, 64, 64);
+		int heroH = 60;
+		int heroAccent = s.systemMasterEnabled
+				? SystemQuestClientController.HOLO_CYAN_NEON
+				: SystemQuestClientController.HOLO_TEXT_MUTED;
+		SystemQuestClientController.drawHologramCard(ctx, x, y, w, heroH, heroAccent, false);
+		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("system_quest"), x + 8, y + 12, 0.0F, 0.0F, 34, 34, 64, 64, 64, 64);
 
 		int tx = x + 48;
-		ctx.drawTextWithShadow(this.textRenderer, "[ ! ] THE SYSTEM  ·  " + rankCode + " (Lv." + s.systemLevel + ")",
-				tx, y + 8, SystemQuestClientController.HOLO_CYAN_NEON);
 		ctx.drawTextWithShadow(this.textRenderer,
-				s.systemAwakened
-						? ("Title: « " + rankTitle + " »  ·  Gold: " + s.systemCoins + " G  ·  SP: " + s.systemStatPoints)
-						: "Dormant — Will suddenly manifest in 3D during gameplay (or near-death)!",
-				tx, y + 21, SystemQuestClientController.HOLO_TEXT_WHITE);
+				s.systemMasterEnabled
+						? ("[ ! ] THE SYSTEM  ·  " + rankCode + " (Lv." + s.systemLevel + ")")
+						: "[ SYSTEM QUEST — DISABLED (PURE VANILLA MODE) ]",
+				tx, y + 8, heroAccent);
+		String line2;
+		if (!s.systemMasterEnabled) {
+			line2 = "All System awakenings, stats, shadows, skills & 3D holograms are completely OFF.";
+		} else if (s.systemAwakened) {
+			line2 = "« " + rankTitle + " »  ·  Gold: " + s.systemCoins + " G  ·  Shadows: " + s.shadowArmy.size() + "/" + s.maxShadows + "  ·  SP: " + s.systemStatPoints;
+		} else {
+			line2 = "Dormant — Will suddenly manifest in 3D during gameplay (or near-death)!";
+		}
+		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(line2, w - 56), tx, y + 22, SystemQuestClientController.HOLO_TEXT_WHITE);
 		ctx.drawTextWithShadow(this.textRenderer,
-				"STR " + s.statStr + " · VIT " + s.statVit + " · AGI " + s.statAgi + " · LUK " + s.statLuk
-						+ "  |  Shortcut: [" + sysKey + "]",
-				tx, y + 35, SystemQuestClientController.HOLO_TEXT_MUTED);
+				"Keys:  [" + sysKey + "] 3D System   ·   [" + ariseKey + "] « ARISE » / Army   ·   [" + skillKey + "] Rune Skill",
+				tx, y + 37, SystemQuestClientController.HOLO_TEXT_MUTED);
 		y += heroH + 8;
 
-		// Big Cyan Launch Button -> Opens Dedicated Floating Cyan Hologram Window
+		// Master ON/OFF Switch right at the top (Default ON, 100% Pure Vanilla when OFF!)
+		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "MASTER SYSTEM SWITCH");
+		y += 18;
+		y = drawToggleCard(ctx, x, y, w, "Enable System Quest Feature (OFF = 100% Pure Vanilla)",
+				s.systemMasterEnabled, clipTop, clipBot, mx, my,
+				() -> sendAction("system_toggle_master", new JsonObject()));
+		y += 4;
+
+		// Big Cyan Launch Button -> Opens Dedicated Floating 3D Hologram Window (only after Awakening!)
 		int openH = 24;
-		boolean hovOpen = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, openH);
+		boolean canOpenWindow = s.systemMasterEnabled && s.systemAwakened;
+		boolean hovOpen = canOpenWindow && inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, openH);
+		String openLbl = !s.systemMasterEnabled
+				? "[ SYSTEM QUEST IS OFF — TURN ON ABOVE TO PLAY ]"
+				: (s.systemAwakened
+						? ("[ ! ] OPEN 3D FLOATING HOLOGRAM WINDOW  [" + sysKey + "]")
+						: "[ ... AWAITING SURPRISE 3D AWAKENING IN WORLD ... ]");
 		SystemQuestClientController.drawHologramButton(ctx, this.textRenderer, x, y, w, openH,
-				"[ ! ] OPEN FLOATING HOLOGRAM SYSTEM WINDOW  [" + sysKey + "]",
-				SystemQuestClientController.HOLO_CYAN_NEON, hovOpen, true);
-		if (inClip(mx, my, clipTop, clipBot)) {
+				openLbl, SystemQuestClientController.HOLO_CYAN_NEON, hovOpen, canOpenWindow);
+		if (canOpenWindow && inClip(mx, my, clipTop, clipBot)) {
 			int fy = Math.max(y, clipTop);
 			int fh = Math.min(y + openH, clipBot) - fy;
 			if (fh > 0) {
@@ -3736,17 +3760,21 @@ public class HardcoreDashboardScreen extends Screen {
 		}
 		y += openH + 10;
 
-		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "SYSTEM QUICK CONTROLS");
-		y += 18;
-		y = drawToggleCard(ctx, x, y, w, "System Active (Quests, EXP & Stat Buffs)",
-				s.systemAwakened && s.systemEnabled, clipTop, clipBot, mx, my,
-				() -> sendAction("system_toggle_enabled", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Dramatic Penalty Trial (60s Survival if Daily Missed)",
-				s.systemPenaltyEnabled, clipTop, clipBot, mx, my,
-				() -> sendAction("system_toggle_penalty", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Minimalist 1-Line HUD Quest Tracker",
-				s.systemPinHud, clipTop, clipBot, mx, my,
-				() -> sendAction("system_toggle_pin_hud", new JsonObject()));
+		if (s.systemMasterEnabled) {
+			CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "SYSTEM SUB-CONTROLS");
+			y += 18;
+			if (s.systemAwakened) {
+				y = drawToggleCard(ctx, x, y, w, "System Active (Pause/Resume Quests, Shadows & Stat Buffs)",
+						s.systemEnabled, clipTop, clipBot, mx, my,
+						() -> sendAction("system_toggle_enabled", new JsonObject()));
+			}
+			y = drawToggleCard(ctx, x, y, w, "Dramatic Penalty Trial (60s Survival if Daily Missed)",
+					s.systemPenaltyEnabled, clipTop, clipBot, mx, my,
+					() -> sendAction("system_toggle_penalty", new JsonObject()));
+			y = drawToggleCard(ctx, x, y, w, "3D Floating Mini Quest Pin Badge",
+					s.systemPinHud, clipTop, clipBot, mx, my,
+					() -> sendAction("system_toggle_pin_hud", new JsonObject()));
+		}
 
 		return y + 6;
 	}
@@ -4247,7 +4275,7 @@ public class HardcoreDashboardScreen extends Screen {
 					|| s.bagWeapons.stream().anyMatch(b -> b.customItem);
 			case 5 -> s.bypassEnchantConflicts;
 			case 15 -> s.wheelEquipped;
-			case 16 -> s.systemAwakened && s.systemEnabled;
+			case 16 -> s.systemMasterEnabled && s.systemAwakened && s.systemEnabled;
 			default -> false;
 		};
 	}

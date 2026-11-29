@@ -71,7 +71,7 @@ public class HardcoreToolsMod implements ModInitializer {
 			TimeStopFeature.onPlayerDisconnect(server, player);
 			ReturnByDeathFeature.onPlayerDisconnect(server, player);
 			AdaptationFeature.onPlayerDisconnect(player.getUuid());
-			SystemQuestFeature.onPlayerDisconnect(player.getUuid());
+			SystemQuestFeature.onPlayerDisconnect(server, player.getUuid());
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {

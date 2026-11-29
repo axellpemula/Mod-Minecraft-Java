@@ -591,7 +591,7 @@ public final class HardcoreNetworking {
 		root.add("attackAdaptations", atkAdaptArr);
 
 		// Hunter System Quest ("THE SYSTEM")
-		root.add("system", SystemQuestFeature.buildSystemJson(server, profile));
+		root.add("system", SystemQuestFeature.buildSystemJsonForPlayer(server, player, profile));
 
 		return GSON.toJson(root);
 	}

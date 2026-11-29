@@ -100,7 +100,26 @@ public class PlayerProfile {
 	public List<AdaptationEntry> adaptations = new ArrayList<>();
 	public List<AttackAdaptEntry> attackAdaptations = new ArrayList<>();
 
+	public static class ShadowSoldierEntry {
+		public String uid = "";
+		public String entityTypeId = "minecraft:zombie";
+		public String name = "Shadow Soldier";
+		public String grade = "Normal"; // Normal, Elite, Knight, Commander
+		public int kills = 0;
+
+		public ShadowSoldierEntry() {
+		}
+
+		public ShadowSoldierEntry(String uid, String entityTypeId, String name, String grade) {
+			this.uid = uid;
+			this.entityTypeId = entityTypeId;
+			this.name = name;
+			this.grade = grade;
+		}
+	}
+
 	// Hunter System Quest ("THE SYSTEM" — Solo Leveling / Manhwa Progression)
+	public boolean systemMasterEnabled = true; // Master ON/OFF switch (Pure Vanilla if false)
 	public boolean systemAwakened = false;
 	public int systemAwakenCountdownSecs = -1;
 	public boolean systemEnabled = false;
@@ -119,6 +138,18 @@ public class PlayerProfile {
 	public int systemSovereignBoxes = 0;
 	public int systemTotalQuestsCleared = 0;
 	public int systemTotalMonstersSlain = 0;
+	public int systemTotalBlocksMined = 0;
+	public int systemTotalShadowsExtracted = 0;
+
+	// Secret Titles & Active Hunter Rune Skills
+	public String activeTitleId = "awakened_one";
+	public List<String> unlockedTitles = new ArrayList<>();
+	public String equippedRuneId = "bloodlust";
+	public List<String> unlockedRunes = new ArrayList<>();
+
+	// Shadow Extraction ("« ARISE »") Army
+	public boolean shadowsSummoned = true;
+	public List<ShadowSoldierEntry> shadowArmy = new ArrayList<>();
 
 	// Daily Quest ("Preparation to Become Strong")
 	public long dailyQuestDay = -1L;
@@ -252,5 +283,21 @@ public class PlayerProfile {
 		if (urgentTargetLabel == null) urgentTargetLabel = "";
 		if (urgentProgress < 0) urgentProgress = 0;
 		if (urgentGoal < 1) urgentGoal = 1;
+		if (systemTotalBlocksMined < 0) systemTotalBlocksMined = 0;
+		if (systemTotalShadowsExtracted < 0) systemTotalShadowsExtracted = 0;
+		if (activeTitleId == null || activeTitleId.isBlank()) activeTitleId = "awakened_one";
+		if (unlockedTitles == null) unlockedTitles = new ArrayList<>();
+		unlockedTitles.removeIf(s -> s == null || s.isBlank());
+		if (equippedRuneId == null || equippedRuneId.isBlank()) equippedRuneId = "bloodlust";
+		if (unlockedRunes == null) unlockedRunes = new ArrayList<>();
+		unlockedRunes.removeIf(s -> s == null || s.isBlank());
+		if (shadowArmy == null) shadowArmy = new ArrayList<>();
+		shadowArmy.removeIf(e -> e == null || e.entityTypeId == null || e.entityTypeId.isBlank());
+		for (ShadowSoldierEntry e : shadowArmy) {
+			if (e.uid == null || e.uid.isBlank()) e.uid = java.util.UUID.randomUUID().toString();
+			if (e.name == null || e.name.isBlank()) e.name = "Shadow Soldier";
+			if (e.grade == null || e.grade.isBlank()) e.grade = "Normal";
+			if (e.kills < 0) e.kills = 0;
+		}
 	}
 }

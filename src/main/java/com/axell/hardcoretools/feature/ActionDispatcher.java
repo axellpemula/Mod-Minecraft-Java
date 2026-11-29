@@ -880,19 +880,28 @@ public final class ActionDispatcher {
 			}
 
 			// Hunter System Quest ("THE SYSTEM")
-			case "system_awaken",
+			case "system_toggle_master",
+				 "system_awaken",
 				 "system_toggle_enabled",
 				 "system_toggle_penalty",
 				 "system_toggle_pin_hud",
 				 "system_set_pin_cat",
 				 "system_alloc_stat",
+				 "system_add_stat",
 				 "system_reset_stats",
 				 "system_claim_daily",
 				 "system_claim_main",
 				 "system_open_box",
-				 "system_shop_buy" -> {
+				 "system_shop_buy",
+				 "system_buy",
+				 "system_equip_title",
+				 "system_equip_rune",
+				 "system_arise_key",
+				 "system_toggle_shadows",
+				 "system_dismiss_shadow",
+				 "system_cast_skill" -> {
 				toast = SystemQuestFeature.handleAction(player, profile, action, obj);
-				if ("Insufficient System Gold".equals(toast)) {
+				if ("Insufficient System Gold".equals(toast) || (toast != null && toast.startsWith("System Quest sedang OFF"))) {
 					ok = false;
 				}
 			}

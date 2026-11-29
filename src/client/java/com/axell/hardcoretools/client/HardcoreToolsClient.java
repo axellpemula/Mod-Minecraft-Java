@@ -39,6 +39,8 @@ public class HardcoreToolsClient implements ClientModInitializer {
 	public static KeyBinding radialWheelKey;
 	public static KeyBinding timeStopKey;
 	public static KeyBinding systemQuestKey;
+	public static KeyBinding shadowAriseKey;
+	public static KeyBinding hunterSkillKey;
 
 	public static KeyBinding getRadialWheelKey() {
 		return radialWheelKey;
@@ -88,6 +90,20 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				"key.hardcore_tools.system_quest",
 				InputUtil.Type.KEYSYM,
 				GLFW.GLFW_KEY_J,
+				KEY_CATEGORY
+		));
+
+		shadowAriseKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+				"key.hardcore_tools.shadow_arise",
+				InputUtil.Type.KEYSYM,
+				GLFW.GLFW_KEY_Z,
+				KEY_CATEGORY
+		));
+
+		hunterSkillKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+				"key.hardcore_tools.hunter_skill",
+				InputUtil.Type.KEYSYM,
+				GLFW.GLFW_KEY_X,
 				KEY_CATEGORY
 		));
 
@@ -226,6 +242,12 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				if (client.currentScreen instanceof SystemQuestScreen) {
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
 					client.setScreen(null);
+				} else if (!ClientStateSnapshot.INSTANCE.systemMasterEnabled) {
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.72F));
+					client.inGameHud.setOverlayMessage(
+							Text.literal("⚙ System Quest sedang OFF — Nyalakan di Dashboard [H] → System Quest").formatted(Formatting.GRAY),
+							false
+					);
 				} else if (!ClientStateSnapshot.INSTANCE.systemAwakened) {
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.76F));
 					client.inGameHud.setOverlayMessage(
@@ -238,6 +260,24 @@ public class HardcoreToolsClient implements ClientModInitializer {
 					}
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.32F));
 					client.setScreen(new SystemQuestScreen());
+				}
+			}
+
+			while (shadowAriseKey.wasPressed()) {
+				if (client.player == null || client.currentScreen != null) continue;
+				ClientStateSnapshot st = ClientStateSnapshot.INSTANCE;
+				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
+				if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
+					ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("system_arise_key", "{}"));
+				}
+			}
+
+			while (hunterSkillKey.wasPressed()) {
+				if (client.player == null || client.currentScreen != null) continue;
+				ClientStateSnapshot st = ClientStateSnapshot.INSTANCE;
+				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
+				if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
+					ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("system_cast_skill", "{}"));
 				}
 			}
 		});

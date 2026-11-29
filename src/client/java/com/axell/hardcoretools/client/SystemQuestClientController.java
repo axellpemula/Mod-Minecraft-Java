@@ -67,8 +67,10 @@ public final class SystemQuestClientController {
 	private static float windowAnchorYaw = 0.0F;
 	private static float windowAnchorPitch = 0.0F;
 	private static boolean windowAnchorInitialized = false;
-	private static int activeTab = 0; // 0 = STATUS, 1 = QUESTS, 2 = STORE
+	private static int activeTab = 0; // 0 = STATUS, 1 = QUESTS, 2 = SHADOWS, 3 = SKILLS & TITLES, 4 = STORE
 	private static int questScrollRow = 0;
+	private static int shadowScrollRow = 0;
+	private static int titleScrollRow = 0;
 	private static int storeScrollRow = 0;
 	private static float orbitYaw = 0.0F;
 	private static float orbitPitch = 0.0F;
@@ -86,6 +88,8 @@ public final class SystemQuestClientController {
 		windowStateChangeMs = 0L;
 		windowAnchorInitialized = false;
 		questScrollRow = 0;
+		shadowScrollRow = 0;
+		titleScrollRow = 0;
 		storeScrollRow = 0;
 		orbitYaw = 0.0F;
 		orbitPitch = 0.0F;
@@ -198,8 +202,10 @@ public final class SystemQuestClientController {
 	}
 
 	public static void setActiveTab(int tab) {
-		activeTab = MathHelper.clamp(tab, 0, 2);
+		activeTab = MathHelper.clamp(tab, 0, 4);
 		questScrollRow = 0;
+		shadowScrollRow = 0;
+		titleScrollRow = 0;
 		storeScrollRow = 0;
 	}
 
@@ -209,6 +215,22 @@ public final class SystemQuestClientController {
 
 	public static void setQuestScrollRow(int row) {
 		questScrollRow = Math.max(0, row);
+	}
+
+	public static int getShadowScrollRow() {
+		return shadowScrollRow;
+	}
+
+	public static void setShadowScrollRow(int row) {
+		shadowScrollRow = Math.max(0, row);
+	}
+
+	public static int getTitleScrollRow() {
+		return titleScrollRow;
+	}
+
+	public static void setTitleScrollRow(int row) {
+		titleScrollRow = Math.max(0, row);
 	}
 
 	public static int getStoreScrollRow() {
@@ -240,7 +262,7 @@ public final class SystemQuestClientController {
 
 	public static void handleServerEvent(String rawJson) {
 		JsonObject sys = ClientStateSnapshot.INSTANCE.applySystemEventJson(rawJson);
-		if (sys == null) return;
+		if (sys == null || !ClientStateSnapshot.INSTANCE.systemMasterEnabled) return;
 		String event = sys.has("event") && !sys.get("event").isJsonNull() ? sys.get("event").getAsString() : "";
 		if (event == null || event.isBlank()) {
 			return;
@@ -260,6 +282,7 @@ public final class SystemQuestClientController {
 	}
 
 	public static void enqueueBanner(String header, String title, String subtitle, int accentColor, String eventKind) {
+		if (!ClientStateSnapshot.INSTANCE.systemMasterEnabled) return;
 		if (BANNER_QUEUE.size() >= 5) {
 			BANNER_QUEUE.pollFirst();
 		}
@@ -277,6 +300,15 @@ public final class SystemQuestClientController {
 	}
 
 	public static void onClientTick(MinecraftClient client) {
+		if (!ClientStateSnapshot.INSTANCE.systemMasterEnabled) {
+			BANNER_QUEUE.clear();
+			activeBanner = null;
+			pendingSuddenAwakening = false;
+			if (client != null && client.currentScreen instanceof SystemQuestScreen) {
+				client.setScreen(null);
+			}
+			return;
+		}
 		long now = System.currentTimeMillis();
 		if (activeBanner != null && (now - activeBannerStartMs) >= BANNER_TOTAL_MS) {
 			activeBanner = null;

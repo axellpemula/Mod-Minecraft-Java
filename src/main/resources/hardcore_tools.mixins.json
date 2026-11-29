@@ -15,6 +15,7 @@
 		"ServerPlayerInteractionManagerMixin",
 		"ShapedRecipeAccessor",
 		"ShapelessRecipeAccessor",
+		"ShadowMobMixin",
 		"TimeStopDamageMixin",
 		"WeaponDamageMixin",
 		"WorldMixin"

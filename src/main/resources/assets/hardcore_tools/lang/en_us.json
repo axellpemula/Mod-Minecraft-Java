@@ -378,5 +378,7 @@
   "subtitles.hardcore_tools.wheel_heal": "Wheel absorbs energy",
   "subtitles.hardcore_tools.wheel_purify": "Wheel purifies curse",
   "hc.java.tab.system": "System Quest",
-  "key.hardcore_tools.system_quest": "Open Hologram System Window"
+  "key.hardcore_tools.system_quest": "Open Hologram System Window",
+  "key.hardcore_tools.shadow_arise": "Shadow Extraction « ARISE » / Army",
+  "key.hardcore_tools.hunter_skill": "Cast Active Hunter Rune Skill"
 }
