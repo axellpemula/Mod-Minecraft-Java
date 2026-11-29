@@ -376,5 +376,7 @@
   "subtitles.hardcore_tools.wheel_nullify": "Roda meniadakan serangan",
   "subtitles.hardcore_tools.wheel_undying": "Roda menahan serangan mematikan",
   "subtitles.hardcore_tools.wheel_heal": "Roda menyerap energi",
-  "subtitles.hardcore_tools.wheel_purify": "Roda memurnikan efek buruk"
+  "subtitles.hardcore_tools.wheel_purify": "Roda memurnikan efek buruk",
+  "hc.java.tab.system": "System Quest",
+  "key.hardcore_tools.system_quest": "Buka Jendela Hologram System Quest"
 }

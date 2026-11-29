@@ -372,5 +372,7 @@
   "subtitles.hardcore_tools.wheel_nullify": "Wheel nullifies attack",
   "subtitles.hardcore_tools.wheel_undying": "Wheel defies fatal blow",
   "subtitles.hardcore_tools.wheel_heal": "Wheel absorbs energy",
-  "subtitles.hardcore_tools.wheel_purify": "Wheel purifies curse"
+  "subtitles.hardcore_tools.wheel_purify": "Wheel purifies curse",
+  "hc.java.tab.system": "System Quest",
+  "key.hardcore_tools.system_quest": "Open Hologram System Window"
 }

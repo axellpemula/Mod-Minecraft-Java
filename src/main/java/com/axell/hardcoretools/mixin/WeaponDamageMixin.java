@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 import com.axell.hardcoretools.feature.AdaptationFeature;
+import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
 
 import net.minecraft.entity.LivingEntity;
@@ -26,9 +27,11 @@ public abstract class WeaponDamageMixin {
 		if (source != null && source.getAttacker() instanceof ServerPlayerEntity player) {
 			modified = WeaponDamageFeature.modifyPlayerAttackDamage(player, self, source, modified);
 			modified = AdaptationFeature.modifyOutgoingAttackDamage(player, self, source, modified);
+			modified = SystemQuestFeature.modifyOutgoingDamage(player, self, source, modified);
 		}
 		if (self instanceof ServerPlayerEntity victim && source != null) {
 			modified = AdaptationFeature.modifyIncomingDamageAndSpin(victim, source, modified);
+			modified = SystemQuestFeature.modifyIncomingDamageAndTriggerUrgent(victim, source, modified);
 		}
 		return modified;
 	}

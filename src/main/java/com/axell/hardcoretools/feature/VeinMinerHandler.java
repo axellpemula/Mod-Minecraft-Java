@@ -101,6 +101,7 @@ public final class VeinMinerHandler {
 		}
 
 		PlayerProfile profile = HardcoreStateManager.getProfile(serverPlayer);
+		SystemQuestFeature.onBlockBroken(serverWorld, serverPlayer, pos, state);
 		ItemStack liveTool = serverPlayer.getMainHandStack();
 		ItemStack effectiveRefTool = preBreakTool.isEmpty() ? liveTool : preBreakTool;
 
@@ -269,6 +270,7 @@ public final class VeinMinerHandler {
 				continue;
 			}
 			breakAndCollect(world, player, current, state, liveTool, lootTool, profile.veinAutoCollect, true, autoSmelt);
+			SystemQuestFeature.onBlockBroken(world, player, current, state);
 			broken++;
 			enqueueNeighbors26(current, visited, queue);
 		}
@@ -309,6 +311,7 @@ public final class VeinMinerHandler {
 			}
 
 			breakAndCollect(world, player, current, state, tool, tool, profile.veinAutoCollect, false, false);
+			SystemQuestFeature.onBlockBroken(world, player, current, state);
 			BlockPos curImm = current.toImmutable();
 			brokenLogs.add(curImm);
 			broken++;

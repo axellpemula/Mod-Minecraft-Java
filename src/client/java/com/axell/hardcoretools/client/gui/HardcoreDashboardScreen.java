@@ -8,10 +8,12 @@ import java.util.function.IntConsumer;
 import com.axell.hardcoretools.HardcoreToolsMod;
 import com.axell.hardcoretools.client.ClientStateSnapshot;
 import com.axell.hardcoretools.client.HardcoreToolsClient;
+import com.axell.hardcoretools.client.SystemQuestClientController;
 import com.axell.hardcoretools.client.WheelClientController;
 import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.EnchantFeature;
 import com.axell.hardcoretools.feature.ItemUpgraderFeature;
+import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.item.HardcoreItems;
 import com.axell.hardcoretools.network.HardcoreNetworking;
@@ -76,10 +78,14 @@ public class HardcoreDashboardScreen extends Screen {
 			new TabDef("hc.java.tab.waypoints", "Waypoints", icon("waypoint")),
 			new TabDef("hc.java.tab.console", "Console", icon("command")),
 			new TabDef("hc.java.tab.adaptation", "Adaptation", icon("adaptation")),
+			new TabDef("hc.java.tab.system", "System Quest", icon("system_quest")),
 			new TabDef("hc.java.tab.info", "Info", icon("info"))
 	);
 
 	private static final List<InfoEntry> INFO_ENTRIES = List.of(
+			new InfoEntry(icon("system_quest"), "System Quest (Jendela Hologram [J])", "Divine", 0xFF00E5FF,
+					"Tekan [J] kapan saja untuk membuka Jendela Hologram Biru ala Manhwa! Naikkan Level & Hunter Rank (E-Rank s/d Monarch), alokasikan Stat Points bebas (STR, VIT, AGI, LUK), selesaikan Daily Quest, Main Scenario, dan kejutan [ ! ] Urgent Quest, aktifkan/matikan Penalty Zone, serta belanja item langka & buka Mystery Box di System Store.",
+					"Press [J] anytime to unfold the floating cyan Manhwa Hologram System Window! Level up through Hunter Ranks (E-Rank to Monarch), freely allocate STR/VIT/AGI/LUK stat points, clear Daily Quests, Main Scenarios, and dynamic [ ! ] Urgent Quests, toggle Penalty Trials on/off, and unseal Mystery Boxes in the System Store."),
 			new InfoEntry(icon("adaptation"), "Wheel of Adaptation & Head Sub-Slot", "Divine", 0xFFFFC94A,
 					"Pasang Wheel of Adaptation pada Pop-out Sub-Slot Kepala di Inventory [E] (tanpa mengorbankan slot Helmet). Roda 3D di atas kepala akan otomatis berputar & bercahaya saat menganalisis mob Vanilla maupun Mod eksternal, proyektil, efek buruk, hingga damage elemen — mereduksi lalu meniadakan 100% damage (Adapted), berevolusi ke Tier II (Reflect/Counter/Flip Buff), serta menembus Armor musuh (Attack Pierce).",
 					"Equip the Wheel of Adaptation inside the Inventory [E] Pop-out Head Sub-Slot without sacrificing your Helmet slot. The overhead 3D Dharma Wheel spins and glows as it dynamically adapts to any Vanilla or external Modded mob, projectile, harmful effect, or damage type—progressively mitigating then 100% nullifying hits, evolving to Tier II counters, and piercing enemy armor."),
@@ -337,7 +343,7 @@ public class HardcoreDashboardScreen extends Screen {
 					});
 				}
 			}
-			case 5, 6, 15, 16 -> {
+			case 5, 6, 15, 17 -> {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setPlaceholder(Text.translatable("hc.java.search").formatted(Formatting.DARK_GRAY));
 				this.primaryInput.setText(this.searchQuery);
@@ -769,7 +775,7 @@ public class HardcoreDashboardScreen extends Screen {
 			case 4 -> "GEAR & MAGIC";
 			case 12 -> "NAVIGATION";
 			case 15 -> "DIVINE";
-			case 16 -> "INFO";
+			case 17 -> "INFO";
 			default -> null;
 		};
 	}
@@ -889,7 +895,8 @@ public class HardcoreDashboardScreen extends Screen {
 			case 13 -> renderWaypointsTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			case 14 -> renderConsoleTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			case 15 -> renderAdaptationTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
-			case 16 -> renderInfoTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
+			case 16 -> renderSystemQuestTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
+			case 17 -> renderInfoTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			default -> y;
 		};
 	}
@@ -3684,7 +3691,67 @@ public class HardcoreDashboardScreen extends Screen {
 		return y + rowH + 4;
 	}
 
-	// ==================== TAB 16: INFO, CREDITS & FEATURE GUIDE ====================
+	// ==================== TAB 16: HUNTER SYSTEM QUEST ====================
+	private int renderSystemQuestTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		String sysKey = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.systemQuestKey, "J");
+		int rankIdx = SystemQuestFeature.getRankIndex(s.systemLevel);
+		String rankCode = SystemQuestFeature.RANK_CODES[rankIdx];
+		String rankTitle = SystemQuestFeature.RANK_TITLES[rankIdx];
+
+		int heroH = 56;
+		SystemQuestClientController.drawHologramCard(ctx, x, y, w, heroH, SystemQuestClientController.HOLO_CYAN_NEON, false);
+		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("system_quest"), x + 8, y + 10, 0.0F, 0.0F, 34, 34, 64, 64, 64, 64);
+
+		int tx = x + 48;
+		ctx.drawTextWithShadow(this.textRenderer, "[ ! ] THE SYSTEM  ·  " + rankCode + " (Lv." + s.systemLevel + ")",
+				tx, y + 8, SystemQuestClientController.HOLO_CYAN_NEON);
+		ctx.drawTextWithShadow(this.textRenderer,
+				s.systemAwakened
+						? ("Title: « " + rankTitle + " »  ·  Gold: " + s.systemCoins + " G  ·  SP: " + s.systemStatPoints)
+						: "Unawakened — Open the Hologram Window [" + sysKey + "] to become a [Player]!",
+				tx, y + 21, SystemQuestClientController.HOLO_TEXT_WHITE);
+		ctx.drawTextWithShadow(this.textRenderer,
+				"STR " + s.statStr + " · VIT " + s.statVit + " · AGI " + s.statAgi + " · LUK " + s.statLuk
+						+ "  |  Shortcut: [" + sysKey + "]",
+				tx, y + 35, SystemQuestClientController.HOLO_TEXT_MUTED);
+		y += heroH + 8;
+
+		// Big Cyan Launch Button -> Opens Dedicated Floating Cyan Hologram Window
+		int openH = 24;
+		boolean hovOpen = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, openH);
+		SystemQuestClientController.drawHologramButton(ctx, this.textRenderer, x, y, w, openH,
+				"[ ! ] OPEN FLOATING HOLOGRAM SYSTEM WINDOW  [" + sysKey + "]",
+				SystemQuestClientController.HOLO_CYAN_NEON, hovOpen, true);
+		if (inClip(mx, my, clipTop, clipBot)) {
+			int fy = Math.max(y, clipTop);
+			int fh = Math.min(y + openH, clipBot) - fy;
+			if (fh > 0) {
+				this.clickZones.add(new ClickZone(x, fy, w, fh, () -> {
+					if (this.client != null) {
+						this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.32F));
+						this.client.setScreen(new SystemQuestScreen());
+					}
+				}));
+			}
+		}
+		y += openH + 10;
+
+		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "SYSTEM QUICK CONTROLS");
+		y += 18;
+		y = drawToggleCard(ctx, x, y, w, "System Active (Quests, EXP & Stat Buffs)",
+				s.systemAwakened && s.systemEnabled, clipTop, clipBot, mx, my,
+				() -> sendAction("system_toggle_enabled", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Dramatic Penalty Trial (60s Survival if Daily Missed)",
+				s.systemPenaltyEnabled, clipTop, clipBot, mx, my,
+				() -> sendAction("system_toggle_penalty", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Minimalist 1-Line HUD Quest Tracker",
+				s.systemPinHud, clipTop, clipBot, mx, my,
+				() -> sendAction("system_toggle_pin_hud", new JsonObject()));
+
+		return y + 6;
+	}
+
+	// ==================== TAB 17: INFO, CREDITS & FEATURE GUIDE ====================
 	private int renderInfoTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		// 1. Hero Mod Version & Developer Credits Card
 		int heroH = 54;
@@ -4180,6 +4247,7 @@ public class HardcoreDashboardScreen extends Screen {
 					|| s.bagWeapons.stream().anyMatch(b -> b.customItem);
 			case 5 -> s.bypassEnchantConflicts;
 			case 15 -> s.wheelEquipped;
+			case 16 -> s.systemAwakened && s.systemEnabled;
 			default -> false;
 		};
 	}

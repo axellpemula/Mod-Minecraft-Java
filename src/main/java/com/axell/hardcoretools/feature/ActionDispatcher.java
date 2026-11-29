@@ -878,6 +878,24 @@ public final class ActionDispatcher {
 				HardcoreStateManager.save(server);
 				toast = "☼ Cleared " + removed + " unlocked adaptations.";
 			}
+
+			// Hunter System Quest ("THE SYSTEM")
+			case "system_awaken",
+				 "system_toggle_enabled",
+				 "system_toggle_penalty",
+				 "system_toggle_pin_hud",
+				 "system_set_pin_cat",
+				 "system_alloc_stat",
+				 "system_reset_stats",
+				 "system_claim_daily",
+				 "system_claim_main",
+				 "system_open_box",
+				 "system_shop_buy" -> {
+				toast = SystemQuestFeature.handleAction(player, profile, action, obj);
+				if ("Insufficient System Gold".equals(toast)) {
+					ok = false;
+				}
+			}
 		}
 
 		HardcoreNetworking.sendSyncState(player, toast, ok);

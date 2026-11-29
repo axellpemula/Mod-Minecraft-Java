@@ -100,6 +100,50 @@ public class PlayerProfile {
 	public List<AdaptationEntry> adaptations = new ArrayList<>();
 	public List<AttackAdaptEntry> attackAdaptations = new ArrayList<>();
 
+	// Hunter System Quest ("THE SYSTEM" — Solo Leveling / Manhwa Progression)
+	public boolean systemAwakened = false;
+	public boolean systemEnabled = false;
+	public boolean systemPenaltyEnabled = true;
+	public boolean systemPinHud = true;
+	public int systemPinnedCategory = 0; // 0=Auto, 1=Daily, 2=Main, 3=Urgent
+	public int systemLevel = 1;
+	public int systemExp = 0;
+	public int systemStatPoints = 0;
+	public int statStr = 10;
+	public int statVit = 10;
+	public int statAgi = 10;
+	public int statLuk = 10;
+	public long systemCoins = 100L;
+	public int systemBlessedBoxes = 0;
+	public int systemSovereignBoxes = 0;
+	public int systemTotalQuestsCleared = 0;
+	public int systemTotalMonstersSlain = 0;
+
+	// Daily Quest ("Preparation to Become Strong")
+	public long dailyQuestDay = -1L;
+	public int dailyRunMeters = 0;
+	public int dailyRunGoal = 300;
+	public int dailyMobKills = 0;
+	public int dailyMobGoal = 8;
+	public int dailyBlocksMined = 0;
+	public int dailyBlocksGoal = 20;
+	public boolean dailyClaimed = false;
+
+	// Main Scenario ("Path of the Sovereign")
+	public int mainChapter = 1;
+	public int mainProgressA = 0;
+	public int mainProgressB = 0;
+	public boolean mainClaimed = false;
+
+	// Urgent / Sudden Quest & Optional Penalty Zone
+	public String urgentQuestType = ""; // "", "BOSS", "SURVIVE_LOW_HP", "HORDE"
+	public String urgentTargetLabel = "";
+	public int urgentProgress = 0;
+	public int urgentGoal = 1;
+	public long urgentEndTick = 0L;
+	public long urgentCooldownEndTick = 0L;
+	public long penaltyEndTick = 0L;
+
 	// Misc & UI Theme
 	public int uiTheme = 0; // 0=Crimson Obsidian, 1=Witch's Amethyst, 2=Cyber Emerald, 3=Solar Gold, 4=Arctic Sapphire
 	public boolean welcomed = false;
@@ -174,5 +218,38 @@ public class PlayerProfile {
 		if (aimExcludedMobs == null) aimExcludedMobs = new ArrayList<>();
 		aimExcludedMobs.removeIf(s -> s == null || s.isBlank());
 		if (waypoints == null) waypoints = new ArrayList<>();
+
+		// System Quest sanitization
+		if (systemPinnedCategory < 0 || systemPinnedCategory > 3) systemPinnedCategory = 0;
+		if (systemLevel < 1) systemLevel = 1;
+		if (systemLevel > 999) systemLevel = 999;
+		if (systemExp < 0) systemExp = 0;
+		if (systemStatPoints < 0) systemStatPoints = 0;
+		if (statStr < 10) statStr = 10;
+		if (statStr > 250) statStr = 250;
+		if (statVit < 10) statVit = 10;
+		if (statVit > 250) statVit = 250;
+		if (statAgi < 10) statAgi = 10;
+		if (statAgi > 250) statAgi = 250;
+		if (statLuk < 10) statLuk = 10;
+		if (statLuk > 250) statLuk = 250;
+		if (systemCoins < 0L) systemCoins = 0L;
+		if (systemBlessedBoxes < 0) systemBlessedBoxes = 0;
+		if (systemSovereignBoxes < 0) systemSovereignBoxes = 0;
+		if (systemTotalQuestsCleared < 0) systemTotalQuestsCleared = 0;
+		if (systemTotalMonstersSlain < 0) systemTotalMonstersSlain = 0;
+		if (dailyRunMeters < 0) dailyRunMeters = 0;
+		if (dailyRunGoal < 50) dailyRunGoal = 300;
+		if (dailyMobKills < 0) dailyMobKills = 0;
+		if (dailyMobGoal < 1) dailyMobGoal = 8;
+		if (dailyBlocksMined < 0) dailyBlocksMined = 0;
+		if (dailyBlocksGoal < 1) dailyBlocksGoal = 20;
+		if (mainChapter < 1) mainChapter = 1;
+		if (mainProgressA < 0) mainProgressA = 0;
+		if (mainProgressB < 0) mainProgressB = 0;
+		if (urgentQuestType == null) urgentQuestType = "";
+		if (urgentTargetLabel == null) urgentTargetLabel = "";
+		if (urgentProgress < 0) urgentProgress = 0;
+		if (urgentGoal < 1) urgentGoal = 1;
 	}
 }

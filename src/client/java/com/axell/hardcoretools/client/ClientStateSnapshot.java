@@ -236,6 +236,11 @@ public class ClientStateSnapshot {
 		this.wheelFireAdapted = false;
 		this.adaptations.clear();
 		this.attackAdaptations.clear();
+		this.systemAwakened = false;
+		this.systemEnabled = false;
+		this.urgentQuestType = "";
+		this.penaltySecsLeft = 0;
+		this.urgentSecsLeft = 0;
 		WheelClientController.clearAll();
 		UncraftFeature.updateClientRecipeCache(null);
 	}
@@ -264,6 +269,45 @@ public class ClientStateSnapshot {
 	public int totalWheelSteps = 0;
 	public List<AdaptationItem> adaptations = new ArrayList<>();
 	public List<AttackAdaptItem> attackAdaptations = new ArrayList<>();
+
+	// Hunter System Quest ("THE SYSTEM") Client State
+	public int systemActiveSubTab = 0; // 0=Status, 1=Quests, 2=System Store
+	public boolean systemAwakened = false;
+	public boolean systemEnabled = false;
+	public boolean systemPenaltyEnabled = true;
+	public boolean systemPinHud = true;
+	public int systemPinnedCategory = 0; // 0=Auto, 1=Daily, 2=Main, 3=Urgent
+	public int systemLevel = 1;
+	public int systemExp = 0;
+	public int systemNeedExp = 100;
+	public int systemStatPoints = 0;
+	public int statStr = 10;
+	public int statVit = 10;
+	public int statAgi = 10;
+	public int statLuk = 10;
+	public long systemCoins = 100L;
+	public int systemBlessedBoxes = 0;
+	public int systemSovereignBoxes = 0;
+	public int systemQuestsCleared = 0;
+	public int systemMonstersSlain = 0;
+	public int dailyRun = 0;
+	public int dailyRunGoal = 300;
+	public int dailyKills = 0;
+	public int dailyKillsGoal = 8;
+	public int dailyMine = 0;
+	public int dailyMineGoal = 20;
+	public boolean dailyClaimed = false;
+	public int dawnSecsLeft = 600;
+	public int mainChapter = 1;
+	public int mainProgA = 0;
+	public int mainProgB = 0;
+	public String urgentQuestType = "";
+	public String urgentTargetLabel = "";
+	public int urgentProg = 0;
+	public int urgentGoal = 1;
+	public int urgentSecsLeft = 0;
+	public int penaltySecsLeft = 0;
+	public long systemSyncTimestampMs = 0L;
 
 	// Toast banner
 	public String toastText = "";
@@ -745,12 +789,74 @@ public class ClientStateSnapshot {
 				}
 			}
 
+			if (r.has("system") && r.get("system").isJsonObject()) {
+				applySystemObject(r.getAsJsonObject("system"));
+			}
+
 			MinecraftClient mc = MinecraftClient.getInstance();
 			if (mc != null && mc.player != null) {
 				WheelClientController.syncLocalFallback(mc.player.getId(), wheelEquipped, adaptationMode, totalWheelSteps);
 			}
 		} catch (Exception ignored) {
 		}
+	}
+
+	public JsonObject applySystemEventJson(String rawJson) {
+		try {
+			JsonObject sys = GSON.fromJson(rawJson, JsonObject.class);
+			if (sys != null) {
+				this.serverModSynced = true;
+				applySystemObject(sys);
+			}
+			return sys;
+		} catch (Exception ignored) {
+			return null;
+		}
+	}
+
+	public void applySystemObject(JsonObject s) {
+		if (s == null) return;
+		this.systemAwakened = bool(s, "awakened", this.systemAwakened);
+		this.systemEnabled = bool(s, "enabled", this.systemEnabled);
+		this.systemPenaltyEnabled = bool(s, "penaltyEnabled", this.systemPenaltyEnabled);
+		this.systemPinHud = bool(s, "pinHud", this.systemPinHud);
+		this.systemPinnedCategory = numInt(s, "pinCat", this.systemPinnedCategory);
+		this.systemLevel = Math.max(1, numInt(s, "level", this.systemLevel));
+		this.systemExp = Math.max(0, numInt(s, "exp", this.systemExp));
+		this.systemNeedExp = Math.max(1, numInt(s, "needExp", this.systemNeedExp));
+		this.systemStatPoints = Math.max(0, numInt(s, "statPoints", this.systemStatPoints));
+		this.statStr = Math.max(10, numInt(s, "str", this.statStr));
+		this.statVit = Math.max(10, numInt(s, "vit", this.statVit));
+		this.statAgi = Math.max(10, numInt(s, "agi", this.statAgi));
+		this.statLuk = Math.max(10, numInt(s, "luk", this.statLuk));
+		if (s.has("coins") && !s.get("coins").isJsonNull()) {
+			try {
+				this.systemCoins = Math.max(0L, s.get("coins").getAsLong());
+			} catch (Exception ignored) {
+			}
+		}
+		this.systemBlessedBoxes = Math.max(0, numInt(s, "blessedBoxes", this.systemBlessedBoxes));
+		this.systemSovereignBoxes = Math.max(0, numInt(s, "sovereignBoxes", this.systemSovereignBoxes));
+		this.systemQuestsCleared = Math.max(0, numInt(s, "questsCleared", this.systemQuestsCleared));
+		this.systemMonstersSlain = Math.max(0, numInt(s, "monstersSlain", this.systemMonstersSlain));
+		this.dailyRun = Math.max(0, numInt(s, "dailyRun", this.dailyRun));
+		this.dailyRunGoal = Math.max(1, numInt(s, "dailyRunGoal", this.dailyRunGoal));
+		this.dailyKills = Math.max(0, numInt(s, "dailyKills", this.dailyKills));
+		this.dailyKillsGoal = Math.max(1, numInt(s, "dailyKillsGoal", this.dailyKillsGoal));
+		this.dailyMine = Math.max(0, numInt(s, "dailyMine", this.dailyMine));
+		this.dailyMineGoal = Math.max(1, numInt(s, "dailyMineGoal", this.dailyMineGoal));
+		this.dailyClaimed = bool(s, "dailyClaimed", this.dailyClaimed);
+		this.dawnSecsLeft = Math.max(0, numInt(s, "dawnSecsLeft", this.dawnSecsLeft));
+		this.mainChapter = Math.max(1, numInt(s, "mainChapter", this.mainChapter));
+		this.mainProgA = Math.max(0, numInt(s, "mainProgA", this.mainProgA));
+		this.mainProgB = Math.max(0, numInt(s, "mainProgB", this.mainProgB));
+		this.urgentQuestType = str(s, "urgentType", "");
+		this.urgentTargetLabel = str(s, "urgentTarget", "");
+		this.urgentProg = Math.max(0, numInt(s, "urgentProg", 0));
+		this.urgentGoal = Math.max(1, numInt(s, "urgentGoal", 1));
+		this.urgentSecsLeft = Math.max(0, numInt(s, "urgentSecs", 0));
+		this.penaltySecsLeft = Math.max(0, numInt(s, "penaltySecs", 0));
+		this.systemSyncTimestampMs = System.currentTimeMillis();
 	}
 
 	private static String str(JsonObject o, String k, String def) {

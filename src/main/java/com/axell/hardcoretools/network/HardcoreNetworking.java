@@ -10,6 +10,7 @@ import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.EnchantFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
+import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.TimeStopFeature;
 import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
@@ -121,6 +122,18 @@ public final class HardcoreNetworking {
 		}
 	}
 
+	public record SystemEventS2CPayload(String json) implements CustomPayload {
+		public static final CustomPayload.Id<SystemEventS2CPayload> ID =
+				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "system_event"));
+		public static final PacketCodec<RegistryByteBuf, SystemEventS2CPayload> CODEC =
+				PacketCodec.tuple(PacketCodecs.string(32768), SystemEventS2CPayload::json, SystemEventS2CPayload::new);
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId() {
+			return ID;
+		}
+	}
+
 	public record ActionC2SPayload(String action, String payloadJson) implements CustomPayload {
 		public static final CustomPayload.Id<ActionC2SPayload> ID =
 				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "action"));
@@ -146,6 +159,7 @@ public final class HardcoreNetworking {
 		PayloadTypeRegistry.playS2C().register(RewindEventS2CPayload.ID, RewindEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(TimeStopEventS2CPayload.ID, TimeStopEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(WheelSyncS2CPayload.ID, WheelSyncS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(SystemEventS2CPayload.ID, SystemEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(ActionC2SPayload.ID, ActionC2SPayload.CODEC);
 	}
 
@@ -179,6 +193,10 @@ public final class HardcoreNetworking {
 
 	public static void sendRewindEvent(ServerPlayerEntity player, String rewindJson) {
 		ServerPlayNetworking.send(player, new RewindEventS2CPayload(rewindJson));
+	}
+
+	public static void sendSystemEvent(ServerPlayerEntity player, String systemJson) {
+		ServerPlayNetworking.send(player, new SystemEventS2CPayload(systemJson));
 	}
 
 	public static void sendTimeStopEvent(ServerPlayerEntity player, boolean active, String event, int hits, float damage) {
@@ -571,6 +589,9 @@ public final class HardcoreNetworking {
 			atkAdaptArr.add(ko);
 		}
 		root.add("attackAdaptations", atkAdaptArr);
+
+		// Hunter System Quest ("THE SYSTEM")
+		root.add("system", SystemQuestFeature.buildSystemJson(server, profile));
 
 		return GSON.toJson(root);
 	}

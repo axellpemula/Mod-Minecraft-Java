@@ -6,6 +6,7 @@ import com.axell.hardcoretools.HardcoreToolsMod;
 import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
 import com.axell.hardcoretools.client.gui.HardcoreDashboardScreen;
 import com.axell.hardcoretools.client.gui.RadialWheelScreen;
+import com.axell.hardcoretools.client.gui.SystemQuestScreen;
 import com.axell.hardcoretools.client.mixin.ClientWorldPropertiesAccessor;
 import com.axell.hardcoretools.client.render.WheelOfAdaptationFeatureRenderer;
 import com.axell.hardcoretools.network.HardcoreNetworking;
@@ -37,6 +38,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 	public static KeyBinding toggleFullbrightKey;
 	public static KeyBinding radialWheelKey;
 	public static KeyBinding timeStopKey;
+	public static KeyBinding systemQuestKey;
 
 	public static KeyBinding getRadialWheelKey() {
 		return radialWheelKey;
@@ -82,6 +84,13 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				KEY_CATEGORY
 		));
 
+		systemQuestKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+				"key.hardcore_tools.system_quest",
+				InputUtil.Type.KEYSYM,
+				GLFW.GLFW_KEY_J,
+				KEY_CATEGORY
+		));
+
 		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.SyncStateS2CPayload.ID, (payload, context) -> {
 			context.client().execute(() -> {
 				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
@@ -118,6 +127,10 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			));
 		});
 
+		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.SystemEventS2CPayload.ID, (payload, context) -> {
+			context.client().execute(() -> SystemQuestClientController.handleServerEvent(payload.json()));
+		});
+
 		LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, entityRenderer, registrationHelper, context) -> {
 			if (entityRenderer instanceof PlayerEntityRenderer<?> playerRenderer) {
 				registrationHelper.register(new WheelOfAdaptationFeatureRenderer(playerRenderer));
@@ -129,6 +142,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				ReturnByDeathClientController.reset();
 				TimeStopClientController.reset();
 				CombatAimClientController.reset();
+				SystemQuestClientController.reset();
 				ClientStateSnapshot.INSTANCE.resetOnDisconnect();
 			});
 		});
@@ -139,6 +153,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 					ReturnByDeathClientController.renderAct3HudOverlay(ctx, tickCounter);
 					TimeStopClientController.renderTimeStopHud(ctx, tickCounter);
 					CombatAimClientController.renderAimHud(ctx, tickCounter);
+					SystemQuestClientController.renderHud(ctx, tickCounter);
 				}
 		);
 
@@ -146,6 +161,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			applyClientWorldHardcore(client);
 			ReturnByDeathClientController.onClientTick(client);
 			TimeStopClientController.onClientTick(client);
+			SystemQuestClientController.onClientTick(client);
 			if (ReturnByDeathClientController.isActive()) {
 				return;
 			}
@@ -202,6 +218,20 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				}
 				if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
 					ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("trigger_timestop", "{}"));
+				}
+			}
+
+			while (systemQuestKey.wasPressed()) {
+				if (client.player == null) continue;
+				if (client.currentScreen instanceof SystemQuestScreen) {
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
+					client.setScreen(null);
+				} else if (client.currentScreen == null || client.currentScreen instanceof HardcoreDashboardScreen) {
+					if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
+						ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("refresh", "{}"));
+					}
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.32F));
+					client.setScreen(new SystemQuestScreen());
 				}
 			}
 		});

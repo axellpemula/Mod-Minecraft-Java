@@ -83,7 +83,7 @@ public class RadialWheelScreen extends Screen {
 			);
 			case 4 -> new SliceInfo(
 					"Open Dashboard",
-					"15 TABS",
+					"18 TABS",
 					"Open full Void Sovereign control center",
 					icon("textures/gui/emblem.png"),
 					false,
