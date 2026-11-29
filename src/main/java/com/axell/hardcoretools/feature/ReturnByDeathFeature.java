@@ -951,7 +951,9 @@ public final class ReturnByDeathFeature {
 
 				BlockEntity currentBe = w.getBlockEntity(b.pos);
 				if (currentBe != null) {
-					Clearable.clear(currentBe);
+					if (currentBe instanceof Clearable clearable) {
+						clearable.clear();
+					}
 					w.removeBlockEntity(b.pos);
 				}
 				w.setBlockState(b.pos, b.oldState, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
