@@ -60,6 +60,40 @@ public class PlayerProfile {
 	public boolean aimProtectPlayers = true;
 	public List<String> aimExcludedMobs = new ArrayList<>();
 
+	// Wheel of Adaptation & Head Pop-out Sub-Slot
+	public static class AdaptationEntry {
+		public String key = "";
+		public String category = "mob"; // "mob", "proj", "effect", "env"
+		public String label = "";
+		public int turns = 0;
+		public int needed = 4;
+		public int tierIndex = 3; // 0..7 (Simple..Fundamental)
+		public int evoTurns = 0;
+		public int evoNeeded = 4;
+		public boolean adapted = false;
+		public boolean evolved = false;
+		public boolean locked = false;
+		public long updatedAt = 0L;
+	}
+
+	public static class AttackAdaptEntry {
+		public String key = "";
+		public String label = "";
+		public int hits = 0; // 1..8 -> up to 80% armor & Resistance pierce
+		public boolean locked = false;
+		public long updatedAt = 0L;
+	}
+
+	public boolean wheelEquipped = false;
+	public int adaptationMode = 1; // 0=Defense, 1=Balance, 2=Attack
+	public int adaptationMaxSlots = 8; // 4..24
+	public boolean wheelKeepOnDeath = true;
+	public boolean wheelUndyingEnabled = true;
+	public int totalWheelSteps = 0;
+	public transient long wheelUndyingReadyTick = 0L;
+	public List<AdaptationEntry> adaptations = new ArrayList<>();
+	public List<AttackAdaptEntry> attackAdaptations = new ArrayList<>();
+
 	// Misc & UI Theme
 	public int uiTheme = 0; // 0=Crimson Obsidian, 1=Witch's Amethyst, 2=Cyber Emerald, 3=Solar Gold, 4=Arctic Sapphire
 	public boolean welcomed = false;
@@ -68,6 +102,35 @@ public class PlayerProfile {
 
 	public void sanitize() {
 		if (uiTheme < 0 || uiTheme > 4) uiTheme = 0;
+		if (adaptationMode < 0 || adaptationMode > 2) adaptationMode = 1;
+		if (adaptationMaxSlots < 4) adaptationMaxSlots = 4;
+		if (adaptationMaxSlots > 24) adaptationMaxSlots = 24;
+		if (totalWheelSteps < 0) totalWheelSteps = 0;
+		if (adaptations == null) adaptations = new ArrayList<>();
+		adaptations.removeIf(a -> a == null || a.key == null || a.key.isBlank());
+		for (AdaptationEntry a : adaptations) {
+			if (a.needed < 1) a.needed = 1;
+			if (a.needed > 8) a.needed = 8;
+			if (a.tierIndex < 0) a.tierIndex = 0;
+			if (a.tierIndex > 7) a.tierIndex = 7;
+			if (a.evoNeeded < 2) a.evoNeeded = Math.max(2, a.needed);
+			if (a.turns < 0) a.turns = 0;
+			if (a.turns >= a.needed) {
+				a.turns = a.needed;
+				a.adapted = true;
+			}
+			if (a.evoTurns < 0) a.evoTurns = 0;
+			if (a.evoTurns >= a.evoNeeded) {
+				a.evoTurns = a.evoNeeded;
+				a.evolved = true;
+			}
+		}
+		if (attackAdaptations == null) attackAdaptations = new ArrayList<>();
+		attackAdaptations.removeIf(a -> a == null || a.key == null || a.key.isBlank());
+		for (AttackAdaptEntry a : attackAdaptations) {
+			if (a.hits < 0) a.hits = 0;
+			if (a.hits > 8) a.hits = 8;
+		}
 		if (panicHpThreshold < 2) panicHpThreshold = 2;
 		if (panicHpThreshold > 18) panicHpThreshold = 18;
 		if (returnByDeathSeconds < 15) returnByDeathSeconds = 15;

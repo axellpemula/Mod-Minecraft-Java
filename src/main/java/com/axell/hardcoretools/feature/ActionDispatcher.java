@@ -45,8 +45,7 @@ public final class ActionDispatcher {
 
 	public static void handle(ServerPlayerEntity player, String action, String payloadJson) {
 		MinecraftServer server = player.getEntityWorld().getServer();
-		if (server == null || !HardcoreStateManager.canUseTools(player)) {
-			HardcoreNetworking.sendSyncState(player, "Permission denied on this server.", false);
+		if (server == null) {
 			return;
 		}
 
@@ -56,6 +55,21 @@ public final class ActionDispatcher {
 			if (obj == null) obj = new JsonObject();
 		} catch (Exception e) {
 			obj = new JsonObject();
+		}
+
+		// Inventory Head Pop-out Sub-Slot interactions are always allowed for legitimately held/equipped Wheels
+		if ("wheel_slot_click".equals(action)) {
+			AdaptationFeature.handleHeadSubSlotClick(player, getInt(obj, "button", 0), getBool(obj, "shift", false));
+			return;
+		}
+		if ("wheel_shift_equip".equals(action)) {
+			AdaptationFeature.handleShiftEquipFromSlot(player, getInt(obj, "slot", -1));
+			return;
+		}
+
+		if (!HardcoreStateManager.canUseTools(player)) {
+			HardcoreNetworking.sendSyncState(player, "Permission denied on this server.", false);
+			return;
 		}
 
 		HardcoreStateManager.WorldData worldData = HardcoreStateManager.get(server);
@@ -783,6 +797,79 @@ public final class ActionDispatcher {
 						toast = "Executed: " + (rawCmd.startsWith("/") ? rawCmd : "/" + rawCmd);
 					}
 				}
+			}
+
+			// Wheel of Adaptation & Head Sub-Slot Controls
+			case "wheel_toggle_equip" -> toast = AdaptationFeature.toggleEquipFromDashboard(player);
+			case "wheel_claim_item" -> toast = AdaptationFeature.claimWheelItem(player);
+			case "wheel_set_mode" -> {
+				profile.adaptationMode = getInt(obj, "value", profile.adaptationMode);
+				profile.sanitize();
+				HardcoreStateManager.save(server);
+				AdaptationFeature.broadcastPlayerWheelState(player, AdaptationFeature.ANIM_STEP_45);
+				String modeName = switch (profile.adaptationMode) {
+					case AdaptationFeature.MODE_DEFENSE -> "Defense";
+					case AdaptationFeature.MODE_ATTACK -> "Attack";
+					default -> "Balance";
+				};
+				toast = "☼ Wheel Mode: " + modeName;
+			}
+			case "wheel_set_max_slots" -> {
+				profile.adaptationMaxSlots = getInt(obj, "value", profile.adaptationMaxSlots);
+				profile.sanitize();
+				HardcoreStateManager.save(server);
+				toast = "☼ Max Adaptation Slots: " + profile.adaptationMaxSlots;
+			}
+			case "wheel_toggle_keep_death" -> {
+				profile.wheelKeepOnDeath = !profile.wheelKeepOnDeath;
+				HardcoreStateManager.save(server);
+				toast = "☼ Keep Wheel on Death: " + (profile.wheelKeepOnDeath ? "ON" : "OFF");
+			}
+			case "wheel_toggle_undying" -> {
+				profile.wheelUndyingEnabled = !profile.wheelUndyingEnabled;
+				HardcoreStateManager.save(server);
+				toast = "☼ Divine Undying Spin: " + (profile.wheelUndyingEnabled ? "ON" : "OFF");
+			}
+			case "wheel_toggle_lock" -> {
+				String key = getStr(obj, "key", "");
+				boolean atk = getBool(obj, "attack", false);
+				if (atk) {
+					for (PlayerProfile.AttackAdaptEntry a : profile.attackAdaptations) {
+						if (key.equals(a.key)) {
+							a.locked = !a.locked;
+							toast = (a.locked ? "🔒 Locked: " : "🔓 Unlocked: ") + a.label;
+							break;
+						}
+					}
+				} else {
+					for (PlayerProfile.AdaptationEntry a : profile.adaptations) {
+						if (key.equals(a.key)) {
+							a.locked = !a.locked;
+							toast = (a.locked ? "🔒 Locked: " : "🔓 Unlocked: ") + a.label;
+							break;
+						}
+					}
+				}
+				HardcoreStateManager.save(server);
+			}
+			case "wheel_forget_entry" -> {
+				String key = getStr(obj, "key", "");
+				boolean atk = getBool(obj, "attack", false);
+				if (atk) {
+					profile.attackAdaptations.removeIf(a -> key.equals(a.key));
+				} else {
+					profile.adaptations.removeIf(a -> key.equals(a.key));
+				}
+				HardcoreStateManager.save(server);
+				toast = "☼ Forgot adaptation.";
+			}
+			case "wheel_clear_unlocked" -> {
+				int before = profile.adaptations.size() + profile.attackAdaptations.size();
+				profile.adaptations.removeIf(a -> !a.locked);
+				profile.attackAdaptations.removeIf(a -> !a.locked);
+				int removed = before - (profile.adaptations.size() + profile.attackAdaptations.size());
+				HardcoreStateManager.save(server);
+				toast = "☼ Cleared " + removed + " unlocked adaptations.";
 			}
 		}
 

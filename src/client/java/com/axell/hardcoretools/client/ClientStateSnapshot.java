@@ -86,6 +86,28 @@ public class ClientStateSnapshot {
 		public int color = 0xFFDC1E36;
 	}
 
+	public static class AdaptationItem {
+		public String key = "";
+		public String category = "mob";
+		public String label = "";
+		public int turns = 0;
+		public int needed = 4;
+		public int tierIndex = 3;
+		public String tierName = "Advanced";
+		public int evoTurns = 0;
+		public int evoNeeded = 4;
+		public boolean adapted = false;
+		public boolean evolved = false;
+		public boolean locked = false;
+	}
+
+	public static class AttackAdaptItem {
+		public String key = "";
+		public String label = "";
+		public int hits = 0;
+		public boolean locked = false;
+	}
+
 	// Persistent UI navigation state across sync packets
 	public int activeTab = 0;
 	public int uiTheme = 0;
@@ -201,8 +223,25 @@ public class ClientStateSnapshot {
 		this.aimbotEnabled = false;
 		this.aimSilentEnabled = false;
 		this.timeStopActive = false;
+		this.wheelEquipped = false;
+		this.adaptations.clear();
+		this.attackAdaptations.clear();
+		WheelClientController.clearAll();
 		UncraftFeature.updateClientRecipeCache(null);
 	}
+
+	// Wheel of Adaptation & Inventory Head Pop-out Sub-Slot UI State
+	public boolean headSubSlotOpen = false;
+	public int adaptationSubFilter = 0; // 0=All, 1=Adapted & Evolved, 2=Analysing, 3=Attack Pierce
+	public boolean wheelEquipped = false;
+	public int adaptationMode = 1; // 0=Defense, 1=Balance, 2=Attack
+	public int adaptationMaxSlots = 8;
+	public boolean wheelKeepOnDeath = true;
+	public boolean wheelUndyingEnabled = true;
+	public int wheelUndyingCooldownLeft = 0;
+	public int totalWheelSteps = 0;
+	public List<AdaptationItem> adaptations = new ArrayList<>();
+	public List<AttackAdaptItem> attackAdaptations = new ArrayList<>();
 
 	// Toast banner
 	public String toastText = "";
@@ -618,6 +657,56 @@ public class ClientStateSnapshot {
 					}
 				}
 				UncraftFeature.updateClientRecipeCache(parsed);
+			}
+
+			// Wheel of Adaptation state
+			wheelEquipped = bool(r, "wheelEquipped", wheelEquipped);
+			adaptationMode = numInt(r, "adaptationMode", adaptationMode);
+			adaptationMaxSlots = numInt(r, "adaptationMaxSlots", adaptationMaxSlots);
+			wheelKeepOnDeath = bool(r, "wheelKeepOnDeath", wheelKeepOnDeath);
+			wheelUndyingEnabled = bool(r, "wheelUndyingEnabled", wheelUndyingEnabled);
+			wheelUndyingCooldownLeft = numInt(r, "wheelUndyingCooldownLeft", 0);
+			totalWheelSteps = numInt(r, "totalWheelSteps", totalWheelSteps);
+
+			if (r.has("adaptations") && r.get("adaptations").isJsonArray()) {
+				adaptations.clear();
+				for (JsonElement el : r.getAsJsonArray("adaptations")) {
+					if (!el.isJsonObject()) continue;
+					JsonObject ao = el.getAsJsonObject();
+					AdaptationItem item = new AdaptationItem();
+					item.key = str(ao, "key", "");
+					item.category = str(ao, "category", "mob");
+					item.label = str(ao, "label", item.key);
+					item.turns = numInt(ao, "turns", 0);
+					item.needed = Math.max(1, numInt(ao, "needed", 4));
+					item.tierIndex = numInt(ao, "tierIndex", 3);
+					item.tierName = str(ao, "tierName", "Advanced");
+					item.evoTurns = numInt(ao, "evoTurns", 0);
+					item.evoNeeded = Math.max(2, numInt(ao, "evoNeeded", 4));
+					item.adapted = bool(ao, "adapted", false);
+					item.evolved = bool(ao, "evolved", false);
+					item.locked = bool(ao, "locked", false);
+					adaptations.add(item);
+				}
+			}
+
+			if (r.has("attackAdaptations") && r.get("attackAdaptations").isJsonArray()) {
+				attackAdaptations.clear();
+				for (JsonElement el : r.getAsJsonArray("attackAdaptations")) {
+					if (!el.isJsonObject()) continue;
+					JsonObject ko = el.getAsJsonObject();
+					AttackAdaptItem item = new AttackAdaptItem();
+					item.key = str(ko, "key", "");
+					item.label = str(ko, "label", item.key);
+					item.hits = numInt(ko, "hits", 0);
+					item.locked = bool(ko, "locked", false);
+					attackAdaptations.add(item);
+				}
+			}
+
+			MinecraftClient mc = MinecraftClient.getInstance();
+			if (mc != null && mc.player != null) {
+				WheelClientController.syncLocalFallback(mc.player.getId(), wheelEquipped, adaptationMode, totalWheelSteps);
 			}
 		} catch (Exception ignored) {
 		}

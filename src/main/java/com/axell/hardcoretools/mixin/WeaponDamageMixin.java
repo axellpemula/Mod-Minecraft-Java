@@ -4,6 +4,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
 
 import net.minecraft.entity.LivingEntity;
@@ -21,9 +22,14 @@ public abstract class WeaponDamageMixin {
 	)
 	private float hardcoreTools$modifyWeaponDamage(float amount, ServerWorld world, DamageSource source) {
 		LivingEntity self = (LivingEntity) (Object) this;
+		float modified = amount;
 		if (source != null && source.getAttacker() instanceof ServerPlayerEntity player) {
-			return WeaponDamageFeature.modifyPlayerAttackDamage(player, self, source, amount);
+			modified = WeaponDamageFeature.modifyPlayerAttackDamage(player, self, source, modified);
+			modified = AdaptationFeature.modifyOutgoingAttackDamage(player, self, source, modified);
 		}
-		return amount;
+		if (self instanceof ServerPlayerEntity victim && source != null) {
+			modified = AdaptationFeature.modifyIncomingDamageAndSpin(victim, source, modified);
+		}
+		return modified;
 	}
 }

@@ -6,6 +6,7 @@ import java.util.Set;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
 import com.axell.hardcoretools.feature.ActionDispatcher;
+import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.EnchantFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
@@ -95,6 +96,31 @@ public final class HardcoreNetworking {
 		}
 	}
 
+	public record WheelSyncS2CPayload(
+			int entityId,
+			boolean equipped,
+			int mode,
+			int totalSteps,
+			int animKind
+	) implements CustomPayload {
+		public static final CustomPayload.Id<WheelSyncS2CPayload> ID =
+				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "wheel_sync"));
+		public static final PacketCodec<RegistryByteBuf, WheelSyncS2CPayload> CODEC =
+				PacketCodec.tuple(
+						PacketCodecs.INTEGER, WheelSyncS2CPayload::entityId,
+						PacketCodecs.BOOLEAN, WheelSyncS2CPayload::equipped,
+						PacketCodecs.INTEGER, WheelSyncS2CPayload::mode,
+						PacketCodecs.INTEGER, WheelSyncS2CPayload::totalSteps,
+						PacketCodecs.INTEGER, WheelSyncS2CPayload::animKind,
+						WheelSyncS2CPayload::new
+				);
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId() {
+			return ID;
+		}
+	}
+
 	public record ActionC2SPayload(String action, String payloadJson) implements CustomPayload {
 		public static final CustomPayload.Id<ActionC2SPayload> ID =
 				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "action"));
@@ -119,6 +145,7 @@ public final class HardcoreNetworking {
 		PayloadTypeRegistry.playS2C().register(OpenScreenS2CPayload.ID, OpenScreenS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(RewindEventS2CPayload.ID, RewindEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(TimeStopEventS2CPayload.ID, TimeStopEventS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(WheelSyncS2CPayload.ID, WheelSyncS2CPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(ActionC2SPayload.ID, ActionC2SPayload.CODEC);
 	}
 
@@ -161,6 +188,31 @@ public final class HardcoreNetworking {
 		o.addProperty("hits", hits);
 		o.addProperty("damage", Math.round(damage * 10.0F) / 10.0F);
 		ServerPlayNetworking.send(player, new TimeStopEventS2CPayload(GSON.toJson(o)));
+	}
+
+	public static void sendWheelStateTo(
+			ServerPlayerEntity receiver,
+			int entityId,
+			boolean equipped,
+			int mode,
+			int totalSteps,
+			int animKind
+	) {
+		ServerPlayNetworking.send(receiver, new WheelSyncS2CPayload(entityId, equipped, mode, totalSteps, animKind));
+	}
+
+	public static void broadcastWheelState(
+			MinecraftServer server,
+			int entityId,
+			boolean equipped,
+			int mode,
+			int totalSteps,
+			int animKind
+	) {
+		WheelSyncS2CPayload pkt = new WheelSyncS2CPayload(entityId, equipped, mode, totalSteps, animKind);
+		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+			ServerPlayNetworking.send(p, pkt);
+		}
 	}
 
 	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
@@ -468,6 +520,48 @@ public final class HardcoreNetworking {
 		rulesObj.addProperty("immediateRespawn", Boolean.TRUE.equals(gr.getValue(GameRules.DO_IMMEDIATE_RESPAWN)));
 		rulesObj.addProperty("pvp", Boolean.TRUE.equals(gr.getValue(GameRules.PVP)));
 		root.add("gamerules", rulesObj);
+
+		// Wheel of Adaptation & Head Pop-out Sub-Slot
+		root.addProperty("wheelEquipped", profile.wheelEquipped);
+		root.addProperty("adaptationMode", profile.adaptationMode);
+		root.addProperty("adaptationMaxSlots", profile.adaptationMaxSlots);
+		root.addProperty("wheelKeepOnDeath", profile.wheelKeepOnDeath);
+		root.addProperty("wheelUndyingEnabled", profile.wheelUndyingEnabled);
+		long undyingLeftTicks = Math.max(0L, profile.wheelUndyingReadyTick - server.getTicks());
+		root.addProperty("wheelUndyingCooldownLeft", (int) Math.ceil(undyingLeftTicks / 20.0));
+		root.addProperty("totalWheelSteps", profile.totalWheelSteps);
+
+		JsonArray adaptArr = new JsonArray();
+		for (PlayerProfile.AdaptationEntry ae : profile.adaptations) {
+			JsonObject ao = new JsonObject();
+			ao.addProperty("key", ae.key);
+			ao.addProperty("category", ae.category);
+			ao.addProperty("label", ae.label);
+			ao.addProperty("turns", ae.turns);
+			ao.addProperty("needed", ae.needed);
+			ao.addProperty("tierIndex", ae.tierIndex);
+			String tierName = (ae.tierIndex >= 0 && ae.tierIndex < AdaptationFeature.TIER_NAMES.length)
+					? AdaptationFeature.TIER_NAMES[ae.tierIndex] : "Advanced";
+			ao.addProperty("tierName", tierName);
+			ao.addProperty("evoTurns", ae.evoTurns);
+			ao.addProperty("evoNeeded", ae.evoNeeded);
+			ao.addProperty("adapted", ae.adapted);
+			ao.addProperty("evolved", ae.evolved);
+			ao.addProperty("locked", ae.locked);
+			adaptArr.add(ao);
+		}
+		root.add("adaptations", adaptArr);
+
+		JsonArray atkAdaptArr = new JsonArray();
+		for (PlayerProfile.AttackAdaptEntry atk : profile.attackAdaptations) {
+			JsonObject ko = new JsonObject();
+			ko.addProperty("key", atk.key);
+			ko.addProperty("label", atk.label);
+			ko.addProperty("hits", atk.hits);
+			ko.addProperty("locked", atk.locked);
+			atkAdaptArr.add(ko);
+		}
+		root.add("attackAdaptations", atkAdaptArr);
 
 		return GSON.toJson(root);
 	}

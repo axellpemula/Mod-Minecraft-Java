@@ -35,13 +35,16 @@ public final class ProtectionHandler {
 	}
 
 	public static void register() {
-		// 1. Immortal Mode & Return by Death Active Rewind / Grace Shield
+		// 1. Immortal Mode, Return by Death Grace Shield & Wheel of Adaptation 100% Nullification
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
 			if (entity instanceof ServerPlayerEntity player) {
 				PlayerProfile profile = HardcoreStateManager.getProfile(player);
 				if (profile.immortal || ReturnByDeathFeature.isProtectedOrRewinding(player)) {
 					player.setFireTicks(0);
 					player.fallDistance = 0.0;
+					return false;
+				}
+				if (AdaptationFeature.shouldNullifyIncomingHit(player, source, amount)) {
 					return false;
 				}
 			}
@@ -52,7 +55,8 @@ public final class ProtectionHandler {
 		//    (A) Immortal / Active Rewind Grace
 		//    (B) Held Totem in Offhand or Mainhand (even when Auto-Totem is OFF -> let vanilla tryUseTotem pop it first!)
 		//    (C) Auto-Totem from anywhere in inventory (when Auto-Totem is ON)
-		//    (D) Return by Death (True 60s Chrono Rewind when no Totem could save the player!)
+		//    (D) Wheel of Adaptation Divine Undying Recovery (when Wheel is equipped & Undying is ready)
+		//    (E) Return by Death (True 60s Chrono Rewind when no Totem/Wheel saved the player!)
 		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
 			if (!(entity instanceof ServerPlayerEntity player)) {
 				return true;
@@ -92,11 +96,18 @@ public final class ProtectionHandler {
 				}
 			}
 
-			// Priority 3: Return by Death (Chrono Rewind to 1 minute ago!)
+			// Priority 3: Wheel of Adaptation Divine Undying Spin
+			if (AdaptationFeature.tryTriggerWheelUndying(player, source, amount)) {
+				return false;
+			}
+
+			// Priority 4: Return by Death (Chrono Rewind to 1 minute ago!)
 			if (profile.returnByDeath && ReturnByDeathFeature.tryTriggerReturnByDeath(player, source)) {
 				return false;
 			}
 
+			// Real player death -> apply Keep-on-Death / Drop-Wheel policy
+			AdaptationFeature.onRealPlayerDeath(player);
 			return true;
 		});
 

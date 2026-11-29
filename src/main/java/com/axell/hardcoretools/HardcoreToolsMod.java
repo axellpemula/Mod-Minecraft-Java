@@ -4,13 +4,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.axell.hardcoretools.command.HardcoreCommands;
+import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.ReturnByDeathFeature;
 import com.axell.hardcoretools.feature.SneakGrowHandler;
 import com.axell.hardcoretools.feature.TimeStopFeature;
 import com.axell.hardcoretools.feature.VeinMinerHandler;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
+import com.axell.hardcoretools.item.HardcoreItems;
 import com.axell.hardcoretools.network.HardcoreNetworking;
+import com.axell.hardcoretools.sound.HardcoreSounds;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.axell.hardcoretools.state.PlayerProfile;
 import com.axell.hardcoretools.worldgen.HardcoreWorldGen;
@@ -27,6 +30,8 @@ public class HardcoreToolsMod implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		HardcoreSounds.register();
+		HardcoreItems.register();
 		HardcoreNetworking.registerPayloads();
 		HardcoreNetworking.registerServerReceivers();
 		HardcoreWorldGen.register();
@@ -34,6 +39,7 @@ public class HardcoreToolsMod implements ModInitializer {
 
 		ProtectionHandler.register();
 		ReturnByDeathFeature.register();
+		AdaptationFeature.register();
 		VeinMinerHandler.register();
 		SneakGrowHandler.register();
 		WeaponDamageFeature.register();
@@ -53,6 +59,7 @@ public class HardcoreToolsMod implements ModInitializer {
 				}
 				HardcoreNetworking.sendSyncState(player, "", true);
 				TimeStopFeature.syncPlayerOnJoin(server, player);
+				AdaptationFeature.syncOnPlayerJoin(server, player);
 			});
 		});
 
@@ -60,6 +67,7 @@ public class HardcoreToolsMod implements ModInitializer {
 			ServerPlayerEntity player = handler.getPlayer();
 			TimeStopFeature.onPlayerDisconnect(server, player);
 			ReturnByDeathFeature.onPlayerDisconnect(server, player);
+			AdaptationFeature.onPlayerDisconnect(player.getUuid());
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
