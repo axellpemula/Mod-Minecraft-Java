@@ -44,7 +44,7 @@ public final class ActionDispatcher {
 	}
 
 	public static void handle(ServerPlayerEntity player, String action, String payloadJson) {
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server == null || !HardcoreStateManager.canUseTools(player)) {
 			HardcoreNetworking.sendSyncState(player, "Permission denied on this server.", false);
 			return;
@@ -332,7 +332,7 @@ public final class ActionDispatcher {
 			}
 			case "reset_all_catalog_weapons" -> {
 				WeaponDamageFeature.resetAllCatalogOverrides(server);
-				player.getServerWorld().playSound(null, player.getBlockPos(),
+				player.getEntityWorld().playSound(null, player.getBlockPos(),
 						SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.85F, 1.0F);
 				toast = "↺ All Weapon Overrides & Multiplier Reset to Vanilla";
 			}
@@ -505,7 +505,7 @@ public final class ActionDispatcher {
 					toast = "No damaged items found for '" + mode + "'.";
 					ok = false;
 				} else {
-					player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.85F, 1.15F);
+					player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.85F, 1.15F);
 					toast = "Repaired " + count + " item(s) to 100% durability!";
 				}
 			}
@@ -562,7 +562,7 @@ public final class ActionDispatcher {
 				} else {
 					int ticks = infinite ? StatusEffectInstance.INFINITE : Math.max(20, seconds * 20);
 					player.addStatusEffect(new StatusEffectInstance(entry, ticks, amplifier, false, true, true));
-					player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_SPLASH_POTION_BREAK, SoundCategory.PLAYERS, 0.8F, 1.2F);
+					player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_SPLASH_POTION_BREAK, SoundCategory.PLAYERS, 0.8F, 1.2F);
 					toast = "Applied " + id.getPath() + " " + EnchantFeature.toRoman(amplifier + 1) + (infinite ? " (∞)" : " (" + seconds + "s)");
 				}
 			}
@@ -596,7 +596,7 @@ public final class ActionDispatcher {
 						toast = "Reset XP to Level 0";
 					}
 				}
-				player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 1.2F);
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 1.2F);
 			}
 
 			// 10. Teleport & Locator
@@ -616,7 +616,7 @@ public final class ActionDispatcher {
 				toast = ok ? ("Teleported to " + name) : "Player not found.";
 			}
 			case "tp_coords" -> {
-				String dim = getStr(obj, "dimension", player.getServerWorld().getRegistryKey().getValue().toString());
+				String dim = getStr(obj, "dimension", player.getEntityWorld().getRegistryKey().getValue().toString());
 				double x = getDouble(obj, "x", player.getX());
 				double y = getDouble(obj, "y", player.getY());
 				double z = getDouble(obj, "z", player.getZ());
@@ -790,7 +790,7 @@ public final class ActionDispatcher {
 	}
 
 	public static String applyGameMode(ServerPlayerEntity player, String rawMode) {
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server == null || rawMode == null) {
 			return null;
 		}
@@ -800,7 +800,7 @@ public final class ActionDispatcher {
 		switch (mode) {
 			case "creative" -> {
 				player.changeGameMode(GameMode.CREATIVE);
-				player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.8F, 1.25F);
 				return "✦ GameMode: Creative";
 			}
@@ -809,7 +809,7 @@ public final class ActionDispatcher {
 				setWorldHardcore(server, false);
 				server.setDifficultyLocked(false);
 				player.changeGameMode(GameMode.SURVIVAL);
-				player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 1.15F);
 				if (wasHardcore) {
 					persistWorldProperties(server);
@@ -823,7 +823,7 @@ public final class ActionDispatcher {
 				server.setDifficulty(Difficulty.HARD, true);
 				server.setDifficultyLocked(true);
 				player.changeGameMode(GameMode.SURVIVAL);
-				player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.BLOCK_BEACON_ACTIVATE, SoundCategory.PLAYERS, 0.85F, 1.15F);
 				if (changedWorldFlag) {
 					persistWorldProperties(server);
@@ -833,13 +833,13 @@ public final class ActionDispatcher {
 			}
 			case "spectator" -> {
 				player.changeGameMode(GameMode.SPECTATOR);
-				player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.ENTITY_ENDERMAN_TELEPORT, SoundCategory.PLAYERS, 0.7F, 1.35F);
 				return "✦ GameMode: Spectator";
 			}
 			case "adventure" -> {
 				player.changeGameMode(GameMode.ADVENTURE);
-				player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 0.95F);
 				return "✦ GameMode: Adventure";
 			}

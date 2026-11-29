@@ -222,7 +222,7 @@ public final class UncraftFeature {
 	}
 
 	public static String executeUncraft(ServerPlayerEntity player, int slot, int requestedBatches, boolean splitBooks) {
-		ServerWorld world = player.getServerWorld();
+		ServerWorld world = player.getEntityWorld();
 		PlayerInventory inv = player.getInventory();
 		ItemStack ref = getSlotStack(inv, slot);
 		if (ref.isEmpty()) {

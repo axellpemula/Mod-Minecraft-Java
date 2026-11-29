@@ -82,7 +82,7 @@ public final class HardcoreStateManager {
 	}
 
 	public static synchronized PlayerProfile getProfile(ServerPlayerEntity player) {
-		WorldData data = get(player.getServerWorld().getServer());
+		WorldData data = get(player.getEntityWorld().getServer());
 		String uuid = player.getUuidAsString();
 		PlayerProfile profile = data.players.computeIfAbsent(uuid, k -> {
 			PlayerProfile created = new PlayerProfile();
@@ -99,7 +99,7 @@ public final class HardcoreStateManager {
 	}
 
 	public static synchronized boolean canUseTools(ServerPlayerEntity player) {
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server == null) return false;
 		if (server.isSingleplayer()
 				|| server.isHost(player.getPlayerConfigEntry())

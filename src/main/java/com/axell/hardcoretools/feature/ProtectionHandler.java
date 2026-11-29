@@ -74,7 +74,7 @@ public final class ProtectionHandler {
 			}
 
 			// Priority 2: Auto-Totem (searches entire inventory)
-			if (profile.autoTotem && (canUseTotemAgainstSource || player.getY() < player.getServerWorld().getBottomY() - 64)) {
+			if (profile.autoTotem && (canUseTotemAgainstSource || player.getY() < player.getEntityWorld().getBottomY() - 64)) {
 				ItemStack consumed = consumeOneTotem(player);
 				if (!consumed.isEmpty()) {
 					applyVanillaTotemPop(player, consumed);
@@ -125,7 +125,7 @@ public final class ProtectionHandler {
 					clearHarmfulEffects(player);
 				}
 				// Rescue from void if falling deep below world bottom
-				ServerWorld sw = player.getServerWorld();
+				ServerWorld sw = player.getEntityWorld();
 				if (player.getY() < sw.getBottomY() - 32) {
 					player.teleport(
 							sw,
@@ -191,7 +191,7 @@ public final class ProtectionHandler {
 		player.setFireTicks(0);
 		player.fallDistance = 0.0;
 
-		ServerWorld world = player.getServerWorld();
+		ServerWorld world = player.getEntityWorld();
 		world.sendEntityStatus(player, EntityStatuses.USE_TOTEM_OF_UNDYING);
 		world.playSound(
 				null,

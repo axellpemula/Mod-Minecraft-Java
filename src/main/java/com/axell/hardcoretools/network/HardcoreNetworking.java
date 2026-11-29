@@ -125,7 +125,7 @@ public final class HardcoreNetworking {
 	public static void registerServerReceivers() {
 		ServerPlayNetworking.registerGlobalReceiver(ActionC2SPayload.ID, (payload, context) -> {
 			ServerPlayerEntity player = context.player();
-			MinecraftServer server = player.getServerWorld().getServer();
+			MinecraftServer server = player.getEntityWorld().getServer();
 			if (server == null) return;
 			server.execute(() -> {
 				if ("request_open".equals(payload.action())) {
@@ -164,7 +164,7 @@ public final class HardcoreNetworking {
 	}
 
 	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		HardcoreStateManager.WorldData worldData = HardcoreStateManager.get(server);
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 
@@ -178,7 +178,7 @@ public final class HardcoreNetworking {
 		root.addProperty("xpTotal", player.totalExperience);
 		root.addProperty("health", player.getHealth());
 		root.addProperty("maxHealth", player.getMaxHealth());
-		root.addProperty("dimension", player.getServerWorld().getRegistryKey().getValue().toString());
+		root.addProperty("dimension", player.getEntityWorld().getRegistryKey().getValue().toString());
 		root.addProperty("posX", Math.round(player.getX() * 10.0) / 10.0);
 		root.addProperty("posY", Math.round(player.getY() * 10.0) / 10.0);
 		root.addProperty("posZ", Math.round(player.getZ() * 10.0) / 10.0);

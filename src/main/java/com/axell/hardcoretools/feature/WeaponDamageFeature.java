@@ -247,7 +247,7 @@ public final class WeaponDamageFeature {
 		});
 
 		player.getInventory().markDirty();
-		player.getServerWorld().playSound(
+		player.getEntityWorld().playSound(
 				null, player.getBlockPos(),
 				SoundEvents.BLOCK_SMITHING_TABLE_USE, SoundCategory.PLAYERS, 0.85F, 1.15F
 		);
@@ -261,13 +261,13 @@ public final class WeaponDamageFeature {
 		stripWeaponTags(stack);
 		stack.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, getBasePrototypeModifiers(stack.getItem()));
 
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server != null) {
 			syncSingleStackWithCatalog(stack, HardcoreStateManager.get(server));
 		}
 
 		player.getInventory().markDirty();
-		player.getServerWorld().playSound(
+		player.getEntityWorld().playSound(
 				null, player.getBlockPos(),
 				SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.8F, 1.1F
 		);
@@ -413,7 +413,7 @@ public final class WeaponDamageFeature {
 		if (TimeStopFeature.isFlushingDeferredDamage()) {
 			return amount;
 		}
-		MinecraftServer server = attacker.getServerWorld().getServer();
+		MinecraftServer server = attacker.getEntityWorld().getServer();
 		if (server == null) return amount;
 
 		HardcoreStateManager.WorldData worldData = HardcoreStateManager.get(server);
@@ -535,7 +535,7 @@ public final class WeaponDamageFeature {
 
 	public static List<BagWeaponEntry> collectBagWeapons(ServerPlayerEntity player) {
 		PlayerInventory inv = player.getInventory();
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		HardcoreStateManager.WorldData worldData = server != null
 				? HardcoreStateManager.get(server)
 				: null;

@@ -362,7 +362,7 @@ public final class CombatAimFeature {
 	 * Server-side validated Silent Aim melee strike.
 	 */
 	public static boolean executeSilentMeleeStrike(ServerPlayerEntity player, int suggestedEntityId) {
-		if (player == null || player.getServerWorld().getServer() == null || !HardcoreStateManager.canUseTools(player)) {
+		if (player == null || player.getEntityWorld().getServer() == null || !HardcoreStateManager.canUseTools(player)) {
 			return false;
 		}
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
@@ -379,7 +379,7 @@ public final class CombatAimFeature {
 		LivingEntity resolved = null;
 
 		if (suggestedEntityId >= 0) {
-			Entity cand = player.getServerWorld().getEntityById(suggestedEntityId);
+			Entity cand = player.getEntityWorld().getEntityById(suggestedEntityId);
 			if (cand instanceof LivingEntity liv && isAllowedTarget(player, liv, cfg)) {
 				Box box = liv.getBoundingBox().expand(liv.getTargetingMargin());
 				double dist = Math.sqrt(box.squaredMagnitude(player.getEyePos()));
@@ -418,7 +418,7 @@ public final class CombatAimFeature {
 	 * Server-side Silent Aim projectile steering for Bow, Crossbow (arrows & rockets), and Thrown Trident.
 	 */
 	public static Vec3d computeSilentProjectileVelocity(ServerPlayerEntity shooter, ProjectileEntity projectile, double speed) {
-		if (shooter == null || shooter.getServerWorld().getServer() == null || projectile == null || speed <= 0.05) {
+		if (shooter == null || shooter.getEntityWorld().getServer() == null || projectile == null || speed <= 0.05) {
 			return null;
 		}
 		if (!(projectile instanceof PersistentProjectileEntity) && !(projectile instanceof FireworkRocketEntity)) {

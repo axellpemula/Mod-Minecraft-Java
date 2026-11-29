@@ -86,7 +86,7 @@ public final class EnchantFeature {
 	}
 
 	private static Registry<Enchantment> getEnchantmentRegistry(ServerPlayerEntity player) {
-		return player.getServerWorld().getServer().getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
+		return player.getEntityWorld().getServer().getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
 	}
 
 	public static boolean isTargetCandidate(Registry<Enchantment> registry, ItemStack stack) {
@@ -294,7 +294,7 @@ public final class EnchantFeature {
 		if (entry == null) return false;
 
 		EnchantmentHelper.apply(target, builder -> builder.set(entry, 0));
-		player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.9F, 1.1F);
+		player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.9F, 1.1F);
 		return true;
 	}
 
@@ -307,7 +307,7 @@ public final class EnchantFeature {
 		} else {
 			target.set(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
 		}
-		player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 1.0F, 1.0F);
+		player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 1.0F, 1.0F);
 		return true;
 	}
 
@@ -336,7 +336,7 @@ public final class EnchantFeature {
 	}
 
 	private static void playEnchantSound(ServerPlayerEntity player) {
-		player.getServerWorld().playSound(
+		player.getEntityWorld().playSound(
 				null,
 				player.getX(),
 				player.getY(),

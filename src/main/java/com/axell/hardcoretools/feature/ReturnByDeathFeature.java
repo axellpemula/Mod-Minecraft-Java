@@ -275,13 +275,13 @@ public final class ReturnByDeathFeature {
 			return true;
 		}
 		PlayerHistory hist = PLAYER_HISTORIES.get(player.getUuid());
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		return hist != null && server != null && server.getTicks() < hist.graceUntilTick;
 	}
 
 	public static void captureImmediateBaseline(ServerPlayerEntity player) {
 		if (player == null || !player.isAlive()) return;
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server == null) return;
 		long tick = server.getTicks();
 		PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUuid(), k -> new PlayerHistory());
@@ -449,7 +449,7 @@ public final class ReturnByDeathFeature {
 		if (player == null) {
 			return false;
 		}
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server == null) {
 			return false;
 		}
@@ -493,7 +493,7 @@ public final class ReturnByDeathFeature {
 		long actualTargetTick = chosenCheckpoint.tick;
 		double rewoundSec = Math.max(0.5D, Math.round(((nowTick - actualTargetTick) / 20.0D) * 10.0D) / 10.0D);
 
-		ServerWorld deathWorld = player.getServerWorld();
+		ServerWorld deathWorld = player.getEntityWorld();
 		double deathX = player.getX();
 		double deathY = player.getY();
 		double deathZ = player.getZ();
@@ -670,7 +670,7 @@ public final class ReturnByDeathFeature {
 		if (elapsed >= ACT1_TICKS + 30 && elapsed < ACT1_TICKS + 58) {
 			double pullProgress = (elapsed - (ACT1_TICKS + 30)) / 28.0D;
 			double pullFactor = 0.24D + pullProgress * 0.50D;
-			boolean sameDim = player != null && player.getServerWorld().getRegistryKey().equals(session.deathDimension);
+			boolean sameDim = player != null && player.getEntityWorld().getRegistryKey().equals(session.deathDimension);
 			double targetX = sameDim ? player.getX() : session.deathX;
 			double targetY = (sameDim ? player.getY() : session.deathY) + 0.78D;
 			double targetZ = sameDim ? player.getZ() : session.deathZ;
@@ -838,14 +838,14 @@ public final class ReturnByDeathFeature {
 				player.knockedBack = true;
 				player.setNoGravity(true);
 				player.fallDistance = 0.0;
-				if (session.deathDimension.equals(player.getServerWorld().getRegistryKey())) {
+				if (session.deathDimension.equals(player.getEntityWorld().getRegistryKey())) {
 					player.setPosition(session.deathX, session.deathY, session.deathZ);
 				}
 				player.setPose(EntityPose.SWIMMING);
 				player.setPitch(Math.max(-18.0F, Math.min(18.0F, session.deathPitch)));
 				player.hurtTime = elapsed < 14L ? 10 : 0;
-				if (elapsed >= 16L && elapsed % 8L == 0L && session.deathDimension.equals(player.getServerWorld().getRegistryKey())) {
-					ServerWorld dw = player.getServerWorld();
+				if (elapsed >= 16L && elapsed % 8L == 0L && session.deathDimension.equals(player.getEntityWorld().getRegistryKey())) {
+					ServerWorld dw = player.getEntityWorld();
 					dw.spawnParticles(ParticleTypes.REVERSE_PORTAL, session.deathX, session.deathY + 0.25D, session.deathZ,
 							3, 0.32D, 0.12D, 0.32D, 0.015D);
 					if (elapsed % 16L == 0L) {
@@ -889,7 +889,7 @@ public final class ReturnByDeathFeature {
 
 				TrajectorySample sample = sampleReversePath(session.reversePath, currentVirtualTick);
 				if (sample != null) {
-					boolean crossDim = !player.getServerWorld().getRegistryKey().equals(sample.dimension);
+					boolean crossDim = !player.getEntityWorld().getRegistryKey().equals(sample.dimension);
 					if (crossDim || elapsed % 8L == 0L) {
 						ServerWorld destWorld = server.getWorld(sample.dimension);
 						if (destWorld != null) {
@@ -965,7 +965,7 @@ public final class ReturnByDeathFeature {
 						}
 					}
 				}
-				if (particlesSpawned < 16 && w == player.getServerWorld()) {
+				if (particlesSpawned < 16 && w == player.getEntityWorld()) {
 					particlesSpawned++;
 					w.spawnParticles(
 							ParticleTypes.REVERSE_PORTAL,
@@ -1008,7 +1008,7 @@ public final class ReturnByDeathFeature {
 				}
 			}
 
-			ServerWorld pw = player.getServerWorld();
+			ServerWorld pw = player.getEntityWorld();
 			long serverNow = server.getTicks();
 			Box area = player.getBoundingBox().expand(72.0D);
 			for (Entity ent : pw.getOtherEntities(player, area, e -> e != null && !(e instanceof PlayerEntity) && !(e instanceof EnderDragonPart))) {
@@ -1164,11 +1164,11 @@ public final class ReturnByDeathFeature {
 	}
 
 	private static void recordTrajectorySample(ServerPlayerEntity player, PlayerHistory hist, long tick) {
-		ServerWorld overworld = player.getServerWorld().getServer().getOverworld();
+		ServerWorld overworld = player.getEntityWorld().getServer().getOverworld();
 		long sky = overworld != null ? overworld.getTimeOfDay() : 0L;
 		hist.trajectory.addLast(new TrajectorySample(
 				tick,
-				player.getServerWorld().getRegistryKey(),
+				player.getEntityWorld().getRegistryKey(),
 				player.getX(),
 				player.getY(),
 				player.getZ(),
@@ -1198,7 +1198,7 @@ public final class ReturnByDeathFeature {
 			effectsCopy.add(new StatusEffectInstance(inst));
 		}
 
-		ServerWorld overworld = player.getServerWorld().getServer().getOverworld();
+		ServerWorld overworld = player.getEntityWorld().getServer().getOverworld();
 		long sky = overworld != null ? overworld.getTimeOfDay() : 0L;
 		boolean rain = overworld != null && overworld.isRaining();
 		boolean thunder = overworld != null && overworld.isThundering();
@@ -1206,7 +1206,7 @@ public final class ReturnByDeathFeature {
 
 		hist.checkpoints.addLast(new StateCheckpoint(
 				tick,
-				player.getServerWorld().getRegistryKey(),
+				player.getEntityWorld().getRegistryKey(),
 				player.getX(),
 				player.getY(),
 				player.getZ(),
@@ -1233,7 +1233,7 @@ public final class ReturnByDeathFeature {
 
 	private static void recordNearbyEntities(List<ServerPlayerEntity> observers, long tick) {
 		for (ServerPlayerEntity player : observers) {
-			ServerWorld w = player.getServerWorld();
+			ServerWorld w = player.getEntityWorld();
 			Box box = player.getBoundingBox().expand(ENTITY_TRACK_RADIUS);
 			for (LivingEntity le : w.getEntitiesByClass(LivingEntity.class, box, e -> e != null && e.isAlive() && !(e instanceof PlayerEntity))) {
 				LAST_KNOWN_ENTITY_HP.put(le.getUuid(), le.getHealth());
@@ -1278,7 +1278,7 @@ public final class ReturnByDeathFeature {
 	}
 
 	private static void freezeNearbyHostiles(ServerPlayerEntity player, double radius) {
-		ServerWorld w = player.getServerWorld();
+		ServerWorld w = player.getEntityWorld();
 		Box box = player.getBoundingBox().expand(radius);
 		for (MobEntity mob : w.getEntitiesByClass(MobEntity.class, box, Entity::isAlive)) {
 			mob.getNavigation().stop();

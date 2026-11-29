@@ -147,7 +147,7 @@ public final class HardcoreCommands {
 		}
 		WeaponDamageFeature.WeaponStats cur = WeaponDamageFeature.readCurrentStackStats(
 				held,
-				HardcoreStateManager.get(player.getServerWorld().getServer())
+				HardcoreStateManager.get(player.getEntityWorld().getServer())
 		);
 		double spd = speedOverride != null ? speedOverride : cur.speed();
 		WeaponDamageFeature.applyCustomStatsToSlot(player, slot, amount, spd);

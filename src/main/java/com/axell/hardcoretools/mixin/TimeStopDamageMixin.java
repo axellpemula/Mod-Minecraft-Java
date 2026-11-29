@@ -31,7 +31,7 @@ public abstract class TimeStopDamageMixin {
 			self.hurtTime = 0;
 			return;
 		}
-		if (TimeStopFeature.deferDamage(self, source, amount)) {
+		if (TimeStopFeature.deferDamage(world, self, source, amount)) {
 			cir.setReturnValue(true);
 		}
 	}

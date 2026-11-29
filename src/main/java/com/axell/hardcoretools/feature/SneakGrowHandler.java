@@ -55,7 +55,7 @@ public final class SneakGrowHandler {
 				continue;
 			}
 
-			pulseSneakGrow(player.getServerWorld(), player, profile);
+			pulseSneakGrow(player.getEntityWorld(), player, profile);
 		}
 	}
 

@@ -85,10 +85,10 @@ public final class TimeStopFeature {
 	}
 
 	public static void toggleTimeStopFromKeybind(ServerPlayerEntity player) {
-		if (player == null || player.getServerWorld().getServer() == null) {
+		if (player == null || player.getEntityWorld().getServer() == null) {
 			return;
 		}
-		MinecraftServer server = player.getServerWorld().getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 		if (!profile.timeStopEnabled) {
 			if (timeStopped) {

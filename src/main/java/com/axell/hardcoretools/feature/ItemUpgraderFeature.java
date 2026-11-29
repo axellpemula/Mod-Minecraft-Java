@@ -502,7 +502,7 @@ public final class ItemUpgraderFeature {
 		consumeFromBag(inv, slotIndex, sample, amount);
 		player.playerScreenHandler.sendContentUpdates();
 
-		ServerWorld world = player.getServerWorld();
+		ServerWorld world = player.getEntityWorld();
 		boolean won;
 		double displayRoll;
 		if (guaranteedByPity) {
