@@ -62,6 +62,19 @@ public final class GuiVectorRenderer {
 					.build()
 	);
 
+	public static final RenderPipeline TIMESTOP_WARP = RenderPipelines.register(
+			RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET)
+					.withLocation(Identifier.of(HardcoreToolsMod.MOD_ID, "pipeline/timestop_warp"))
+					.withVertexShader(Identifier.of(HardcoreToolsMod.MOD_ID, "core/timestop_warp"))
+					.withFragmentShader(Identifier.of(HardcoreToolsMod.MOD_ID, "core/timestop_warp"))
+					.withVertexFormat(VertexFormats.POSITION_TEXTURE_COLOR, VertexFormat.DrawMode.QUADS)
+					.withBlend(BlendFunction.TRANSLUCENT)
+					.withCull(false)
+					.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+					.withDepthWrite(false)
+					.build()
+	);
+
 	private GuiVectorRenderer() {
 	}
 
