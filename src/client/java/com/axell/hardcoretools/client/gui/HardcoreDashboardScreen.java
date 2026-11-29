@@ -3347,7 +3347,7 @@ public class HardcoreDashboardScreen extends Screen {
 		int localId = (mc.player != null) ? mc.player.getId() : -1;
 		WheelClientController.ComputedPose pose = (localId >= 0)
 				? WheelClientController.computePose(localId)
-				: new WheelClientController.ComputedPose(s.wheelEquipped, s.adaptationMode, 0, 0, 0, 0, 0);
+				: new WheelClientController.ComputedPose(s.wheelEquipped, s.adaptationMode, 0, 0, 0, 0, 0, 1.0F);
 
 		// 1. Hero Head Sub-Slot & Wheel Status Card
 		int heroH = 44;
