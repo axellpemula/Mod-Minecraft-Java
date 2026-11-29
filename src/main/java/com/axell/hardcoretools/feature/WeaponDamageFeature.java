@@ -26,13 +26,12 @@ import net.minecraft.item.HoeItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.MaceItem;
-import net.minecraft.item.PickaxeItem;
 import net.minecraft.item.RangedWeaponItem;
 import net.minecraft.item.ShovelItem;
-import net.minecraft.item.SwordItem;
 import net.minecraft.item.TridentItem;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
@@ -102,12 +101,14 @@ public final class WeaponDamageFeature {
 	}
 
 	public static String classifyWeaponCategory(Item item) {
-		if (item instanceof SwordItem) return "sword";
-		if (item instanceof AxeItem || item instanceof MaceItem) return "axe_mace";
+		ItemStack sample = item.getDefaultStack();
+		if (sample.isIn(ItemTags.SWORDS)) return "sword";
+		if (item instanceof AxeItem || item instanceof MaceItem || sample.isIn(ItemTags.AXES)) return "axe_mace";
 		if (item instanceof BowItem || item instanceof CrossbowItem || item instanceof RangedWeaponItem || item instanceof TridentItem) {
 			return "ranged";
 		}
-		if (item instanceof PickaxeItem || item instanceof ShovelItem || item instanceof HoeItem) {
+		if (sample.isIn(ItemTags.PICKAXES) || sample.isIn(ItemTags.SHOVELS) || sample.isIn(ItemTags.HOES)
+				|| item instanceof ShovelItem || item instanceof HoeItem) {
 			return "tool";
 		}
 		WeaponStats proto = getPrototypeStats(item);
@@ -140,10 +141,10 @@ public final class WeaponDamageFeature {
 		double[] acc = new double[] { 1.0, 4.0, 0.0 };
 		AttributeModifiersComponent comp = getBasePrototypeModifiers(item);
 		comp.applyModifiers(EquipmentSlot.MAINHAND, (attr, mod) -> {
-			if (attr.equals(EntityAttributes.GENERIC_ATTACK_DAMAGE)) {
+			if (attr.equals(EntityAttributes.ATTACK_DAMAGE)) {
 				acc[0] += mod.value();
 				acc[2] = 1.0;
-			} else if (attr.equals(EntityAttributes.GENERIC_ATTACK_SPEED)) {
+			} else if (attr.equals(EntityAttributes.ATTACK_SPEED)) {
 				acc[1] += mod.value();
 			}
 		});
@@ -160,8 +161,8 @@ public final class WeaponDamageFeature {
 		WeaponStats proto = getPrototypeStats(item);
 		if (isCustomItemWeapon(stack)) {
 			NbtCompound nbt = stack.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt();
-			double dmg = nbt.contains(NBT_CUSTOM_DMG) ? nbt.getDouble(NBT_CUSTOM_DMG) : proto.damage();
-			double spd = nbt.contains(NBT_CUSTOM_SPD) ? nbt.getDouble(NBT_CUSTOM_SPD) : proto.speed();
+			double dmg = nbt.getDouble(NBT_CUSTOM_DMG, proto.damage());
+			double spd = nbt.getDouble(NBT_CUSTOM_SPD, proto.speed());
 			return new WeaponStats(clampDamage(dmg), clampSpeed(spd), true);
 		}
 		String id = Registries.ITEM.getId(item).toString();
@@ -180,10 +181,10 @@ public final class WeaponDamageFeature {
 		double[] acc = new double[] { 1.0, 4.0, 0.0 };
 		AttributeModifiersComponent comp = stack.getOrDefault(DataComponentTypes.ATTRIBUTE_MODIFIERS, AttributeModifiersComponent.DEFAULT);
 		comp.applyModifiers(EquipmentSlot.MAINHAND, (attr, mod) -> {
-			if (attr.equals(EntityAttributes.GENERIC_ATTACK_DAMAGE)) {
+			if (attr.equals(EntityAttributes.ATTACK_DAMAGE)) {
 				acc[0] += mod.value();
 				acc[2] = 1.0;
-			} else if (attr.equals(EntityAttributes.GENERIC_ATTACK_SPEED)) {
+			} else if (attr.equals(EntityAttributes.ATTACK_SPEED)) {
 				acc[1] += mod.value();
 			}
 		});
@@ -195,20 +196,20 @@ public final class WeaponDamageFeature {
 	public static boolean isCustomItemWeapon(ItemStack stack) {
 		if (stack == null || stack.isEmpty()) return false;
 		NbtComponent custom = stack.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT);
-		return !custom.isEmpty() && custom.copyNbt().getBoolean(NBT_CUSTOM_ITEM);
+		return !custom.isEmpty() && custom.copyNbt().getBoolean(NBT_CUSTOM_ITEM, false);
 	}
 
 	private static boolean isCatalogSyncedStack(ItemStack stack) {
 		if (stack == null || stack.isEmpty()) return false;
 		NbtComponent custom = stack.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT);
-		return !custom.isEmpty() && custom.copyNbt().getBoolean(NBT_CATALOG_SYNCED);
+		return !custom.isEmpty() && custom.copyNbt().getBoolean(NBT_CATALOG_SYNCED, false);
 	}
 
 	private static void writeWeaponModifiers(ItemStack stack, double targetDamage, double targetSpeed) {
 		AttributeModifiersComponent base = getBasePrototypeModifiers(stack.getItem());
 		AttributeModifiersComponent updated = base
 				.with(
-						EntityAttributes.GENERIC_ATTACK_DAMAGE,
+						EntityAttributes.ATTACK_DAMAGE,
 						new EntityAttributeModifier(
 								Item.BASE_ATTACK_DAMAGE_MODIFIER_ID,
 								targetDamage - 1.0,
@@ -217,7 +218,7 @@ public final class WeaponDamageFeature {
 						AttributeModifierSlot.MAINHAND
 				)
 				.with(
-						EntityAttributes.GENERIC_ATTACK_SPEED,
+						EntityAttributes.ATTACK_SPEED,
 						new EntityAttributeModifier(
 								Item.BASE_ATTACK_SPEED_MODIFIER_ID,
 								targetSpeed - 4.0,
@@ -246,7 +247,7 @@ public final class WeaponDamageFeature {
 		});
 
 		player.getInventory().markDirty();
-		player.getWorld().playSound(
+		player.getServerWorld().playSound(
 				null, player.getBlockPos(),
 				SoundEvents.BLOCK_SMITHING_TABLE_USE, SoundCategory.PLAYERS, 0.85F, 1.15F
 		);
@@ -260,13 +261,13 @@ public final class WeaponDamageFeature {
 		stripWeaponTags(stack);
 		stack.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, getBasePrototypeModifiers(stack.getItem()));
 
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = player.getServerWorld().getServer();
 		if (server != null) {
 			syncSingleStackWithCatalog(stack, HardcoreStateManager.get(server));
 		}
 
 		player.getInventory().markDirty();
-		player.getWorld().playSound(
+		player.getServerWorld().playSound(
 				null, player.getBlockPos(),
 				SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.8F, 1.1F
 		);
@@ -353,11 +354,12 @@ public final class WeaponDamageFeature {
 		if (player == null || worldData == null) return;
 		PlayerInventory inv = player.getInventory();
 		boolean changed = false;
-		for (ItemStack s : inv.main) {
+		for (ItemStack s : inv.getMainStacks()) {
 			if (syncSingleStackWithCatalog(s, worldData)) changed = true;
 		}
-		for (ItemStack s : inv.offHand) {
-			if (syncSingleStackWithCatalog(s, worldData)) changed = true;
+		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
+		if (syncSingleStackWithCatalog(off, worldData)) {
+			changed = true;
 		}
 		if (changed) {
 			inv.markDirty();
@@ -388,8 +390,8 @@ public final class WeaponDamageFeature {
 
 		if (isCatalogSyncedStack(stack)) {
 			NbtCompound cur = stack.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt();
-			double prevDmg = cur.getDouble(NBT_CATALOG_DMG);
-			double prevSpd = cur.getDouble(NBT_CATALOG_SPD);
+			double prevDmg = cur.getDouble(NBT_CATALOG_DMG, 0.0);
+			double prevSpd = cur.getDouble(NBT_CATALOG_SPD, 0.0);
 			if (Math.abs(prevDmg - targetDmg) < 1e-4 && Math.abs(prevSpd - targetSpd) < 1e-4) {
 				return false;
 			}
@@ -404,13 +406,6 @@ public final class WeaponDamageFeature {
 		return true;
 	}
 
-	/**
-	 * Live damage modifier invoked from LivingEntity#damage when a ServerPlayerEntity attacks.
-	 * Handles:
-	 *  - Ranged projectiles (Bow, Crossbow, Firework Crossbow, Thrown Trident) for both Per-Item and Catalog overrides
-	 *  - First-tick unsynced melee weapons when a Catalog override is active
-	 *  - Global Weapon Multiplier
-	 */
 	public static float modifyPlayerAttackDamage(ServerPlayerEntity attacker, LivingEntity target, DamageSource source, float amount) {
 		if (attacker == null || target == null || source == null || amount <= 0.0F) {
 			return amount;
@@ -418,7 +413,7 @@ public final class WeaponDamageFeature {
 		if (TimeStopFeature.isFlushingDeferredDamage()) {
 			return amount;
 		}
-		MinecraftServer server = attacker.getServer();
+		MinecraftServer server = attacker.getServerWorld().getServer();
 		if (server == null) return amount;
 
 		HardcoreStateManager.WorldData worldData = HardcoreStateManager.get(server);
@@ -443,7 +438,7 @@ public final class WeaponDamageFeature {
 			if (isCustomItemWeapon(weapon)) {
 				NbtCompound nbt = weapon.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt();
 				if (nbt.contains(NBT_CUSTOM_DMG)) {
-					desiredDmg = clampDamage(nbt.getDouble(NBT_CUSTOM_DMG));
+					desiredDmg = clampDamage(nbt.getDouble(NBT_CUSTOM_DMG, proto.damage()));
 				}
 			} else if (worldData.weaponStudioEnabled && worldData.weaponDamageOverrides.containsKey(itemId)) {
 				desiredDmg = clampDamage(worldData.weaponDamageOverrides.get(itemId));
@@ -526,30 +521,33 @@ public final class WeaponDamageFeature {
 		String path = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
 		if (path.startsWith("wooden_")) return 0;
 		if (path.startsWith("stone_")) return 1;
-		if (path.startsWith("golden_")) return 2;
-		if (path.startsWith("iron_")) return 3;
-		if (path.startsWith("diamond_")) return 4;
-		if (path.startsWith("netherite_")) return 5;
-		if (path.equals("mace")) return 6;
-		if (path.equals("trident")) return 7;
-		if (path.equals("bow")) return 8;
-		if (path.equals("crossbow")) return 9;
+		if (path.startsWith("copper_")) return 2;
+		if (path.startsWith("golden_")) return 3;
+		if (path.startsWith("iron_")) return 4;
+		if (path.startsWith("diamond_")) return 5;
+		if (path.startsWith("netherite_")) return 6;
+		if (path.equals("mace")) return 7;
+		if (path.equals("trident")) return 8;
+		if (path.equals("bow")) return 9;
+		if (path.equals("crossbow")) return 10;
 		return 20;
 	}
 
 	public static List<BagWeaponEntry> collectBagWeapons(ServerPlayerEntity player) {
 		PlayerInventory inv = player.getInventory();
-		HardcoreStateManager.WorldData worldData = player.getServer() != null
-				? HardcoreStateManager.get(player.getServer())
+		MinecraftServer server = player.getServerWorld().getServer();
+		HardcoreStateManager.WorldData worldData = server != null
+				? HardcoreStateManager.get(server)
 				: null;
 		List<BagWeaponEntry> out = new ArrayList<>();
 
+		int selected = inv.getSelectedSlot();
 		int[] ordered = new int[37];
 		int idx = 0;
-		ordered[idx++] = inv.selectedSlot;
-		ordered[idx++] = 40; // Offhand
+		ordered[idx++] = selected;
+		ordered[idx++] = PlayerInventory.OFF_HAND_SLOT;
 		for (int i = 0; i < 9; i++) {
-			if (i != inv.selectedSlot) ordered[idx++] = i;
+			if (i != selected) ordered[idx++] = i;
 		}
 		for (int i = 9; i < 36; i++) {
 			ordered[idx++] = i;
@@ -558,7 +556,7 @@ public final class WeaponDamageFeature {
 		for (int slot : ordered) {
 			ItemStack stack = EnchantFeature.getStackAtSlot(player, slot);
 			if (stack.isEmpty()) continue;
-			boolean isMainhand = (slot == inv.selectedSlot);
+			boolean isMainhand = (slot == selected);
 			boolean isWeapon = isCatalogWeapon(stack.getItem()) || isCustomItemWeapon(stack);
 			if (!isWeapon && !isMainhand) continue;
 

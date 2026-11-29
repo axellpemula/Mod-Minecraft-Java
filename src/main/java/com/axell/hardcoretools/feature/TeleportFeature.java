@@ -55,6 +55,15 @@ public final class TeleportFeature {
 	private TeleportFeature() {
 	}
 
+	private static MinecraftServer getServer(ServerPlayerEntity player) {
+		return player.getServerWorld().getServer();
+	}
+
+	private static void teleportPlayer(ServerPlayerEntity player, ServerWorld world, double x, double y, double z, float yaw, float pitch) {
+		player.fallDistance = 0.0;
+		player.teleport(world, x, y, z, Set.of(), yaw, pitch, false);
+	}
+
 	public static void recordBackLocation(ServerPlayerEntity player, String label) {
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 		String dim = player.getServerWorld().getRegistryKey().getValue().toString();
@@ -69,7 +78,7 @@ public final class TeleportFeature {
 				player.getPitch(),
 				0xFFFFBC3B
 		);
-		HardcoreStateManager.save(player.getServer());
+		HardcoreStateManager.save(getServer(player));
 	}
 
 	public static WaypointEntry teleportBack(ServerPlayerEntity player) {
@@ -78,7 +87,8 @@ public final class TeleportFeature {
 		if (target == null) {
 			return null;
 		}
-		ServerWorld targetWorld = resolveWorld(player.getServer(), target.dimension);
+		MinecraftServer server = getServer(player);
+		ServerWorld targetWorld = resolveWorld(server, target.dimension);
 		if (targetWorld == null) {
 			return null;
 		}
@@ -97,24 +107,23 @@ public final class TeleportFeature {
 				0xFFFFBC3B
 		);
 		profile.lastTeleportOrigin = previousCurrent;
-		HardcoreStateManager.save(player.getServer());
+		HardcoreStateManager.save(server);
 
-		player.fallDistance = 0.0F;
-		player.teleport(targetWorld, target.x, target.y, target.z, target.yaw, target.pitch);
+		teleportPlayer(player, targetWorld, target.x, target.y, target.z, target.yaw, target.pitch);
 		playTeleportSound(player);
 		return target;
 	}
 
 	public static String teleportToPlayer(ServerPlayerEntity player, String targetName) {
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = getServer(player);
 		if (server == null) return null;
 		ServerPlayerEntity target = server.getPlayerManager().getPlayer(targetName);
 		if (target == null) {
 			return null;
 		}
 		recordBackLocation(player, "Before TP to " + target.getName().getString());
-		player.fallDistance = 0.0F;
-		player.teleport(
+		teleportPlayer(
+				player,
 				target.getServerWorld(),
 				target.getX(),
 				target.getY(),
@@ -127,13 +136,12 @@ public final class TeleportFeature {
 	}
 
 	public static boolean teleportToCoords(ServerPlayerEntity player, String dimensionId, double x, double y, double z) {
-		ServerWorld targetWorld = resolveWorld(player.getServer(), dimensionId);
+		ServerWorld targetWorld = resolveWorld(getServer(player), dimensionId);
 		if (targetWorld == null) {
 			targetWorld = player.getServerWorld();
 		}
 		recordBackLocation(player, "Before Coords TP");
-		player.fallDistance = 0.0F;
-		player.teleport(targetWorld, x, y, z, player.getYaw(), player.getPitch());
+		teleportPlayer(player, targetWorld, x, y, z, player.getYaw(), player.getPitch());
 		playTeleportSound(player);
 		return true;
 	}
@@ -159,8 +167,7 @@ public final class TeleportFeature {
 		BlockPos safePos = findSafeLandingPos(targetWorld, foundPos.getX(), foundPos.getZ());
 		if (autoTeleport) {
 			recordBackLocation(player, "Before " + id.getPath());
-			player.fallDistance = 0.0F;
-			player.teleport(targetWorld, safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, player.getYaw(), player.getPitch());
+			teleportPlayer(player, targetWorld, safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, player.getYaw(), player.getPitch());
 			playTeleportSound(player);
 		}
 		return safePos;
@@ -171,7 +178,7 @@ public final class TeleportFeature {
 		if (id == null) return null;
 
 		ServerWorld targetWorld = pickDimensionForStructure(player, id.getPath());
-		Registry<Structure> structureRegistry = player.getServer().getRegistryManager().get(RegistryKeys.STRUCTURE);
+		Registry<Structure> structureRegistry = getServer(player).getRegistryManager().getOrThrow(RegistryKeys.STRUCTURE);
 		RegistryEntry.Reference<Structure> entry = structureRegistry.getEntry(id).orElse(null);
 		if (entry == null) {
 			return null;
@@ -204,8 +211,7 @@ public final class TeleportFeature {
 					targetPitch = 8.0F;
 				}
 			}
-			player.fallDistance = 0.0F;
-			player.teleport(targetWorld, safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, targetYaw, targetPitch);
+			teleportPlayer(player, targetWorld, safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, targetYaw, targetPitch);
 			playTeleportSound(player);
 		}
 		return safePos;
@@ -214,21 +220,6 @@ public final class TeleportFeature {
 	private record StructureLanding(BlockPos feetPos, BlockPos focalPos) {
 	}
 
-	/**
-	 * Pinpoint Core Structure Landing:
-	 * Inspects StructurePieces by piece type ID & signature core blocks so teleporting to a structure
-	 * lands the player directly in front of its heart:
-	 *  - Stronghold      -> End Portal Room (END_PORTAL_FRAME)
-	 *  - End City        -> End Ship Elytra Cabin (BREWING_STAND) or Treasure Room (ENDER_CHEST / CHEST)
-	 *  - Trial Chambers  -> Vault / Ominous Vault Room (VAULT / TRIAL_SPAWNER)
-	 *  - Ancient City    -> Central Warden Portal & Altar Chests (REINFORCED_DEEPSLATE)
-	 *  - Nether Fortress -> Blaze Spawner Platform (SPAWNER) or Nether Wart Stairs (NETHER_WART)
-	 *  - Bastion Remnant -> Treasure Gold Room (GOLD_BLOCK / CHEST)
-	 *  - Villages        -> Town Bell Meeting Point (BELL)
-	 *  - Igloo           -> Secret Underground Lab (BREWING_STAND) if present, else cabin
-	 *  - Desert/Jungle   -> Treasure Chamber (trap-safe, avoids pressure plates & tripwire!)
-	 *  - Buried Treasure -> Exact X/Z block directly above the buried Chest!
-	 */
 	private static StructureLanding findSmartStructureLanding(ServerWorld world, Structure structure, String path, BlockPos locatedPos) {
 		Chunk originChunk = world.getChunk(locatedPos.getX() >> 4, locatedPos.getZ() >> 4);
 		StructureStart start = originChunk.getStructureStarts().get(structure);
@@ -241,7 +232,7 @@ public final class TeleportFeature {
 			BlockBox treasureArea = (start != null && start.hasChildren())
 					? start.getBoundingBox()
 					: new BlockBox(locatedPos.getX() - 12, world.getBottomY() + 8, locatedPos.getZ() - 12,
-							locatedPos.getX() + 12, world.getTopY() - 4, locatedPos.getZ() + 12);
+							locatedPos.getX() + 12, world.getTopYInclusive() - 4, locatedPos.getZ() + 12);
 			BlockPos chestPos = findAnchorBlockInBox(world, treasureArea, List.of(Blocks.CHEST));
 			if (chestPos != null) {
 				BlockPos surface = findSafeLandingPos(world, chestPos.getX(), chestPos.getZ());
@@ -258,12 +249,10 @@ public final class TeleportFeature {
 					? orderedPieces.size()
 					: Math.min(orderedPieces.size(), 18);
 
-			// Pass 1: Search prioritized pieces for primary signature core block (End Portal, End Ship, Vault, Blaze Spawner, etc.)
 			if (!primaryCoreBlocks.isEmpty()) {
 				int checkedChunksPieces = 0;
 				for (int i = 0; i < scanLimit && checkedChunksPieces < 14; i++) {
 					StructurePiece piece = orderedPieces.get(i);
-					// For Stronghold, if a 'shpr' PortalRoom exists it is at index 0!
 					checkedChunksPieces++;
 					StructureLanding hit = scanPieceForCoreAnchor(world, piece.getBoundingBox(), primaryCoreBlocks);
 					if (hit != null) {
@@ -272,7 +261,6 @@ public final class TeleportFeature {
 				}
 			}
 
-			// Pass 2: Search for secondary core blocks (Nether Wart, Trial Spawner, Ender Chest, etc.)
 			if (!secondaryCoreBlocks.isEmpty()) {
 				for (int i = 0; i < Math.min(scanLimit, 12); i++) {
 					StructureLanding hit = scanPieceForCoreAnchor(world, orderedPieces.get(i).getBoundingBox(), secondaryCoreBlocks);
@@ -282,7 +270,6 @@ public final class TeleportFeature {
 				}
 			}
 
-			// Pass 3: Interior dry room inside prioritized pieces
 			boolean preferInterior = INTERIOR_STRUCTURES.contains(path)
 					|| path.equals("desert_pyramid")
 					|| path.equals("jungle_pyramid")
@@ -316,7 +303,6 @@ public final class TeleportFeature {
 			}
 		}
 
-		// Fallback if StructureStart metadata wasn't attached directly on originChunk
 		if (path.equals("ancient_city")) {
 			BlockPos underground = scanColumnBandForDryRoom(world, locatedPos.getX(), locatedPos.getZ(), -52, -20);
 			if (underground != null) return new StructureLanding(underground, null);
@@ -345,38 +331,30 @@ public final class TeleportFeature {
 		int height = Math.max(1, b.getMaxY() - b.getMinY() + 1);
 
 		if (path.equals("stronghold")) {
-			// 'shpr' is StrongholdGenerator.PortalRoom (End Portal Room!)
 			if (typePath.equals("shpr")) return 1_000_000;
-			// 'shli' is Stronghold Library
 			if (typePath.equals("shli")) return 50_000;
 			return area;
 		}
 		if (path.equals("fortress")) {
-			// 'nebs' is NetherFortressGenerator.BridgePlatform (Blaze Spawner!)
 			if (typePath.equals("nebs")) return 1_000_000;
-			// 'nesc' is CorridorNetherWartsRoom
 			if (typePath.equals("nesc")) return 500_000;
 			return area;
 		}
 		if (path.equals("end_city")) {
-			// End Ship generates high & elongated with large footprint
 			return (b.getMinY() * 200) + area;
 		}
 		if (path.equals("igloo")) {
-			// Secret basement piece has the lowest minY!
 			return -b.getMinY() * 1000 + height * 20;
 		}
 		if (path.equals("pillager_outpost")) {
-			// Top watchtower piece has highest maxY
 			return b.getMaxY() * 500 + area;
 		}
-		// For Ancient City, Bastion, Trial Chambers, Mansion, Villages: largest central room piece first!
 		return area * Math.min(24, height);
 	}
 
 	private static List<Block> getPrimaryCoreBlocks(String path) {
 		if (path.equals("stronghold")) return List.of(Blocks.END_PORTAL_FRAME);
-		if (path.equals("end_city")) return List.of(Blocks.BREWING_STAND); // Inside End Ship right next to the Elytra!
+		if (path.equals("end_city")) return List.of(Blocks.BREWING_STAND);
 		if (path.equals("trial_chambers")) return List.of(Blocks.VAULT);
 		if (path.equals("ancient_city")) return List.of(Blocks.REINFORCED_DEEPSLATE);
 		if (path.equals("fortress")) return List.of(Blocks.SPAWNER);
@@ -406,7 +384,6 @@ public final class TeleportFeature {
 		if (anchor == null) {
 			return null;
 		}
-		// Find a safe, dry, trap-free standing spot within 1..5 blocks of the core block!
 		for (int r = 1; r <= 5; r++) {
 			for (int dy = 0; dy >= -2; dy--) {
 				for (int dx = -r; dx <= r; dx++) {
@@ -433,7 +410,6 @@ public final class TeleportFeature {
 				}
 			}
 		}
-		// If standing directly on top of the anchor itself is safe (e.g. Desert Pyramid Blue Terracotta center)
 		if (isDryBreathableRoom(world, anchor.up())) {
 			return new StructureLanding(anchor.up(), anchor);
 		}
@@ -446,9 +422,8 @@ public final class TeleportFeature {
 		int minZ = box.getMinZ();
 		int maxZ = box.getMaxZ();
 		int minY = Math.max(world.getBottomY() + 1, box.getMinY());
-		int maxY = Math.min(world.getTopY() - 2, box.getMaxY());
+		int maxY = Math.min(world.getTopYInclusive() - 1, box.getMaxY());
 
-		// Force-load intersecting chunks of this piece
 		for (int cx = (minX >> 4); cx <= (maxX >> 4); cx++) {
 			for (int cz = (minZ >> 4); cz <= (maxZ >> 4); cz++) {
 				world.getChunk(cx, cz);
@@ -474,9 +449,8 @@ public final class TeleportFeature {
 		int cx = center.getX();
 		int cz = center.getZ();
 		int minY = Math.max(world.getBottomY() + 1, box.getMinY());
-		int maxY = Math.min(world.getTopY() - 3, box.getMaxY());
+		int maxY = Math.min(world.getTopYInclusive() - 2, box.getMaxY());
 
-		// Force-load the chunk containing the piece center so all structure blocks are actually placed!
 		world.getChunk(cx >> 4, cz >> 4);
 
 		int maxRadius = Math.min(10, Math.max(box.getMaxX() - cx, box.getMaxZ() - cz));
@@ -560,7 +534,7 @@ public final class TeleportFeature {
 				color
 		);
 		profile.waypoints.add(wp);
-		HardcoreStateManager.save(player.getServer());
+		HardcoreStateManager.save(getServer(player));
 		playTeleportSound(player);
 		return wp;
 	}
@@ -569,11 +543,10 @@ public final class TeleportFeature {
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 		for (WaypointEntry wp : profile.waypoints) {
 			if (wp.id.equals(waypointId)) {
-				ServerWorld world = resolveWorld(player.getServer(), wp.dimension);
+				ServerWorld world = resolveWorld(getServer(player), wp.dimension);
 				if (world == null) return false;
 				recordBackLocation(player, "Before WP: " + wp.name);
-				player.fallDistance = 0.0F;
-				player.teleport(world, wp.x, wp.y, wp.z, wp.yaw, wp.pitch);
+				teleportPlayer(player, world, wp.x, wp.y, wp.z, wp.yaw, wp.pitch);
 				playTeleportSound(player);
 				return true;
 			}
@@ -585,7 +558,7 @@ public final class TeleportFeature {
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 		boolean removed = profile.waypoints.removeIf(wp -> wp.id.equals(waypointId));
 		if (removed) {
-			HardcoreStateManager.save(player.getServer());
+			HardcoreStateManager.save(getServer(player));
 		}
 		return removed;
 	}
@@ -600,7 +573,7 @@ public final class TeleportFeature {
 	}
 
 	private static ServerWorld pickDimensionForTarget(ServerPlayerEntity player, String path) {
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = getServer(player);
 		if (path.contains("nether") || path.contains("crimson") || path.contains("warped") || path.contains("soul_sand") || path.contains("basalt")) {
 			ServerWorld nether = server.getWorld(World.NETHER);
 			if (nether != null) return nether;
@@ -614,7 +587,7 @@ public final class TeleportFeature {
 	}
 
 	private static ServerWorld pickDimensionForStructure(ServerPlayerEntity player, String path) {
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = getServer(player);
 		if (path.equals("fortress") || path.equals("bastion_remnant") || path.equals("nether_fossil") || path.equals("ruined_portal_nether")) {
 			ServerWorld nether = server.getWorld(World.NETHER);
 			if (nether != null) return nether;
@@ -687,7 +660,7 @@ public final class TeleportFeature {
 	}
 
 	private static void playTeleportSound(ServerPlayerEntity player) {
-		player.getWorld().playSound(
+		player.getServerWorld().playSound(
 				null,
 				player.getX(),
 				player.getY(),

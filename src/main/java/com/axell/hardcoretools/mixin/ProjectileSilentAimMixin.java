@@ -17,7 +17,7 @@ public abstract class ProjectileSilentAimMixin {
 	@Inject(method = "setVelocity(DDDFF)V", at = @At("TAIL"))
 	private void hardcoreTools$steerSilentAimProjectile(double x, double y, double z, float power, float uncertainty, CallbackInfo ci) {
 		ProjectileEntity self = (ProjectileEntity) (Object) this;
-		if (self.getWorld().isClient) {
+		if (self.getEntityWorld().isClient()) {
 			return;
 		}
 		if (!(self.getOwner() instanceof ServerPlayerEntity shooter)) {
@@ -29,8 +29,8 @@ public abstract class ProjectileSilentAimMixin {
 			double horiz = steered.horizontalLength();
 			self.setYaw((float) (MathHelper.atan2(steered.x, steered.z) * (180.0 / Math.PI)));
 			self.setPitch((float) (MathHelper.atan2(steered.y, horiz) * (180.0 / Math.PI)));
-			self.prevYaw = self.getYaw();
-			self.prevPitch = self.getPitch();
+			self.lastYaw = self.getYaw();
+			self.lastPitch = self.getPitch();
 			self.velocityDirty = true;
 		}
 	}

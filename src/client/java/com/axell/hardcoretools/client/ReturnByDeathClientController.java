@@ -4,35 +4,27 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL30;
-
 import com.axell.hardcoretools.client.gui.CrimsonTheme;
+import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
 import com.axell.hardcoretools.client.gui.ReturnByDeathScreen;
+import com.axell.hardcoretools.client.mixin.CameraAccessor;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.Perspective;
-import com.axell.hardcoretools.client.mixin.CameraAccessor;
 import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.option.Perspective;
 import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.texture.TextureSetup;
 import net.minecraft.entity.EntityPose;
 import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvent;
@@ -55,7 +47,6 @@ public final class ReturnByDeathClientController {
 	) {
 	}
 
-	private static ShaderProgram chronoGrayscaleShader;
 	private static SimpleFramebuffer snapshotFbo;
 
 	private static boolean active = false;
@@ -94,14 +85,6 @@ public final class ReturnByDeathClientController {
 
 
 	private ReturnByDeathClientController() {
-	}
-
-	public static void setChronoGrayscaleShader(ShaderProgram program) {
-		chronoGrayscaleShader = program;
-	}
-
-	public static ShaderProgram getChronoGrayscaleShader() {
-		return chronoGrayscaleShader;
 	}
 
 	public static boolean isActive() {
@@ -229,8 +212,9 @@ public final class ReturnByDeathClientController {
 			}
 			mc.player.setNoGravity(true);
 			mc.player.setVelocity(0.0D, 0.0D, 0.0D);
-			mc.player.velocityModified = true;
-			mc.player.fallDistance = 0.0F;
+			mc.player.knockedBack = true;
+			mc.player.velocityDirty = true;
+			mc.player.fallDistance = 0.0D;
 			// Mirror the server-side clamp so the head doesn't pitch into the floor.
 			float clampedPitch = MathHelper.clamp(deathBasePitch, -18.0F, 18.0F);
 			if (Math.abs(mc.player.getPitch() - clampedPitch) > 0.01F) {
@@ -571,7 +555,7 @@ public final class ReturnByDeathClientController {
 
 		long isky = Math.round(p1.skyTime + (p2.skyTime - p1.skyTime) * t);
 		if (isky >= 0L && "minecraft:overworld".equals(currentDim)) {
-			mc.world.setTimeOfDay(isky);
+			mc.world.getLevelProperties().setTimeOfDay(isky);
 		}
 	}
 
@@ -651,13 +635,13 @@ public final class ReturnByDeathClientController {
 		player.resetPosition();
 		player.setVelocity(0.0D, 0.0D, 0.0D);
 		player.setYaw(yaw);
-		player.prevYaw = yaw;
+		player.lastYaw = yaw;
 		player.headYaw = yaw;
-		player.prevHeadYaw = yaw;
+		player.lastHeadYaw = yaw;
 		player.bodyYaw = yaw;
-		player.prevBodyYaw = yaw;
+		player.lastBodyYaw = yaw;
 		player.setPitch(pitch);
-		player.prevPitch = pitch;
+		player.lastPitch = pitch;
 	}
 
 	/**
@@ -669,7 +653,6 @@ public final class ReturnByDeathClientController {
 		if (radiusFraction <= 0.002F || sw <= 0 || sh <= 0) {
 			return;
 		}
-		ctx.draw();
 
 		MinecraftClient mc = MinecraftClient.getInstance();
 		Framebuffer mainFbo = mc.getFramebuffer();
@@ -679,183 +662,128 @@ public final class ReturnByDeathClientController {
 		float coreRadius = halfDiag * radiusFraction;
 		float featherW = Math.min(28.0F, Math.max(8.0F, coreRadius * 0.08F));
 
-		boolean canUseShader = (chronoGrayscaleShader != null && mainFbo != null && mainFbo.textureWidth > 0 && mainFbo.textureHeight > 0);
-		if (canUseShader) {
-			int fbW = mainFbo.textureWidth;
-			int fbH = mainFbo.textureHeight;
-			if (snapshotFbo == null) {
-				snapshotFbo = new SimpleFramebuffer(fbW, fbH, false, MinecraftClient.IS_SYSTEM_MAC);
-			} else if (snapshotFbo.textureWidth != fbW || snapshotFbo.textureHeight != fbH) {
-				snapshotFbo.resize(fbW, fbH, MinecraftClient.IS_SYSTEM_MAC);
-			}
-
-			// Copy live 3D world color buffer into snapshotFbo, then restore mainFbo as active draw target
-			GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, mainFbo.fbo);
-			GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, snapshotFbo.fbo);
-			GL30.glBlitFramebuffer(0, 0, fbW, fbH, 0, 0, fbW, fbH, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-			mainFbo.beginWrite(false);
-
-			RenderSystem.enableBlend();
-			RenderSystem.defaultBlendFunc();
-			RenderSystem.disableCull();
-			RenderSystem.disableDepthTest();
-			RenderSystem.setShader(ReturnByDeathClientController::getChronoGrayscaleShader);
-			RenderSystem.setShaderTexture(0, snapshotFbo.getColorAttachment());
-			RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-
-			Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-			int segs = 72;
-			float innerSolidR = Math.max(0.0F, coreRadius - featherW * 0.5F);
-			float outerEdgeR = coreRadius + featherW * 0.5F;
-
-			// 1. Solid inner monochrome disk
-			if (innerSolidR > 0.5F) {
-				BufferBuilder fan = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_TEXTURE_COLOR);
-				fan.vertex(mat, cx, cy, 0.0F).texture(cx / sw, 1.0F - (cy / sh)).color(255, 255, 255, 255);
-				for (int i = 0; i <= segs; i++) {
-					double a = (i * Math.PI * 2.0D) / segs;
-					float px = cx + (float) Math.cos(a) * innerSolidR;
-					float py = cy + (float) Math.sin(a) * innerSolidR;
-					fan.vertex(mat, px, py, 0.0F).texture(px / sw, 1.0F - (py / sh)).color(255, 255, 255, 255);
+		boolean drewShaderCircle = false;
+		if (mainFbo != null && mainFbo.textureWidth > 0 && mainFbo.textureHeight > 0) {
+			try {
+				int fbW = mainFbo.textureWidth;
+				int fbH = mainFbo.textureHeight;
+				if (snapshotFbo == null) {
+					snapshotFbo = new SimpleFramebuffer("hardcore_tools_chrono_snapshot", fbW, fbH, false);
+				} else if (snapshotFbo.textureWidth != fbW || snapshotFbo.textureHeight != fbH) {
+					snapshotFbo.resize(fbW, fbH);
 				}
-				BuiltBuffer built = fan.endNullable();
-				if (built != null) {
-					BufferRenderer.drawWithGlobalProgram(built);
-				}
-			}
 
-			// 2. Soft feathered outer ring so the expanding/shrinking gray boundary glides like silk!
-			if (radiusFraction < 1.03F) {
-				BufferBuilder skirt = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_TEXTURE_COLOR);
-				for (int i = 0; i <= segs; i++) {
-					double a = (i * Math.PI * 2.0D) / segs;
-					float cos = (float) Math.cos(a);
-					float sin = (float) Math.sin(a);
-					float ix = cx + cos * innerSolidR;
-					float iy = cy + sin * innerSolidR;
-					float ox = cx + cos * outerEdgeR;
-					float oy = cy + sin * outerEdgeR;
-					skirt.vertex(mat, ix, iy, 0.0F).texture(ix / sw, 1.0F - (iy / sh)).color(255, 255, 255, 255);
-					skirt.vertex(mat, ox, oy, 0.0F).texture(ox / sw, 1.0F - (oy / sh)).color(255, 255, 255, 0);
+				GpuTexture srcTex = mainFbo.getColorAttachment();
+				GpuTexture dstTex = snapshotFbo.getColorAttachment();
+				GpuTextureView dstView = snapshotFbo.getColorAttachmentView();
+				if (srcTex != null && dstTex != null && dstView != null) {
+					RenderSystem.getDevice().createCommandEncoder()
+							.copyTextureToTexture(srcTex, dstTex, 0, 0, 0, 0, 0, fbW, fbH);
+
+					TextureSetup texSetup = TextureSetup.of(
+							dstView,
+							RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
+					);
+
+					int segs = 72; // even count -> pairs into 36 QUADS
+					float innerSolidR = Math.max(0.0F, coreRadius - featherW * 0.5F);
+					float outerEdgeR = coreRadius + featherW * 0.5F;
+					float boundR = outerEdgeR + 2.0F;
+
+					GuiVectorRenderer.submitQuads(ctx, GuiVectorRenderer.CHRONO_GRAYSCALE, texSetup,
+							Math.max(0.0F, cx - boundR), Math.max(0.0F, cy - boundR),
+							Math.min((float) sw, cx + boundR), Math.min((float) sh, cy + boundR),
+							(vc, pose) -> {
+								// 1. Solid inner monochrome disk (paired fan sectors as QUADS)
+								if (innerSolidR > 0.5F) {
+									float cu = cx / sw;
+									float cv = 1.0F - (cy / sh);
+									for (int i = 0; i < segs; i += 2) {
+										double a0 = (i * Math.PI * 2.0D) / segs;
+										double a1 = ((i + 1) * Math.PI * 2.0D) / segs;
+										double a2 = ((i + 2) * Math.PI * 2.0D) / segs;
+										float x0 = cx + (float) Math.cos(a0) * innerSolidR;
+										float y0 = cy + (float) Math.sin(a0) * innerSolidR;
+										float x1 = cx + (float) Math.cos(a1) * innerSolidR;
+										float y1 = cy + (float) Math.sin(a1) * innerSolidR;
+										float x2 = cx + (float) Math.cos(a2) * innerSolidR;
+										float y2 = cy + (float) Math.sin(a2) * innerSolidR;
+										vc.vertex(pose, cx, cy).texture(cu, cv).color(0xFFFFFFFF);
+										vc.vertex(pose, x0, y0).texture(x0 / sw, 1.0F - (y0 / sh)).color(0xFFFFFFFF);
+										vc.vertex(pose, x1, y1).texture(x1 / sw, 1.0F - (y1 / sh)).color(0xFFFFFFFF);
+										vc.vertex(pose, x2, y2).texture(x2 / sw, 1.0F - (y2 / sh)).color(0xFFFFFFFF);
+									}
+								}
+
+								// 2. Soft feathered outer ring so the expanding/shrinking gray boundary glides like silk!
+								if (radiusFraction < 1.03F) {
+									for (int i = 0; i < segs; i++) {
+										double a0 = (i * Math.PI * 2.0D) / segs;
+										double a1 = ((i + 1) * Math.PI * 2.0D) / segs;
+										float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
+										float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+										float ix0 = cx + c0 * innerSolidR, iy0 = cy + s0 * innerSolidR;
+										float ox0 = cx + c0 * outerEdgeR, oy0 = cy + s0 * outerEdgeR;
+										float ix1 = cx + c1 * innerSolidR, iy1 = cy + s1 * innerSolidR;
+										float ox1 = cx + c1 * outerEdgeR, oy1 = cy + s1 * outerEdgeR;
+										vc.vertex(pose, ix0, iy0).texture(ix0 / sw, 1.0F - (iy0 / sh)).color(0xFFFFFFFF);
+										vc.vertex(pose, ox0, oy0).texture(ox0 / sw, 1.0F - (oy0 / sh)).color(0x00FFFFFF);
+										vc.vertex(pose, ox1, oy1).texture(ox1 / sw, 1.0F - (oy1 / sh)).color(0x00FFFFFF);
+										vc.vertex(pose, ix1, iy1).texture(ix1 / sw, 1.0F - (iy1 / sh)).color(0xFFFFFFFF);
+									}
+								}
+							});
+					drewShaderCircle = true;
 				}
-				BuiltBuffer builtSkirt = skirt.endNullable();
-				if (builtSkirt != null) {
-					BufferRenderer.drawWithGlobalProgram(builtSkirt);
-				}
+			} catch (Exception ignored) {
 			}
-		} else {
-			// Fallback translucent ash-gray circle if custom core shader wasn't initialized
-			RenderSystem.enableBlend();
-			RenderSystem.defaultBlendFunc();
-			RenderSystem.disableCull();
-			RenderSystem.disableDepthTest();
-			RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-			Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-			BufferBuilder fan = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-			fan.vertex(mat, cx, cy, 0.0F).color(0xB87A7E87);
-			int segs = 64;
-			for (int i = 0; i <= segs; i++) {
-				double a = (i * Math.PI * 2.0D) / segs;
-				fan.vertex(mat, cx + (float) Math.cos(a) * coreRadius, cy + (float) Math.sin(a) * coreRadius, 0.0F).color(0xB87A7E87);
-			}
-			BuiltBuffer built = fan.endNullable();
-			if (built != null) {
-				BufferRenderer.drawWithGlobalProgram(built);
-			}
+		}
+
+		if (!drewShaderCircle) {
+			// Fallback translucent ash-gray circle if FBO copy failed
+			GuiVectorRenderer.drawRadialDisc(ctx, false, cx, cy, coreRadius, 64, 0xB87A7E87, 0xB87A7E87);
 		}
 
 		// 3. Luminous Dual-Tone Temporal Iris Ring + Rotating Chrono Notches whenever the dome boundary is on screen!
 		if (radiusFraction > 0.01F && radiusFraction < 1.03F) {
-			RenderSystem.enableBlend();
-			RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
-			RenderSystem.disableCull();
-			RenderSystem.disableDepthTest();
-			RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-			Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
 			int segs = 80;
 			float rHaloIn = Math.max(0.0F, coreRadius - 11.0F);
 			float rHaloOut = coreRadius + 11.0F;
 			float rIn = Math.max(0.0F, coreRadius - 4.2F);
 			float rOut = coreRadius + 4.2F;
 
-			// Soft outer violet-gold chromatic fringe
-			BufferBuilder haloIn = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-			for (int i = 0; i <= segs; i++) {
-				double a = (i * Math.PI * 2.0D) / segs;
-				float cos = (float) Math.cos(a);
-				float sin = (float) Math.sin(a);
-				haloIn.vertex(mat, cx + cos * rHaloIn, cy + sin * rHaloIn, 0.0F).color(0x00C4B5FD);
-				haloIn.vertex(mat, cx + cos * coreRadius, cy + sin * coreRadius, 0.0F).color(0x52C4B5FD);
-			}
-			BuiltBuffer bh1 = haloIn.endNullable();
-			if (bh1 != null) BufferRenderer.drawWithGlobalProgram(bh1);
-
-			BufferBuilder haloOut = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-			for (int i = 0; i <= segs; i++) {
-				double a = (i * Math.PI * 2.0D) / segs;
-				float cos = (float) Math.cos(a);
-				float sin = (float) Math.sin(a);
-				haloOut.vertex(mat, cx + cos * coreRadius, cy + sin * coreRadius, 0.0F).color(0x58FDE68A);
-				haloOut.vertex(mat, cx + cos * rHaloOut, cy + sin * rHaloOut, 0.0F).color(0x00FDE68A);
-			}
-			BuiltBuffer bh2 = haloOut.endNullable();
-			if (bh2 != null) BufferRenderer.drawWithGlobalProgram(bh2);
-
-			// Bright platinum-white core horizon rim
-			BufferBuilder rim = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-			for (int i = 0; i <= segs; i++) {
-				double a = (i * Math.PI * 2.0D) / segs;
-				float cos = (float) Math.cos(a);
-				float sin = (float) Math.sin(a);
-				rim.vertex(mat, cx + cos * rIn, cy + sin * rIn, 0.0F).color(0x00F8FAFC);
-				rim.vertex(mat, cx + cos * coreRadius, cy + sin * coreRadius, 0.0F).color(0xDCF8FAFC);
-			}
-			BuiltBuffer b1 = rim.endNullable();
-			if (b1 != null) BufferRenderer.drawWithGlobalProgram(b1);
-
-			BufferBuilder rimOut = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-			for (int i = 0; i <= segs; i++) {
-				double a = (i * Math.PI * 2.0D) / segs;
-				float cos = (float) Math.cos(a);
-				float sin = (float) Math.sin(a);
-				rimOut.vertex(mat, cx + cos * coreRadius, cy + sin * coreRadius, 0.0F).color(0xDCF8FAFC);
-				rimOut.vertex(mat, cx + cos * rOut, cy + sin * rOut, 0.0F).color(0x00F8FAFC);
-			}
-			BuiltBuffer b2 = rimOut.endNullable();
-			if (b2 != null) BufferRenderer.drawWithGlobalProgram(b2);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, rHaloIn, coreRadius, segs, 0x00C4B5FD, 0x52C4B5FD);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, coreRadius, rHaloOut, segs, 0x58FDE68A, 0x00FDE68A);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, rIn, coreRadius, segs, 0x00F8FAFC, 0xDCF8FAFC);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, coreRadius, rOut, segs, 0xDCF8FAFC, 0x00F8FAFC);
 
 			// 24 rotating radial chrono-notches riding along the iris horizon
 			if (coreRadius > 18.0F) {
 				double spin = -(active ? getElapsedMs() : System.currentTimeMillis()) * 0.0018D;
-				BufferBuilder ticks = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-				for (int i = 0; i < 24; i++) {
-					double a = spin + (i * Math.PI * 2.0D / 24.0D);
-					float cos = (float) Math.cos(a);
-					float sin = (float) Math.sin(a);
-					float halfLen = (i % 6 == 0) ? 7.5F : 4.2F;
-					float r0 = Math.max(0.0F, coreRadius - halfLen);
-					float r1 = coreRadius + halfLen;
-					float hw = (i % 6 == 0) ? 1.25F : 0.85F;
-					float ox = -sin * hw;
-					float oy = cos * hw;
-					int col = (i % 6 == 0) ? 0xB0FDE68A : 0x88E2E8F0;
-					float x0 = cx + cos * r0, y0 = cy + sin * r0;
-					float x1 = cx + cos * r1, y1 = cy + sin * r1;
-					ticks.vertex(mat, x0 - ox, y0 - oy, 0.0F).color(col);
-					ticks.vertex(mat, x0 + ox, y0 + oy, 0.0F).color(col);
-					ticks.vertex(mat, x1 + ox, y1 + oy, 0.0F).color(col);
-					ticks.vertex(mat, x1 - ox, y1 - oy, 0.0F).color(col);
-				}
-				BuiltBuffer bt = ticks.endNullable();
-				if (bt != null) BufferRenderer.drawWithGlobalProgram(bt);
+				float bound = coreRadius + 10.0F;
+				GuiVectorRenderer.submitQuads(ctx, true, cx - bound, cy - bound, cx + bound, cy + bound, (vc, pose) -> {
+					for (int i = 0; i < 24; i++) {
+						double a = spin + (i * Math.PI * 2.0D / 24.0D);
+						float cos = (float) Math.cos(a);
+						float sin = (float) Math.sin(a);
+						float halfLen = (i % 6 == 0) ? 7.5F : 4.2F;
+						float r0 = Math.max(0.0F, coreRadius - halfLen);
+						float r1 = coreRadius + halfLen;
+						float hw = (i % 6 == 0) ? 1.25F : 0.85F;
+						float ox = -sin * hw;
+						float oy = cos * hw;
+						int col = (i % 6 == 0) ? 0xB0FDE68A : 0x88E2E8F0;
+						float x0 = cx + cos * r0, y0 = cy + sin * r0;
+						float x1 = cx + cos * r1, y1 = cy + sin * r1;
+						GuiVectorRenderer.putQuad(vc, pose,
+								x0 - ox, y0 - oy, col,
+								x0 + ox, y0 + oy, col,
+								x1 + ox, y1 + oy, col,
+								x1 - ox, y1 - oy, col);
+					}
+				});
 			}
 		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 	}
 
 	/**
@@ -899,40 +827,19 @@ public final class ReturnByDeathClientController {
 			int sparkAlpha = (int) Math.round(215 * Math.sin(endT * Math.PI));
 			int ringAlpha = (int) Math.round(165 * (1.0D - endT) * Math.min(1.0D, endT * 4.0D));
 			if (sparkAlpha > 4 || ringAlpha > 4) {
-				ctx.draw();
-				RenderSystem.enableBlend();
-				RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
-				RenderSystem.disableCull();
-				RenderSystem.disableDepthTest();
-				RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-				Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
 				float cx = sw * 0.5F, cy = sh * 0.5F;
 
 				// Expanding golden shock-ring rippling outward from the collapsed iris
 				if (ringAlpha > 4) {
 					float ringR = (float) (6.0D + endT * 74.0D);
-					BufferBuilder rBuf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-					for (int i = 0; i <= 48; i++) {
-						double a = (i * Math.PI * 2.0D) / 48.0D;
-						float cos = (float) Math.cos(a), sin = (float) Math.sin(a);
-						rBuf.vertex(mat, cx + cos * Math.max(0.0F, ringR - 2.4F), cy + sin * Math.max(0.0F, ringR - 2.4F), 0.0F).color(0x00FDE68A);
-						rBuf.vertex(mat, cx + cos * ringR, cy + sin * ringR, 0.0F).color((ringAlpha << 24) | 0xFDE68A);
-					}
-					BuiltBuffer rb = rBuf.endNullable();
-					if (rb != null) BufferRenderer.drawWithGlobalProgram(rb);
+					GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy,
+							Math.max(0.0F, ringR - 2.4F), ringR, 48, 0x00FDE68A, (ringAlpha << 24) | 0xFDE68A);
 				}
 
 				if (sparkAlpha > 4) {
 					// Soft golden-white core bloom
 					float r = (float) (34.0D * (1.0D - endT * 0.45D));
-					BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-					buf.vertex(mat, cx, cy, 0.0F).color((sparkAlpha << 24) | 0xFFFBEB);
-					for (int i = 0; i <= 32; i++) {
-						double a = (i * Math.PI * 2.0D) / 32.0D;
-						buf.vertex(mat, cx + (float) Math.cos(a) * r, cy + (float) Math.sin(a) * r, 0.0F).color(0x00FDE68A);
-					}
-					BuiltBuffer built = buf.endNullable();
-					if (built != null) BufferRenderer.drawWithGlobalProgram(built);
+					GuiVectorRenderer.drawRadialDisc(ctx, true, cx, cy, r, 32, (sparkAlpha << 24) | 0xFFFBEB, 0x00FDE68A);
 
 					// 4-point astral starburst spikes (horizontal + vertical diamond rays)
 					float rayLenH = (float) (54.0D * Math.sin(endT * Math.PI));
@@ -940,25 +847,20 @@ public final class ReturnByDeathClientController {
 					float rayHalfW = 2.2F;
 					int coreCol = (sparkAlpha << 24) | 0xFFFFFF;
 					int tipCol = 0x00FDE68A;
-					BufferBuilder rays = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-					// Left & Right spikes
-					rays.vertex(mat, cx - rayLenH, cy, 0.0F).color(tipCol);
-					rays.vertex(mat, cx, cy + rayHalfW, 0.0F).color(coreCol);
-					rays.vertex(mat, cx + rayLenH, cy, 0.0F).color(tipCol);
-					rays.vertex(mat, cx, cy - rayHalfW, 0.0F).color(coreCol);
-					// Top & Bottom spikes
-					rays.vertex(mat, cx, cy - rayLenV, 0.0F).color(tipCol);
-					rays.vertex(mat, cx - rayHalfW, cy, 0.0F).color(coreCol);
-					rays.vertex(mat, cx, cy + rayLenV, 0.0F).color(tipCol);
-					rays.vertex(mat, cx + rayHalfW, cy, 0.0F).color(coreCol);
-					BuiltBuffer builtRays = rays.endNullable();
-					if (builtRays != null) BufferRenderer.drawWithGlobalProgram(builtRays);
+					float pad = Math.max(rayLenH, rayLenV) + 2.0F;
+					GuiVectorRenderer.submitQuads(ctx, true, cx - pad, cy - pad, cx + pad, cy + pad, (vc, pose) -> {
+						GuiVectorRenderer.putQuad(vc, pose,
+								cx - rayLenH, cy, tipCol,
+								cx, cy + rayHalfW, coreCol,
+								cx + rayLenH, cy, tipCol,
+								cx, cy - rayHalfW, coreCol);
+						GuiVectorRenderer.putQuad(vc, pose,
+								cx, cy - rayLenV, tipCol,
+								cx - rayHalfW, cy, coreCol,
+								cx, cy + rayLenV, tipCol,
+								cx + rayHalfW, cy, coreCol);
+					});
 				}
-
-				RenderSystem.enableDepthTest();
-				RenderSystem.enableCull();
-				RenderSystem.defaultBlendFunc();
-				RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 			}
 		}
 
@@ -1003,7 +905,7 @@ public final class ReturnByDeathClientController {
 			if (mc == null) return;
 			SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.ofVanilla(vanillaPath));
 			if (ev != null) {
-				mc.getSoundManager().play(PositionedSoundInstance.master(ev, pitch));
+				mc.getSoundManager().play(PositionedSoundInstance.ui(ev, pitch));
 			}
 		} catch (Exception ignored) {
 		}

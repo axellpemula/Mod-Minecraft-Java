@@ -10,6 +10,7 @@ import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.EnchantFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.TimeStopFeature;
+import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.axell.hardcoretools.state.PlayerProfile;
@@ -24,6 +25,8 @@ import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ItemEnchantmentsComponent;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.RegistryByteBuf;
@@ -33,13 +36,12 @@ import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.tag.TagKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.GameMode;
-import net.minecraft.world.GameRules;
+import net.minecraft.world.rule.GameRules;
 
 public final class HardcoreNetworking {
 	private static final Gson GSON = new Gson();
@@ -123,7 +125,7 @@ public final class HardcoreNetworking {
 	public static void registerServerReceivers() {
 		ServerPlayNetworking.registerGlobalReceiver(ActionC2SPayload.ID, (payload, context) -> {
 			ServerPlayerEntity player = context.player();
-			MinecraftServer server = player.getServer();
+			MinecraftServer server = player.getServerWorld().getServer();
 			if (server == null) return;
 			server.execute(() -> {
 				if ("request_open".equals(payload.action())) {
@@ -162,7 +164,7 @@ public final class HardcoreNetworking {
 	}
 
 	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = player.getServerWorld().getServer();
 		HardcoreStateManager.WorldData worldData = HardcoreStateManager.get(server);
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 
@@ -342,7 +344,7 @@ public final class HardcoreNetworking {
 		root.add("held", heldObj);
 
 		// Registry catalog of all Enchantments + current level on SELECTED target item
-		Registry<Enchantment> enchReg = server.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+		Registry<Enchantment> enchReg = server.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
 		ItemEnchantmentsComponent targetEnchants = targetStack.isEmpty()
 				? ItemEnchantmentsComponent.DEFAULT
 				: (targetStack.isOf(Items.ENCHANTED_BOOK)
@@ -368,18 +370,38 @@ public final class HardcoreNetworking {
 				});
 		root.add("enchantCatalog", enchCatalog);
 
-		// Repair summary
+		// Repair summary + Synced Uncraft recipe breakdowns for all items currently in player's inventory
 		int damagedCount = 0;
-		for (ItemStack s : player.getInventory().main) {
-			if (!s.isEmpty() && s.isDamaged()) damagedCount++;
-		}
-		for (ItemStack s : player.getInventory().armor) {
-			if (!s.isEmpty() && s.isDamaged()) damagedCount++;
-		}
-		for (ItemStack s : player.getInventory().offHand) {
-			if (!s.isEmpty() && s.isDamaged()) damagedCount++;
+		PlayerInventory inv = player.getInventory();
+		Set<Item> seenUncraftItems = new HashSet<>();
+		JsonObject uncraftRecipesObj = new JsonObject();
+		for (int slot = 0; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
+			ItemStack s = inv.getStack(slot);
+			if (s.isEmpty()) continue;
+			if (s.isDamaged()) {
+				damagedCount++;
+			}
+			Item item = s.getItem();
+			if (seenUncraftItems.add(item)) {
+				UncraftFeature.RecipeBreakdown rb = UncraftFeature.resolveRecipeFromManager(server.getRecipeManager(), item);
+				if (rb != null && !rb.ingredientsPerBatch().isEmpty()) {
+					JsonObject rbo = new JsonObject();
+					rbo.addProperty("out", rb.outputCountPerBatch());
+					JsonArray ingArr = new JsonArray();
+					for (ItemStack ing : rb.ingredientsPerBatch()) {
+						if (ing.isEmpty()) continue;
+						JsonObject io = new JsonObject();
+						io.addProperty("id", Registries.ITEM.getId(ing.getItem()).toString());
+						io.addProperty("count", ing.getCount());
+						ingArr.add(io);
+					}
+					rbo.add("ing", ingArr);
+					uncraftRecipesObj.add(Registries.ITEM.getId(item).toString(), rbo);
+				}
+			}
 		}
 		root.addProperty("damagedCount", damagedCount);
+		root.add("uncraftRecipes", uncraftRecipesObj);
 
 		// Online Players
 		JsonArray playersArr = new JsonArray();
@@ -437,14 +459,14 @@ public final class HardcoreNetworking {
 		root.add("waypoints", wpArr);
 
 		// GameRules
-		GameRules gr = server.getGameRules();
+		GameRules gr = server.getOverworld().getGameRules();
 		JsonObject rulesObj = new JsonObject();
-		rulesObj.addProperty("keepInventory", gr.getBoolean(GameRules.KEEP_INVENTORY));
-		rulesObj.addProperty("mobGriefing", gr.getBoolean(GameRules.DO_MOB_GRIEFING));
-		rulesObj.addProperty("daylightCycle", gr.getBoolean(GameRules.DO_DAYLIGHT_CYCLE));
-		rulesObj.addProperty("weatherCycle", gr.getBoolean(GameRules.DO_WEATHER_CYCLE));
-		rulesObj.addProperty("immediateRespawn", gr.getBoolean(GameRules.DO_IMMEDIATE_RESPAWN));
-		rulesObj.addProperty("pvp", server.isPvpEnabled());
+		rulesObj.addProperty("keepInventory", Boolean.TRUE.equals(gr.getValue(GameRules.KEEP_INVENTORY)));
+		rulesObj.addProperty("mobGriefing", Boolean.TRUE.equals(gr.getValue(GameRules.DO_MOB_GRIEFING)));
+		rulesObj.addProperty("daylightCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_TIME)));
+		rulesObj.addProperty("weatherCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_WEATHER)));
+		rulesObj.addProperty("immediateRespawn", Boolean.TRUE.equals(gr.getValue(GameRules.DO_IMMEDIATE_RESPAWN)));
+		rulesObj.addProperty("pvp", Boolean.TRUE.equals(gr.getValue(GameRules.PVP)));
 		root.add("gamerules", rulesObj);
 
 		return GSON.toJson(root);

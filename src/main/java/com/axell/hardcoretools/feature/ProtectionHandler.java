@@ -2,6 +2,7 @@ package com.axell.hardcoretools.feature;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.axell.hardcoretools.state.PlayerProfile;
@@ -21,11 +22,13 @@ import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.stat.Stats;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.collection.DefaultedList;
 
 public final class ProtectionHandler {
 	private ProtectionHandler() {
@@ -38,7 +41,7 @@ public final class ProtectionHandler {
 				PlayerProfile profile = HardcoreStateManager.getProfile(player);
 				if (profile.immortal || ReturnByDeathFeature.isProtectedOrRewinding(player)) {
 					player.setFireTicks(0);
-					player.fallDistance = 0.0F;
+					player.fallDistance = 0.0;
 					return false;
 				}
 			}
@@ -71,7 +74,7 @@ public final class ProtectionHandler {
 			}
 
 			// Priority 2: Auto-Totem (searches entire inventory)
-			if (profile.autoTotem && (canUseTotemAgainstSource || player.getY() < player.getWorld().getBottomY() - 64)) {
+			if (profile.autoTotem && (canUseTotemAgainstSource || player.getY() < player.getServerWorld().getBottomY() - 64)) {
 				ItemStack consumed = consumeOneTotem(player);
 				if (!consumed.isEmpty()) {
 					applyVanillaTotemPop(player, consumed);
@@ -113,7 +116,7 @@ public final class ProtectionHandler {
 				}
 				player.setFireTicks(0);
 				player.setAir(player.getMaxAir());
-				player.fallDistance = 0.0F;
+				player.fallDistance = 0.0;
 				if (tick % 10 == 0) {
 					if (player.getHungerManager().getFoodLevel() < 20) {
 						player.getHungerManager().setFoodLevel(20);
@@ -122,14 +125,17 @@ public final class ProtectionHandler {
 					clearHarmfulEffects(player);
 				}
 				// Rescue from void if falling deep below world bottom
-				if (player.getY() < player.getWorld().getBottomY() - 32) {
+				ServerWorld sw = player.getServerWorld();
+				if (player.getY() < sw.getBottomY() - 32) {
 					player.teleport(
-							player.getServerWorld(),
+							sw,
 							player.getX(),
-							player.getWorld().getTopY() + 2,
+							sw.getTopYInclusive() + 2,
 							player.getZ(),
+							Set.of(),
 							player.getYaw(),
-							player.getPitch()
+							player.getPitch(),
+							false
 					);
 				}
 			}
@@ -183,10 +189,11 @@ public final class ProtectionHandler {
 		player.addStatusEffect(new StatusEffectInstance(StatusEffects.FIRE_RESISTANCE, 800, 0));
 		player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 60, 1));
 		player.setFireTicks(0);
-		player.fallDistance = 0.0F;
+		player.fallDistance = 0.0;
 
-		player.getWorld().sendEntityStatus(player, EntityStatuses.USE_TOTEM_OF_UNDYING);
-		player.getWorld().playSound(
+		ServerWorld world = player.getServerWorld();
+		world.sendEntityStatus(player, EntityStatuses.USE_TOTEM_OF_UNDYING);
+		world.playSound(
 				null,
 				player.getX(),
 				player.getY(),
@@ -200,23 +207,25 @@ public final class ProtectionHandler {
 
 	public static void refillOffhandTotem(ServerPlayerEntity player) {
 		PlayerInventory inv = player.getInventory();
-		ItemStack offhand = inv.offHand.get(0);
+		ItemStack offhand = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
 		if (!offhand.isEmpty()) {
 			return;
 		}
+		DefaultedList<ItemStack> main = inv.getMainStacks();
 		// Prefer non-selected main inventory slots first so we don't steal active hotbar weapon unless needed
-		for (int i = 9; i < inv.main.size(); i++) {
-			ItemStack stack = inv.main.get(i);
+		for (int i = 9; i < main.size(); i++) {
+			ItemStack stack = main.get(i);
 			if (stack.isOf(Items.TOTEM_OF_UNDYING)) {
-				inv.offHand.set(0, stack.split(1));
+				inv.setStack(PlayerInventory.OFF_HAND_SLOT, stack.split(1));
 				return;
 			}
 		}
+		int selected = inv.getSelectedSlot();
 		for (int i = 0; i < 9; i++) {
-			if (i == inv.selectedSlot) continue;
-			ItemStack stack = inv.main.get(i);
+			if (i == selected) continue;
+			ItemStack stack = main.get(i);
 			if (stack.isOf(Items.TOTEM_OF_UNDYING)) {
-				inv.offHand.set(0, stack.split(1));
+				inv.setStack(PlayerInventory.OFF_HAND_SLOT, stack.split(1));
 				return;
 			}
 		}
@@ -224,14 +233,15 @@ public final class ProtectionHandler {
 
 	private static ItemStack consumeOneTotem(ServerPlayerEntity player) {
 		PlayerInventory inv = player.getInventory();
-		ItemStack offhand = inv.offHand.get(0);
+		ItemStack offhand = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
 		if (offhand.isOf(Items.TOTEM_OF_UNDYING)) {
 			ItemStack copy = offhand.copyWithCount(1);
 			offhand.decrement(1);
 			return copy;
 		}
-		for (int i = 0; i < inv.main.size(); i++) {
-			ItemStack stack = inv.main.get(i);
+		DefaultedList<ItemStack> main = inv.getMainStacks();
+		for (int i = 0; i < main.size(); i++) {
+			ItemStack stack = main.get(i);
 			if (stack.isOf(Items.TOTEM_OF_UNDYING)) {
 				ItemStack copy = stack.copyWithCount(1);
 				stack.decrement(1);
@@ -244,11 +254,14 @@ public final class ProtectionHandler {
 	public static int countTotems(PlayerEntity player) {
 		int total = 0;
 		PlayerInventory inv = player.getInventory();
-		for (ItemStack s : inv.offHand) {
-			if (s.isOf(Items.TOTEM_OF_UNDYING)) total += s.getCount();
+		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
+		if (off.isOf(Items.TOTEM_OF_UNDYING)) {
+			total += off.getCount();
 		}
-		for (ItemStack s : inv.main) {
-			if (s.isOf(Items.TOTEM_OF_UNDYING)) total += s.getCount();
+		for (ItemStack s : inv.getMainStacks()) {
+			if (s.isOf(Items.TOTEM_OF_UNDYING)) {
+				total += s.getCount();
+			}
 		}
 		return total;
 	}

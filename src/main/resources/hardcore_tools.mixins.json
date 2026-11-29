@@ -6,10 +6,13 @@
 		"CreeperEntityMixin",
 		"ExplosionMixin",
 		"HopperBlockEntityMixin",
+		"HungerManagerAccessor",
 		"LevelInfoAccessor",
 		"LevelPropertiesAccessor",
 		"ProjectileSilentAimMixin",
 		"ServerPlayerInteractionManagerMixin",
+		"ShapedRecipeAccessor",
+		"ShapelessRecipeAccessor",
 		"TimeStopDamageMixin",
 		"WeaponDamageMixin",
 		"WorldMixin"

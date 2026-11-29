@@ -3,6 +3,7 @@ package com.axell.hardcoretools.client;
 import org.lwjgl.glfw.GLFW;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
+import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
 import com.axell.hardcoretools.client.gui.HardcoreDashboardScreen;
 import com.axell.hardcoretools.client.gui.RadialWheelScreen;
 import com.axell.hardcoretools.client.mixin.ClientWorldPropertiesAccessor;
@@ -14,11 +15,9 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.sound.SoundEvents;
@@ -27,6 +26,10 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
 public class HardcoreToolsClient implements ClientModInitializer {
+	public static final KeyBinding.Category KEY_CATEGORY = KeyBinding.Category.create(
+			Identifier.of(HardcoreToolsMod.MOD_ID, "main")
+	);
+
 	public static KeyBinding openDashboardKey;
 	public static KeyBinding toggleFullbrightKey;
 	public static KeyBinding radialWheelKey;
@@ -46,32 +49,34 @@ public class HardcoreToolsClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		GuiVectorRenderer.init();
+
 		openDashboardKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
 				"key.hardcore_tools.open_menu",
 				InputUtil.Type.KEYSYM,
 				GLFW.GLFW_KEY_H,
-				"category.hardcore_tools"
+				KEY_CATEGORY
 		));
 
 		toggleFullbrightKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
 				"key.hardcore_tools.toggle_fullbright",
 				InputUtil.Type.KEYSYM,
 				GLFW.GLFW_KEY_G,
-				"category.hardcore_tools"
+				KEY_CATEGORY
 		));
 
 		radialWheelKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
 				"key.hardcore_tools.radial_wheel",
 				InputUtil.Type.KEYSYM,
 				GLFW.GLFW_KEY_R,
-				"category.hardcore_tools"
+				KEY_CATEGORY
 		));
 
 		timeStopKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
 				"key.hardcore_tools.time_stop",
 				InputUtil.Type.KEYSYM,
 				GLFW.GLFW_KEY_V,
-				"category.hardcore_tools"
+				KEY_CATEGORY
 		));
 
 		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.SyncStateS2CPayload.ID, (payload, context) -> {
@@ -109,17 +114,14 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			});
 		});
 
-		CoreShaderRegistrationCallback.EVENT.register(context -> {
-			context.register(
-					Identifier.of(HardcoreToolsMod.MOD_ID, "chrono_grayscale"),
-					VertexFormats.POSITION_TEXTURE_COLOR,
-					ReturnByDeathClientController::setChronoGrayscaleShader
-			);
-		});
-
-		HudRenderCallback.EVENT.register(ReturnByDeathClientController::renderAct3HudOverlay);
-		HudRenderCallback.EVENT.register(TimeStopClientController::renderTimeStopHud);
-		HudRenderCallback.EVENT.register(CombatAimClientController::renderAimHud);
+		HudElementRegistry.addLast(
+				Identifier.of(HardcoreToolsMod.MOD_ID, "overlay"),
+				(ctx, tickCounter) -> {
+					ReturnByDeathClientController.renderAct3HudOverlay(ctx, tickCounter);
+					TimeStopClientController.renderTimeStopHud(ctx, tickCounter);
+					CombatAimClientController.renderAimHud(ctx, tickCounter);
+				}
+		);
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			applyClientWorldHardcore(client);
@@ -141,13 +143,13 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			while (radialWheelKey.wasPressed()) {
 				if (client.player == null) continue;
 				if (client.currentScreen instanceof RadialWheelScreen) {
-					client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 0.95F));
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.95F));
 					client.setScreen(null);
 				} else if (client.currentScreen == null) {
 					if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
 						ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("refresh", "{}"));
 					}
-					client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.25F));
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.25F));
 					client.setScreen(new RadialWheelScreen());
 				}
 			}
@@ -156,7 +158,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				if (client.player == null) continue;
 				boolean next = !ClientStateSnapshot.INSTANCE.fullbright;
 				ClientStateSnapshot.INSTANCE.fullbright = next;
-				client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, next ? 1.2F : 0.9F));
+				client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, next ? 1.2F : 0.9F));
 				client.inGameHud.setOverlayMessage(
 						Text.literal("☀ Fullbright: ").formatted(Formatting.GOLD)
 								.append(Text.literal(next ? "ON" : "OFF").formatted(next ? Formatting.GREEN : Formatting.RED)),
@@ -172,7 +174,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			while (timeStopKey.wasPressed()) {
 				if (client.player == null || client.currentScreen != null) continue;
 				if (!ClientStateSnapshot.INSTANCE.timeStopEnabled && !ClientStateSnapshot.INSTANCE.timeStopActive) {
-					client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 0.75F));
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.75F));
 					client.inGameHud.setOverlayMessage(
 							Text.literal("⏸ Time Stop is OFF — Enable it in Dashboard [H] → Protection").formatted(Formatting.GRAY),
 							false

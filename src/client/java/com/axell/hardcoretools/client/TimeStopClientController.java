@@ -247,7 +247,7 @@ public final class TimeStopClientController {
 			if (mc == null) return;
 			SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.ofVanilla(vanillaPath));
 			if (ev != null) {
-				mc.getSoundManager().play(PositionedSoundInstance.master(ev, pitch, volume));
+				mc.getSoundManager().play(PositionedSoundInstance.ui(ev, pitch, volume));
 			}
 		} catch (Exception ignored) {
 		}

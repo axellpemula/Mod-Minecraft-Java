@@ -10,6 +10,7 @@ import java.util.Set;
 import com.axell.hardcoretools.client.gui.CrimsonTheme;
 import com.axell.hardcoretools.client.gui.HardcoreDashboardScreen;
 import com.axell.hardcoretools.feature.CombatAimFeature;
+import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -197,6 +198,7 @@ public class ClientStateSnapshot {
 		this.aimbotEnabled = false;
 		this.aimSilentEnabled = false;
 		this.timeStopActive = false;
+		UncraftFeature.clearClientRecipeCache();
 	}
 
 	// Toast banner
@@ -584,6 +586,10 @@ public class ClientStateSnapshot {
 				for (String key : go.keySet()) {
 					gamerules.put(key, bool(go, key, false));
 				}
+			}
+
+			if (r.has("uncraftRecipes") && r.get("uncraftRecipes").isJsonObject()) {
+				UncraftFeature.updateClientRecipeCache(r.getAsJsonObject("uncraftRecipes"));
 			}
 		} catch (Exception ignored) {
 		}

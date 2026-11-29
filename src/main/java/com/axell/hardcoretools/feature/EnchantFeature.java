@@ -44,23 +44,21 @@ public final class EnchantFeature {
 
 	/**
 	 * Unified slot indexing:
-	 *  0..35  -> inv.main (0..8 hotbar, 9..35 backpack)
-	 *  36..39 -> inv.armor (36=boots, 37=leggings, 38=chestplate, 39=helmet)
-	 *  40     -> inv.offHand.get(0)
+	 *  0..35  -> inv.getMainStacks() (0..8 hotbar, 9..35 backpack)
+	 *  36..39 -> armor equipment slots (36=boots, 37=leggings, 38=chestplate, 39=helmet)
+	 *  40     -> PlayerInventory.OFF_HAND_SLOT
 	 */
 	public static ItemStack getStackAtSlot(ServerPlayerEntity player, int slot) {
-		if (slot < 0) return ItemStack.EMPTY;
-		PlayerInventory inv = player.getInventory();
-		if (slot < 36) return inv.main.get(slot);
-		if (slot < 40) return inv.armor.get(slot - 36);
-		if (slot == 40) return inv.offHand.get(0);
-		return ItemStack.EMPTY;
+		if (slot < 0 || slot > PlayerInventory.OFF_HAND_SLOT) {
+			return ItemStack.EMPTY;
+		}
+		return player.getInventory().getStack(slot);
 	}
 
 	public static String describeSlot(ServerPlayerEntity player, int slot) {
 		if (slot < 0) return "None";
 		PlayerInventory inv = player.getInventory();
-		if (slot == inv.selectedSlot) return "Mainhand (Hotbar " + (slot + 1) + ")";
+		if (slot == inv.getSelectedSlot()) return "Mainhand (Hotbar " + (slot + 1) + ")";
 		if (slot < 9) return "Hotbar " + (slot + 1);
 		if (slot < 36) return "Backpack #" + (slot - 8);
 		return switch (slot) {
@@ -74,7 +72,7 @@ public final class EnchantFeature {
 	}
 
 	public static String shortSlotTag(PlayerInventory inv, int slot) {
-		if (slot == inv.selectedSlot) return "Hand";
+		if (slot == inv.getSelectedSlot()) return "Hand";
 		if (slot < 9) return "HB" + (slot + 1);
 		if (slot < 36) return "Bag";
 		return switch (slot) {
@@ -85,6 +83,10 @@ public final class EnchantFeature {
 			case 40 -> "Off";
 			default -> "Inv";
 		};
+	}
+
+	private static Registry<Enchantment> getEnchantmentRegistry(ServerPlayerEntity player) {
+		return player.getServerWorld().getServer().getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
 	}
 
 	public static boolean isTargetCandidate(Registry<Enchantment> registry, ItemStack stack) {
@@ -98,21 +100,22 @@ public final class EnchantFeature {
 	}
 
 	public static List<GearSlotEntry> collectEnchantableSlots(ServerPlayerEntity player) {
-		Registry<Enchantment> registry = player.getServer().getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+		Registry<Enchantment> registry = getEnchantmentRegistry(player);
 		PlayerInventory inv = player.getInventory();
 		List<GearSlotEntry> result = new ArrayList<>();
 
+		int selected = inv.getSelectedSlot();
 		// Order: Mainhand -> Equipped Armor (Helm..Boots) -> Offhand -> Remaining Hotbar -> Backpack
 		int[] orderedSlots = new int[41];
 		int idx = 0;
-		orderedSlots[idx++] = inv.selectedSlot;
+		orderedSlots[idx++] = selected;
 		orderedSlots[idx++] = 39;
 		orderedSlots[idx++] = 38;
 		orderedSlots[idx++] = 37;
 		orderedSlots[idx++] = 36;
-		orderedSlots[idx++] = 40;
+		orderedSlots[idx++] = PlayerInventory.OFF_HAND_SLOT;
 		for (int i = 0; i < 9; i++) {
-			if (i != inv.selectedSlot) orderedSlots[idx++] = i;
+			if (i != selected) orderedSlots[idx++] = i;
 		}
 		for (int i = 9; i < 36; i++) {
 			orderedSlots[idx++] = i;
@@ -130,14 +133,14 @@ public final class EnchantFeature {
 	}
 
 	public static int resolveEffectiveSlotIndex(ServerPlayerEntity player, int preferredSlot) {
-		Registry<Enchantment> registry = player.getServer().getRegistryManager().get(RegistryKeys.ENCHANTMENT);
-		if (preferredSlot >= 0 && preferredSlot <= 40) {
+		Registry<Enchantment> registry = getEnchantmentRegistry(player);
+		if (preferredSlot >= 0 && preferredSlot <= PlayerInventory.OFF_HAND_SLOT) {
 			ItemStack s = getStackAtSlot(player, preferredSlot);
 			if (!s.isEmpty()) {
 				return preferredSlot;
 			}
 		}
-		int mainSlot = player.getInventory().selectedSlot;
+		int mainSlot = player.getInventory().getSelectedSlot();
 		ItemStack mainStack = player.getMainHandStack();
 		if (isTargetCandidate(registry, mainStack)) {
 			return mainSlot;
@@ -155,7 +158,7 @@ public final class EnchantFeature {
 		if (target.isEmpty()) {
 			return -1;
 		}
-		Registry<Enchantment> registry = player.getServer().getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+		Registry<Enchantment> registry = getEnchantmentRegistry(player);
 		int applied = applyAutoMaxToStack(registry, target, overEnchant25, bypassConflicts);
 		if (applied > 0) {
 			playEnchantSound(player);
@@ -164,9 +167,9 @@ public final class EnchantFeature {
 	}
 
 	public static int autoMaxAllGear(ServerPlayerEntity player, boolean overEnchant25, boolean bypassConflicts) {
-		Registry<Enchantment> registry = player.getServer().getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+		Registry<Enchantment> registry = getEnchantmentRegistry(player);
 		int itemsMaxed = 0;
-		for (int slot = 0; slot <= 40; slot++) {
+		for (int slot = 0; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
 			ItemStack stack = getStackAtSlot(player, slot);
 			if (stack.isEmpty() || stack.isOf(Items.ENCHANTED_BOOK) || stack.isOf(Items.BOOK) || stack.isOf(Items.TOTEM_OF_UNDYING)) {
 				continue;
@@ -254,7 +257,7 @@ public final class EnchantFeature {
 		if (id == null) {
 			return false;
 		}
-		Registry<Enchantment> registry = player.getServer().getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+		Registry<Enchantment> registry = getEnchantmentRegistry(player);
 		RegistryEntry.Reference<Enchantment> entry = registry.getEntry(id).orElse(null);
 		if (entry == null) {
 			return false;
@@ -286,12 +289,12 @@ public final class EnchantFeature {
 		if (target.isEmpty()) return false;
 		Identifier id = Identifier.tryParse(enchantId);
 		if (id == null) return false;
-		Registry<Enchantment> registry = player.getServer().getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+		Registry<Enchantment> registry = getEnchantmentRegistry(player);
 		RegistryEntry.Reference<Enchantment> entry = registry.getEntry(id).orElse(null);
 		if (entry == null) return false;
 
 		EnchantmentHelper.apply(target, builder -> builder.set(entry, 0));
-		player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.9F, 1.1F);
+		player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.9F, 1.1F);
 		return true;
 	}
 
@@ -304,14 +307,14 @@ public final class EnchantFeature {
 		} else {
 			target.set(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
 		}
-		player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 1.0F, 1.0F);
+		player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 1.0F, 1.0F);
 		return true;
 	}
 
 	public static boolean giveEnchantedBook(ServerPlayerEntity player, String enchantId, int requestedLevel) {
 		Identifier id = Identifier.tryParse(enchantId);
 		if (id == null) return false;
-		Registry<Enchantment> registry = player.getServer().getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+		Registry<Enchantment> registry = getEnchantmentRegistry(player);
 		RegistryEntry.Reference<Enchantment> entry = registry.getEntry(id).orElse(null);
 		if (entry == null) return false;
 
@@ -333,7 +336,7 @@ public final class EnchantFeature {
 	}
 
 	private static void playEnchantSound(ServerPlayerEntity player) {
-		player.getWorld().playSound(
+		player.getServerWorld().playSound(
 				null,
 				player.getX(),
 				player.getY(),

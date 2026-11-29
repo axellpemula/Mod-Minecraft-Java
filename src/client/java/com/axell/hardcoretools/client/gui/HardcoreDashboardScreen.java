@@ -14,23 +14,17 @@ import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import org.joml.Matrix4f;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -42,11 +36,10 @@ import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.RotationAxis;
 
 public class HardcoreDashboardScreen extends Screen {
 	private static final Identifier EMBLEM_TEX = Identifier.of(HardcoreToolsMod.MOD_ID, "textures/gui/emblem.png");
-	private static final String MOD_VERSION = "v1.7.5";
+	private static final String MOD_VERSION = "v1.8.0";
 	private static final String DEVELOPER_NAME = "xVoid Axell";
 	private static boolean infoLangIndonesian = true;
 
@@ -409,10 +402,10 @@ public class HardcoreDashboardScreen extends Screen {
 
 	@Override
 	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-		// Native 1.21.1 Frosted Gaussian Blur (called once per frame; 100% compatible with Sodium & Iris!)
+		// Native 1.21.11 Frosted Gaussian Blur (called once per frame; 100% compatible with Sodium & Iris!)
 		if (this.client != null && this.client.world != null) {
 			try {
-				this.applyBlur(delta);
+				this.applyBlur(context);
 			} catch (Exception ignored) {
 			}
 		}
@@ -449,10 +442,7 @@ public class HardcoreDashboardScreen extends Screen {
 			// Pure distraction-free full-screen Ritual Sanctuary (no background panel clutter or bag-grid spoilers!)
 			renderRitualGachaModal(ctx, s, mouseX, mouseY);
 			if (!this.hoveredTooltipStack.isEmpty()) {
-				ctx.getMatrices().push();
-				ctx.getMatrices().translate(0.0F, 0.0F, 420.0F);
 				ctx.drawItemTooltip(this.textRenderer, this.hoveredTooltipStack, mouseX, mouseY);
-				ctx.getMatrices().pop();
 			}
 			return;
 		}
@@ -468,7 +458,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 		// HD 64x64 Emblem & Spacious Title
 		CrimsonTheme.drawCircle(ctx, panelX + 20, panelY + 17, 11.5F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 38));
-		ctx.drawTexture(EMBLEM_TEX, panelX + 10, panelY + 7, 20, 20, 0.0F, 0.0F, 64, 64, 64, 64);
+		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, EMBLEM_TEX, panelX + 10, panelY + 7, 0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
 		ctx.drawTextWithShadow(this.textRenderer, "VOID SOVEREIGN", panelX + 35, panelY + 8, CrimsonTheme.TEXT_PRIMARY);
 		String subLine = MOD_VERSION + " · " + CrimsonTheme.getActivePalette().name();
 		ctx.drawTextWithShadow(this.textRenderer, subLine, panelX + 35, panelY + 19, CrimsonTheme.TEXT_MUTED);
@@ -625,11 +615,11 @@ public class HardcoreDashboardScreen extends Screen {
 
 			if (cat != null) {
 				int catY = tabY - 10;
-				ctx.getMatrices().push();
-				ctx.getMatrices().translate(rowX + 3.0F, catY + 1.0F, 0.0F);
-				ctx.getMatrices().scale(0.72F, 0.72F, 1.0F);
+				ctx.getMatrices().pushMatrix();
+				ctx.getMatrices().translate(rowX + 3.0F, catY + 1.0F);
+				ctx.getMatrices().scale(0.72F, 0.72F);
 				ctx.drawTextWithShadow(this.textRenderer, cat, 0, 0, CrimsonTheme.TEXT_MUTED);
-				ctx.getMatrices().pop();
+				ctx.getMatrices().popMatrix();
 			}
 
 			TabDef tab = TABS.get(i);
@@ -642,7 +632,7 @@ public class HardcoreDashboardScreen extends Screen {
 			}
 
 			// Render new 64x64 HD transparent icon cleanly at 15x15
-			ctx.drawTexture(tab.icon(), rowX + 6, tabY + 2, 15, 15, 0.0F, 0.0F, 64, 64, 64, 64);
+			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, tab.icon(), rowX + 6, tabY + 2, 0.0F, 0.0F, 15, 15, 64, 64, 64, 64);
 			String label = Text.translatableWithFallback(tab.key(), tab.fallback()).getString();
 			ctx.drawTextWithShadow(this.textRenderer, trimToWidth(label, rowW - 31), rowX + 25, tabY + 6,
 					active ? CrimsonTheme.TEXT_PRIMARY : (hovered ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY));
@@ -818,11 +808,11 @@ public class HardcoreDashboardScreen extends Screen {
 		float maxHp = Math.max(1.0F, s.maxHealth);
 		float hpRatio = Math.max(0.0F, Math.min(1.0F, s.health / maxHp));
 		String hpTxt = String.format(Locale.ROOT, "❤ %.0f/%.0f", s.health, maxHp);
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(padX + 5.0F, curY + 4.0F, 0.0F);
-		ctx.getMatrices().scale(0.78F, 0.78F, 1.0F);
+		ctx.getMatrices().pushMatrix();
+		ctx.getMatrices().translate(padX + 5.0F, curY + 4.0F);
+		ctx.getMatrices().scale(0.78F, 0.78F);
 		ctx.drawTextWithShadow(this.textRenderer, hpTxt, 0, 0, 0xFFFF6B84);
-		ctx.getMatrices().pop();
+		ctx.getMatrices().popMatrix();
 
 		int barX = padX + 5;
 		int barW = innerW - 10;
@@ -833,11 +823,11 @@ public class HardcoreDashboardScreen extends Screen {
 		}
 
 		String xpCoord = "✦ Lv." + s.xpLevel + " · Y:" + (int) Math.round(s.posY);
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(padX + 5.0F, curY + 23.0F, 0.0F);
-		ctx.getMatrices().scale(0.76F, 0.76F, 1.0F);
+		ctx.getMatrices().pushMatrix();
+		ctx.getMatrices().translate(padX + 5.0F, curY + 23.0F);
+		ctx.getMatrices().scale(0.76F, 0.76F);
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(xpCoord, (int) ((innerW - 8) / 0.76F)), 0, 0, CrimsonTheme.GOLD);
-		ctx.getMatrices().pop();
+		ctx.getMatrices().popMatrix();
 
 		// 4. Bottom Radial Quick-Wheel Button
 		int btnY = dy + dh - quickBtnH - 5;
@@ -1298,7 +1288,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 		if (selected != null && !targetStack.isEmpty()) {
 			ctx.drawItem(targetStack, x + 8, y + 9);
-			ctx.drawItemInSlot(this.textRenderer, targetStack, x + 8, y + 9);
+			ctx.drawStackOverlay(this.textRenderer, targetStack, x + 8, y + 9);
 			if (showHov && inRect(mx, my, x + 6, y + 7, 20, 20)) {
 				this.hoveredTooltipStack = targetStack;
 			}
@@ -1340,7 +1330,7 @@ public class HardcoreDashboardScreen extends Screen {
 				ItemStack slotStack = getClientStackAtSlot(bw.slot);
 				if (!slotStack.isEmpty()) {
 					ctx.drawItem(slotStack, cx + 4, rowY + 4);
-					ctx.drawItemInSlot(this.textRenderer, slotStack, cx + 4, rowY + 4);
+					ctx.drawStackOverlay(this.textRenderer, slotStack, cx + 4, rowY + 4);
 					if (hov) {
 						this.hoveredTooltipStack = slotStack;
 					}
@@ -1649,7 +1639,7 @@ public class HardcoreDashboardScreen extends Screen {
 				ItemStack slotStack = getClientStackAtSlot(gi.slot);
 				if (!slotStack.isEmpty()) {
 					ctx.drawItem(slotStack, cx + 4, rowY + 4);
-					ctx.drawItemInSlot(this.textRenderer, slotStack, cx + 4, rowY + 4);
+					ctx.drawStackOverlay(this.textRenderer, slotStack, cx + 4, rowY + 4);
 					if (hov) {
 						this.hoveredTooltipStack = slotStack;
 					}
@@ -1890,7 +1880,7 @@ public class HardcoreDashboardScreen extends Screen {
 		if (!offerSample.isEmpty()) {
 			ItemStack displayIn = offerSample.copyWithCount(Math.min(99, s.upgraderAmount));
 			ctx.drawItem(displayIn, leftBoxX + 6, boxY + 6);
-			ctx.drawItemInSlot(textRenderer, displayIn, leftBoxX + 6, boxY + 6);
+			ctx.drawStackOverlay(textRenderer, displayIn, leftBoxX + 6, boxY + 6);
 			if (inClip(mx, my, clipTop, clipBot) && inRect(mx, my, leftBoxX, boxY, 28, 28)) {
 				this.hoveredTooltipStack = offerSample;
 			}
@@ -2057,10 +2047,7 @@ public class HardcoreDashboardScreen extends Screen {
 				ctx.drawItem(iconStack, gx + 3, gy + 3);
 				if (bo.totalCount() > 1) {
 					String cntStr = bo.totalCount() > 99 ? "99+" : String.valueOf(bo.totalCount());
-					ctx.getMatrices().push();
-					ctx.getMatrices().translate(0.0F, 0.0F, 200.0F);
 					ctx.drawTextWithShadow(textRenderer, cntStr, gx + cell - textRenderer.getWidth(cntStr) - 1, gy + cell - 9, 0xFFFFFFFF);
-					ctx.getMatrices().pop();
 				}
 				if (bo.enchantCount() > 0) {
 					CrimsonTheme.drawCircle(ctx, gx + cell - 3.5F, gy + 3.5F, 1.7F, CrimsonTheme.EMERALD);
@@ -2241,10 +2228,10 @@ public class HardcoreDashboardScreen extends Screen {
 		s.upgraderLastTickBucket = -1;
 
 		var sm = MinecraftClient.getInstance().getSoundManager();
-		sm.play(PositionedSoundInstance.master(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, fullPityPull ? 0.95F : 0.76F));
-		sm.play(PositionedSoundInstance.master(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, fullPityPull ? 1.05F : 0.68F));
+		sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, fullPityPull ? 0.95F : 0.76F));
+		sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, fullPityPull ? 1.05F : 0.68F));
 		if (fullPityPull) {
-			sm.play(PositionedSoundInstance.master(SoundEvents.BLOCK_BEACON_ACTIVATE, 1.15F));
+			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_BEACON_ACTIVATE, 1.15F));
 		}
 
 		JsonObject o = new JsonObject();
@@ -2272,7 +2259,7 @@ public class HardcoreDashboardScreen extends Screen {
 		if (s.upgraderHasResult) {
 			s.upgraderSpinEndMs = now;
 		}
-		MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.master(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.38F));
+		MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.38F));
 	}
 
 	private static void processRitualRevealIfReady(ClientStateSnapshot s, long now) {
@@ -2308,11 +2295,11 @@ public class HardcoreDashboardScreen extends Screen {
 
 		var sm = MinecraftClient.getInstance().getSoundManager();
 		if (s.upgraderWon) {
-			sm.play(PositionedSoundInstance.master(SoundEvents.ENTITY_PLAYER_LEVELUP, 1.12F));
-			sm.play(PositionedSoundInstance.master(SoundEvents.BLOCK_AMETHYST_CLUSTER_BREAK, 1.25F));
-			sm.play(PositionedSoundInstance.master(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, 1.18F));
+			sm.play(PositionedSoundInstance.ui(SoundEvents.ENTITY_PLAYER_LEVELUP, 1.12F));
+			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_CLUSTER_BREAK, 1.25F));
+			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, 1.18F));
 			if (s.upgraderPityTriggered) {
-				sm.play(PositionedSoundInstance.master(SoundEvents.ITEM_TOTEM_USE, 1.15F));
+				sm.play(PositionedSoundInstance.ui(SoundEvents.ITEM_TOTEM_USE, 1.15F));
 			}
 			String enchTag = s.upgraderInheritedEnchants > 0 ? (" [+" + s.upgraderInheritedEnchants + " Enchants]") : "";
 			String pityTag = s.upgraderPityTriggered ? " [☀ 100% PITY!]" : (" (" + s.upgraderRolled + "% ≤ " + s.upgraderChance + "%)");
@@ -2320,11 +2307,11 @@ public class HardcoreDashboardScreen extends Screen {
 			s.toastOk = true;
 			s.toastExpireMs = now + 4200L;
 		} else {
-			sm.play(PositionedSoundInstance.master(SoundEvents.BLOCK_GLASS_BREAK, 0.82F));
-			sm.play(PositionedSoundInstance.master(SoundEvents.BLOCK_RESPAWN_ANCHOR_DEPLETE, 1.12F));
-			sm.play(PositionedSoundInstance.master(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.95F));
+			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_GLASS_BREAK, 0.82F));
+			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_RESPAWN_ANCHOR_DEPLETE, 1.12F));
+			sm.play(PositionedSoundInstance.ui(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.95F));
 			if (s.upgraderPityAfter >= ItemUpgraderFeature.MAX_PITY) {
-				sm.play(PositionedSoundInstance.master(SoundEvents.BLOCK_BEACON_POWER_SELECT, 1.22F));
+				sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_BEACON_POWER_SELECT, 1.22F));
 			}
 			s.toastText = "✖ Shattered! +" + s.upgraderXpRefund + " XP · Pity +" + s.upgraderPityGain + "% (" + s.upgraderPityAfter + "%)";
 			s.toastOk = false;
@@ -2478,12 +2465,12 @@ public class HardcoreDashboardScreen extends Screen {
 				float tickPitch = 0.92F + (float) (chargeT * 0.52F);
 				SoundEvent clickEv = Registries.SOUND_EVENT.get(Identifier.ofVanilla("ui.button.click"));
 				if (clickEv != null) {
-					sm.play(PositionedSoundInstance.master(clickEv, tickPitch, 0.26F));
+					sm.play(PositionedSoundInstance.ui(clickEv, tickPitch, 0.26F));
 				}
 				if (winPassing) {
 					SoundEvent chimeEv = Registries.SOUND_EVENT.get(Identifier.ofVanilla("block.amethyst_block.chime"));
 					if (chimeEv != null) {
-						sm.play(PositionedSoundInstance.master(chimeEv, 1.05F + (float) (chargeT * 0.35F), 0.22F));
+						sm.play(PositionedSoundInstance.ui(chimeEv, 1.05F + (float) (chargeT * 0.35F), 0.22F));
 					}
 				}
 			}
@@ -2528,17 +2515,16 @@ public class HardcoreDashboardScreen extends Screen {
 				float iconScale = (winCard ? 1.32F : 1.18F) + focus * 0.12F;
 				drawScaledItemCentered(ctx, winCard ? targetCardStack : essenceCardStack,
 						cardCx, cy0 + cardH * 0.41F, iconScale, 0.0F);
-				ctx.draw();
 
 				String tag = winCard ? "JACKPOT" : "+XP";
 				int tagCol = winCard ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_MUTED;
-				ctx.getMatrices().push();
+				ctx.getMatrices().pushMatrix();
 				float tagScale = 0.66F;
 				float tw = this.textRenderer.getWidth(tag) * tagScale;
-				ctx.getMatrices().translate(cardCx - tw * 0.5F, cy0 + cardH - 11.0F, 0.0F);
-				ctx.getMatrices().scale(tagScale, tagScale, 1.0F);
+				ctx.getMatrices().translate(cardCx - tw * 0.5F, cy0 + cardH - 11.0F);
+				ctx.getMatrices().scale(tagScale, tagScale);
 				ctx.drawTextWithShadow(this.textRenderer, tag, 0, 0, tagCol);
-				ctx.getMatrices().pop();
+				ctx.getMatrices().popMatrix();
 			}
 
 			// Soft Left & Right Edge Vignettes inside Scissored Reel
@@ -2563,21 +2549,19 @@ public class HardcoreDashboardScreen extends Screen {
 			// ==================== STRICTLY CLIPPED REVEAL PEDESTAL ====================
 			ctx.enableScissor(viewX + 1, viewY + 1, viewX + viewW - 1, viewY + viewH - 1);
 
-			beginAdditiveGlow(ctx);
-			Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
 			float auraR = Math.min(36.0F, viewH * 0.44F);
 			double slowRot = now * 0.0008;
 
 			if (s.upgraderWon) {
-				drawSmoothRadialGlow(mat, viewCx, viewCy - 2.0F, auraR + 10.0F, 0x4423D17B, 0x000A3822);
-				drawSmoothRadialGlow(mat, viewCx, viewCy - 2.0F, auraR * 0.82F, 0x78FFD859, 0x0023D17B);
-				drawSmoothGlowRing(mat, viewCx, viewCy - 2.0F, auraR * 0.78F, 0.55F, 2.2F, 0x99FFE074);
+				drawSmoothRadialGlow(ctx, viewCx, viewCy - 2.0F, auraR + 10.0F, 0x4423D17B, 0x000A3822);
+				drawSmoothRadialGlow(ctx, viewCx, viewCy - 2.0F, auraR * 0.82F, 0x78FFD859, 0x0023D17B);
+				drawSmoothGlowRing(ctx, viewCx, viewCy - 2.0F, auraR * 0.78F, 0.55F, 2.2F, 0x99FFE074);
 
 				if (revSec < 0.65) {
 					double p = revSec / 0.65;
 					float swR = (float) (8.0 + easeOutCubic(p) * (auraR + 24.0));
 					int swAlpha = (int) Math.round(190 * Math.pow(1.0 - p, 1.7));
-					drawSmoothGlowRing(mat, viewCx, viewCy - 2.0F, swR, 0.75F, 3.0F, withAlpha(0xFFE680, swAlpha));
+					drawSmoothGlowRing(ctx, viewCx, viewCy - 2.0F, swR, 0.75F, 3.0F, withAlpha(0xFFE680, swAlpha));
 				}
 
 				for (int i = 0; i < 6; i++) {
@@ -2585,9 +2569,8 @@ public class HardcoreDashboardScreen extends Screen {
 					float orbR = auraR * 0.76F + (float) Math.sin(now * 0.003 + i) * 3.0F;
 					float ox = viewCx + (float) (Math.cos(orbAng) * orbR);
 					float oy = (viewCy - 2.0F) + (float) (Math.sin(orbAng) * orbR * 0.72);
-					drawSmoothRadialGlow(mat, ox, oy, 3.6F, (i % 2 == 0) ? 0xCCFFE885 : 0xCC4DFFAA, 0x00000000);
+					drawSmoothRadialGlow(ctx, ox, oy, 3.6F, (i % 2 == 0) ? 0xCCFFE885 : 0xCC4DFFAA, 0x00000000);
 				}
-				endAdditiveGlow();
 
 				float popScale;
 				if (revSec < 0.45) {
@@ -2602,34 +2585,31 @@ public class HardcoreDashboardScreen extends Screen {
 				float bobY = (float) (Math.sin(now * 0.0036) * 2.0);
 				ItemStack displayReward = s.upgraderRewardStack.isEmpty() ? targetCardStack : s.upgraderRewardStack;
 				drawScaledItemCentered(ctx, displayReward, viewCx, viewCy - 4.0F + bobY, popScale, 0.0F);
-				ctx.draw();
 
 				if (inRect(mx, my, Math.round(viewCx - 22), Math.round(viewCy - 26), 44, 44)) {
 					this.hoveredTooltipStack = displayReward;
 				}
 			} else {
-				drawSmoothRadialGlow(mat, viewCx, viewCy - 2.0F, auraR + 6.0F, 0x38FF2E4C, 0x0020040A);
-				drawSmoothGlowRing(mat, viewCx, viewCy - 2.0F, auraR * 0.72F, 0.5F, 2.0F, 0x77FF5268);
+				drawSmoothRadialGlow(ctx, viewCx, viewCy - 2.0F, auraR + 6.0F, 0x38FF2E4C, 0x0020040A);
+				drawSmoothGlowRing(ctx, viewCx, viewCy - 2.0F, auraR * 0.72F, 0.5F, 2.0F, 0x77FF5268);
 
 				if (revSec < 0.55) {
 					double p = revSec / 0.55;
 					float swR = (float) (8.0 + easeOutCubic(p) * (auraR + 18.0));
 					int swAlpha = (int) Math.round(175 * Math.pow(1.0 - p, 1.8));
-					drawSmoothGlowRing(mat, viewCx, viewCy - 2.0F, swR, 0.65F, 2.6F, withAlpha(0xFF425E, swAlpha));
+					drawSmoothGlowRing(ctx, viewCx, viewCy - 2.0F, swR, 0.65F, 2.6F, withAlpha(0xFF425E, swAlpha));
 				}
 
 				for (int i = 0; i < 5; i++) {
 					double xpAng = slowRot * 1.9 + i * (Math.PI * 2.0 / 5.0);
 					float ox = viewCx + (float) (Math.cos(xpAng) * (auraR * 0.68F));
 					float oy = (viewCy - 2.0F) + (float) (Math.sin(xpAng) * (auraR * 0.52F));
-					drawSmoothRadialGlow(mat, ox, oy, 4.2F, 0xAA9EFF4D, 0x00000000);
+					drawSmoothRadialGlow(ctx, ox, oy, 4.2F, 0xAA9EFF4D, 0x00000000);
 				}
-				endAdditiveGlow();
 
 				float xpScale = (float) (1.82 * Math.min(1.0, easeOutCubic(Math.min(1.0, revSec / 0.35))));
 				float bobY = (float) (Math.sin(now * 0.0036) * 1.8);
 				drawScaledItemCentered(ctx, essenceCardStack, viewCx, viewCy - 4.0F + bobY, xpScale, 0.0F);
-				ctx.draw();
 			}
 
 			ctx.disableScissor();
@@ -2805,221 +2785,19 @@ public class HardcoreDashboardScreen extends Screen {
 		return -(Math.cos(Math.PI * c) - 1.0) / 2.0;
 	}
 
-	private static void beginAdditiveGlow(DrawContext ctx) {
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-	}
-
-	private static void endAdditiveGlow() {
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-	}
-
-	private static void flushBuffer(BufferBuilder buf) {
-		BuiltBuffer built = buf.endNullable();
-		if (built != null) {
-			BufferRenderer.drawWithGlobalProgram(built);
-		}
-	}
-
-	private static void drawSmoothRadialGlow(Matrix4f mat, float cx, float cy, float radius, int centerColor, int edgeColor) {
+	private static void drawSmoothRadialGlow(DrawContext ctx, float cx, float cy, float radius, int centerColor, int edgeColor) {
 		if (radius <= 0.4F || ((centerColor >>> 24) & 0xFF) == 0) {
 			return;
 		}
-		int segments = 48;
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-		buf.vertex(mat, cx, cy, 0.0F).color(centerColor);
-		for (int i = 0; i <= segments; i++) {
-			double ang = (i * Math.PI * 2.0) / segments;
-			float px = cx + (float) (Math.cos(ang) * radius);
-			float py = cy + (float) (Math.sin(ang) * radius);
-			buf.vertex(mat, px, py, 0.0F).color(edgeColor);
-		}
-		flushBuffer(buf);
+		GuiVectorRenderer.drawRadialDisc(ctx, true, cx, cy, radius, 48, centerColor, edgeColor);
 	}
 
-	private static void drawSmoothGlowRing(Matrix4f mat, float cx, float cy, float radius, float coreHalfW, float featherW, int color) {
+	private static void drawSmoothGlowRing(DrawContext ctx, float cx, float cy, float radius, float coreHalfW, float featherW, int color) {
 		int baseAlpha = (color >>> 24) & 0xFF;
 		if (radius <= 0.8F || baseAlpha <= 0) {
 			return;
 		}
-		int segments = 64;
-		int softColor = withAlpha(color, Math.max(1, (int) (baseAlpha * 0.42F)));
-		int zeroColor = withAlpha(color, 0);
-
-		float rInnerEdge = Math.max(0.2F, radius - coreHalfW - featherW);
-		float rOuterEdge = radius + coreHalfW + featherW;
-
-		// Inner feathered glow skirt
-		BufferBuilder innerSkirt = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i <= segments; i++) {
-			double ang = (i * Math.PI * 2.0) / segments;
-			float cos = (float) Math.cos(ang);
-			float sin = (float) Math.sin(ang);
-			innerSkirt.vertex(mat, cx + cos * rInnerEdge, cy + sin * rInnerEdge, 0.0F).color(zeroColor);
-			innerSkirt.vertex(mat, cx + cos * radius, cy + sin * radius, 0.0F).color(softColor);
-		}
-		flushBuffer(innerSkirt);
-
-		// Outer feathered glow skirt
-		BufferBuilder outerSkirt = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i <= segments; i++) {
-			double ang = (i * Math.PI * 2.0) / segments;
-			float cos = (float) Math.cos(ang);
-			float sin = (float) Math.sin(ang);
-			outerSkirt.vertex(mat, cx + cos * radius, cy + sin * radius, 0.0F).color(softColor);
-			outerSkirt.vertex(mat, cx + cos * rOuterEdge, cy + sin * rOuterEdge, 0.0F).color(zeroColor);
-		}
-		flushBuffer(outerSkirt);
-
-		// Crisp luminous core ring
-		float rCoreIn = Math.max(0.2F, radius - coreHalfW);
-		float rCoreOut = radius + coreHalfW;
-		BufferBuilder core = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i <= segments; i++) {
-			double ang = (i * Math.PI * 2.0) / segments;
-			float cos = (float) Math.cos(ang);
-			float sin = (float) Math.sin(ang);
-			core.vertex(mat, cx + cos * rCoreIn, cy + sin * rCoreIn, 0.0F).color(color);
-			core.vertex(mat, cx + cos * rCoreOut, cy + sin * rCoreOut, 0.0F).color(color);
-		}
-		flushBuffer(core);
-	}
-
-	private static void drawSmoothGlowSegment(Matrix4f mat, float x1, float y1, float x2, float y2, float halfWidth, int color) {
-		int alpha = (color >>> 24) & 0xFF;
-		float dx = x2 - x1;
-		float dy = y2 - y1;
-		float len = (float) Math.hypot(dx, dy);
-		if (len < 0.2F || alpha <= 0) {
-			return;
-		}
-		float nx = -dy / len;
-		float ny = dx / len;
-		float glowW = halfWidth * 2.8F;
-		int glowCol = withAlpha(color, Math.max(1, alpha / 3));
-
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-		// Soft outer line glow
-		buf.vertex(mat, x1 + nx * glowW, y1 + ny * glowW, 0.0F).color(glowCol);
-		buf.vertex(mat, x2 + nx * glowW, y2 + ny * glowW, 0.0F).color(glowCol);
-		buf.vertex(mat, x2 - nx * glowW, y2 - ny * glowW, 0.0F).color(glowCol);
-		buf.vertex(mat, x1 - nx * glowW, y1 - ny * glowW, 0.0F).color(glowCol);
-		// Crisp inner filament
-		buf.vertex(mat, x1 + nx * halfWidth, y1 + ny * halfWidth, 0.0F).color(color);
-		buf.vertex(mat, x2 + nx * halfWidth, y2 + ny * halfWidth, 0.0F).color(color);
-		buf.vertex(mat, x2 - nx * halfWidth, y2 - ny * halfWidth, 0.0F).color(color);
-		buf.vertex(mat, x1 - nx * halfWidth, y1 - ny * halfWidth, 0.0F).color(color);
-		flushBuffer(buf);
-	}
-
-	private static void drawSmoothHexagram(Matrix4f mat, float cx, float cy, float radius, double angleOffset, float halfWidth, int color) {
-		if (radius <= 2.0F || ((color >>> 24) & 0xFF) == 0) {
-			return;
-		}
-		for (int tri = 0; tri < 2; tri++) {
-			double base = angleOffset + tri * (Math.PI / 3.0);
-			float[] vx = new float[3];
-			float[] vy = new float[3];
-			for (int k = 0; k < 3; k++) {
-				double ang = base + k * (Math.PI * 2.0 / 3.0);
-				vx[k] = cx + (float) (Math.cos(ang) * radius);
-				vy[k] = cy + (float) (Math.sin(ang) * radius);
-			}
-			for (int k = 0; k < 3; k++) {
-				int next = (k + 1) % 3;
-				drawSmoothGlowSegment(mat, vx[k], vy[k], vx[next], vy[next], halfWidth, color);
-				drawSmoothRadialGlow(mat, vx[k], vy[k], 3.2F, color, withAlpha(color, 0));
-			}
-		}
-	}
-
-	private static void drawSmoothSpiralComet(Matrix4f mat, float cx, float cy, double headAngle, float headRadius,
-											  float radialSpan, double arcSpan, int headColor, int tailColor) {
-		int headAlpha = (headColor >>> 24) & 0xFF;
-		if (headAlpha <= 2) {
-			return;
-		}
-		int steps = 14;
-		BufferBuilder ribbon = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i <= steps; i++) {
-			float f = i / (float) steps;
-			double ang = headAngle - f * arcSpan;
-			float r = headRadius + f * radialSpan;
-			float px = cx + (float) (Math.cos(ang) * r);
-			float py = cy + (float) (Math.sin(ang) * r);
-
-			// Radial normal across spiral tangent for smooth tapered ribbon width
-			float nx = (float) Math.cos(ang);
-			float ny = (float) Math.sin(ang);
-			float w = (1.0F - f) * 2.2F + 0.15F;
-			int stepAlpha = (int) Math.round(headAlpha * Math.pow(1.0F - f, 1.6));
-			int col = lerpColorRgb(headColor, tailColor, f, stepAlpha);
-
-			ribbon.vertex(mat, px - nx * w, py - ny * w, 0.0F).color(col);
-			ribbon.vertex(mat, px + nx * w, py + ny * w, 0.0F).color(col);
-		}
-		flushBuffer(ribbon);
-
-		float hx = cx + (float) (Math.cos(headAngle) * headRadius);
-		float hy = cy + (float) (Math.sin(headAngle) * headRadius);
-		drawSmoothRadialGlow(mat, hx, hy, 5.2F, withAlpha(0xFFFFFF, headAlpha), withAlpha(headColor, 0));
-	}
-
-	private static void drawSmoothSunburstRays(Matrix4f mat, float cx, float cy, int count, float innerR, float outerR,
-											   float halfAngle, double baseRot, int innerColor) {
-		int outerCol = withAlpha(innerColor, 0);
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i < count; i++) {
-			double a = baseRot + i * (Math.PI * 2.0 / count);
-			float x0 = cx + (float) (Math.cos(a) * innerR);
-			float y0 = cy + (float) (Math.sin(a) * innerR);
-			float x1 = cx + (float) (Math.cos(a - halfAngle) * outerR);
-			float y1 = cy + (float) (Math.sin(a - halfAngle) * outerR);
-			float x2 = cx + (float) (Math.cos(a + halfAngle) * outerR);
-			float y2 = cy + (float) (Math.sin(a + halfAngle) * outerR);
-			buf.vertex(mat, x0, y0, 0.0F).color(innerColor);
-			buf.vertex(mat, x1, y1, 0.0F).color(outerCol);
-			buf.vertex(mat, x2, y2, 0.0F).color(outerCol);
-		}
-		flushBuffer(buf);
-	}
-
-	private static void drawCrystalPrismStar(Matrix4f mat, float cx, float cy, float size, double rot, int centerColor, int tipColor) {
-		if (size <= 0.5F) {
-			return;
-		}
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-		buf.vertex(mat, cx, cy, 0.0F).color(centerColor);
-		int pts = 8;
-		for (int i = 0; i <= pts; i++) {
-			double ang = rot + i * (Math.PI * 2.0 / pts);
-			float r = (i % 2 == 0) ? size : (size * 0.28F);
-			buf.vertex(mat, cx + (float) (Math.cos(ang) * r), cy + (float) (Math.sin(ang) * r), 0.0F).color(tipColor);
-		}
-		flushBuffer(buf);
-	}
-
-	private static void drawCrystalShardPolygon(Matrix4f mat, float cx, float cy, float size, double rot, int coreCol, int edgeCol) {
-		if (size <= 0.4F || ((coreCol >>> 24) & 0xFF) == 0) {
-			return;
-		}
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-		buf.vertex(mat, cx, cy, 0.0F).color(coreCol);
-		float[] scales = {1.35F, 0.55F, 1.05F, 0.48F, 1.35F};
-		double[] offsets = {0.0, 1.35, Math.PI, 4.55, Math.PI * 2.0};
-		for (int i = 0; i < scales.length; i++) {
-			double a = rot + offsets[i];
-			float r = size * scales[i];
-			buf.vertex(mat, cx + (float) (Math.cos(a) * r), cy + (float) (Math.sin(a) * r), 0.0F).color(edgeCol);
-		}
-		flushBuffer(buf);
+		GuiVectorRenderer.drawFeatheredRing(ctx, true, cx, cy, radius, coreHalfW, featherW, 64, color);
 	}
 
 	private static int lerpColorRgb(int c1, int c2, float t, int alpha) {
@@ -3058,24 +2836,23 @@ public class HardcoreDashboardScreen extends Screen {
 		if (stack == null || stack.isEmpty() || scale <= 0.04F) {
 			return;
 		}
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(cx, cy, 40.0F);
+		ctx.getMatrices().pushMatrix();
+		ctx.getMatrices().translate(cx, cy);
 		if (Math.abs(tiltDeg) > 0.01F) {
-			ctx.getMatrices().multiply(RotationAxis.POSITIVE_Z.rotationDegrees(tiltDeg));
+			ctx.getMatrices().rotate((float) Math.toRadians(tiltDeg));
 		}
-		ctx.getMatrices().scale(scale, scale, scale);
+		ctx.getMatrices().scale(scale, scale);
 		ctx.drawItem(stack, -8, -8);
-		ctx.getMatrices().pop();
+		ctx.getMatrices().popMatrix();
 	}
 
 	// ==================== TAB 8: UNCRAFTER & ENCHANT BOOK EXTRACTOR ====================
 	private int renderUncraftTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		var mc = MinecraftClient.getInstance();
 		var clientPlayer = mc.player;
-		var clientWorld = mc.world;
-		List<UncraftFeature.UncraftCandidate> candidates = (clientPlayer == null || clientWorld == null)
+		List<UncraftFeature.UncraftCandidate> candidates = (clientPlayer == null)
 				? List.of()
-				: UncraftFeature.collectUncraftableSlots(clientWorld, clientPlayer.getInventory());
+				: UncraftFeature.collectUncraftableSlots(clientPlayer.getInventory());
 
 		UncraftFeature.UncraftCandidate active = null;
 		for (UncraftFeature.UncraftCandidate c : candidates) {
@@ -3092,9 +2869,9 @@ public class HardcoreDashboardScreen extends Screen {
 		int maxBatches = active == null ? 1 : Math.max(1, active.maxBatches());
 		s.uncraftBatches = Math.max(1, Math.min(maxBatches, s.uncraftBatches));
 
-		UncraftFeature.UncraftPlan plan = (active == null || clientPlayer == null || clientWorld == null)
+		UncraftFeature.UncraftPlan plan = (active == null || clientPlayer == null)
 				? new UncraftFeature.UncraftPlan(false, "No craftable or enchanted items found in your inventory.", 0, 0, List.of(), List.of(), false)
-				: UncraftFeature.buildPlan(clientWorld, clientPlayer.getInventory(), active.slot(), s.uncraftBatches, s.uncraftSplitBooks);
+				: UncraftFeature.buildPlan(clientPlayer.getInventory(), active.slot(), s.uncraftBatches, s.uncraftSplitBooks);
 
 		// 1. Top Deconstruction & Enchanted Book Preview Card
 		List<ItemStack> allOutputs = plan.allOutputs();
@@ -3119,7 +2896,7 @@ public class HardcoreDashboardScreen extends Screen {
 		if (active != null) {
 			ItemStack inDisp = active.sample().copyWithCount(Math.min(99, Math.max(1, plan.requiredInputCount())));
 			ctx.drawItem(inDisp, srcX + 4, srcY + 4);
-			ctx.drawItemInSlot(textRenderer, inDisp, srcX + 4, srcY + 4);
+			ctx.drawStackOverlay(textRenderer, inDisp, srcX + 4, srcY + 4);
 			if (inClip(mx, my, clipTop, clipBot) && inRect(mx, my, srcX, srcY, 24, 24)) {
 				this.hoveredTooltipStack = active.sample();
 			}
@@ -3141,7 +2918,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 				drawModernSlotBox(ctx, ox, oy, outCell, outCell, true, hov, isBook ? CrimsonTheme.AMETHYST : CrimsonTheme.EMERALD);
 				ctx.drawItem(outStack, ox + 3, oy + 3);
-				ctx.drawItemInSlot(textRenderer, outStack, ox + 3, oy + 3);
+				ctx.drawStackOverlay(textRenderer, outStack, ox + 3, oy + 3);
 				if (hov) {
 					this.hoveredTooltipStack = outStack;
 				}
@@ -3212,15 +2989,9 @@ public class HardcoreDashboardScreen extends Screen {
 			ctx.drawItem(iconSt, gx + 3, gy + 3);
 			if (cand.availableCount() > 1) {
 				String cntStr = cand.availableCount() > 99 ? "99+" : String.valueOf(cand.availableCount());
-				ctx.getMatrices().push();
-				ctx.getMatrices().translate(0.0F, 0.0F, 200.0F);
 				ctx.drawTextWithShadow(textRenderer, cntStr, gx + cell - textRenderer.getWidth(cntStr) - 1, gy + cell - 9, 0xFFFFFFFF);
-				ctx.getMatrices().pop();
 			} else if (!cand.slotTag().isEmpty()) {
-				ctx.getMatrices().push();
-				ctx.getMatrices().translate(0.0F, 0.0F, 200.0F);
 				ctx.drawTextWithShadow(textRenderer, cand.slotTag(), gx + 2, gy + 2, sel ? CrimsonTheme.GOLD : 0xFFB8A8B0);
-				ctx.getMatrices().pop();
 			}
 			if (cand.enchantCount() > 0) {
 				ctx.fill(gx + cell - 4, gy + 2, gx + cell - 2, gy + 4, 0xFFB86BFF);
@@ -3540,7 +3311,7 @@ public class HardcoreDashboardScreen extends Screen {
 		int heroH = 54;
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, CrimsonTheme.GOLD);
 		CrimsonTheme.drawCircle(ctx, x + 22.0F, y + 27.0F, 15.5F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 42));
-		ctx.drawTexture(EMBLEM_TEX, x + 9, y + 14, 26, 26, 0.0F, 0.0F, 64, 64, 64, 64);
+		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, EMBLEM_TEX, x + 9, y + 14, 0.0F, 0.0F, 26, 26, 64, 64, 64, 64);
 
 		int infoX = x + 42;
 		ctx.drawTextWithShadow(textRenderer, "VOID SOVEREIGN", infoX, y + 7, CrimsonTheme.TEXT_PRIMARY);
@@ -3549,7 +3320,7 @@ public class HardcoreDashboardScreen extends Screen {
 				0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
 		int verW = textRenderer.getWidth(MOD_VERSION) + 10;
 		if (infoX + titleW + verW + 76 < x + w) {
-			CrimsonTheme.drawBadge(ctx, textRenderer, infoX + titleW + verW + 10, y + 5, "MC 1.21.1 · Fabric",
+			CrimsonTheme.drawBadge(ctx, textRenderer, infoX + titleW + verW + 10, y + 5, "MC 1.21.11 · Fabric",
 					CrimsonTheme.BG_INPUT, CrimsonTheme.BORDER_SUBTLE, CrimsonTheme.TEXT_SECONDARY);
 		}
 
@@ -3609,7 +3380,7 @@ public class HardcoreDashboardScreen extends Screen {
 			CrimsonTheme.drawCard(ctx, x, y, w, cardH, hov, entry.accentColor());
 
 			// Feature Icon + Title + Category Badge
-			ctx.drawTexture(entry.icon(), x + 8, y + 5, 14, 14, 0.0F, 0.0F, 64, 64, 64, 64);
+			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, entry.icon(), x + 8, y + 5, 0.0F, 0.0F, 14, 14, 64, 64, 64, 64);
 			int catW = textRenderer.getWidth(entry.category()) + 10;
 			ctx.drawTextWithShadow(textRenderer, trimToWidth(entry.title(), w - catW - 34), x + 26, y + 8, CrimsonTheme.TEXT_PRIMARY);
 			CrimsonTheme.drawBadge(ctx, textRenderer, x + w - catW - 6, y + 5, entry.category(),
@@ -3686,12 +3457,8 @@ public class HardcoreDashboardScreen extends Screen {
 
 	private static ItemStack getClientStackAtSlot(int slot) {
 		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc.player == null || slot < 0) return ItemStack.EMPTY;
-		var inv = mc.player.getInventory();
-		if (slot < 36) return inv.main.get(slot);
-		if (slot < 40) return inv.armor.get(slot - 36);
-		if (slot == 40) return inv.offHand.get(0);
-		return ItemStack.EMPTY;
+		if (mc.player == null || slot < 0 || slot > 40) return ItemStack.EMPTY;
+		return mc.player.getInventory().getStack(slot);
 	}
 
 	private static void drawModernSlotBox(DrawContext ctx, int x, int y, int w, int h, boolean selected, boolean hovered, int selectedColor) {
@@ -3711,7 +3478,7 @@ public class HardcoreDashboardScreen extends Screen {
 		drawModernSlotBox(ctx, x + 6, y + 4, 20, 20, !targetStack.isEmpty(), hov, CrimsonTheme.GOLD);
 		if (!targetStack.isEmpty()) {
 			ctx.drawItem(targetStack, x + 8, y + 6);
-			ctx.drawItemInSlot(this.textRenderer, targetStack, x + 8, y + 6);
+			ctx.drawStackOverlay(this.textRenderer, targetStack, x + 8, y + 6);
 
 			int slotBadgeW = textRenderer.getWidth(s.targetSlotLabel) + 10;
 			CrimsonTheme.drawBadge(ctx, textRenderer, x + w - slotBadgeW - 6, y + 5, s.targetSlotLabel,
@@ -3743,7 +3510,7 @@ public class HardcoreDashboardScreen extends Screen {
 		drawModernSlotBox(ctx, x + 6, y + 4, 20, 20, !liveStack.isEmpty(), hov, CrimsonTheme.GOLD);
 		if (!liveStack.isEmpty()) {
 			ctx.drawItem(liveStack, x + 8, y + 6);
-			ctx.drawItemInSlot(this.textRenderer, liveStack, x + 8, y + 6);
+			ctx.drawStackOverlay(this.textRenderer, liveStack, x + 8, y + 6);
 			ctx.drawTextWithShadow(textRenderer, trimToWidth(liveStack.getName().getString(), w - 42), x + 32, y + 5, CrimsonTheme.GOLD);
 			if (liveStack.isDamageable()) {
 				int rem = liveStack.getMaxDamage() - liveStack.getDamage();
@@ -3812,7 +3579,10 @@ public class HardcoreDashboardScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(Click click, boolean doubled) {
+		double mouseX = click.x();
+		double mouseY = click.y();
+		int button = click.button();
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (s.upgraderModalOpen) {
 			if (this.primaryInput != null) {
@@ -3850,7 +3620,7 @@ public class HardcoreDashboardScreen extends Screen {
 			int ibX = panelX + sidebarW + 10;
 			int ibY = panelY + headerH + 7;
 			int ibW = (panelW - sidebarW - dockW - 4) - 18;
-			if (this.primaryInput.mouseClicked(mouseX, mouseY, button)) {
+			if (this.primaryInput.mouseClicked(click, doubled)) {
 				this.setFocused(this.primaryInput);
 				return true;
 			}
@@ -3881,31 +3651,31 @@ public class HardcoreDashboardScreen extends Screen {
 				}
 			}
 		}
-		return super.mouseClicked(mouseX, mouseY, button);
+		return super.mouseClicked(click, doubled);
 	}
 
 	@Override
-	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
 		if (ClientStateSnapshot.INSTANCE.upgraderModalOpen) {
 			return true;
 		}
-		if (button == 0 && this.activeSlider != null) {
-			this.pendingSliderValue = this.activeSlider.valueAt(mouseX);
+		if (click.button() == 0 && this.activeSlider != null) {
+			this.pendingSliderValue = this.activeSlider.valueAt(click.x());
 			this.activeSlider.onPreview().accept(this.pendingSliderValue);
 			return true;
 		}
-		return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+		return super.mouseDragged(click, deltaX, deltaY);
 	}
 
 	@Override
-	public boolean mouseReleased(double mouseX, double mouseY, int button) {
-		if (button == 0 && this.activeSlider != null) {
+	public boolean mouseReleased(Click click) {
+		if (click.button() == 0 && this.activeSlider != null) {
 			SliderZone finished = this.activeSlider;
 			this.activeSlider = null;
 			finished.onRelease().accept(this.pendingSliderValue);
 			return true;
 		}
-		return super.mouseReleased(mouseX, mouseY, button);
+		return super.mouseReleased(click);
 	}
 
 	@Override
@@ -3926,7 +3696,8 @@ public class HardcoreDashboardScreen extends Screen {
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+	public boolean keyPressed(KeyInput input) {
+		int keyCode = input.key();
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (s.upgraderModalOpen) {
 			if (keyCode == 256 || keyCode == 32 || keyCode == 257 || keyCode == 335) {
@@ -3942,7 +3713,7 @@ public class HardcoreDashboardScreen extends Screen {
 				}
 				return true;
 			}
-			if (this.client != null && this.client.options.inventoryKey.matchesKey(keyCode, scanCode)) {
+			if (this.client != null && this.client.options.inventoryKey.matchesKey(input)) {
 				return true;
 			}
 			return true;
@@ -3962,28 +3733,28 @@ public class HardcoreDashboardScreen extends Screen {
 				sendAction("apply_bag_weapon", o);
 				return true;
 			}
-			if (this.primaryInput.keyPressed(keyCode, scanCode, modifiers)) {
+			if (this.primaryInput.keyPressed(input)) {
 				return true;
 			}
 			// Prevent E (inventory key) from closing screen while typing
-			if (this.client != null && this.client.options.inventoryKey.matchesKey(keyCode, scanCode)) {
+			if (this.client != null && this.client.options.inventoryKey.matchesKey(input)) {
 				return true;
 			}
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(input);
 	}
 
 	@Override
-	public boolean charTyped(char chr, int modifiers) {
+	public boolean charTyped(CharInput input) {
 		if (ClientStateSnapshot.INSTANCE.upgraderModalOpen) {
 			return true;
 		}
 		if (this.primaryInput != null && this.primaryInput.isVisible() && this.primaryInput.isFocused()) {
-			if (this.primaryInput.charTyped(chr, modifiers)) {
+			if (this.primaryInput.charTyped(input)) {
 				return true;
 			}
 		}
-		return super.charTyped(chr, modifiers);
+		return super.charTyped(input);
 	}
 
 	// ==================== NETWORKING & UTILS ====================
@@ -4060,6 +3831,6 @@ public class HardcoreDashboardScreen extends Screen {
 	}
 
 	private static void playClickSound(float pitch) {
-		MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, pitch));
+		MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
 	}
 }

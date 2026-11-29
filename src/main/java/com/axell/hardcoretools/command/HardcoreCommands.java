@@ -139,7 +139,7 @@ public final class HardcoreCommands {
 			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Sovereign on this server.").formatted(Formatting.RED));
 			return 0;
 		}
-		int slot = player.getInventory().selectedSlot;
+		int slot = player.getInventory().getSelectedSlot();
 		ItemStack held = player.getMainHandStack();
 		if (held.isEmpty()) {
 			player.sendMessage(Text.literal("✦ Hold a weapon or item in your main hand first.").formatted(Formatting.RED), true);
@@ -147,7 +147,7 @@ public final class HardcoreCommands {
 		}
 		WeaponDamageFeature.WeaponStats cur = WeaponDamageFeature.readCurrentStackStats(
 				held,
-				player.getServer() != null ? HardcoreStateManager.get(player.getServer()) : null
+				HardcoreStateManager.get(player.getServerWorld().getServer())
 		);
 		double spd = speedOverride != null ? speedOverride : cur.speed();
 		WeaponDamageFeature.applyCustomStatsToSlot(player, slot, amount, spd);
@@ -168,7 +168,7 @@ public final class HardcoreCommands {
 			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Sovereign on this server.").formatted(Formatting.RED));
 			return 0;
 		}
-		int slot = player.getInventory().selectedSlot;
+		int slot = player.getInventory().getSelectedSlot();
 		ItemStack held = player.getMainHandStack();
 		if (held.isEmpty()) {
 			player.sendMessage(Text.literal("✦ Hold a weapon or item in your main hand first.").formatted(Formatting.RED), true);

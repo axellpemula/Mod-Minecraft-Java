@@ -2,27 +2,18 @@ package com.axell.hardcoretools.client;
 
 import java.util.Locale;
 
-import org.joml.Matrix4f;
-
 import com.axell.hardcoretools.client.gui.CrimsonTheme;
+import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
 import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.systems.RenderSystem;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.item.TridentItem;
 import net.minecraft.util.Hand;
@@ -64,7 +55,7 @@ public final class CombatAimClientController {
 			return;
 		}
 
-		float tickDelta = tickCounter.getTickDelta(false);
+		float tickDelta = tickCounter.getTickProgress(false);
 		CombatAimFeature.AimConfig cfg = s.toAimConfig();
 		double range = CombatAimFeature.getEffectiveRange(mc.player, cfg);
 		CombatAimFeature.AimTargetResult best = CombatAimFeature.findBestTarget(mc.player, cfg, range, tickDelta);
@@ -100,8 +91,8 @@ public final class CombatAimClientController {
 		float nextPitch = MathHelper.clamp(curPitch + dPitch * alpha, -90.0F, 90.0F);
 		mc.player.setYaw(nextYaw);
 		mc.player.setPitch(nextPitch);
-		mc.player.prevYaw = nextYaw;
-		mc.player.prevPitch = nextPitch;
+		mc.player.lastYaw = nextYaw;
+		mc.player.lastPitch = nextPitch;
 	}
 
 	/**
@@ -162,7 +153,7 @@ public final class CombatAimClientController {
 			o.addProperty("targetId", target.getId());
 			ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("silent_melee_hit", o.toString()));
 		}
-		player.resetLastAttackedTicks();
+		player.resetTicksSinceLastAttack();
 		player.swingHand(Hand.MAIN_HAND);
 	}
 
@@ -191,7 +182,11 @@ public final class CombatAimClientController {
 		float cy = sh * 0.5F;
 
 		double baseFov = mc.options.getFov().getValue();
-		double effVertFovDeg = MathHelper.clamp(baseFov * mc.player.getFovMultiplier(), 15.0, 150.0);
+		float fovMult = mc.player.getFovMultiplier(
+				mc.options.getPerspective().isFirstPerson(),
+				mc.options.getFovEffectScale().getValue().floatValue()
+		);
+		double effVertFovDeg = MathHelper.clamp(baseFov * fovMult, 15.0, 150.0);
 		double focal = (sh * 0.5) / Math.tan(Math.toRadians(effVertFovDeg * 0.5));
 		double coneDeg = Math.min(82.0, s.aimFovDegrees);
 		float radiusPx = (float) Math.min(Math.max(sw, sh) * 0.70, focal * Math.tan(Math.toRadians(coneDeg)));
@@ -206,14 +201,13 @@ public final class CombatAimClientController {
 				? CrimsonTheme.withAlpha(CrimsonTheme.EMERALD, 36)
 				: CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 22);
 
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-		drawSmoothRing(mat, cx, cy, radiusPx, 2.6F, glowCol, 72);
-		drawSmoothRing(mat, cx, cy, radiusPx, 1.05F, ringCol, 72);
+		drawSmoothRing(ctx, cx, cy, radiusPx, 2.6F, glowCol, 72);
+		drawSmoothRing(ctx, cx, cy, radiusPx, 1.05F, ringCol, 72);
 
 		if (hasLock) {
 			// Project 3D locked target point onto screen inside the FOV circle
 			Camera cam = mc.gameRenderer.getCamera();
-			Vec3d camPos = cam.getPos();
+			Vec3d camPos = cam.getCameraPos();
 			Vec3d forward = Vec3d.fromPolar(cam.getPitch(), cam.getYaw()).normalize();
 			Vec3d worldUp = new Vec3d(0.0, 1.0, 0.0);
 			Vec3d right = forward.crossProduct(worldUp);
@@ -238,15 +232,15 @@ public final class CombatAimClientController {
 					: (s.aimSilentEnabled ? "SILENT" : "LOCK");
 			String label = String.format(Locale.US, "🎯 %s · %s (%.1fm)",
 					modeTag, locked.entity().getName().getString(), locked.distance());
-			ctx.getMatrices().push();
+			ctx.getMatrices().pushMatrix();
 			float labelScale = 0.78F;
 			int lw = Math.round(mc.textRenderer.getWidth(label) * labelScale);
 			float lx = cx - lw * 0.5F;
 			float ly = Math.min(sh - 36.0F, cy + radiusPx + 6.0F);
-			ctx.getMatrices().translate(lx, ly, 0.0F);
-			ctx.getMatrices().scale(labelScale, labelScale, 1.0F);
+			ctx.getMatrices().translate(lx, ly);
+			ctx.getMatrices().scale(labelScale, labelScale);
 			ctx.drawTextWithShadow(mc.textRenderer, label, 0, 0, CrimsonTheme.EMERALD);
-			ctx.getMatrices().pop();
+			ctx.getMatrices().popMatrix();
 		}
 	}
 
@@ -272,39 +266,10 @@ public final class CombatAimClientController {
 		ctx.fill(Math.round(x) - 1, Math.round(y) - 1, Math.round(x) + 1, Math.round(y) + 1, color);
 	}
 
-	private static void drawSmoothRing(Matrix4f mat, float cx, float cy, float radius, float thickness, int argb, int segments) {
-		if (radius < 2.0F) return;
-		float a = ((argb >>> 24) & 0xFF) / 255.0F;
-		if (a <= 0.004F) return;
-		float r = ((argb >>> 16) & 0xFF) / 255.0F;
-		float g = ((argb >>> 8) & 0xFF) / 255.0F;
-		float b = (argb & 0xFF) / 255.0F;
-
+	private static void drawSmoothRing(DrawContext ctx, float cx, float cy, float radius, float thickness, int argb, int segments) {
+		if (radius < 2.0F || ((argb >>> 24) & 0xFF) == 0) return;
 		float innerR = Math.max(0.5F, radius - thickness * 0.5F);
 		float outerR = radius + thickness * 0.5F;
-
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-		double step = (Math.PI * 2.0) / segments;
-		for (int i = 0; i < segments; i++) {
-			double a0 = i * step;
-			double a1 = (i + 1) * step;
-			float c0 = (float) Math.cos(a0);
-			float s0 = (float) Math.sin(a0);
-			float c1 = (float) Math.cos(a1);
-			float s1 = (float) Math.sin(a1);
-
-			buf.vertex(mat, cx + c0 * outerR, cy + s0 * outerR, 0.0F).color(r, g, b, a);
-			buf.vertex(mat, cx + c0 * innerR, cy + s0 * innerR, 0.0F).color(r, g, b, a);
-			buf.vertex(mat, cx + c1 * innerR, cy + s1 * innerR, 0.0F).color(r, g, b, a);
-			buf.vertex(mat, cx + c1 * outerR, cy + s1 * outerR, 0.0F).color(r, g, b, a);
-		}
-		BuiltBuffer built = buf.endNullable();
-		if (built != null) {
-			BufferRenderer.drawWithGlobalProgram(built);
-		}
+		GuiVectorRenderer.drawAnnulusRing(ctx, false, cx, cy, innerR, outerR, segments, argb, argb);
 	}
 }

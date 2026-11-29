@@ -404,10 +404,10 @@ public final class ItemUpgraderFeature {
 		List<BagOfferSlot> offers = new ArrayList<>();
 		List<ItemStack> seenStackables = new ArrayList<>();
 
-		// Slots 0..35 = inv.main, Slot 40 = offhand
+		// Slots 0..35 = inv.getMainStacks(), Slot 40 = offhand
 		int[] scanOrder = new int[37];
 		for (int i = 0; i < 36; i++) scanOrder[i] = i;
-		scanOrder[36] = 40;
+		scanOrder[36] = PlayerInventory.OFF_HAND_SLOT;
 
 		for (int slot : scanOrder) {
 			ItemStack stack = getBagStack(inv, slot);
@@ -437,11 +437,8 @@ public final class ItemUpgraderFeature {
 
 	public static ItemStack getBagStack(PlayerInventory inv, int slot) {
 		if (inv == null) return ItemStack.EMPTY;
-		if (slot >= 0 && slot < inv.main.size()) {
-			return inv.main.get(slot);
-		}
-		if (slot == 40 && !inv.offHand.isEmpty()) {
-			return inv.offHand.get(0);
+		if ((slot >= 0 && slot < 36) || slot == PlayerInventory.OFF_HAND_SLOT) {
+			return inv.getStack(slot);
 		}
 		return ItemStack.EMPTY;
 	}
@@ -454,17 +451,16 @@ public final class ItemUpgraderFeature {
 			return 1;
 		}
 		int sum = 0;
-		for (int i = 0; i < inv.main.size(); i++) {
-			ItemStack s = inv.main.get(i);
+		var main = inv.getMainStacks();
+		for (int i = 0; i < main.size(); i++) {
+			ItemStack s = main.get(i);
 			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, ref)) {
 				sum += s.getCount();
 			}
 		}
-		if (!inv.offHand.isEmpty()) {
-			ItemStack off = inv.offHand.get(0);
-			if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, ref)) {
-				sum += off.getCount();
-			}
+		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
+		if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, ref)) {
+			sum += off.getCount();
 		}
 		return sum;
 	}
@@ -597,16 +593,17 @@ public final class ItemUpgraderFeature {
 		}
 		if (remaining <= 0) return;
 
-		for (int i = 0; i < inv.main.size() && remaining > 0; i++) {
-			ItemStack s = inv.main.get(i);
+		var main = inv.getMainStacks();
+		for (int i = 0; i < main.size() && remaining > 0; i++) {
+			ItemStack s = main.get(i);
 			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, sample)) {
 				int take = Math.min(remaining, s.getCount());
 				s.decrement(take);
 				remaining -= take;
 			}
 		}
-		if (remaining > 0 && !inv.offHand.isEmpty()) {
-			ItemStack off = inv.offHand.get(0);
+		if (remaining > 0) {
+			ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
 			if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, sample)) {
 				int take = Math.min(remaining, off.getCount());
 				off.decrement(take);

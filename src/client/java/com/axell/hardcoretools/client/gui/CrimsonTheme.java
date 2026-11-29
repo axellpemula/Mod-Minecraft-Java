@@ -3,19 +3,8 @@ package com.axell.hardcoretools.client.gui;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.joml.Matrix4f;
-
-import com.mojang.blaze3d.systems.RenderSystem;
-
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
 
 public final class CrimsonTheme {
 	public record ThemePalette(
@@ -300,7 +289,7 @@ public final class CrimsonTheme {
 		return w;
 	}
 
-	// ==================== LOW-LEVEL OPENGL ROUNDED VECTOR PRIMITIVES ====================
+	// ==================== LOW-LEVEL GPU-BATCHED ROUNDED VECTOR PRIMITIVES ====================
 
 	public static void drawRoundedRect(DrawContext ctx, float x, float y, float w, float h, float radius, int color) {
 		drawRoundedGradient(ctx, x, y, w, h, radius, color, color);
@@ -311,27 +300,48 @@ public final class CrimsonTheme {
 		if (((topColor >>> 24) & 0xFF) == 0 && ((botColor >>> 24) & 0xFF) == 0) return;
 
 		float r = Math.max(0.0F, Math.min(radius, Math.min(w, h) * 0.5F));
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+		int arcSteps = 5;
+		int totalPts = (arcSteps + 1) * 4; // 24 points (even -> pairs cleanly into 12 QUADS!)
+		float[] px = new float[totalPts];
+		float[] py = new float[totalPts];
+		int[] pc = new int[totalPts];
 
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
+		float[][] centers = {
+				{x + w - r, y + r},
+				{x + w - r, y + h - r},
+				{x + r, y + h - r},
+				{x + r, y + r}
+		};
+		double[] startAngles = {-Math.PI * 0.5D, 0.0D, Math.PI * 0.5D, Math.PI};
+
+		int idx = 0;
+		for (int q = 0; q < 4; q++) {
+			for (int i = 0; i <= arcSteps; i++) {
+				double ang = startAngles[q] + (i * (Math.PI * 0.5D) / arcSteps);
+				float vx = centers[q][0] + (float) (Math.cos(ang) * r);
+				float vy = centers[q][1] + (float) (Math.sin(ang) * r);
+				float t = Math.max(0.0F, Math.min(1.0F, (vy - y) / Math.max(1.0F, h)));
+				px[idx] = vx;
+				py[idx] = vy;
+				pc[idx] = (topColor == botColor) ? topColor : lerpColor(topColor, botColor, t);
+				idx++;
+			}
+		}
 
 		float cx = x + w * 0.5F;
 		float cy = y + h * 0.5F;
-		buf.vertex(mat, cx, cy, 0.0F).color(lerpColor(topColor, botColor, 0.5F));
-
-		appendRoundedPerimeter(buf, mat, x, y, w, h, r, topColor, botColor);
-
-		BuiltBuffer built = buf.endNullable();
-		if (built != null) {
-			BufferRenderer.drawWithGlobalProgram(built);
-		}
-		restoreGuiRenderState();
+		int centerCol = lerpColor(topColor, botColor, 0.5F);
+		GuiVectorRenderer.submitQuads(ctx, false, x - 0.5F, y - 0.5F, x + w + 0.5F, y + h + 0.5F, (vc, pose) -> {
+			for (int i = 0; i < totalPts; i += 2) {
+				int i1 = (i + 1) % totalPts;
+				int i2 = (i + 2) % totalPts;
+				GuiVectorRenderer.putQuad(vc, pose,
+						cx, cy, centerCol,
+						px[i], py[i], pc[i],
+						px[i1], py[i1], pc[i1],
+						px[i2], py[i2], pc[i2]);
+			}
+		});
 	}
 
 	public static void drawRoundedOutline(DrawContext ctx, float x, float y, float w, float h, float radius, float thickness, int color) {
@@ -340,17 +350,13 @@ public final class CrimsonTheme {
 
 		float rOut = Math.max(0.0F, Math.min(radius, Math.min(w, h) * 0.5F));
 		float rIn = Math.max(0.0F, rOut - thickness);
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-
 		int arcSteps = 5;
+		int totalPts = (arcSteps + 1) * 4;
+		float[] oxArr = new float[totalPts];
+		float[] oyArr = new float[totalPts];
+		float[] ixArr = new float[totalPts];
+		float[] iyArr = new float[totalPts];
+
 		float[][] outCenters = {
 				{x + w - rOut, y + rOut},
 				{x + w - rOut, y + h - rOut},
@@ -365,108 +371,36 @@ public final class CrimsonTheme {
 		};
 		double[] startAngles = {-Math.PI * 0.5D, 0.0D, Math.PI * 0.5D, Math.PI};
 
-		float firstOx = 0.0F, firstOy = 0.0F, firstIx = 0.0F, firstIy = 0.0F;
-		boolean firstSet = false;
-
+		int idx = 0;
 		for (int q = 0; q < 4; q++) {
 			for (int i = 0; i <= arcSteps; i++) {
 				double ang = startAngles[q] + (i * (Math.PI * 0.5D) / arcSteps);
 				float cos = (float) Math.cos(ang);
 				float sin = (float) Math.sin(ang);
-				float ox = outCenters[q][0] + cos * rOut;
-				float oy = outCenters[q][1] + sin * rOut;
-				float ix = inCenters[q][0] + cos * rIn;
-				float iy = inCenters[q][1] + sin * rIn;
-				if (!firstSet) {
-					firstOx = ox;
-					firstOy = oy;
-					firstIx = ix;
-					firstIy = iy;
-					firstSet = true;
-				}
-				buf.vertex(mat, ox, oy, 0.0F).color(color);
-				buf.vertex(mat, ix, iy, 0.0F).color(color);
+				oxArr[idx] = outCenters[q][0] + cos * rOut;
+				oyArr[idx] = outCenters[q][1] + sin * rOut;
+				ixArr[idx] = inCenters[q][0] + cos * rIn;
+				iyArr[idx] = inCenters[q][1] + sin * rIn;
+				idx++;
 			}
 		}
-		if (firstSet) {
-			buf.vertex(mat, firstOx, firstOy, 0.0F).color(color);
-			buf.vertex(mat, firstIx, firstIy, 0.0F).color(color);
-		}
 
-		BuiltBuffer built = buf.endNullable();
-		if (built != null) {
-			BufferRenderer.drawWithGlobalProgram(built);
-		}
-		restoreGuiRenderState();
+		GuiVectorRenderer.submitQuads(ctx, false, x - 1.0F, y - 1.0F, x + w + 1.0F, y + h + 1.0F, (vc, pose) -> {
+			for (int i = 0; i < totalPts; i++) {
+				int next = (i + 1) % totalPts;
+				GuiVectorRenderer.putQuad(vc, pose,
+						ixArr[i], iyArr[i], color,
+						oxArr[i], oyArr[i], color,
+						oxArr[next], oyArr[next], color,
+						ixArr[next], iyArr[next], color);
+			}
+		});
 	}
 
 	public static void drawCircle(DrawContext ctx, float cx, float cy, float radius, int color) {
 		int alpha = (color >>> 24) & 0xFF;
 		if (radius <= 0.2F || alpha == 0) return;
-
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-		int segs = 24;
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-		buf.vertex(mat, cx, cy, 0.0F).color(color);
-		for (int i = 0; i <= segs; i++) {
-			double a = (i * Math.PI * 2.0D) / segs;
-			buf.vertex(mat, cx + (float) (Math.cos(a) * radius), cy + (float) (Math.sin(a) * radius), 0.0F).color(color);
-		}
-		BuiltBuffer built = buf.endNullable();
-		if (built != null) {
-			BufferRenderer.drawWithGlobalProgram(built);
-		}
-		restoreGuiRenderState();
-	}
-
-	private static void appendRoundedPerimeter(BufferBuilder buf, Matrix4f mat, float x, float y, float w, float h,
-											   float r, int topColor, int botColor) {
-		int arcSteps = 5;
-		float[][] centers = {
-				{x + w - r, y + r},
-				{x + w - r, y + h - r},
-				{x + r, y + h - r},
-				{x + r, y + r}
-		};
-		double[] startAngles = {-Math.PI * 0.5D, 0.0D, Math.PI * 0.5D, Math.PI};
-
-		float firstPx = 0.0F, firstPy = 0.0F;
-		int firstCol = topColor;
-		boolean firstSet = false;
-
-		for (int q = 0; q < 4; q++) {
-			for (int i = 0; i <= arcSteps; i++) {
-				double ang = startAngles[q] + (i * (Math.PI * 0.5D) / arcSteps);
-				float px = centers[q][0] + (float) (Math.cos(ang) * r);
-				float py = centers[q][1] + (float) (Math.sin(ang) * r);
-				float t = Math.max(0.0F, Math.min(1.0F, (py - y) / Math.max(1.0F, h)));
-				int vCol = (topColor == botColor) ? topColor : lerpColor(topColor, botColor, t);
-				if (!firstSet) {
-					firstPx = px;
-					firstPy = py;
-					firstCol = vCol;
-					firstSet = true;
-				}
-				buf.vertex(mat, px, py, 0.0F).color(vCol);
-			}
-		}
-		if (firstSet) {
-			buf.vertex(mat, firstPx, firstPy, 0.0F).color(firstCol);
-		}
-	}
-
-	private static void restoreGuiRenderState() {
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+		GuiVectorRenderer.drawRadialDisc(ctx, false, cx, cy, radius, 24, color, color);
 	}
 
 	public static int withAlpha(int rgbOrArgb, int alpha) {
