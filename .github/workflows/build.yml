@@ -24,8 +24,8 @@ jobs:
       - name: build
         run: |
           set -o pipefail
-          ./gradlew build 2>&1 | tee gradle.log || {
-            grep -E "error:|FAILED|Exception|Caused by:" gradle.log | head -n 30 | while IFS= read -r line; do
+          (./gradlew build || (sleep 5 && ./gradlew build --info)) 2>&1 | tee gradle.log || {
+            grep -E "error:|FAILED|Exception|exception|Could not|> " gradle.log | tail -n 30 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit 1
