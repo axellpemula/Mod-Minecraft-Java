@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "hardcore_tools:item/wheel_of_adaptation"
+  }
+}

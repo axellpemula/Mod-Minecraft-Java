@@ -467,9 +467,9 @@ public final class VeinMinerHandler {
 	 */
 	private static boolean hasPureSilkTouchWithoutFortune(ServerWorld world, ItemStack tool) {
 		if (tool.isEmpty()) return false;
-		var reg = world.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
-		RegistryEntry<Enchantment> silk = reg.getEntry(Enchantments.SILK_TOUCH).orElse(null);
-		RegistryEntry<Enchantment> fortune = reg.getEntry(Enchantments.FORTUNE).orElse(null);
+		var reg = world.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
+		RegistryEntry<Enchantment> silk = reg.getOptional(Enchantments.SILK_TOUCH).orElse(null);
+		RegistryEntry<Enchantment> fortune = reg.getOptional(Enchantments.FORTUNE).orElse(null);
 		boolean hasSilk = silk != null && EnchantmentHelper.getLevel(silk, tool) > 0;
 		boolean hasFortune = fortune != null && EnchantmentHelper.getLevel(fortune, tool) > 0;
 		return hasSilk && !hasFortune;
@@ -477,9 +477,9 @@ public final class VeinMinerHandler {
 
 	private static int getFortuneIfBothSilkAndFortune(ServerWorld world, ItemStack tool) {
 		if (tool.isEmpty()) return 0;
-		var reg = world.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
-		RegistryEntry<Enchantment> silk = reg.getEntry(Enchantments.SILK_TOUCH).orElse(null);
-		RegistryEntry<Enchantment> fortune = reg.getEntry(Enchantments.FORTUNE).orElse(null);
+		var reg = world.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
+		RegistryEntry<Enchantment> silk = reg.getOptional(Enchantments.SILK_TOUCH).orElse(null);
+		RegistryEntry<Enchantment> fortune = reg.getOptional(Enchantments.FORTUNE).orElse(null);
 		if (silk != null && fortune != null && EnchantmentHelper.getLevel(silk, tool) > 0) {
 			return EnchantmentHelper.getLevel(fortune, tool);
 		}
@@ -488,9 +488,9 @@ public final class VeinMinerHandler {
 
 	private static ItemStack buildEffectiveLootTool(ServerWorld world, ItemStack tool, boolean autoSmelt) {
 		if (tool.isEmpty()) return tool;
-		var reg = world.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
-		RegistryEntry<Enchantment> silk = reg.getEntry(Enchantments.SILK_TOUCH).orElse(null);
-		RegistryEntry<Enchantment> fortune = reg.getEntry(Enchantments.FORTUNE).orElse(null);
+		var reg = world.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
+		RegistryEntry<Enchantment> silk = reg.getOptional(Enchantments.SILK_TOUCH).orElse(null);
+		RegistryEntry<Enchantment> fortune = reg.getOptional(Enchantments.FORTUNE).orElse(null);
 		boolean hasSilk = silk != null && EnchantmentHelper.getLevel(silk, tool) > 0;
 		boolean hasFortune = fortune != null && EnchantmentHelper.getLevel(fortune, tool) > 0;
 		if (hasSilk && (hasFortune || autoSmelt)) {
@@ -558,7 +558,7 @@ public final class VeinMinerHandler {
 			xp++;
 		}
 		if (xp > 0) {
-			Vec3d xpPos = autoCollect ? player.getPos() : Vec3d.ofCenter(pos);
+			Vec3d xpPos = autoCollect ? player.getEntityPos() : Vec3d.ofCenter(pos);
 			ExperienceOrbEntity.spawn(world, xpPos, xp);
 		}
 		world.spawnParticles(

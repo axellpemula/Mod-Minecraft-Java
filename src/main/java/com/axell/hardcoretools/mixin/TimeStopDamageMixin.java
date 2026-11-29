@@ -10,6 +10,7 @@ import com.axell.hardcoretools.feature.TimeStopFeature;
 
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.server.world.ServerWorld;
 
 /**
  * Priority 1100 ensures WeaponDamageMixin (priority 1000) has already scaled custom weapon damage
@@ -17,19 +18,20 @@ import net.minecraft.entity.damage.DamageSource;
  */
 @Mixin(value = LivingEntity.class, priority = 1100)
 public abstract class TimeStopDamageMixin {
-	@Inject(method = "damage", at = @At("HEAD"), cancellable = true)
-	private void hardcoreTools$handleTimeStopDamage(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+	@Inject(
+			method = "damage(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/entity/damage/DamageSource;F)Z",
+			at = @At("HEAD"),
+			cancellable = true
+	)
+	private void hardcoreTools$handleTimeStopDamage(ServerWorld world, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (self.getWorld().isClient) {
-			return;
-		}
 		if (TimeStopFeature.isFlushingDeferredDamage()
-				|| TimeStopFeature.isInPostResumeGraceWindow(self.getServer(), source)) {
+				|| TimeStopFeature.isInPostResumeGraceWindow(world.getServer(), source)) {
 			self.timeUntilRegen = 0;
 			self.hurtTime = 0;
 			return;
 		}
-		if (TimeStopFeature.deferDamage(self, source, amount)) {
+		if (TimeStopFeature.deferDamage(world, self, source, amount)) {
 			cir.setReturnValue(true);
 		}
 	}
@@ -37,7 +39,7 @@ public abstract class TimeStopDamageMixin {
 	@Inject(method = "takeKnockback", at = @At("HEAD"), cancellable = true)
 	private void hardcoreTools$deferTimeStopKnockback(double strength, double x, double z, CallbackInfo ci) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (!self.getWorld().isClient && TimeStopFeature.deferKnockback(self, strength, x, z)) {
+		if (!self.getEntityWorld().isClient() && TimeStopFeature.deferKnockback(self, strength, x, z)) {
 			ci.cancel();
 		}
 	}

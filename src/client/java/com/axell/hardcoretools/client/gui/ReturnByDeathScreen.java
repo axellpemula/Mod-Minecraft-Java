@@ -5,22 +5,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 
-import org.joml.Matrix4f;
+import org.joml.Matrix3x2f;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
 import com.axell.hardcoretools.client.ReturnByDeathClientController;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
 
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
@@ -206,9 +200,11 @@ public class ReturnByDeathScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(Click click, boolean doubled) {
 		long elapsed = ReturnByDeathClientController.getElapsedMs();
 		if (elapsed < ReturnByDeathClientController.getShatterMs()) {
+			double mouseX = click.x();
+			double mouseY = click.y();
 			int bx = buttonX();
 			for (int i = 0; i < BUTTON_COUNT; i++) {
 				int by = buttonY(i);
@@ -306,12 +302,12 @@ public class ReturnByDeathScreen extends Screen {
 		// Scaled 2.0x Authentic Vanilla Death Title
 		boolean hc = ReturnByDeathClientController.isWorldHardcore();
 		String title = hc ? "Game Over!" : "You Died!";
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(paneJitterX, paneJitterY, 0.0F);
-		ctx.getMatrices().scale(2.0F, 2.0F, 2.0F);
+		ctx.getMatrices().pushMatrix();
+		ctx.getMatrices().translate((float) paneJitterX, (float) paneJitterY);
+		ctx.getMatrices().scale(2.0F, 2.0F);
 		int tw = this.textRenderer.getWidth(title);
 		ctx.drawTextWithShadow(this.textRenderer, title, (sw / 2 - tw) / 2, 30, 0xFFFFEFEF);
-		ctx.getMatrices().pop();
+		ctx.getMatrices().popMatrix();
 
 		// Death Cause + Score
 		String cause = ReturnByDeathClientController.getDeathMessage();
@@ -400,77 +396,57 @@ public class ReturnByDeathScreen extends Screen {
 			ctx.fillGradient(0, sh - 48, sw, sh, 0x00DC2626, (pulseAlpha << 24) | 0xDC2626);
 		}
 
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-
 		// Horizontal left & right heartbeat vignette strips
 		if (pulseAlpha > 2) {
 			int sideA = (pulseAlpha * 4) / 5;
 			int edgeCol = (sideA << 24) | 0x991B1B;
 			int clearCol = 0x00991B1B;
 			float sideW = Math.min(68.0F, sw * 0.16F);
-			BufferBuilder vQuads = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-			// Left strip
-			vQuads.vertex(mat, 0.0F, 0.0F, 0.0F).color(edgeCol);
-			vQuads.vertex(mat, 0.0F, sh, 0.0F).color(edgeCol);
-			vQuads.vertex(mat, sideW, sh, 0.0F).color(clearCol);
-			vQuads.vertex(mat, sideW, 0.0F, 0.0F).color(clearCol);
-			// Right strip
-			vQuads.vertex(mat, sw - sideW, 0.0F, 0.0F).color(clearCol);
-			vQuads.vertex(mat, sw - sideW, sh, 0.0F).color(clearCol);
-			vQuads.vertex(mat, sw, sh, 0.0F).color(edgeCol);
-			vQuads.vertex(mat, sw, 0.0F, 0.0F).color(edgeCol);
-			BuiltBuffer vb = vQuads.endNullable();
-			if (vb != null) {
-				BufferRenderer.drawWithGlobalProgram(vb);
-			}
+			GuiVectorRenderer.submitQuads(ctx, false, 0.0F, 0.0F, sw, sh, (vc, pose) -> {
+				GuiVectorRenderer.putQuad(vc, pose,
+						0.0F, 0.0F, edgeCol,
+						0.0F, sh, edgeCol,
+						sideW, sh, clearCol,
+						sideW, 0.0F, clearCol);
+				GuiVectorRenderer.putQuad(vc, pose,
+						sw - sideW, 0.0F, clearCol,
+						sw - sideW, sh, clearCol,
+						sw, sh, edgeCol,
+						sw, 0.0F, edgeCol);
+			});
 		}
 
 		// 20 peripheral rising abyssal soul embers (outer left & right bands so center stays unobstructed)
-		RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
-		BufferBuilder embers = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
 		float tSec = elapsed * 0.001F;
-		for (int i = 0; i < 20; i++) {
-			boolean rightSide = (i % 2 == 1);
-			float seed = (i * 0.6180339F) % 1.0F;
-			float bandX = 0.04F + seed * 0.24F;
-			float xBase = rightSide ? (1.0F - bandX) * sw : bandX * sw;
-			float sway = (float) Math.sin(tSec * (1.3F + (i % 4) * 0.35F) + i * 1.7F) * 9.0F;
-			float speed = 0.11F + (i % 5) * 0.028F;
-			float yFrac = 1.06F - ((tSec * speed + seed * 1.37F) % 1.12F);
-			float px = xBase + sway;
-			float py = yFrac * sh;
+		GuiVectorRenderer.submitQuads(ctx, true, 0.0F, 0.0F, sw, sh, (vc, pose) -> {
+			for (int i = 0; i < 20; i++) {
+				boolean rightSide = (i % 2 == 1);
+				float seed = (i * 0.6180339F) % 1.0F;
+				float bandX = 0.04F + seed * 0.24F;
+				float xBase = rightSide ? (1.0F - bandX) * sw : bandX * sw;
+				float sway = (float) Math.sin(tSec * (1.3F + (i % 4) * 0.35F) + i * 1.7F) * 9.0F;
+				float speed = 0.11F + (i % 5) * 0.028F;
+				float yFrac = 1.06F - ((tSec * speed + seed * 1.37F) % 1.12F);
+				float px = xBase + sway;
+				float py = yFrac * sh;
 
-			float env = (float) Math.sin(Math.max(0.0F, Math.min(1.0F, yFrac)) * Math.PI);
-			int alpha = (int) Math.round(135 * env);
-			if (alpha <= 6) continue;
+				float env = (float) Math.sin(Math.max(0.0F, Math.min(1.0F, yFrac)) * Math.PI);
+				int alpha = (int) Math.round(135 * env);
+				if (alpha <= 6) continue;
 
-			int rgb = crackP > 0.25D
-					? ((i % 3 == 0) ? 0xE2E8F0 : 0xC4B5FD)
-					: ((i % 3 == 0) ? 0xC084FC : 0xF87171);
-			int coreCol = (alpha << 24) | rgb;
-			float r = 1.6F + (i % 3) * 0.65F;
+				int rgb = crackP > 0.25D
+						? ((i % 3 == 0) ? 0xE2E8F0 : 0xC4B5FD)
+						: ((i % 3 == 0) ? 0xC084FC : 0xF87171);
+				int coreCol = (alpha << 24) | rgb;
+				float r = 1.6F + (i % 3) * 0.65F;
 
-			// Crisp diamond mote
-			embers.vertex(mat, px, py - r * 1.4F, 0.0F).color(coreCol);
-			embers.vertex(mat, px - r, py, 0.0F).color(coreCol);
-			embers.vertex(mat, px, py + r * 1.4F, 0.0F).color(coreCol);
-			embers.vertex(mat, px + r, py, 0.0F).color(coreCol);
-		}
-		BuiltBuffer eb = embers.endNullable();
-		if (eb != null) {
-			BufferRenderer.drawWithGlobalProgram(eb);
-		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+				GuiVectorRenderer.putQuad(vc, pose,
+						px, py - r * 1.4F, coreCol,
+						px - r, py, coreCol,
+						px, py + r * 1.4F, coreCol,
+						px + r, py, coreCol);
+			}
+		});
 	}
 
 	/**
@@ -481,7 +457,7 @@ public class ReturnByDeathScreen extends Screen {
 		int bg = hovered ? 0xE03A1420 : 0xD81A1016;
 		ctx.fill(x, y, x + w, y + h, bg);
 		int borderCol = crackP > 0.05D ? 0xFFE2E8F0 : (hovered ? 0xFFF87171 : 0xFF7F1D1D);
-		ctx.drawBorder(x, y, w, h, borderCol);
+		ctx.drawStrokedRectangle(x, y, w, h, borderCol);
 		ctx.fill(x + 1, y + 1, x + w - 1, y + 2, hovered ? 0x66FCA5A5 : 0x38FCA5A5);
 
 		int textColor = hovered ? 0xFFFFFFFF : 0xFFE5E7EB;
@@ -519,24 +495,20 @@ public class ReturnByDeathScreen extends Screen {
 		if (overlayA > 0) {
 			ctx.fill(x + 1, y + 1, x + w - 1, y + h - 1, (overlayA << 24) | 0x08090E);
 		}
-		ctx.drawBorder(x, y, w, h, (a << 24) | 0x94A3B8);
+		ctx.drawStrokedRectangle(x, y, w, h, (a << 24) | 0x94A3B8);
 		if (w > 4 && h > 4) {
-			ctx.drawBorder(x + 1, y + 1, w - 2, h - 2, ((a * 3 / 5) << 24) | 0xF87171);
+			ctx.drawStrokedRectangle(x + 1, y + 1, w - 2, h - 2, ((a * 3 / 5) << 24) | 0xF87171);
 		}
 
-		// Flush DrawContext quads before textured sprite draws with custom shader alpha
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, alphaF);
+		int tint = (a << 24) | 0x00FFFFFF;
 
 		// 2. Chain A shoots left -> right at constant 1:1 link aspect (no horizontal stretching)
 		float chainAP = Math.min(1.0F, bind * 5.2F);
 		int drawWA = Math.round(w * chainAP);
 		int regWA = Math.round(CHAIN_TEX_W * chainAP);
 		if (drawWA > 1 && regWA > 1) {
-			ctx.drawTexture(BUTTON_CHAIN_A_TEX, x, y, drawWA, h,
-					0.0F, 0.0F, regWA, CHAIN_TEX_H, CHAIN_TEX_W, CHAIN_TEX_H);
+			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BUTTON_CHAIN_A_TEX, x, y,
+					0.0F, 0.0F, drawWA, h, regWA, CHAIN_TEX_H, CHAIN_TEX_W, CHAIN_TEX_H, tint);
 		}
 
 		// 3. Chain B shoots right -> left right across Chain A (staggered by ~70ms for crisp X-snap)
@@ -545,8 +517,8 @@ public class ReturnByDeathScreen extends Screen {
 		int regWB = Math.round(CHAIN_TEX_W * chainBP);
 		if (drawWB > 1 && regWB > 1) {
 			float uStart = (float) (CHAIN_TEX_W - regWB);
-			ctx.drawTexture(BUTTON_CHAIN_B_TEX, x + w - drawWB, y, drawWB, h,
-					uStart, 0.0F, regWB, CHAIN_TEX_H, CHAIN_TEX_W, CHAIN_TEX_H);
+			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BUTTON_CHAIN_B_TEX, x + w - drawWB, y,
+					uStart, 0.0F, drawWB, h, regWB, CHAIN_TEX_H, CHAIN_TEX_W, CHAIN_TEX_H, tint);
 		}
 
 		// 4. Center Void Sovereign Padlock snapping shut with ease-out-back bounce
@@ -558,15 +530,13 @@ public class ReturnByDeathScreen extends Screen {
 			int lockSize = Math.max(12, h - 2); // 18x18 settled (stays strictly <= 20px button height even on bounce)
 			int halfLock = lockSize / 2;
 
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(cx, cy, 0.0F);
-			ctx.getMatrices().scale(lockScale, lockScale, 1.0F);
-			ctx.drawTexture(BUTTON_PADLOCK_TEX, -halfLock, -halfLock, lockSize, lockSize,
-					0.0F, 0.0F, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE);
-			ctx.getMatrices().pop();
+			ctx.getMatrices().pushMatrix();
+			ctx.getMatrices().translate(cx, cy);
+			ctx.getMatrices().scale(lockScale, lockScale);
+			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BUTTON_PADLOCK_TEX, -halfLock, -halfLock,
+					0.0F, 0.0F, lockSize, lockSize, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, tint);
+			ctx.getMatrices().popMatrix();
 		}
-
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
 		// 5. Brief golden-crimson impact spark right as the padlock clamps shut
 		float sparkEnv = Math.max(0.0F, 1.0F - Math.abs(bind - 0.16F) * 9.0F) * alphaF;
@@ -588,127 +558,96 @@ public class ReturnByDeathScreen extends Screen {
 	}
 
 	private void drawFullScreenGlassCracks(DrawContext ctx, float crackP) {
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+		GuiVectorRenderer.submitQuads(ctx, false, 0.0F, 0.0F, this.width, this.height, (quads, pose) -> {
+			for (CrackSegment seg : crackSegments) {
+				if (crackP <= seg.startT) continue;
+				float segP = Math.min(1.0F, (crackP - seg.startT) / Math.max(0.01F, seg.endT - seg.startT));
+				float ex = seg.x1 + (seg.x2 - seg.x1) * segP;
+				float ey = seg.y1 + (seg.y2 - seg.y1) * segP;
 
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-		BufferBuilder quads = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-		boolean hasAny = false;
+				float dx = ex - seg.x1;
+				float dy = ey - seg.y1;
+				float len = (float) Math.hypot(dx, dy);
+				if (len < 0.5F) continue;
 
-		for (CrackSegment seg : crackSegments) {
-			if (crackP <= seg.startT) continue;
-			float segP = Math.min(1.0F, (crackP - seg.startT) / Math.max(0.01F, seg.endT - seg.startT));
-			float ex = seg.x1 + (seg.x2 - seg.x1) * segP;
-			float ey = seg.y1 + (seg.y2 - seg.y1) * segP;
+				float nx = -dy / len;
+				float ny = dx / len;
 
-			float dx = ex - seg.x1;
-			float dy = ey - seg.y1;
-			float len = (float) Math.hypot(dx, dy);
-			if (len < 0.5F) continue;
-			hasAny = true;
+				// Dark tempered-glass depth shadow offset by (+1.0, +1.2)
+				float hwShadow = seg.widthPx * 0.96F;
+				emitQuadLine(quads, pose, seg.x1 + 1.0F, seg.y1 + 1.2F, ex + 1.0F, ey + 1.2F, nx * hwShadow, ny * hwShadow, 0xBC090B10);
 
-			float nx = -dy / len;
-			float ny = dx / len;
+				// Subtle prismatic violet-cyan refraction fringe on primary veins
+				if (seg.primary) {
+					float hwFringe = seg.widthPx * 0.72F;
+					emitQuadLine(quads, pose, seg.x1 - 0.8F, seg.y1 - 0.8F, ex - 0.8F, ey - 0.8F, nx * hwFringe, ny * hwFringe, 0x74A5B4FC);
+				}
 
-			// Dark tempered-glass depth shadow offset by (+1.0, +1.2)
-			float hwShadow = seg.widthPx * 0.96F;
-			emitQuadLine(quads, mat, seg.x1 + 1.0F, seg.y1 + 1.2F, ex + 1.0F, ey + 1.2F, nx * hwShadow, ny * hwShadow, 0xBC090B10);
+				// Crisp silver-ice / pale-amethyst outer refraction bevel
+				float hwOuter = seg.widthPx * 0.86F;
+				int outerColor = seg.primary ? 0xE2E2E8F0 : 0xB8CBD5E1;
+				emitQuadLine(quads, pose, seg.x1, seg.y1, ex, ey, nx * hwOuter, ny * hwOuter, outerColor);
 
-			// Subtle prismatic violet-cyan refraction fringe on primary veins
-			if (seg.primary) {
-				float hwFringe = seg.widthPx * 0.72F;
-				emitQuadLine(quads, mat, seg.x1 - 0.8F, seg.y1 - 0.8F, ex - 0.8F, ey - 0.8F, nx * hwFringe, ny * hwFringe, 0x74A5B4FC);
-			}
+				// Bright white-crystalline core + travelling fracture-tip glint along primary veins
+				if (seg.primary) {
+					float hwCore = Math.max(0.55F, seg.widthPx * 0.40F);
+					emitQuadLine(quads, pose, seg.x1, seg.y1, ex, ey, nx * hwCore, ny * hwCore, 0xFFFFFFFF);
 
-			// Crisp silver-ice / pale-amethyst outer refraction bevel
-			float hwOuter = seg.widthPx * 0.86F;
-			int outerColor = seg.primary ? 0xE2E2E8F0 : 0xB8CBD5E1;
-			emitQuadLine(quads, mat, seg.x1, seg.y1, ex, ey, nx * hwOuter, ny * hwOuter, outerColor);
-
-			// Bright white-crystalline core + travelling fracture-tip glint along primary veins
-			if (seg.primary) {
-				float hwCore = Math.max(0.55F, seg.widthPx * 0.40F);
-				emitQuadLine(quads, mat, seg.x1, seg.y1, ex, ey, nx * hwCore, ny * hwCore, 0xFFFFFFFF);
-
-				if (segP > 0.04F && segP < 0.99F) {
-					float sr = 3.2F;
-					quads.vertex(mat, ex, ey - sr, 0.0F).color(0xFFFFFFFF);
-					quads.vertex(mat, ex - sr, ey, 0.0F).color(0xFFE0E7FF);
-					quads.vertex(mat, ex, ey + sr, 0.0F).color(0xFFFFFFFF);
-					quads.vertex(mat, ex + sr, ey, 0.0F).color(0xFFE0E7FF);
+					if (segP > 0.04F && segP < 0.99F) {
+						float sr = 3.2F;
+						GuiVectorRenderer.putQuad(quads, pose,
+								ex, ey - sr, 0xFFFFFFFF,
+								ex - sr, ey, 0xFFE0E7FF,
+								ex, ey + sr, 0xFFFFFFFF,
+								ex + sr, ey, 0xFFE0E7FF);
+					}
 				}
 			}
-		}
-
-		if (hasAny) {
-			BuiltBuffer built = quads.endNullable();
-			if (built != null) {
-				BufferRenderer.drawWithGlobalProgram(built);
-			}
-		}
+		});
 
 		// Central impact star glow + 6-ray crystalline flare spikes intensifying right before 7.0s shatter!
 		if (crackP > 0.12F) {
-			RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
 			float cx = this.width * 0.5F;
 			float cy = this.height * 0.5F;
 			float glowR = 28.0F + crackP * 84.0F;
 			int centerAlpha = (int) Math.min(220, Math.round(crackP * crackP * 215.0F));
-			BufferBuilder fan = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-			fan.vertex(mat, cx, cy, 0.0F).color((centerAlpha << 24) | 0xF8FAFC);
-			for (int i = 0; i <= 36; i++) {
-				double a = (i * Math.PI * 2.0D) / 36.0D;
-				fan.vertex(mat, cx + (float) Math.cos(a) * glowR, cy + (float) Math.sin(a) * glowR, 0.0F).color(0x00C4B5FD);
-			}
-			BuiltBuffer builtGlow = fan.endNullable();
-			if (builtGlow != null) {
-				BufferRenderer.drawWithGlobalProgram(builtGlow);
-			}
+			GuiVectorRenderer.drawRadialDisc(ctx, true, cx, cy, glowR, 36, (centerAlpha << 24) | 0xF8FAFC, 0x00C4B5FD);
 
 			int spikeAlpha = (int) Math.min(230, Math.round(crackP * 210.0F));
 			if (spikeAlpha > 8) {
 				float spikeLen = 18.0F + crackP * 88.0F;
 				float spikeW = 1.6F + crackP * 1.4F;
-				BufferBuilder spikes = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-				for (int k = 0; k < 6; k++) {
-					double a = k * (Math.PI / 3.0D) + 0.24D;
-					float cos = (float) Math.cos(a);
-					float sin = (float) Math.sin(a);
-					float px = -sin * spikeW;
-					float py = cos * spikeW;
-					int coreC = (spikeAlpha << 24) | 0xFFFFFF;
-					int tipC = 0x00E0E7FF;
-					spikes.vertex(mat, cx - cos * spikeLen, cy - sin * spikeLen, 0.0F).color(tipC);
-					spikes.vertex(mat, cx + px, cy + py, 0.0F).color(coreC);
-					spikes.vertex(mat, cx + cos * spikeLen, cy + sin * spikeLen, 0.0F).color(tipC);
-					spikes.vertex(mat, cx - px, cy - py, 0.0F).color(coreC);
-				}
-				BuiltBuffer builtSpikes = spikes.endNullable();
-				if (builtSpikes != null) {
-					BufferRenderer.drawWithGlobalProgram(builtSpikes);
-				}
+				float pad = spikeLen + 4.0F;
+				GuiVectorRenderer.submitQuads(ctx, true, cx - pad, cy - pad, cx + pad, cy + pad, (spikes, pose) -> {
+					for (int k = 0; k < 6; k++) {
+						double a = k * (Math.PI / 3.0D) + 0.24D;
+						float cos = (float) Math.cos(a);
+						float sin = (float) Math.sin(a);
+						float px = -sin * spikeW;
+						float py = cos * spikeW;
+						int coreC = (spikeAlpha << 24) | 0xFFFFFF;
+						int tipC = 0x00E0E7FF;
+						GuiVectorRenderer.putQuad(spikes, pose,
+								cx - cos * spikeLen, cy - sin * spikeLen, tipC,
+								cx + px, cy + py, coreC,
+								cx + cos * spikeLen, cy + sin * spikeLen, tipC,
+								cx - px, cy - py, coreC);
+					}
+				});
 			}
 		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 	}
 
 	private static void emitQuadLine(
-			BufferBuilder buf, Matrix4f mat,
+			VertexConsumer buf, Matrix3x2f pose,
 			float x1, float y1, float x2, float y2,
 			float ox, float oy, int argb
 	) {
-		buf.vertex(mat, x1 - ox, y1 - oy, 0.0F).color(argb);
-		buf.vertex(mat, x1 + ox, y1 + oy, 0.0F).color(argb);
-		buf.vertex(mat, x2 + ox, y2 + oy, 0.0F).color(argb);
-		buf.vertex(mat, x2 - ox, y2 - oy, 0.0F).color(argb);
+		GuiVectorRenderer.putQuad(buf, pose,
+				x1 - ox, y1 - oy, argb,
+				x1 + ox, y1 + oy, argb,
+				x2 + ox, y2 + oy, argb,
+				x2 - ox, y2 - oy, argb);
 	}
 
 	private void renderShatterAndMonochromeRewind(DrawContext ctx, long elapsed, long shatterMs, long rewindStartMs, long act2Ms) {
@@ -781,14 +720,6 @@ public class ReturnByDeathScreen extends Screen {
 	}
 
 	private void drawShatterShockwave(DrawContext ctx, int sw, int sh, float tNorm) {
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
 		float cx = sw * 0.5F;
 		float cy = sh * 0.5F;
 		float maxR = (float) Math.hypot(cx, cy) * 1.05F;
@@ -800,32 +731,11 @@ public class ReturnByDeathScreen extends Screen {
 
 		int segs = 64;
 		if (a1 > 4 && r1 > 4.0F) {
-			BufferBuilder s1 = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-			for (int i = 0; i <= segs; i++) {
-				double a = (i * Math.PI * 2.0D) / segs;
-				float cos = (float) Math.cos(a), sin = (float) Math.sin(a);
-				s1.vertex(mat, cx + cos * Math.max(0.0F, r1 - 9.0F), cy + sin * Math.max(0.0F, r1 - 9.0F), 0.0F).color(0x00E0E7FF);
-				s1.vertex(mat, cx + cos * r1, cy + sin * r1, 0.0F).color((a1 << 24) | 0xF8FAFC);
-			}
-			BuiltBuffer b1 = s1.endNullable();
-			if (b1 != null) BufferRenderer.drawWithGlobalProgram(b1);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, r1 - 9.0F), r1, segs, 0x00E0E7FF, (a1 << 24) | 0xF8FAFC);
 		}
 		if (a2 > 4 && r2 > 4.0F) {
-			BufferBuilder s2 = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-			for (int i = 0; i <= segs; i++) {
-				double a = (i * Math.PI * 2.0D) / segs;
-				float cos = (float) Math.cos(a), sin = (float) Math.sin(a);
-				s2.vertex(mat, cx + cos * Math.max(0.0F, r2 - 5.5F), cy + sin * Math.max(0.0F, r2 - 5.5F), 0.0F).color(0x00C4B5FD);
-				s2.vertex(mat, cx + cos * r2, cy + sin * r2, 0.0F).color((a2 << 24) | 0xC4B5FD);
-			}
-			BuiltBuffer b2 = s2.endNullable();
-			if (b2 != null) BufferRenderer.drawWithGlobalProgram(b2);
+			GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, r2 - 5.5F), r2, segs, 0x00C4B5FD, (a2 << 24) | 0xC4B5FD);
 		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 	}
 
 	private void drawReverseTimeStreaks(DrawContext ctx, int sw, int sh, long elapsed, double rewindRawP) {
@@ -833,244 +743,156 @@ public class ReturnByDeathScreen extends Screen {
 		if (speedEnv <= 0.04D) {
 			return;
 		}
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
 		float cx = sw * 0.5F;
 		float cy = sh * 0.5F;
 		float maxDiag = (float) Math.hypot(cx, cy);
 		float tSec = elapsed * 0.001F;
 
-		BufferBuilder streaks = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i < 28; i++) {
-			double angle = (i * Math.PI * 2.0D / 28.0D) + Math.sin(i * 2.3D) * 0.09D;
-			float cos = (float) Math.cos(angle);
-			float sin = (float) Math.sin(angle);
-			float cycle = (tSec * (1.15F + (i % 4) * 0.24F) + i * 0.37F) % 1.0F;
-			// Pull radially INWARD from outer corner zone (1.02 -> 0.44 of half-diagonal) so center stays clear!
-			float headFrac = 1.02F - cycle * 0.58F;
-			float lenFrac = (0.06F + (i % 3) * 0.025F) * (float) speedEnv;
-			float rInner = headFrac * maxDiag;
-			float rOuter = (headFrac + lenFrac) * maxDiag;
+		GuiVectorRenderer.submitQuads(ctx, true, 0.0F, 0.0F, sw, sh, (streaks, pose) -> {
+			for (int i = 0; i < 28; i++) {
+				double angle = (i * Math.PI * 2.0D / 28.0D) + Math.sin(i * 2.3D) * 0.09D;
+				float cos = (float) Math.cos(angle);
+				float sin = (float) Math.sin(angle);
+				float cycle = (tSec * (1.15F + (i % 4) * 0.24F) + i * 0.37F) % 1.0F;
+				float headFrac = 1.02F - cycle * 0.58F;
+				float lenFrac = (0.06F + (i % 3) * 0.025F) * (float) speedEnv;
+				float rInner = headFrac * maxDiag;
+				float rOuter = (headFrac + lenFrac) * maxDiag;
 
-			int alpha = (int) Math.round(92 * speedEnv * Math.sin(cycle * Math.PI));
-			if (alpha <= 5) continue;
+				int alpha = (int) Math.round(92 * speedEnv * Math.sin(cycle * Math.PI));
+				if (alpha <= 5) continue;
 
-			int rgb = (i % 4 == 0) ? 0xFDE68A : ((i % 3 == 0) ? 0xC4B5FD : 0xE2E8F0);
-			float ox = -sin * 0.75F;
-			float oy = cos * 0.75F;
-			float x0 = cx + cos * rInner, y0 = cy + sin * rInner;
-			float x1 = cx + cos * rOuter, y1 = cy + sin * rOuter;
-			int headCol = (alpha << 24) | rgb;
-			int tailCol = 0x00E2E8F0;
-			streaks.vertex(mat, x0 - ox, y0 - oy, 0.0F).color(headCol);
-			streaks.vertex(mat, x0 + ox, y0 + oy, 0.0F).color(headCol);
-			streaks.vertex(mat, x1 + ox, y1 + oy, 0.0F).color(tailCol);
-			streaks.vertex(mat, x1 - ox, y1 - oy, 0.0F).color(tailCol);
-		}
-		BuiltBuffer bs = streaks.endNullable();
-		if (bs != null) {
-			BufferRenderer.drawWithGlobalProgram(bs);
-		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+				int rgb = (i % 4 == 0) ? 0xFDE68A : ((i % 3 == 0) ? 0xC4B5FD : 0xE2E8F0);
+				float ox = -sin * 0.75F;
+				float oy = cos * 0.75F;
+				float x0 = cx + cos * rInner, y0 = cy + sin * rInner;
+				float x1 = cx + cos * rOuter, y1 = cy + sin * rOuter;
+				int headCol = (alpha << 24) | rgb;
+				int tailCol = 0x00E2E8F0;
+				GuiVectorRenderer.putQuad(streaks, pose,
+						x0 - ox, y0 - oy, headCol,
+						x0 + ox, y0 + oy, headCol,
+						x1 + ox, y1 + oy, tailCol,
+						x1 - ox, y1 - oy, tailCol);
+			}
+		});
 	}
 
 	private void drawMonochromeChronometer(DrawContext ctx, int cx, int cy, float radius, long elapsed, double easedP) {
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
 		int segs = 80;
-
 		// 1. Outer silver hairline dial
-		BufferBuilder ring = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i <= segs; i++) {
-			double a = (i * Math.PI * 2.0D) / segs;
-			float cos = (float) Math.cos(a);
-			float sin = (float) Math.sin(a);
-			ring.vertex(mat, cx + cos * (radius - 1.5F), cy + sin * (radius - 1.5F), 0.0F).color(0x54E2E8F0);
-			ring.vertex(mat, cx + cos * (radius + 1.5F), cy + sin * (radius + 1.5F), 0.0F).color(0x00E2E8F0);
-		}
-		BuiltBuffer rb = ring.endNullable();
-		if (rb != null) {
-			BufferRenderer.drawWithGlobalProgram(rb);
-		}
+		GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, radius - 1.5F), radius + 1.5F, segs, 0x54E2E8F0, 0x00E2E8F0);
 
-		// 2. Inner counter-rotating arcane escapement ring (keeps inner 78% completely clear!)
+		// 2. Inner counter-rotating arcane escapement ring
 		float innerRingR = radius * 0.80F;
-		BufferBuilder innerRing = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i <= segs; i++) {
-			double a = (i * Math.PI * 2.0D) / segs;
-			float cos = (float) Math.cos(a);
-			float sin = (float) Math.sin(a);
-			innerRing.vertex(mat, cx + cos * (innerRingR - 0.9F), cy + sin * (innerRingR - 0.9F), 0.0F).color(0x2EC4B5FD);
-			innerRing.vertex(mat, cx + cos * (innerRingR + 0.9F), cy + sin * (innerRingR + 0.9F), 0.0F).color(0x00C4B5FD);
-		}
-		BuiltBuffer irb = innerRing.endNullable();
-		if (irb != null) {
-			BufferRenderer.drawWithGlobalProgram(irb);
-		}
+		GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, innerRingR - 0.9F), innerRingR + 0.9F, segs, 0x2EC4B5FD, 0x00C4B5FD);
 
 		// 3. Center hollow escapement hub ring around crosshair
 		float hubR = 15.5F;
-		BufferBuilder hub = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i <= 40; i++) {
-			double a = (i * Math.PI * 2.0D) / 40.0D;
-			float cos = (float) Math.cos(a);
-			float sin = (float) Math.sin(a);
-			hub.vertex(mat, cx + cos * (hubR - 1.0F), cy + sin * (hubR - 1.0F), 0.0F).color(0x44FDE68A);
-			hub.vertex(mat, cx + cos * (hubR + 1.0F), cy + sin * (hubR + 1.0F), 0.0F).color(0x00FDE68A);
-		}
-		BuiltBuffer hb = hub.endNullable();
-		if (hb != null) {
-			BufferRenderer.drawWithGlobalProgram(hb);
-		}
+		GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, hubR - 1.0F, hubR + 1.0F, 40, 0x44FDE68A, 0x00FDE68A);
 
 		// 4. 60 Fine Second Sub-Ticks + 12 Hour Ticks + Counter-Rotating Inner Gear Notches + 3 Reverse Hands
-		BufferBuilder quads = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-		double dialSpin = -easedP * Math.PI * 2.0D;
-		for (int i = 0; i < 60; i++) {
-			double a = dialSpin + (i * Math.PI * 2.0D / 60.0D);
-			float cos = (float) Math.cos(a);
-			float sin = (float) Math.sin(a);
-			boolean cardinal = (i % 15 == 0);
-			boolean hourMark = (i % 5 == 0);
-			float inner = cardinal ? radius - 13.0F : (hourMark ? radius - 7.5F : radius - 3.6F);
-			float hw = cardinal ? 1.4F : (hourMark ? 1.0F : 0.55F);
-			int col = cardinal ? 0x88FDE68A : (hourMark ? 0x6CF8FAFC : 0x34CBD5E1);
-			emitQuadLine(quads, mat, cx + cos * inner, cy + sin * inner, cx + cos * radius, cy + sin * radius, -sin * hw, cos * hw, col);
-		}
+		float pad = radius + 4.0F;
+		GuiVectorRenderer.submitQuads(ctx, true, cx - pad, cy - pad, cx + pad, cy + pad, (quads, pose) -> {
+			double dialSpin = -easedP * Math.PI * 2.0D;
+			for (int i = 0; i < 60; i++) {
+				double a = dialSpin + (i * Math.PI * 2.0D / 60.0D);
+				float cos = (float) Math.cos(a);
+				float sin = (float) Math.sin(a);
+				boolean cardinal = (i % 15 == 0);
+				boolean hourMark = (i % 5 == 0);
+				float inner = cardinal ? radius - 13.0F : (hourMark ? radius - 7.5F : radius - 3.6F);
+				float hw = cardinal ? 1.4F : (hourMark ? 1.0F : 0.55F);
+				int col = cardinal ? 0x88FDE68A : (hourMark ? 0x6CF8FAFC : 0x34CBD5E1);
+				emitQuadLine(quads, pose, cx + cos * inner, cy + sin * inner, cx + cos * radius, cy + sin * radius, -sin * hw, cos * hw, col);
+			}
 
-		double innerSpin = easedP * Math.PI * 3.0D;
-		for (int i = 0; i < 24; i++) {
-			double a = innerSpin + (i * Math.PI * 2.0D / 24.0D);
-			float cos = (float) Math.cos(a);
-			float sin = (float) Math.sin(a);
-			emitQuadLine(quads, mat,
-					cx + cos * (innerRingR - 3.2F), cy + sin * (innerRingR - 3.2F),
-					cx + cos * (innerRingR + 2.2F), cy + sin * (innerRingR + 2.2F),
-					-sin * 0.7F, cos * 0.7F, 0x36C4B5FD);
-		}
+			double innerSpin = easedP * Math.PI * 3.0D;
+			for (int i = 0; i < 24; i++) {
+				double a = innerSpin + (i * Math.PI * 2.0D / 24.0D);
+				float cos = (float) Math.cos(a);
+				float sin = (float) Math.sin(a);
+				emitQuadLine(quads, pose,
+						cx + cos * (innerRingR - 3.2F), cy + sin * (innerRingR - 3.2F),
+						cx + cos * (innerRingR + 2.2F), cy + sin * (innerRingR + 2.2F),
+						-sin * 0.7F, cos * 0.7F, 0x36C4B5FD);
+			}
 
-		// Three counter-clockwise hands (centisecond sweep, silver minute hand, gold hour hand)
-		double secAngle = -Math.PI * 0.5D - easedP * Math.PI * 38.0D;
-		double minAngle = -Math.PI * 0.5D - easedP * Math.PI * 14.0D;
-		double hrAngle = -Math.PI * 0.5D - easedP * Math.PI * 2.5D;
-		float sCos = (float) Math.cos(secAngle), sSin = (float) Math.sin(secAngle);
-		float mCos = (float) Math.cos(minAngle), mSin = (float) Math.sin(minAngle);
-		float hCos = (float) Math.cos(hrAngle), hSin = (float) Math.sin(hrAngle);
-		emitQuadLine(quads, mat, cx + sCos * hubR, cy + sSin * hubR, cx + sCos * (radius - 6.0F), cy + sSin * (radius - 6.0F), -sSin * 0.65F, sCos * 0.65F, 0x3CC4B5FD);
-		emitQuadLine(quads, mat, cx + mCos * hubR, cy + mSin * hubR, cx + mCos * (innerRingR - 6.0F), cy + mSin * (innerRingR - 6.0F), -mSin * 1.15F, mCos * 1.15F, 0x58F8FAFC);
-		emitQuadLine(quads, mat, cx + hCos * hubR, cy + hSin * hubR, cx + hCos * (radius * 0.54F), cy + hSin * (radius * 0.54F), -hSin * 1.6F, hCos * 1.6F, 0x64FDE68A);
-
-		BuiltBuffer qb = quads.endNullable();
-		if (qb != null) {
-			BufferRenderer.drawWithGlobalProgram(qb);
-		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+			double secAngle = -Math.PI * 0.5D - easedP * Math.PI * 38.0D;
+			double minAngle = -Math.PI * 0.5D - easedP * Math.PI * 14.0D;
+			double hrAngle = -Math.PI * 0.5D - easedP * Math.PI * 2.5D;
+			float sCos = (float) Math.cos(secAngle), sSin = (float) Math.sin(secAngle);
+			float mCos = (float) Math.cos(minAngle), mSin = (float) Math.sin(minAngle);
+			float hCos = (float) Math.cos(hrAngle), hSin = (float) Math.sin(hrAngle);
+			emitQuadLine(quads, pose, cx + sCos * hubR, cy + sSin * hubR, cx + sCos * (radius - 6.0F), cy + sSin * (radius - 6.0F), -sSin * 0.65F, sCos * 0.65F, 0x3CC4B5FD);
+			emitQuadLine(quads, pose, cx + mCos * hubR, cy + mSin * hubR, cx + mCos * (innerRingR - 6.0F), cy + mSin * (innerRingR - 6.0F), -mSin * 1.15F, mCos * 1.15F, 0x58F8FAFC);
+			emitQuadLine(quads, pose, cx + hCos * hubR, cy + hSin * hubR, cx + hCos * (radius * 0.54F), cy + hSin * (radius * 0.54F), -hSin * 1.6F, hCos * 1.6F, 0x64FDE68A);
+		});
 	}
 
 	private void drawTumblingGlassShards(DrawContext ctx, int sw, int sh, float tSec) {
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
 		float fade = Math.max(0.0F, 1.0F - (tSec / 1.95F));
 		int bodyAlpha = (int) Math.round(200 * fade);
 		int glintAlpha = (int) Math.round(248 * fade);
 		if (bodyAlpha <= 3) {
-			RenderSystem.enableDepthTest();
-			RenderSystem.enableCull();
 			return;
 		}
 
-		// Subtle horizontal drag so shards burst fast on impact and then float/tumble naturally under gravity
 		float dragT = tSec * (1.0F - 0.16F * tSec);
+		GuiVectorRenderer.submitQuads(ctx, false, 0.0F, 0.0F, sw, sh, (vc, pose) -> {
+			for (GlassShard s : glassShards) {
+				float px = s.cxPct * sw + s.vx * dragT;
+				float py = s.cyPct * sh + s.vy * dragT + 255.0F * tSec * tSec;
+				float rot = s.rotSpeed * tSec;
+				float flipCos = (float) Math.cos(s.flipSpeed * tSec);
+				float squeeze = Math.max(0.18F, Math.abs(flipCos));
+				boolean specularFlash = Math.abs(flipCos) > 0.88F;
 
-		for (GlassShard s : glassShards) {
-			float px = s.cxPct * sw + s.vx * dragT;
-			float py = s.cyPct * sh + s.vy * dragT + 255.0F * tSec * tSec;
-			float rot = s.rotSpeed * tSec;
-			// 3D tumbling perspective scale across one axis + bright specular flash when catching the light!
-			float flipCos = (float) Math.cos(s.flipSpeed * tSec);
-			float squeeze = Math.max(0.18F, Math.abs(flipCos));
-			boolean specularFlash = Math.abs(flipCos) > 0.88F;
+				int baseRgb;
+				if (specularFlash) {
+					baseRgb = 0xFFFFFF;
+				} else if (s.tintKind == 1) {
+					baseRgb = 0xB91C1C;
+				} else if (s.tintKind == 2) {
+					baseRgb = 0xC4B5FD;
+				} else {
+					baseRgb = 0xCBD5E1;
+				}
+				int edgeRgb = (s.tintKind == 2) ? 0xEDE9FE : 0xF8FAFC;
+				int centerCol = (bodyAlpha << 24) | baseRgb;
+				int edgeCol = ((bodyAlpha * 3 / 4) << 24) | edgeRgb;
+				int glintCol = (glintAlpha << 24) | 0xFFFFFF;
 
-			int baseRgb;
-			if (specularFlash) {
-				baseRgb = 0xFFFFFF;
-			} else if (s.tintKind == 1) {
-				baseRgb = 0xB91C1C;
-			} else if (s.tintKind == 2) {
-				baseRgb = 0xC4B5FD;
-			} else {
-				baseRgb = 0xCBD5E1;
-			}
-			int edgeRgb = (s.tintKind == 2) ? 0xEDE9FE : 0xF8FAFC;
+				int verts = s.localAngles.length;
+				float[] vxArr = new float[verts];
+				float[] vyArr = new float[verts];
+				for (int k = 0; k < verts; k++) {
+					double a = s.localAngles[k] + rot;
+					float lx = (float) Math.cos(a) * s.localRadii[k] * squeeze;
+					float ly = (float) Math.sin(a) * s.localRadii[k];
+					vxArr[k] = px + lx;
+					vyArr[k] = py + ly;
+				}
 
-			int verts = s.localAngles.length;
-			float[] vxArr = new float[verts];
-			float[] vyArr = new float[verts];
-			for (int k = 0; k < verts; k++) {
-				double a = s.localAngles[k] + rot;
-				float lx = (float) Math.cos(a) * s.localRadii[k] * squeeze;
-				float ly = (float) Math.sin(a) * s.localRadii[k];
-				vxArr[k] = px + lx;
-				vyArr[k] = py + ly;
-			}
+				// Glass shard polygon body (emitted as triangles via degenerate 4th vertex)
+				for (int k = 0; k < verts; k++) {
+					int nxt = (k + 1) % verts;
+					GuiVectorRenderer.putTriangle(vc, pose,
+							px, py, centerCol,
+							vxArr[k], vyArr[k], edgeCol,
+							vxArr[nxt], vyArr[nxt], edgeCol);
+				}
 
-			// Glass shard polygon body
-			BufferBuilder fan = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-			fan.vertex(mat, px, py, 0.0F).color((bodyAlpha << 24) | baseRgb);
-			for (int k = 0; k <= verts; k++) {
-				int idx = k % verts;
-				fan.vertex(mat, vxArr[idx], vyArr[idx], 0.0F).color(((bodyAlpha * 3 / 4) << 24) | edgeRgb);
+				// Crisp crystalline bevel edge around the shard
+				for (int k = 0; k < verts; k++) {
+					int nxt = (k + 1) % verts;
+					float dx = vxArr[nxt] - vxArr[k];
+					float dy = vyArr[nxt] - vyArr[k];
+					float len = (float) Math.hypot(dx, dy);
+					if (len < 0.4F) continue;
+					emitQuadLine(vc, pose, vxArr[k], vyArr[k], vxArr[nxt], vyArr[nxt], (-dy / len) * 0.72F, (dx / len) * 0.72F, glintCol);
+				}
 			}
-			BuiltBuffer bf = fan.endNullable();
-			if (bf != null) {
-				BufferRenderer.drawWithGlobalProgram(bf);
-			}
-
-			// Crisp crystalline bevel edge around the shard
-			BufferBuilder bevel = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
-			for (int k = 0; k < verts; k++) {
-				int nxt = (k + 1) % verts;
-				float dx = vxArr[nxt] - vxArr[k];
-				float dy = vyArr[nxt] - vyArr[k];
-				float len = (float) Math.hypot(dx, dy);
-				if (len < 0.4F) continue;
-				emitQuadLine(bevel, mat, vxArr[k], vyArr[k], vxArr[nxt], vyArr[nxt], (-dy / len) * 0.72F, (dx / len) * 0.72F, (glintAlpha << 24) | 0xFFFFFF);
-			}
-			BuiltBuffer bb = bevel.endNullable();
-			if (bb != null) {
-				BufferRenderer.drawWithGlobalProgram(bb);
-			}
-		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+		});
 	}
 }

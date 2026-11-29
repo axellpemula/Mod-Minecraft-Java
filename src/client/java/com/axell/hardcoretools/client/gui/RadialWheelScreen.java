@@ -1,6 +1,5 @@
 package com.axell.hardcoretools.client.gui;
 
-import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
@@ -8,20 +7,14 @@ import com.axell.hardcoretools.client.ClientStateSnapshot;
 import com.axell.hardcoretools.client.HardcoreToolsClient;
 import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.RenderPipelines;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.render.BufferBuilder;
-import net.minecraft.client.render.BufferRenderer;
-import net.minecraft.client.render.BuiltBuffer;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.Tessellator;
-import net.minecraft.client.render.VertexFormat;
-import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
@@ -170,7 +163,7 @@ public class RadialWheelScreen extends Screen {
 		if (this.hoveredSector != this.lastSoundSector) {
 			this.lastSoundSector = this.hoveredSector;
 			if (this.hoveredSector >= 0 && this.client != null) {
-				this.client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.45F));
+				this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.45F));
 			}
 		}
 
@@ -179,18 +172,8 @@ public class RadialWheelScreen extends Screen {
 			this.hoverAnim[i] += (target - this.hoverAnim[i]) * (1.0F - (float) Math.exp(-dt * 20.0F));
 		}
 
-		// Draw Radial Wheel Sectors & Ambient Glow in OpenGL
-		ctx.draw();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.disableCull();
-		RenderSystem.disableDepthTest();
-		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
-
-		Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
-
 		// Soft subtle ring shadow only right behind the wheel
-		drawRingSector(mat, cx, cy, (INNER_R - 3.0F) * scale, (OUTER_R + 6.0F) * scale,
+		drawRingSector(ctx, cx, cy, (INNER_R - 3.0F) * scale, (OUTER_R + 6.0F) * scale,
 				0.0D, Math.PI * 2.0D, 64, 0x1E000000, 0x00000000);
 
 		double sectorSpan = (Math.PI * 2.0D) / SECTOR_COUNT;
@@ -214,39 +197,32 @@ public class RadialWheelScreen extends Screen {
 			int colIn = CrimsonTheme.lerpColor(baseIn, hovIn, hAnim);
 			int colOut = CrimsonTheme.lerpColor(baseOut, hovOut, hAnim);
 
-			drawRingSector(mat, cx, cy, rIn, rOut, a0, a1, 18, colIn, colOut);
+			drawRingSector(ctx, cx, cy, rIn, rOut, a0, a1, 18, colIn, colOut);
 
 			// Thin outer arc accent rim (lights up when active or hovered)
 			int rimCol = info.activeState()
 					? CrimsonTheme.lerpColor(CrimsonTheme.withAlpha(info.stateColor(), 215), 0xFFFFFFFF, hAnim * 0.35F)
 					: CrimsonTheme.lerpColor(CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 145), CrimsonTheme.CRIMSON_BRIGHT, hAnim);
-			drawRingSector(mat, cx, cy, rOut - 1.15F * scale, rOut, a0, a1, 18, rimCol, rimCol);
+			drawRingSector(ctx, cx, cy, rOut - 1.15F * scale, rOut, a0, a1, 18, rimCol, rimCol);
 
 			// Thin inner arc subtle trim
 			int inRim = CrimsonTheme.lerpColor(CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 130), CrimsonTheme.CRIMSON_BRIGHT, hAnim);
-			drawRingSector(mat, cx, cy, rIn, rIn + 0.7F * scale, a0, a1, 18, inRim, inRim);
+			drawRingSector(ctx, cx, cy, rIn, rIn + 0.7F * scale, a0, a1, 18, inRim, inRim);
 		}
 
 		// Translucent Central Hub Circle + Thin Rim
 		float hubR = (DEADZONE_R + 4.0F) * scale;
-		drawSolidCircle(mat, cx, cy, hubR + 0.85F, CrimsonTheme.withAlpha(CrimsonTheme.BORDER_OUTER, 140));
-		drawSolidCircle(mat, cx, cy, hubR, CrimsonTheme.withAlpha(CrimsonTheme.BG_WINDOW, 138));
+		drawSolidCircle(ctx, false, cx, cy, hubR + 0.85F, CrimsonTheme.withAlpha(CrimsonTheme.BORDER_OUTER, 140));
+		drawSolidCircle(ctx, false, cx, cy, hubR, CrimsonTheme.withAlpha(CrimsonTheme.BG_WINDOW, 138));
 
 		// Directional pointer dot toward mouse if outside deadzone
 		if (this.hoveredSector >= 0) {
 			double ptrAng = Math.atan2(dy, dx);
 			float px = cx + (float) Math.cos(ptrAng) * (hubR - 4.5F);
 			float py = cy + (float) Math.sin(ptrAng) * (hubR - 4.5F);
-			RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE);
-			drawSolidCircle(mat, px, py, 4.2F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 160));
-			RenderSystem.defaultBlendFunc();
-			drawSolidCircle(mat, px, py, 2.2F, 0xFFFFFFFF);
+			drawSolidCircle(ctx, true, px, py, 4.2F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 160));
+			drawSolidCircle(ctx, false, px, py, 2.2F, 0xFFFFFFFF);
 		}
-
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableCull();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
 		// Draw Crisp 64x64 HD Icons & Status Labels on Each Sector
 		for (int i = 0; i < SECTOR_COUNT; i++) {
@@ -258,29 +234,30 @@ public class RadialWheelScreen extends Screen {
 			float iy = cy + (float) Math.sin(centerAng) * midR;
 
 			int iconSize = Math.round((18.0F + hAnim * 3.0F) * scale);
-			ctx.drawTexture(info.icon(), Math.round(ix - iconSize * 0.5F), Math.round(iy - iconSize * 0.5F - 4.0F),
-					iconSize, iconSize, 0.0F, 0.0F, 64, 64, 64, 64);
+			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, info.icon(),
+					Math.round(ix - iconSize * 0.5F), Math.round(iy - iconSize * 0.5F - 4.0F),
+					0.0F, 0.0F, iconSize, iconSize, 64, 64, 64, 64);
 
 			// Short status tag underneath icon
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(ix, iy + iconSize * 0.5F - 1.0F, 0.0F);
-			ctx.getMatrices().scale(0.75F, 0.75F, 1.0F);
+			ctx.getMatrices().pushMatrix();
+			ctx.getMatrices().translate(ix, iy + iconSize * 0.5F - 1.0F);
+			ctx.getMatrices().scale(0.75F, 0.75F);
 			int sw = this.textRenderer.getWidth(info.status());
 			int stCol = info.activeState() ? info.stateColor() : (hAnim > 0.4F ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
 			ctx.drawTextWithShadow(this.textRenderer, info.status(), -sw / 2, 0, stCol);
-			ctx.getMatrices().pop();
+			ctx.getMatrices().popMatrix();
 		}
 
 		// Central Hub Label + Bottom Hint Card
 		if (this.hoveredSector >= 0) {
 			SliceInfo sel = getSliceInfo(this.hoveredSector, s);
 			drawCentered(ctx, "⚡", (int) cx, (int) cy - 11, CrimsonTheme.CRIMSON_BRIGHT);
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(cx, cy + 2.0F, 0.0F);
-			ctx.getMatrices().scale(0.78F, 0.78F, 1.0F);
+			ctx.getMatrices().pushMatrix();
+			ctx.getMatrices().translate(cx, cy + 2.0F);
+			ctx.getMatrices().scale(0.78F, 0.78F);
 			String shortTitle = sel.title();
 			ctx.drawTextWithShadow(this.textRenderer, shortTitle, -this.textRenderer.getWidth(shortTitle) / 2, 0, CrimsonTheme.TEXT_PRIMARY);
-			ctx.getMatrices().pop();
+			ctx.getMatrices().popMatrix();
 
 			// Sleek translucent rounded info pill below the wheel
 			int cardW = Math.max(176, this.textRenderer.getWidth(sel.hint()) + 24);
@@ -293,14 +270,14 @@ public class RadialWheelScreen extends Screen {
 			drawCentered(ctx, sel.title() + "  ·  " + sel.status(), (int) cx, cardY + 4, CrimsonTheme.TEXT_PRIMARY);
 			drawCentered(ctx, sel.hint(), (int) cx, cardY + 14, CrimsonTheme.TEXT_SECONDARY);
 		} else {
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(cx, cy - 6.0F, 0.0F);
-			ctx.getMatrices().scale(0.80F, 0.80F, 1.0F);
+			ctx.getMatrices().pushMatrix();
+			ctx.getMatrices().translate(cx, cy - 6.0F);
+			ctx.getMatrices().scale(0.80F, 0.80F);
 			String t1 = "QUICK";
 			String t2 = "WHEEL";
 			ctx.drawTextWithShadow(this.textRenderer, t1, -this.textRenderer.getWidth(t1) / 2, 0, CrimsonTheme.CRIMSON_BRIGHT);
 			ctx.drawTextWithShadow(this.textRenderer, t2, -this.textRenderer.getWidth(t2) / 2, 10, CrimsonTheme.TEXT_SECONDARY);
-			ctx.getMatrices().pop();
+			ctx.getMatrices().popMatrix();
 
 			int hintY = Math.min(this.height - 24, Math.round(cy + (OUTER_R + 18.0F) * scale));
 			String keyName = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.radialWheelKey, "R");
@@ -309,43 +286,43 @@ public class RadialWheelScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+	public boolean mouseClicked(Click click, boolean doubled) {
 		if (HardcoreToolsClient.getRadialWheelKey() != null
-				&& HardcoreToolsClient.getRadialWheelKey().matchesMouse(button)
+				&& HardcoreToolsClient.getRadialWheelKey().matchesMouse(click)
 				&& System.currentTimeMillis() - this.openMs >= 120L) {
 			this.actionExecuted = true;
 			this.close();
 			return true;
 		}
-		if (button == 0) {
+		if (click.button() == 0) {
 			triggerAndClose(this.hoveredSector);
 			return true;
-		} else if (button == 1) {
+		} else if (click.button() == 1) {
 			this.actionExecuted = true;
 			this.close();
 			return true;
 		}
-		return super.mouseClicked(mouseX, mouseY, button);
+		return super.mouseClicked(click, doubled);
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-		if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+	public boolean keyPressed(KeyInput input) {
+		if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
 			this.actionExecuted = true;
 			this.close();
 			return true;
 		}
 		if (HardcoreToolsClient.getRadialWheelKey() != null
-				&& HardcoreToolsClient.getRadialWheelKey().matchesKey(keyCode, scanCode)
+				&& HardcoreToolsClient.getRadialWheelKey().matchesKey(input)
 				&& System.currentTimeMillis() - this.openMs >= 120L) {
 			this.actionExecuted = true;
 			if (this.client != null) {
-				this.client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 0.95F));
+				this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.95F));
 			}
 			this.close();
 			return true;
 		}
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(input);
 	}
 
 	private void triggerAndClose(int sector) {
@@ -358,7 +335,7 @@ public class RadialWheelScreen extends Screen {
 			return;
 		}
 
-		mc.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.15F));
+		mc.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.15F));
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 
 		switch (sector) {
@@ -426,35 +403,12 @@ public class RadialWheelScreen extends Screen {
 		ctx.drawTextWithShadow(this.textRenderer, text, cx - this.textRenderer.getWidth(text) / 2, y, color);
 	}
 
-	private static void drawRingSector(Matrix4f mat, float cx, float cy, float rIn, float rOut,
+	private static void drawRingSector(DrawContext ctx, float cx, float cy, float rIn, float rOut,
 									   double a0, double a1, int steps, int colIn, int colOut) {
-		if (rOut <= rIn) return;
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_STRIP, VertexFormats.POSITION_COLOR);
-		for (int i = 0; i <= steps; i++) {
-			double a = a0 + (a1 - a0) * (i / (double) steps);
-			float cos = (float) Math.cos(a);
-			float sin = (float) Math.sin(a);
-			buf.vertex(mat, cx + cos * rIn, cy + sin * rIn, 0.0F).color(colIn);
-			buf.vertex(mat, cx + cos * rOut, cy + sin * rOut, 0.0F).color(colOut);
-		}
-		BuiltBuffer built = buf.endNullable();
-		if (built != null) {
-			BufferRenderer.drawWithGlobalProgram(built);
-		}
+		GuiVectorRenderer.drawAnnulusSector(ctx, false, cx, cy, rIn, rOut, a0, a1, steps, colIn, colOut);
 	}
 
-	private static void drawSolidCircle(Matrix4f mat, float cx, float cy, float r, int color) {
-		if (r <= 0.2F || ((color >>> 24) & 0xFF) == 0) return;
-		int segs = 36;
-		BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLE_FAN, VertexFormats.POSITION_COLOR);
-		buf.vertex(mat, cx, cy, 0.0F).color(color);
-		for (int i = 0; i <= segs; i++) {
-			double a = (i * Math.PI * 2.0D) / segs;
-			buf.vertex(mat, cx + (float) Math.cos(a) * r, cy + (float) Math.sin(a) * r, 0.0F).color(color);
-		}
-		BuiltBuffer built = buf.endNullable();
-		if (built != null) {
-			BufferRenderer.drawWithGlobalProgram(built);
-		}
+	private static void drawSolidCircle(DrawContext ctx, boolean additive, float cx, float cy, float r, int color) {
+		GuiVectorRenderer.drawRadialDisc(ctx, additive, cx, cy, r, 36, color, color);
 	}
 }

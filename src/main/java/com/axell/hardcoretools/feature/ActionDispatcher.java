@@ -12,10 +12,12 @@ import com.axell.hardcoretools.state.WaypointEntry;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
+import net.minecraft.command.permission.LeveledPermissionPredicate;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.entry.RegistryEntry;
@@ -29,11 +31,11 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.SaveProperties;
 import net.minecraft.world.GameMode;
-import net.minecraft.world.GameRules;
+import net.minecraft.world.SaveProperties;
 import net.minecraft.world.level.LevelInfo;
 import net.minecraft.world.level.LevelProperties;
+import net.minecraft.world.rule.GameRules;
 
 public final class ActionDispatcher {
 	private static final Gson GSON = new Gson();
@@ -42,9 +44,8 @@ public final class ActionDispatcher {
 	}
 
 	public static void handle(ServerPlayerEntity player, String action, String payloadJson) {
-		MinecraftServer server = player.getServer();
-		if (server == null || !HardcoreStateManager.canUseTools(player)) {
-			HardcoreNetworking.sendSyncState(player, "Permission denied on this server.", false);
+		MinecraftServer server = player.getEntityWorld().getServer();
+		if (server == null) {
 			return;
 		}
 
@@ -54,6 +55,21 @@ public final class ActionDispatcher {
 			if (obj == null) obj = new JsonObject();
 		} catch (Exception e) {
 			obj = new JsonObject();
+		}
+
+		// Inventory Head Pop-out Sub-Slot interactions are always allowed for legitimately held/equipped Wheels
+		if ("wheel_slot_click".equals(action)) {
+			AdaptationFeature.handleHeadSubSlotClick(player, getInt(obj, "button", 0), getBool(obj, "shift", false));
+			return;
+		}
+		if ("wheel_shift_equip".equals(action)) {
+			AdaptationFeature.handleShiftEquipFromSlot(player, getInt(obj, "slot", -1));
+			return;
+		}
+
+		if (!HardcoreStateManager.canUseTools(player)) {
+			HardcoreNetworking.sendSyncState(player, "Permission denied on this server.", false);
+			return;
 		}
 
 		HardcoreStateManager.WorldData worldData = HardcoreStateManager.get(server);
@@ -252,7 +268,7 @@ public final class ActionDispatcher {
 				toast = enable ? "All 12 Ores Enabled" : "All 12 Ores Disabled";
 			}
 
-			// 5. Enchantments (Vanilla & Over-Enchant Lv. 25 — Armor, Offhand, Hotbar & Bag!)
+			// 5. Weapon Studio & Enchantments
 			case "toggle_weapon_studio" -> {
 				worldData.weaponStudioEnabled = !worldData.weaponStudioEnabled;
 				HardcoreStateManager.save(server);
@@ -330,7 +346,7 @@ public final class ActionDispatcher {
 			}
 			case "reset_all_catalog_weapons" -> {
 				WeaponDamageFeature.resetAllCatalogOverrides(server);
-				player.getWorld().playSound(null, player.getBlockPos(),
+				player.getEntityWorld().playSound(null, player.getBlockPos(),
 						SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.85F, 1.0F);
 				toast = "↺ All Weapon Overrides & Multiplier Reset to Vanilla";
 			}
@@ -503,7 +519,7 @@ public final class ActionDispatcher {
 					toast = "No damaged items found for '" + mode + "'.";
 					ok = false;
 				} else {
-					player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.85F, 1.15F);
+					player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.85F, 1.15F);
 					toast = "Repaired " + count + " item(s) to 100% durability!";
 				}
 			}
@@ -560,7 +576,7 @@ public final class ActionDispatcher {
 				} else {
 					int ticks = infinite ? StatusEffectInstance.INFINITE : Math.max(20, seconds * 20);
 					player.addStatusEffect(new StatusEffectInstance(entry, ticks, amplifier, false, true, true));
-					player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_SPLASH_POTION_BREAK, SoundCategory.PLAYERS, 0.8F, 1.2F);
+					player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_SPLASH_POTION_BREAK, SoundCategory.PLAYERS, 0.8F, 1.2F);
 					toast = "Applied " + id.getPath() + " " + EnchantFeature.toRoman(amplifier + 1) + (infinite ? " (∞)" : " (" + seconds + "s)");
 				}
 			}
@@ -594,7 +610,7 @@ public final class ActionDispatcher {
 						toast = "Reset XP to Level 0";
 					}
 				}
-				player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 1.2F);
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 1.2F);
 			}
 
 			// 10. Teleport & Locator
@@ -614,7 +630,7 @@ public final class ActionDispatcher {
 				toast = ok ? ("Teleported to " + name) : "Player not found.";
 			}
 			case "tp_coords" -> {
-				String dim = getStr(obj, "dimension", player.getServerWorld().getRegistryKey().getValue().toString());
+				String dim = getStr(obj, "dimension", player.getEntityWorld().getRegistryKey().getValue().toString());
 				double x = getDouble(obj, "x", player.getX());
 				double y = getDouble(obj, "y", player.getY());
 				double z = getDouble(obj, "z", player.getZ());
@@ -666,36 +682,36 @@ public final class ActionDispatcher {
 			// 12. Quick Console & GameRules
 			case "console_gamerule" -> {
 				String rule = getStr(obj, "rule", "");
-				GameRules gr = server.getGameRules();
+				GameRules gr = server.getOverworld().getGameRules();
 				switch (rule) {
 					case "keepInventory" -> {
-						boolean next = !gr.getBoolean(GameRules.KEEP_INVENTORY);
-						gr.get(GameRules.KEEP_INVENTORY).set(next, server);
+						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.KEEP_INVENTORY));
+						gr.setValue(GameRules.KEEP_INVENTORY, next, server);
 						toast = "keepInventory: " + next;
 					}
 					case "mobGriefing" -> {
-						boolean next = !gr.getBoolean(GameRules.DO_MOB_GRIEFING);
-						gr.get(GameRules.DO_MOB_GRIEFING).set(next, server);
+						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.DO_MOB_GRIEFING));
+						gr.setValue(GameRules.DO_MOB_GRIEFING, next, server);
 						toast = "mobGriefing: " + next;
 					}
 					case "daylightCycle" -> {
-						boolean next = !gr.getBoolean(GameRules.DO_DAYLIGHT_CYCLE);
-						gr.get(GameRules.DO_DAYLIGHT_CYCLE).set(next, server);
-						toast = "doDaylightCycle: " + next;
+						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_TIME));
+						gr.setValue(GameRules.ADVANCE_TIME, next, server);
+						toast = "advance_time: " + next;
 					}
 					case "weatherCycle" -> {
-						boolean next = !gr.getBoolean(GameRules.DO_WEATHER_CYCLE);
-						gr.get(GameRules.DO_WEATHER_CYCLE).set(next, server);
-						toast = "doWeatherCycle: " + next;
+						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_WEATHER));
+						gr.setValue(GameRules.ADVANCE_WEATHER, next, server);
+						toast = "advance_weather: " + next;
 					}
 					case "immediateRespawn" -> {
-						boolean next = !gr.getBoolean(GameRules.DO_IMMEDIATE_RESPAWN);
-						gr.get(GameRules.DO_IMMEDIATE_RESPAWN).set(next, server);
+						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.DO_IMMEDIATE_RESPAWN));
+						gr.setValue(GameRules.DO_IMMEDIATE_RESPAWN, next, server);
 						toast = "doImmediateRespawn: " + next;
 					}
 					case "pvp" -> {
-						boolean next = !server.isPvpEnabled();
-						server.setPvpEnabled(next);
+						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.PVP));
+						gr.setValue(GameRules.PVP, next, server);
 						toast = "PvP: " + next;
 					}
 				}
@@ -775,11 +791,85 @@ public final class ActionDispatcher {
 					if (normalized.equals("gamemode hardcore")) {
 						toast = applyGameMode(player, "hardcore");
 					} else {
-						ServerCommandSource elevated = player.getCommandSource().withLevel(4);
-						server.getCommandManager().executeWithPrefix(elevated, rawCmd);
+						ServerCommandSource elevated = player.getCommandSource().withPermissions(LeveledPermissionPredicate.OWNERS);
+						String cleanCmd = rawCmd.startsWith("/") ? rawCmd.substring(1) : rawCmd;
+						server.getCommandManager().parseAndExecute(elevated, cleanCmd);
 						toast = "Executed: " + (rawCmd.startsWith("/") ? rawCmd : "/" + rawCmd);
 					}
 				}
+			}
+
+			// Wheel of Adaptation & Head Sub-Slot Controls
+			case "wheel_toggle_equip" -> toast = AdaptationFeature.toggleEquipFromDashboard(player);
+			case "wheel_claim_item" -> toast = AdaptationFeature.claimWheelItem(player);
+			case "wheel_set_mode" -> {
+				profile.adaptationMode = getInt(obj, "value", profile.adaptationMode);
+				profile.sanitize();
+				HardcoreStateManager.save(server);
+				AdaptationFeature.broadcastPlayerWheelState(player, AdaptationFeature.ANIM_STEP_45);
+				String modeName = switch (profile.adaptationMode) {
+					case AdaptationFeature.MODE_DEFENSE -> "Defense";
+					case AdaptationFeature.MODE_ATTACK -> "Attack";
+					default -> "Balance";
+				};
+				toast = "☼ Wheel Mode: " + modeName;
+			}
+			case "wheel_set_max_slots" -> {
+				profile.adaptationMaxSlots = getInt(obj, "value", profile.adaptationMaxSlots);
+				profile.sanitize();
+				HardcoreStateManager.save(server);
+				toast = "☼ Max Adaptation Slots: " + profile.adaptationMaxSlots;
+			}
+			case "wheel_toggle_keep_death" -> {
+				profile.wheelKeepOnDeath = !profile.wheelKeepOnDeath;
+				HardcoreStateManager.save(server);
+				toast = "☼ Keep Wheel on Death: " + (profile.wheelKeepOnDeath ? "ON" : "OFF");
+			}
+			case "wheel_toggle_undying" -> {
+				profile.wheelUndyingEnabled = !profile.wheelUndyingEnabled;
+				HardcoreStateManager.save(server);
+				toast = "☼ Divine Undying Spin: " + (profile.wheelUndyingEnabled ? "ON" : "OFF");
+			}
+			case "wheel_toggle_lock" -> {
+				String key = getStr(obj, "key", "");
+				boolean atk = getBool(obj, "attack", false);
+				if (atk) {
+					for (PlayerProfile.AttackAdaptEntry a : profile.attackAdaptations) {
+						if (key.equals(a.key)) {
+							a.locked = !a.locked;
+							toast = (a.locked ? "🔒 Locked: " : "🔓 Unlocked: ") + a.label;
+							break;
+						}
+					}
+				} else {
+					for (PlayerProfile.AdaptationEntry a : profile.adaptations) {
+						if (key.equals(a.key)) {
+							a.locked = !a.locked;
+							toast = (a.locked ? "🔒 Locked: " : "🔓 Unlocked: ") + a.label;
+							break;
+						}
+					}
+				}
+				HardcoreStateManager.save(server);
+			}
+			case "wheel_forget_entry" -> {
+				String key = getStr(obj, "key", "");
+				boolean atk = getBool(obj, "attack", false);
+				if (atk) {
+					profile.attackAdaptations.removeIf(a -> key.equals(a.key));
+				} else {
+					profile.adaptations.removeIf(a -> key.equals(a.key));
+				}
+				HardcoreStateManager.save(server);
+				toast = "☼ Forgot adaptation.";
+			}
+			case "wheel_clear_unlocked" -> {
+				int before = profile.adaptations.size() + profile.attackAdaptations.size();
+				profile.adaptations.removeIf(a -> !a.locked);
+				profile.attackAdaptations.removeIf(a -> !a.locked);
+				int removed = before - (profile.adaptations.size() + profile.attackAdaptations.size());
+				HardcoreStateManager.save(server);
+				toast = "☼ Cleared " + removed + " unlocked adaptations.";
 			}
 		}
 
@@ -787,7 +877,7 @@ public final class ActionDispatcher {
 	}
 
 	public static String applyGameMode(ServerPlayerEntity player, String rawMode) {
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server == null || rawMode == null) {
 			return null;
 		}
@@ -797,7 +887,7 @@ public final class ActionDispatcher {
 		switch (mode) {
 			case "creative" -> {
 				player.changeGameMode(GameMode.CREATIVE);
-				player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.8F, 1.25F);
 				return "✦ GameMode: Creative";
 			}
@@ -806,7 +896,7 @@ public final class ActionDispatcher {
 				setWorldHardcore(server, false);
 				server.setDifficultyLocked(false);
 				player.changeGameMode(GameMode.SURVIVAL);
-				player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 1.15F);
 				if (wasHardcore) {
 					persistWorldProperties(server);
@@ -820,7 +910,7 @@ public final class ActionDispatcher {
 				server.setDifficulty(Difficulty.HARD, true);
 				server.setDifficultyLocked(true);
 				player.changeGameMode(GameMode.SURVIVAL);
-				player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.BLOCK_BEACON_ACTIVATE, SoundCategory.PLAYERS, 0.85F, 1.15F);
 				if (changedWorldFlag) {
 					persistWorldProperties(server);
@@ -830,13 +920,13 @@ public final class ActionDispatcher {
 			}
 			case "spectator" -> {
 				player.changeGameMode(GameMode.SPECTATOR);
-				player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.ENTITY_ENDERMAN_TELEPORT, SoundCategory.PLAYERS, 0.7F, 1.35F);
 				return "✦ GameMode: Spectator";
 			}
 			case "adventure" -> {
 				player.changeGameMode(GameMode.ADVENTURE);
-				player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 0.95F);
 				return "✦ GameMode: Adventure";
 			}
@@ -846,13 +936,6 @@ public final class ActionDispatcher {
 		}
 	}
 
-	/**
-	 * Flips the REAL hardcore flag stored on the world's LevelProperties.
-	 * SaveProperties#getLevelInfo() hands out a copy (withCopiedGameRules()), so writing to it
-	 * silently did nothing before. This resolves the genuine LevelInfo instance instead, which
-	 * makes the hardcore hearts, the "Game Over!" death screen and the level.dat entry all
-	 * switch live while in-game.
-	 */
 	private static void setWorldHardcore(MinecraftServer server, boolean hardcore) {
 		SaveProperties saveProperties = server.getSaveProperties();
 		LevelInfo realInfo = null;
@@ -865,10 +948,6 @@ public final class ActionDispatcher {
 		((LevelInfoAccessor) (Object) realInfo).hardcoreTools$setHardcore(hardcore);
 	}
 
-	/**
-	 * Writes level.dat immediately so the toggle survives a crash / force-close and shows up as
-	 * "Hardcore Mode" in the singleplayer world list.
-	 */
 	private static void persistWorldProperties(MinecraftServer server) {
 		try {
 			server.saveAll(false, true, true);
@@ -884,6 +963,7 @@ public final class ActionDispatcher {
 
 	private static int performRepair(ServerPlayerEntity player, String mode) {
 		int repaired = 0;
+		PlayerInventory inv = player.getInventory();
 		switch (mode) {
 			case "held" -> {
 				ItemStack held = player.getMainHandStack();
@@ -893,21 +973,17 @@ public final class ActionDispatcher {
 				}
 			}
 			case "armor" -> {
-				for (ItemStack s : player.getInventory().armor) {
+				for (int slot = 36; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
+					ItemStack s = inv.getStack(slot);
 					if (!s.isEmpty() && s.isDamaged()) {
 						s.setDamage(0);
 						repaired++;
 					}
 				}
-				ItemStack off = player.getInventory().offHand.get(0);
-				if (!off.isEmpty() && off.isDamaged()) {
-					off.setDamage(0);
-					repaired++;
-				}
 			}
 			case "hotbar" -> {
 				for (int i = 0; i < 9; i++) {
-					ItemStack s = player.getInventory().main.get(i);
+					ItemStack s = inv.getStack(i);
 					if (!s.isEmpty() && s.isDamaged()) {
 						s.setDamage(0);
 						repaired++;
@@ -915,19 +991,8 @@ public final class ActionDispatcher {
 				}
 			}
 			case "all" -> {
-				for (ItemStack s : player.getInventory().main) {
-					if (!s.isEmpty() && s.isDamaged()) {
-						s.setDamage(0);
-						repaired++;
-					}
-				}
-				for (ItemStack s : player.getInventory().armor) {
-					if (!s.isEmpty() && s.isDamaged()) {
-						s.setDamage(0);
-						repaired++;
-					}
-				}
-				for (ItemStack s : player.getInventory().offHand) {
+				for (int slot = 0; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
+					ItemStack s = inv.getStack(slot);
 					if (!s.isEmpty() && s.isDamaged()) {
 						s.setDamage(0);
 						repaired++;

@@ -3,16 +3,11 @@
 	"id": "hardcore_tools",
 	"version": "${version}",
 	"name": "Void Sovereign",
-	"description": "Void Sovereign — Hardcore Survival & Fate-Defying Suite: Return by Death, Immortal, Auto-Totem, Vein Miner & Tree Capitator, Sneak Grow, Ore Plus+, Native Over-Enchant Lv. 25, Item Upgrader w/ Arcane Pity, Uncraft, Locator, Waypoints & Console.",
+	"description": "Suite utilitas Hardcore & Survival Minecraft 1.21.11 dengan Modern Frosted Dashboard GUI (5 Tema), Chrono Time Stop (Monochrome World Freeze + Stacked Deferred Damage), Live Weapon Damage & Combat Aim Studio, Quick Radial Wheel, Arcane Spin Roulette, dan Return by Death.",
 	"authors": [
 		"xVoid Axell"
 	],
-	"contact": {
-		"homepage": "https://github.com/axellpemula/Hardcore-Tools",
-		"sources": "https://github.com/axellpemula/Hardcore-Tools"
-	},
 	"license": "MIT",
-	"icon": "assets/hardcore_tools/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
@@ -30,8 +25,8 @@
 		}
 	],
 	"depends": {
-		"fabricloader": ">=0.15.11",
-		"minecraft": "~1.21.1",
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
 		"java": ">=21",
 		"fabric-api": "*"
 	}

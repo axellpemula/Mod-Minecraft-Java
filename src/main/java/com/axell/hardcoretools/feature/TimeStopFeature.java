@@ -85,10 +85,10 @@ public final class TimeStopFeature {
 	}
 
 	public static void toggleTimeStopFromKeybind(ServerPlayerEntity player) {
-		if (player == null || player.getServer() == null) {
+		if (player == null || player.getEntityWorld().getServer() == null) {
 			return;
 		}
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 		if (!profile.timeStopEnabled) {
 			if (timeStopped) {
@@ -179,11 +179,11 @@ public final class TimeStopFeature {
 							? world.getDamageSources().playerAttack(attacker)
 							: world.getDamageSources().generic();
 
-					target.damage(burstSource, hit.totalDamage);
+					target.damage(world, burstSource, hit.totalDamage);
 
 					if (Math.abs(hit.kbX) > 1.0E-4D || Math.abs(hit.kbY) > 1.0E-4D || Math.abs(hit.kbZ) > 1.0E-4D) {
 						target.addVelocity(hit.kbX, hit.kbY, hit.kbZ);
-						target.velocityModified = true;
+						target.knockedBack = true;
 					}
 
 					double cx = target.getX();
@@ -201,17 +201,14 @@ public final class TimeStopFeature {
 		}
 	}
 
-	public static boolean deferDamage(LivingEntity target, DamageSource source, float amount) {
-		if (!timeStopped || flushingDeferredDamage || target == null || source == null || amount <= 0.0F) {
-			return false;
-		}
-		if (target.getWorld().isClient || !(target.getWorld() instanceof ServerWorld world)) {
+	public static boolean deferDamage(ServerWorld world, LivingEntity target, DamageSource source, float amount) {
+		if (!timeStopped || flushingDeferredDamage || world == null || target == null || source == null || amount <= 0.0F) {
 			return false;
 		}
 		if (casterUuid != null && target.getUuid().equals(casterUuid)) {
 			return false;
 		}
-		if (target.isDead() || target.isRemoved() || target.isInvulnerableTo(source)) {
+		if (target.isDead() || target.isRemoved() || target.isInvulnerableTo(world, source)) {
 			return false;
 		}
 
@@ -259,13 +256,13 @@ public final class TimeStopFeature {
 	}
 
 	public static boolean deferKnockback(LivingEntity target, double strength, double x, double z) {
-		if (!timeStopped || flushingDeferredDamage || target == null || target.getWorld().isClient) {
+		if (!timeStopped || flushingDeferredDamage || target == null || target.getEntityWorld().isClient()) {
 			return false;
 		}
 		if (casterUuid != null && target.getUuid().equals(casterUuid)) {
 			return false;
 		}
-		if (!(target.getWorld() instanceof ServerWorld world)) {
+		if (!(target.getEntityWorld() instanceof ServerWorld world)) {
 			return false;
 		}
 		TargetKey key = new TargetKey(world.getRegistryKey(), target.getUuid());

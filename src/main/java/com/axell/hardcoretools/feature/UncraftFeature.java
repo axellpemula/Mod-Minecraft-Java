@@ -6,6 +6,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import com.axell.hardcoretools.mixin.ShapedRecipeAccessor;
+import com.axell.hardcoretools.mixin.ShapelessRecipeAccessor;
 
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ItemEnchantmentsComponent;
@@ -19,15 +23,15 @@ import net.minecraft.particle.ParticleTypes;
 import net.minecraft.recipe.CraftingRecipe;
 import net.minecraft.recipe.Ingredient;
 import net.minecraft.recipe.RecipeEntry;
-import net.minecraft.recipe.RecipeType;
-import net.minecraft.registry.DynamicRegistryManager;
-import net.minecraft.registry.Registries;
+import net.minecraft.recipe.ServerRecipeManager;
+import net.minecraft.recipe.ShapedRecipe;
+import net.minecraft.recipe.ShapelessRecipe;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
+import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.world.World;
 
 public final class UncraftFeature {
@@ -37,6 +41,7 @@ public final class UncraftFeature {
 			Items.CHARCOAL,
 			Items.RAW_COPPER,
 			Items.COPPER_INGOT,
+			Items.COPPER_NUGGET,
 			Items.RAW_IRON,
 			Items.IRON_INGOT,
 			Items.IRON_NUGGET,
@@ -58,6 +63,9 @@ public final class UncraftFeature {
 			Items.DRIED_KELP,
 			Items.BONE_MEAL
 	);
+
+	// Client-side synced recipe breakdowns so Uncraft UI works on dedicated multiplayer servers too
+	private static final Map<Item, RecipeBreakdown> CLIENT_RECIPE_CACHE = new ConcurrentHashMap<>();
 
 	private UncraftFeature() {
 	}
@@ -93,6 +101,13 @@ public final class UncraftFeature {
 	public record RecipeBreakdown(int outputCountPerBatch, List<ItemStack> ingredientsPerBatch) {
 	}
 
+	public static void updateClientRecipeCache(Map<Item, RecipeBreakdown> synced) {
+		CLIENT_RECIPE_CACHE.clear();
+		if (synced != null) {
+			CLIENT_RECIPE_CACHE.putAll(synced);
+		}
+	}
+
 	public static List<UncraftCandidate> collectUncraftableSlots(World world, PlayerInventory inv) {
 		List<UncraftCandidate> result = new ArrayList<>();
 		if (world == null || inv == null) {
@@ -104,7 +119,7 @@ public final class UncraftFeature {
 		int[] order = new int[41];
 		int idx = 0;
 		for (int a = 39; a >= 36; a--) order[idx++] = a;
-		order[idx++] = 40;
+		order[idx++] = PlayerInventory.OFF_HAND_SLOT;
 		for (int m = 0; m < 36; m++) order[idx++] = m;
 
 		for (int slot : order) {
@@ -207,7 +222,7 @@ public final class UncraftFeature {
 	}
 
 	public static String executeUncraft(ServerPlayerEntity player, int slot, int requestedBatches, boolean splitBooks) {
-		ServerWorld world = player.getServerWorld();
+		ServerWorld world = player.getEntityWorld();
 		PlayerInventory inv = player.getInventory();
 		ItemStack ref = getSlotStack(inv, slot);
 		if (ref.isEmpty()) {
@@ -261,33 +276,51 @@ public final class UncraftFeature {
 			return null;
 		}
 
-		// 1. Explicit full raw-material deconstruction for Netherite Gear & Mace
+		// 1. Explicit full raw-material deconstruction for Netherite Gear
 		RecipeBreakdown netherite = resolveNetheriteGearBreakdown(targetItem);
 		if (netherite != null) {
 			return netherite;
 		}
 
-		// 2. Scan Crafting Recipes in RecipeManager
-		DynamicRegistryManager regMgr = world.getRegistryManager();
-		List<RecipeEntry<CraftingRecipe>> allCrafting = world.getRecipeManager().listAllOfType(RecipeType.CRAFTING);
+		if (world instanceof ServerWorld serverWorld) {
+			return resolveRecipeFromManager(serverWorld.getServer().getRecipeManager(), targetItem);
+		}
 
-		RecipeEntry<CraftingRecipe> bestEntry = null;
+		return CLIENT_RECIPE_CACHE.get(targetItem);
+	}
+
+	public static RecipeBreakdown resolveRecipeFromManager(ServerRecipeManager recipeManager, Item targetItem) {
+		if (recipeManager == null || targetItem == null || targetItem == Items.AIR || RAW_BASE_ITEMS.contains(targetItem)) {
+			return null;
+		}
+
+		RecipeBreakdown netherite = resolveNetheriteGearBreakdown(targetItem);
+		if (netherite != null) {
+			return netherite;
+		}
+
+		RecipeEntry<?> bestEntry = null;
+		CraftingRecipe bestRecipe = null;
+		ItemStack bestOut = ItemStack.EMPTY;
 		int bestScore = Integer.MIN_VALUE;
 
-		for (RecipeEntry<CraftingRecipe> entry : allCrafting) {
-			CraftingRecipe recipe = entry.value();
-			ItemStack out = recipe.getResult(regMgr);
+		for (RecipeEntry<?> entry : recipeManager.values()) {
+			if (!(entry.value() instanceof CraftingRecipe recipe)) {
+				continue;
+			}
+			ItemStack out = getCraftingResult(recipe);
 			if (out == null || out.isEmpty() || out.getItem() != targetItem) {
 				continue;
 			}
-			List<Ingredient> ingredients = recipe.getIngredients();
+			List<Ingredient> ingredients = recipe.getIngredientPlacement().getIngredients();
 			if (ingredients == null || ingredients.isEmpty()) {
 				continue;
 			}
 
-			String path = entry.id().getPath();
+			String path = entry.id().getValue().getPath();
+			String ns = entry.id().getValue().getNamespace();
 			int score = 100;
-			if ("minecraft".equals(entry.id().getNamespace())) score += 20;
+			if ("minecraft".equals(ns)) score += 20;
 			if (path.contains("_from_")) score -= 250;
 			if (path.startsWith("dye_") || path.contains("recolor")) score -= 300;
 			if (path.contains("repair")) score -= 400;
@@ -296,10 +329,10 @@ public final class UncraftFeature {
 			boolean selfLoop = false;
 			for (Ingredient ing : ingredients) {
 				if (ing == null || ing.isEmpty()) continue;
-				ItemStack[] matches = ing.getMatchingStacks();
-				if (matches == null || matches.length == 0) continue;
+				Item firstMatch = firstMatchingItem(ing);
+				if (firstMatch == null || firstMatch == Items.AIR) continue;
 				nonEmptyCount++;
-				if (matches[0].getItem() == targetItem) {
+				if (firstMatch == targetItem) {
 					selfLoop = true;
 				}
 			}
@@ -312,24 +345,22 @@ public final class UncraftFeature {
 			if (score > bestScore) {
 				bestScore = score;
 				bestEntry = entry;
+				bestRecipe = recipe;
+				bestOut = out;
 			}
 		}
 
-		if (bestEntry == null) {
+		if (bestEntry == null || bestRecipe == null || bestOut.isEmpty()) {
 			return null;
 		}
 
-		CraftingRecipe chosen = bestEntry.value();
-		ItemStack resultOut = chosen.getResult(regMgr);
-		int outCount = Math.max(1, resultOut.getCount());
+		int outCount = Math.max(1, bestOut.getCount());
 
 		Map<Item, Integer> tally = new LinkedHashMap<>();
-		for (Ingredient ing : chosen.getIngredients()) {
+		for (Ingredient ing : bestRecipe.getIngredientPlacement().getIngredients()) {
 			if (ing == null || ing.isEmpty()) continue;
-			ItemStack[] matches = ing.getMatchingStacks();
-			if (matches == null || matches.length == 0 || matches[0].isEmpty()) continue;
-			Item ingItem = matches[0].getItem();
-			if (ingItem == Items.AIR || ingItem.hasRecipeRemainder()) {
+			Item ingItem = firstMatchingItem(ing);
+			if (ingItem == null || ingItem == Items.AIR || !ingItem.getRecipeRemainder().isEmpty()) {
 				continue;
 			}
 			tally.merge(ingItem, 1, Integer::sum);
@@ -345,8 +376,26 @@ public final class UncraftFeature {
 		return new RecipeBreakdown(outCount, merged);
 	}
 
+	private static ItemStack getCraftingResult(CraftingRecipe recipe) {
+		if (recipe instanceof ShapedRecipe shaped) {
+			return ((ShapedRecipeAccessor) shaped).hardcoreTools$getResult();
+		}
+		if (recipe instanceof ShapelessRecipe shapeless) {
+			return ((ShapelessRecipeAccessor) shapeless).hardcoreTools$getResult();
+		}
+		return ItemStack.EMPTY;
+	}
+
+	private static Item firstMatchingItem(Ingredient ingredient) {
+		return ingredient.getMatchingItems()
+				.map(RegistryEntry::value)
+				.findFirst()
+				.orElse(null);
+	}
+
 	private static RecipeBreakdown resolveNetheriteGearBreakdown(Item item) {
 		if (item == Items.NETHERITE_SWORD) return netheriteWithDiamondsAndSticks(2, 1);
+		if (item == Items.NETHERITE_SPEAR) return netheriteWithDiamondsAndSticks(1, 2);
 		if (item == Items.NETHERITE_PICKAXE) return netheriteWithDiamondsAndSticks(3, 2);
 		if (item == Items.NETHERITE_AXE) return netheriteWithDiamondsAndSticks(3, 2);
 		if (item == Items.NETHERITE_SHOVEL) return netheriteWithDiamondsAndSticks(1, 2);
@@ -374,7 +423,7 @@ public final class UncraftFeature {
 		}
 
 		List<RegistryEntry<Enchantment>> sortedEntries = new ArrayList<>(ench.getEnchantments());
-		sortedEntries.sort(Comparator.comparing(e -> e.getIdAsString()));
+		sortedEntries.sort(Comparator.comparing(RegistryEntry::getIdAsString));
 
 		if (splitBooks) {
 			for (RegistryEntry<Enchantment> entry : sortedEntries) {
@@ -416,34 +465,26 @@ public final class UncraftFeature {
 	}
 
 	public static ItemStack getSlotStack(PlayerInventory inv, int slot) {
-		if (inv == null) return ItemStack.EMPTY;
-		if (slot >= 0 && slot < inv.main.size()) {
-			return inv.main.get(slot);
+		if (inv == null || slot < 0 || slot > PlayerInventory.OFF_HAND_SLOT) {
+			return ItemStack.EMPTY;
 		}
-		if (slot >= 36 && slot < 36 + inv.armor.size()) {
-			return inv.armor.get(slot - 36);
-		}
-		if (slot == 40 && !inv.offHand.isEmpty()) {
-			return inv.offHand.get(0);
-		}
-		return ItemStack.EMPTY;
+		return inv.getStack(slot);
 	}
 
 	private static int countMatchingMainAndOffhand(PlayerInventory inv, int slot) {
 		ItemStack ref = getSlotStack(inv, slot);
 		if (ref.isEmpty()) return 0;
 		int sum = 0;
-		for (int i = 0; i < inv.main.size(); i++) {
-			ItemStack s = inv.main.get(i);
+		DefaultedList<ItemStack> main = inv.getMainStacks();
+		for (int i = 0; i < main.size(); i++) {
+			ItemStack s = main.get(i);
 			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, ref)) {
 				sum += s.getCount();
 			}
 		}
-		if (!inv.offHand.isEmpty()) {
-			ItemStack off = inv.offHand.get(0);
-			if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, ref)) {
-				sum += off.getCount();
-			}
+		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
+		if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, ref)) {
+			sum += off.getCount();
 		}
 		return sum;
 	}
@@ -456,16 +497,17 @@ public final class UncraftFeature {
 			first.decrement(take);
 			rem -= take;
 		}
-		for (int i = 0; i < inv.main.size() && rem > 0; i++) {
-			ItemStack s = inv.main.get(i);
+		DefaultedList<ItemStack> main = inv.getMainStacks();
+		for (int i = 0; i < main.size() && rem > 0; i++) {
+			ItemStack s = main.get(i);
 			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, template)) {
 				int take = Math.min(rem, s.getCount());
 				s.decrement(take);
 				rem -= take;
 			}
 		}
-		if (rem > 0 && !inv.offHand.isEmpty()) {
-			ItemStack off = inv.offHand.get(0);
+		if (rem > 0) {
+			ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
 			if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, template)) {
 				int take = Math.min(rem, off.getCount());
 				off.decrement(take);
@@ -478,7 +520,7 @@ public final class UncraftFeature {
 		if (slot == 38) return "C";
 		if (slot == 37) return "L";
 		if (slot == 36) return "B";
-		if (slot == 40) return "OH";
+		if (slot == PlayerInventory.OFF_HAND_SLOT) return "OH";
 		if (slot >= 0 && slot <= 8) return String.valueOf(slot + 1);
 		return "";
 	}

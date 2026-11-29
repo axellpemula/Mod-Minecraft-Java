@@ -171,7 +171,7 @@ public final class CombatAimFeature {
 			if (candidate instanceof AbstractHorseEntity horse && horse.isTame()) {
 				return false;
 			}
-			if (candidate instanceof Tameable t && t.getOwnerUuid() != null) {
+			if (candidate instanceof Tameable t && t.getOwnerReference() != null) {
 				return false;
 			}
 		}
@@ -210,7 +210,7 @@ public final class CombatAimFeature {
 		if (entity instanceof EndermanEntity enderman && enderman.isAngry()) {
 			return true;
 		}
-		if (entity instanceof Angerable ang && ang.getAngerTime() > 0) {
+		if (entity instanceof Angerable ang && ang.hasAngerTime()) {
 			return true;
 		}
 		if (entity instanceof MobEntity mob && mob.isAttacking()) {
@@ -226,7 +226,7 @@ public final class CombatAimFeature {
 	 */
 	public static Vec3d resolveAimPoint(PlayerEntity viewer, LivingEntity target, boolean requireVisible, float tickDelta) {
 		Vec3d eyePos = tickDelta >= 0.999F ? viewer.getEyePos() : viewer.getCameraPosVec(tickDelta);
-		Vec3d basePos = tickDelta >= 0.999F ? target.getPos() : target.getLerpedPos(tickDelta);
+		Vec3d basePos = tickDelta >= 0.999F ? target.getEntityPos() : target.getLerpedPos(tickDelta);
 		double h = target.getHeight();
 
 		Vec3d upperChest = new Vec3d(basePos.x, basePos.y + h * 0.72, basePos.z);
@@ -239,7 +239,7 @@ public final class CombatAimFeature {
 		Vec3d lowPt = new Vec3d(basePos.x, basePos.y + h * 0.22, basePos.z);
 
 		for (Vec3d candidatePt : new Vec3d[] { upperChest, headPt, midPt, lowPt }) {
-			BlockHitResult hit = viewer.getWorld().raycast(new RaycastContext(
+			BlockHitResult hit = viewer.getEntityWorld().raycast(new RaycastContext(
 					eyePos,
 					candidatePt,
 					RaycastContext.ShapeType.COLLIDER,
@@ -254,7 +254,7 @@ public final class CombatAimFeature {
 	}
 
 	public static AimTargetResult findBestTarget(PlayerEntity viewer, AimConfig cfg, double maxRange, float tickDelta) {
-		if (viewer == null || viewer.getWorld() == null) {
+		if (viewer == null || viewer.getEntityWorld() == null) {
 			return null;
 		}
 		if (!isHoldingCombatWeapon(viewer, cfg.aimWeaponOnly())) {
@@ -265,7 +265,7 @@ public final class CombatAimFeature {
 		Vec3d lookVec = (tickDelta >= 0.999F ? viewer.getRotationVector() : viewer.getRotationVec(tickDelta)).normalize();
 
 		Box searchBox = viewer.getBoundingBox().expand(maxRange + 2.5);
-		List<LivingEntity> candidates = viewer.getWorld().getEntitiesByClass(
+		List<LivingEntity> candidates = viewer.getEntityWorld().getEntitiesByClass(
 				LivingEntity.class,
 				searchBox,
 				e -> isAllowedTarget(viewer, e, cfg)
@@ -307,7 +307,7 @@ public final class CombatAimFeature {
 		if (tickDelta >= 0.999F) {
 			return e.getBoundingBox();
 		}
-		Vec3d cur = e.getPos();
+		Vec3d cur = e.getEntityPos();
 		Vec3d lerp = e.getLerpedPos(tickDelta);
 		return e.getBoundingBox().offset(lerp.x - cur.x, lerp.y - cur.y, lerp.z - cur.z);
 	}
@@ -362,7 +362,7 @@ public final class CombatAimFeature {
 	 * Server-side validated Silent Aim melee strike.
 	 */
 	public static boolean executeSilentMeleeStrike(ServerPlayerEntity player, int suggestedEntityId) {
-		if (player == null || player.getServer() == null || !HardcoreStateManager.canUseTools(player)) {
+		if (player == null || player.getEntityWorld().getServer() == null || !HardcoreStateManager.canUseTools(player)) {
 			return false;
 		}
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
@@ -379,7 +379,7 @@ public final class CombatAimFeature {
 		LivingEntity resolved = null;
 
 		if (suggestedEntityId >= 0) {
-			Entity cand = player.getServerWorld().getEntityById(suggestedEntityId);
+			Entity cand = player.getEntityWorld().getEntityById(suggestedEntityId);
 			if (cand instanceof LivingEntity liv && isAllowedTarget(player, liv, cfg)) {
 				Box box = liv.getBoundingBox().expand(liv.getTargetingMargin());
 				double dist = Math.sqrt(box.squaredMagnitude(player.getEyePos()));
@@ -418,7 +418,7 @@ public final class CombatAimFeature {
 	 * Server-side Silent Aim projectile steering for Bow, Crossbow (arrows & rockets), and Thrown Trident.
 	 */
 	public static Vec3d computeSilentProjectileVelocity(ServerPlayerEntity shooter, ProjectileEntity projectile, double speed) {
-		if (shooter == null || shooter.getServer() == null || projectile == null || speed <= 0.05) {
+		if (shooter == null || shooter.getEntityWorld().getServer() == null || projectile == null || speed <= 0.05) {
 			return null;
 		}
 		if (!(projectile instanceof PersistentProjectileEntity) && !(projectile instanceof FireworkRocketEntity)) {
@@ -439,7 +439,7 @@ public final class CombatAimFeature {
 		}
 
 		double gravity = (projectile instanceof FireworkRocketEntity) ? 0.0 : 0.05;
-		Vec3d start = projectile.getPos();
+		Vec3d start = projectile.getEntityPos();
 		Vec3d solved = solveBallisticAimPoint(start, best.entity(), best.aimPoint(), speed, gravity);
 		Vec3d dir = solved.subtract(start);
 		if (dir.lengthSquared() < 1e-6) {

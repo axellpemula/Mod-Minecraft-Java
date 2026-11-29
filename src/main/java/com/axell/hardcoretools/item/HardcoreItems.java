@@ -1,0 +1,37 @@
+package com.axell.hardcoretools.item;
+
+import com.axell.hardcoretools.HardcoreToolsMod;
+
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemGroups;
+import net.minecraft.item.Items;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.Rarity;
+
+public final class HardcoreItems {
+	public static final RegistryKey<Item> WHEEL_OF_ADAPTATION_KEY = RegistryKey.of(
+			RegistryKeys.ITEM,
+			Identifier.of(HardcoreToolsMod.MOD_ID, "wheel_of_adaptation")
+	);
+
+	public static final Item WHEEL_OF_ADAPTATION = Items.register(
+			WHEEL_OF_ADAPTATION_KEY,
+			WheelOfAdaptationItem::new,
+			new Item.Settings()
+					.maxCount(1)
+					.rarity(Rarity.EPIC)
+					.fireproof()
+	);
+
+	private HardcoreItems() {
+	}
+
+	public static void register() {
+		ItemGroupEvents.modifyEntriesEvent(ItemGroups.COMBAT).register(entries -> {
+			entries.add(WHEEL_OF_ADAPTATION);
+		});
+	}
+}

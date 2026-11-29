@@ -6,10 +6,12 @@ import java.util.Set;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
 import com.axell.hardcoretools.feature.ActionDispatcher;
+import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.EnchantFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.TimeStopFeature;
+import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.axell.hardcoretools.state.PlayerProfile;
@@ -24,6 +26,8 @@ import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ItemEnchantmentsComponent;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.RegistryByteBuf;
@@ -33,13 +37,12 @@ import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.tag.TagKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.GameMode;
-import net.minecraft.world.GameRules;
+import net.minecraft.world.rule.GameRules;
 
 public final class HardcoreNetworking {
 	private static final Gson GSON = new Gson();
@@ -93,6 +96,31 @@ public final class HardcoreNetworking {
 		}
 	}
 
+	public record WheelSyncS2CPayload(
+			int entityId,
+			boolean equipped,
+			int mode,
+			int totalSteps,
+			int animKind
+	) implements CustomPayload {
+		public static final CustomPayload.Id<WheelSyncS2CPayload> ID =
+				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "wheel_sync"));
+		public static final PacketCodec<RegistryByteBuf, WheelSyncS2CPayload> CODEC =
+				PacketCodec.tuple(
+						PacketCodecs.INTEGER, WheelSyncS2CPayload::entityId,
+						PacketCodecs.BOOLEAN, WheelSyncS2CPayload::equipped,
+						PacketCodecs.INTEGER, WheelSyncS2CPayload::mode,
+						PacketCodecs.INTEGER, WheelSyncS2CPayload::totalSteps,
+						PacketCodecs.INTEGER, WheelSyncS2CPayload::animKind,
+						WheelSyncS2CPayload::new
+				);
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId() {
+			return ID;
+		}
+	}
+
 	public record ActionC2SPayload(String action, String payloadJson) implements CustomPayload {
 		public static final CustomPayload.Id<ActionC2SPayload> ID =
 				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "action"));
@@ -117,13 +145,14 @@ public final class HardcoreNetworking {
 		PayloadTypeRegistry.playS2C().register(OpenScreenS2CPayload.ID, OpenScreenS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(RewindEventS2CPayload.ID, RewindEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(TimeStopEventS2CPayload.ID, TimeStopEventS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(WheelSyncS2CPayload.ID, WheelSyncS2CPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(ActionC2SPayload.ID, ActionC2SPayload.CODEC);
 	}
 
 	public static void registerServerReceivers() {
 		ServerPlayNetworking.registerGlobalReceiver(ActionC2SPayload.ID, (payload, context) -> {
 			ServerPlayerEntity player = context.player();
-			MinecraftServer server = player.getServer();
+			MinecraftServer server = player.getEntityWorld().getServer();
 			if (server == null) return;
 			server.execute(() -> {
 				if ("request_open".equals(payload.action())) {
@@ -161,8 +190,33 @@ public final class HardcoreNetworking {
 		ServerPlayNetworking.send(player, new TimeStopEventS2CPayload(GSON.toJson(o)));
 	}
 
+	public static void sendWheelStateTo(
+			ServerPlayerEntity receiver,
+			int entityId,
+			boolean equipped,
+			int mode,
+			int totalSteps,
+			int animKind
+	) {
+		ServerPlayNetworking.send(receiver, new WheelSyncS2CPayload(entityId, equipped, mode, totalSteps, animKind));
+	}
+
+	public static void broadcastWheelState(
+			MinecraftServer server,
+			int entityId,
+			boolean equipped,
+			int mode,
+			int totalSteps,
+			int animKind
+	) {
+		WheelSyncS2CPayload pkt = new WheelSyncS2CPayload(entityId, equipped, mode, totalSteps, animKind);
+		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+			ServerPlayNetworking.send(p, pkt);
+		}
+	}
+
 	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		HardcoreStateManager.WorldData worldData = HardcoreStateManager.get(server);
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 
@@ -176,7 +230,7 @@ public final class HardcoreNetworking {
 		root.addProperty("xpTotal", player.totalExperience);
 		root.addProperty("health", player.getHealth());
 		root.addProperty("maxHealth", player.getMaxHealth());
-		root.addProperty("dimension", player.getServerWorld().getRegistryKey().getValue().toString());
+		root.addProperty("dimension", player.getEntityWorld().getRegistryKey().getValue().toString());
 		root.addProperty("posX", Math.round(player.getX() * 10.0) / 10.0);
 		root.addProperty("posY", Math.round(player.getY() * 10.0) / 10.0);
 		root.addProperty("posZ", Math.round(player.getZ() * 10.0) / 10.0);
@@ -342,7 +396,7 @@ public final class HardcoreNetworking {
 		root.add("held", heldObj);
 
 		// Registry catalog of all Enchantments + current level on SELECTED target item
-		Registry<Enchantment> enchReg = server.getRegistryManager().get(RegistryKeys.ENCHANTMENT);
+		Registry<Enchantment> enchReg = server.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
 		ItemEnchantmentsComponent targetEnchants = targetStack.isEmpty()
 				? ItemEnchantmentsComponent.DEFAULT
 				: (targetStack.isOf(Items.ENCHANTED_BOOK)
@@ -368,18 +422,38 @@ public final class HardcoreNetworking {
 				});
 		root.add("enchantCatalog", enchCatalog);
 
-		// Repair summary
+		// Repair summary + Synced Uncraft recipe breakdowns for all items currently in player's inventory
 		int damagedCount = 0;
-		for (ItemStack s : player.getInventory().main) {
-			if (!s.isEmpty() && s.isDamaged()) damagedCount++;
-		}
-		for (ItemStack s : player.getInventory().armor) {
-			if (!s.isEmpty() && s.isDamaged()) damagedCount++;
-		}
-		for (ItemStack s : player.getInventory().offHand) {
-			if (!s.isEmpty() && s.isDamaged()) damagedCount++;
+		PlayerInventory inv = player.getInventory();
+		Set<Item> seenUncraftItems = new HashSet<>();
+		JsonObject uncraftRecipesObj = new JsonObject();
+		for (int slot = 0; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
+			ItemStack s = inv.getStack(slot);
+			if (s.isEmpty()) continue;
+			if (s.isDamaged()) {
+				damagedCount++;
+			}
+			Item item = s.getItem();
+			if (seenUncraftItems.add(item)) {
+				UncraftFeature.RecipeBreakdown rb = UncraftFeature.resolveRecipeFromManager(server.getRecipeManager(), item);
+				if (rb != null && !rb.ingredientsPerBatch().isEmpty()) {
+					JsonObject rbo = new JsonObject();
+					rbo.addProperty("out", rb.outputCountPerBatch());
+					JsonArray ingArr = new JsonArray();
+					for (ItemStack ing : rb.ingredientsPerBatch()) {
+						if (ing.isEmpty()) continue;
+						JsonObject io = new JsonObject();
+						io.addProperty("id", Registries.ITEM.getId(ing.getItem()).toString());
+						io.addProperty("count", ing.getCount());
+						ingArr.add(io);
+					}
+					rbo.add("ing", ingArr);
+					uncraftRecipesObj.add(Registries.ITEM.getId(item).toString(), rbo);
+				}
+			}
 		}
 		root.addProperty("damagedCount", damagedCount);
+		root.add("uncraftRecipes", uncraftRecipesObj);
 
 		// Online Players
 		JsonArray playersArr = new JsonArray();
@@ -437,15 +511,57 @@ public final class HardcoreNetworking {
 		root.add("waypoints", wpArr);
 
 		// GameRules
-		GameRules gr = server.getGameRules();
+		GameRules gr = server.getOverworld().getGameRules();
 		JsonObject rulesObj = new JsonObject();
-		rulesObj.addProperty("keepInventory", gr.getBoolean(GameRules.KEEP_INVENTORY));
-		rulesObj.addProperty("mobGriefing", gr.getBoolean(GameRules.DO_MOB_GRIEFING));
-		rulesObj.addProperty("daylightCycle", gr.getBoolean(GameRules.DO_DAYLIGHT_CYCLE));
-		rulesObj.addProperty("weatherCycle", gr.getBoolean(GameRules.DO_WEATHER_CYCLE));
-		rulesObj.addProperty("immediateRespawn", gr.getBoolean(GameRules.DO_IMMEDIATE_RESPAWN));
-		rulesObj.addProperty("pvp", server.isPvpEnabled());
+		rulesObj.addProperty("keepInventory", Boolean.TRUE.equals(gr.getValue(GameRules.KEEP_INVENTORY)));
+		rulesObj.addProperty("mobGriefing", Boolean.TRUE.equals(gr.getValue(GameRules.DO_MOB_GRIEFING)));
+		rulesObj.addProperty("daylightCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_TIME)));
+		rulesObj.addProperty("weatherCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_WEATHER)));
+		rulesObj.addProperty("immediateRespawn", Boolean.TRUE.equals(gr.getValue(GameRules.DO_IMMEDIATE_RESPAWN)));
+		rulesObj.addProperty("pvp", Boolean.TRUE.equals(gr.getValue(GameRules.PVP)));
 		root.add("gamerules", rulesObj);
+
+		// Wheel of Adaptation & Head Pop-out Sub-Slot
+		root.addProperty("wheelEquipped", profile.wheelEquipped);
+		root.addProperty("adaptationMode", profile.adaptationMode);
+		root.addProperty("adaptationMaxSlots", profile.adaptationMaxSlots);
+		root.addProperty("wheelKeepOnDeath", profile.wheelKeepOnDeath);
+		root.addProperty("wheelUndyingEnabled", profile.wheelUndyingEnabled);
+		long undyingLeftTicks = Math.max(0L, profile.wheelUndyingReadyTick - server.getTicks());
+		root.addProperty("wheelUndyingCooldownLeft", (int) Math.ceil(undyingLeftTicks / 20.0));
+		root.addProperty("totalWheelSteps", profile.totalWheelSteps);
+
+		JsonArray adaptArr = new JsonArray();
+		for (PlayerProfile.AdaptationEntry ae : profile.adaptations) {
+			JsonObject ao = new JsonObject();
+			ao.addProperty("key", ae.key);
+			ao.addProperty("category", ae.category);
+			ao.addProperty("label", ae.label);
+			ao.addProperty("turns", ae.turns);
+			ao.addProperty("needed", ae.needed);
+			ao.addProperty("tierIndex", ae.tierIndex);
+			String tierName = (ae.tierIndex >= 0 && ae.tierIndex < AdaptationFeature.TIER_NAMES.length)
+					? AdaptationFeature.TIER_NAMES[ae.tierIndex] : "Advanced";
+			ao.addProperty("tierName", tierName);
+			ao.addProperty("evoTurns", ae.evoTurns);
+			ao.addProperty("evoNeeded", ae.evoNeeded);
+			ao.addProperty("adapted", ae.adapted);
+			ao.addProperty("evolved", ae.evolved);
+			ao.addProperty("locked", ae.locked);
+			adaptArr.add(ao);
+		}
+		root.add("adaptations", adaptArr);
+
+		JsonArray atkAdaptArr = new JsonArray();
+		for (PlayerProfile.AttackAdaptEntry atk : profile.attackAdaptations) {
+			JsonObject ko = new JsonObject();
+			ko.addProperty("key", atk.key);
+			ko.addProperty("label", atk.label);
+			ko.addProperty("hits", atk.hits);
+			ko.addProperty("locked", atk.locked);
+			atkAdaptArr.add(ko);
+		}
+		root.add("attackAdaptations", atkAdaptArr);
 
 		return GSON.toJson(root);
 	}

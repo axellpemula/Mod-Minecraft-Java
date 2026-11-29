@@ -14,6 +14,7 @@ import com.axell.hardcoretools.HardcoreToolsMod;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
+import net.minecraft.command.DefaultPermissions;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.WorldSavePath;
@@ -81,7 +82,7 @@ public final class HardcoreStateManager {
 	}
 
 	public static synchronized PlayerProfile getProfile(ServerPlayerEntity player) {
-		WorldData data = get(player.getServer());
+		WorldData data = get(player.getEntityWorld().getServer());
 		String uuid = player.getUuidAsString();
 		PlayerProfile profile = data.players.computeIfAbsent(uuid, k -> {
 			PlayerProfile created = new PlayerProfile();
@@ -98,9 +99,11 @@ public final class HardcoreStateManager {
 	}
 
 	public static synchronized boolean canUseTools(ServerPlayerEntity player) {
-		MinecraftServer server = player.getServer();
+		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server == null) return false;
-		if (server.isSingleplayer() || server.isHost(player.getGameProfile()) || player.hasPermissionLevel(2)) {
+		if (server.isSingleplayer()
+				|| server.isHost(player.getPlayerConfigEntry())
+				|| player.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS)) {
 			return true;
 		}
 		return get(server).allowAllPlayers;
