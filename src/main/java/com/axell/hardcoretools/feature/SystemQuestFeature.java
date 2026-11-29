@@ -2,10 +2,12 @@ package com.axell.hardcoretools.feature;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
@@ -22,6 +24,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.CropBlock;
 import net.minecraft.block.ExperienceDroppingBlock;
 import net.minecraft.block.RedstoneOreBlock;
 import net.minecraft.entity.Entity;
@@ -51,7 +54,9 @@ import net.minecraft.entity.mob.PillagerEntity;
 import net.minecraft.entity.mob.RavagerEntity;
 import net.minecraft.entity.mob.WardenEntity;
 import net.minecraft.entity.mob.WitherSkeletonEntity;
+import net.minecraft.entity.passive.AnimalEntity;
 import net.minecraft.entity.passive.TameableEntity;
+import net.minecraft.entity.passive.WaterAnimalEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.item.Item;
@@ -77,6 +82,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.random.Random;
 import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
 
@@ -91,6 +97,9 @@ public final class SystemQuestFeature {
 
 	private static final TagKey<Block> C_ORES_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("c", "ores"));
 	private static final TagKey<Block> FORGE_ORES_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("forge", "ores"));
+	private static final TagKey<EntityType<?>> UNDEAD_ENTITY_TAG = TagKey.of(RegistryKeys.ENTITY_TYPE, Identifier.ofVanilla("undead"));
+	private static final TagKey<EntityType<?>> ARTHROPOD_ENTITY_TAG = TagKey.of(RegistryKeys.ENTITY_TYPE, Identifier.ofVanilla("arthropod"));
+	private static final TagKey<EntityType<?>> RAIDERS_ENTITY_TAG = TagKey.of(RegistryKeys.ENTITY_TYPE, Identifier.ofVanilla("raiders"));
 
 	// Attribute modifier IDs
 	private static final Identifier MOD_STR_ATK = Identifier.of(HardcoreToolsMod.MOD_ID, "system_str_atk");
@@ -210,7 +219,86 @@ public final class SystemQuestFeature {
 			new ShopEntry("notch_apple", "Enchanted Golden Apple", "1× Forbidden Golden Apple of the Rulers", "minecraft:enchanted_golden_apple", 1, 900L),
 			new ShopEntry("totem", "Totem of Undying", "1× Emergency life-saving talisman", "minecraft:totem_of_undying", 1, 700L),
 			new ShopEntry("diamonds", "Diamond Cache ×8", "8× Pure Diamonds condensed from Dungeon mana", "minecraft:diamond", 8, 500L),
-			new ShopEntry("reroll_daily", "Daily Reset Ticket", "Reset today's Daily Quest so you can earn rewards again", "minecraft:clock", 1, 200L)
+			new ShopEntry("reroll_daily", "Daily Reset Ticket", "Roll a brand-new Daily Quest so you can earn rewards again", "minecraft:clock", 1, 200L)
+	);
+
+	public record DailyTaskDef(String id, String label, String unit, int baseGoal, int perRank) {
+	}
+
+	public record BountyDef(String id, String title, String objLabel, String unit, int baseGoal, int perRank) {
+	}
+
+	public record BountyReward(long gold, int exp, int sp, int blessedBoxes, int sovereignBoxes) {
+	}
+
+	public static final String[] DAILY_OP_TITLES = {
+			"Preparation to Become Strong",
+			"Vanguard Conditioning",
+			"Moonlight Reconnaissance",
+			"Sovereign's Daily Regimen",
+			"Abyssal Field Drill",
+			"Wilderness Survival Trial",
+			"Shadow Hunter Routine",
+			"Guild Frontier Patrol"
+	};
+
+	public static final String[] DAILY_TIER_BADGES = {
+			"DAILY QUEST",
+			"✦ BLESSED DAILY (1.5×)",
+			"❖ MYTHIC DAILY (2×)"
+	};
+
+	public static final String[] BOUNTY_RARITY_NAMES = {
+			"COMMON", "RARE", "EPIC", "MYTHIC"
+	};
+
+	// Slot A Pool: Exploration, Traversal & Agility (6 distinct tasks)
+	public static final List<DailyTaskDef> DAILY_POOL_A = List.of(
+			new DailyTaskDef("RUN_EXPLORE", "Traverse Distance", "m", 220, 65),
+			new DailyTaskDef("SPRINT_DASH", "Sprint Across Terrain", "m", 130, 45),
+			new DailyTaskDef("SWIM_SAIL", "Swim or Sail Waters", "m", 65, 25),
+			new DailyTaskDef("CLIMB_ASCEND", "Ascend / Climb Elevation", "m", 26, 10),
+			new DailyTaskDef("BIOME_SCOUT", "Explore Distinct Biomes", "", 2, 1),
+			new DailyTaskDef("NIGHT_PATROL", "Night / Nether Patrol", "m", 115, 40)
+	);
+
+	// Slot B Pool: Combat & Tactical Monster Hunts (7 distinct tasks)
+	public static final List<DailyTaskDef> DAILY_POOL_B = List.of(
+			new DailyTaskDef("SLAY_ANY", "Slay Hostile Monsters", "", 8, 4),
+			new DailyTaskDef("SLAY_UNDEAD", "Purge Undead Monsters", "", 6, 3),
+			new DailyTaskDef("SLAY_PESTS", "Slay Creepers or Spiders", "", 5, 2),
+			new DailyTaskDef("RANGED_CRIT_SKILL", "Ranged, Crit or Skill Kills", "", 4, 2),
+			new DailyTaskDef("DARK_NIGHT_HUNT", "Slay Foes at Night / Caves", "", 6, 3),
+			new DailyTaskDef("FLAWLESS_STREAK", "Unscathed Kill-Streak", "", 4, 1),
+			new DailyTaskDef("ELITE_OR_SHADOW", "Elite or Shadow-Army Kills", "", 4, 2)
+	);
+
+	// Slot C Pool: Resource Gathering, Mining & Harvest (6 distinct tasks)
+	public static final List<DailyTaskDef> DAILY_POOL_C = List.of(
+			new DailyTaskDef("MINE_ORES", "Excavate Mineral Ores", "", 8, 4),
+			new DailyTaskDef("FELL_TIMBER", "Harvest Timber Logs", "", 12, 5),
+			new DailyTaskDef("EXCAVATE_ROCK", "Mine Stone / Deepslate / Nether", "", 24, 10),
+			new DailyTaskDef("HARVEST_CROPS", "Harvest Crops, Berries or Cane", "", 10, 4),
+			new DailyTaskDef("DEEP_DELVE", "Mine Deep (Y<32 or Nether)", "", 16, 7),
+			new DailyTaskDef("FORAGE_SUPPLIES", "Hunt Livestock/Fish or Mine Coal", "", 6, 3)
+	);
+
+	// Rotating Random Guild/System Bounty Contracts (14 diverse archetypes)
+	public static final List<BountyDef> BOUNTY_DEFS = List.of(
+			new BountyDef("BNT_UNDEAD", "Undead Purge", "Undead Monsters Slain", "", 10, 4),
+			new BountyDef("BNT_PESTS", "Volatile Extermination", "Creepers or Spiders Slain", "", 7, 3),
+			new BountyDef("BNT_SNIPER", "Marksman Commission", "Projectile / Ranged Kills", "", 5, 2),
+			new BountyDef("BNT_EXECUTIONER", "Executioner's Blitz", "Crit or Rune Skill Kills", "", 6, 2),
+			new BountyDef("BNT_ELITE", "Apex Monster Hunt", "High-HP / Elite Foes Slain", "", 5, 2),
+			new BountyDef("BNT_ORES", "Guild Mineral Quota", "Any Mineral Ores Mined", "", 12, 5),
+			new BountyDef("BNT_GEMS", "Crystalline Mana", "Redstone/Lapis/Gold/Gem Ores", "", 8, 3),
+			new BountyDef("BNT_ABYSS", "Abyssal Deepslate", "Blocks/Ores Mined (Y<12/Nether)", "", 24, 10),
+			new BountyDef("BNT_TIMBER", "Frontier Timber Supply", "Wood Logs Harvested", "", 18, 6),
+			new BountyDef("BNT_HARVEST", "Alchemist's Harvest", "Crops, Melons, Berries or Cane", "", 14, 5),
+			new BountyDef("BNT_SPRINT", "Windrunner Courier", "Distance Sprinted", "m", 180, 60),
+			new BountyDef("BNT_BIOMES", "Cartographer's Recon", "Distinct Biomes Visited", "", 3, 1),
+			new BountyDef("BNT_NIGHT", "Midnight Nightwatch", "Monsters Slain in Darkness/Night", "", 8, 4),
+			new BountyDef("BNT_STREAK", "Untouched Duelist", "Flawless Kill-Streak (No Hit)", "", 5, 1)
 	);
 
 	private static final class AriseSoul {
@@ -251,12 +339,23 @@ public final class SystemQuestFeature {
 		Vec3d lastPos = null;
 		String lastDim = "";
 		double distanceBuffer = 0.0;
+		double sprintBuffer = 0.0;
+		double swimBuffer = 0.0;
+		double climbBuffer = 0.0;
+		double nightPatrolBuffer = 0.0;
+		double mainDistBuffer = 0.0;
+		double bountyDistBuffer = 0.0;
+		final Set<String> dailyBiomes = new HashSet<>();
+		final Set<String> mainBiomes = new HashSet<>();
+		final Set<String> bountyBiomes = new HashSet<>();
 		long lastProgressPacketTick = 0L;
 
-		// Rune Skill runtime states
+		// Rune Skill & Combat tracking states
 		long runeCooldownEndTick = 0L;
 		long noFallUntilTick = 0L;
 		long stealthAmbushUntilTick = 0L;
+		long lastRuneCastTick = -9999L;
+		long lastCritHitTick = -9999L;
 
 		// Shadow Extraction & Shadow Army runtime tracking
 		final List<AriseSoul> ariseSouls = new ArrayList<>();
@@ -299,6 +398,10 @@ public final class SystemQuestFeature {
 			sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 		} else if (profile.systemEnabled) {
 			ensureStarterUnlocks(profile);
+			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+			if (ensureQuestStateInitialized(player.getEntityWorld().random, profile, tracker)) {
+				HardcoreStateManager.save(server);
+			}
 			ensureDailyInitialized(server, player, profile, false);
 			sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 		}
@@ -372,55 +475,190 @@ public final class SystemQuestFeature {
 		return 100 + p.systemLevel * 45 + strScore + vitScore + agiScore + lukScore + getRankIndex(p.systemLevel) * 250 + shadowScore;
 	}
 
+	public static DailyTaskDef getDailyTaskDef(String id, int slotIndex) {
+		List<DailyTaskDef> pool = switch (slotIndex) {
+			case 0 -> DAILY_POOL_A;
+			case 1 -> DAILY_POOL_B;
+			default -> DAILY_POOL_C;
+		};
+		if (id != null && !id.isBlank()) {
+			for (DailyTaskDef d : pool) {
+				if (d.id().equals(id)) return d;
+			}
+		}
+		return pool.get(0);
+	}
+
+	public static BountyDef getBountyDef(String id) {
+		if (id != null && !id.isBlank()) {
+			for (BountyDef b : BOUNTY_DEFS) {
+				if (b.id().equals(id)) return b;
+			}
+		}
+		return BOUNTY_DEFS.get(0);
+	}
+
+	public static BountyReward computeBountyReward(int rarity, int rankIdx) {
+		int r = MathHelper.clamp(rarity, 0, 3);
+		double mult = switch (r) {
+			case 1 -> 1.65D;
+			case 2 -> 2.60D;
+			case 3 -> 4.20D;
+			default -> 1.00D;
+		};
+		long gold = Math.round((135L + rankIdx * 48L) * mult);
+		int exp = (int) Math.round((105 + rankIdx * 42) * mult);
+		int sp = switch (r) {
+			case 1 -> 2;
+			case 2 -> 4;
+			case 3 -> 6;
+			default -> 1;
+		};
+		int blessed = (r == 2) ? 1 : 0;
+		int sovereign = (r == 3) ? 1 : 0;
+		return new BountyReward(gold, exp, sp, blessed, sovereign);
+	}
+
 	public static ScenarioDef getMainScenarioDef(int chapter) {
+		return getMainScenarioDef(chapter, 0);
+	}
+
+	public static ScenarioDef getMainScenarioDef(int chapter, int variant) {
+		int v = Math.floorMod(variant < 0 ? 0 : variant, 3);
 		return switch (chapter) {
-			case 1 -> new ScenarioDef(1, "Scenario #1: First Awakening",
-					"Harvest timber to forge your initial survival arsenal.",
-					"Logs Harvested", 16, "", 0, 150L, 120, 3, 1, 0);
-			case 2 -> new ScenarioDef(2, "Scenario #2: Veins of the Earth",
-					"Extract metallic or carbon ores buried beneath the surface.",
-					"Basic Ores Mined (Coal/Iron/Copper)", 12, "", 0, 260L, 200, 4, 1, 0);
-			case 3 -> new ScenarioDef(3, "Scenario #3: Culling the Weak",
-					"Prove your combat instincts against monsters of the night.",
-					"Hostile Monsters Slain", 15, "", 0, 360L, 300, 5, 1, 0);
-			case 4 -> new ScenarioDef(4, "Scenario #4: Azure Brilliance",
-					"Unearth high-purity crystalline mana deep underground.",
-					"Diamond or Emerald Ores Mined", 5, "", 0, 520L, 450, 5, 1, 0);
-			case 5 -> new ScenarioDef(5, "Scenario #5: Into the Red Gate",
-					"Step through a Nether Portal and subjugate hellish denizens.",
-					"Enter The Nether", 1, "Nether Monsters Slain", 10, 750L, 650, 6, 1, 0);
-			case 6 -> new ScenarioDef(6, "Scenario #6: Fortress of Ash",
-					"Hunt down the fiery sentinels guarding the Nether Citadel.",
-					"Blazes or Wither Skeletons Slain", 8, "", 0, 1000L, 850, 6, 0, 1);
-			case 7 -> new ScenarioDef(7, "Scenario #7: Primordial Remnant",
-					"Excavate indestructible Ancient Debris from the depths of Hell.",
-					"Ancient Debris Mined", 4, "", 0, 1300L, 1100, 8, 0, 1);
-			case 8 -> new ScenarioDef(8, "Scenario #8: Dungeon Sweep",
-					"Clear an entire wave of hostile monsters without faltering.",
-					"Hostile Monsters Slain", 40, "", 0, 1650L, 1400, 8, 1, 1);
-			case 9 -> new ScenarioDef(9, "Scenario #9: Ruler of the Deep",
-					"Conquer an apex guardian of the Overworld's darkest depths.",
-					"Warden / Elder Guardian / Ravager / Evoker", 1, "", 0, 2300L, 2100, 10, 0, 2);
+			case 1 -> switch (v) {
+				case 1 -> new ScenarioDef(1, "Scenario #1: First Blood",
+						"Test your instincts against night beasts while scouting the frontier.",
+						"Hostile Monsters Slain", 8, "Distance Traversed (m)", 180, 165L, 130, 3, 1, 0);
+				case 2 -> new ScenarioDef(1, "Scenario #1: Frontier Scout",
+						"Chart unfamiliar biomes and gather timber for a forward camp.",
+						"Distinct Biomes Visited", 2, "Logs Harvested", 10, 165L, 130, 3, 1, 0);
+				default -> new ScenarioDef(1, "Scenario #1: Timber & Stone",
+						"Harvest timber and stone to forge your initial survival arsenal.",
+						"Logs Harvested", 14, "Stone / Cobble Mined", 20, 155L, 125, 3, 1, 0);
+			};
+			case 2 -> switch (v) {
+				case 1 -> new ScenarioDef(2, "Scenario #2: Cavern Sweep",
+						"Purge lurking cave pests while extracting subterranean minerals.",
+						"Spiders / Creepers / Undead Slain", 10, "Any Ores Mined", 6, 275L, 215, 4, 1, 0);
+				case 2 -> new ScenarioDef(2, "Scenario #2: Into the Abyss",
+						"Descend below Y=24 to mine deep strata and fend off darkness.",
+						"Deep Blocks Mined (Y<24)", 24, "Hostile Monsters Slain", 6, 275L, 215, 4, 1, 0);
+				default -> new ScenarioDef(2, "Scenario #2: Veins of the Earth",
+						"Extract metallic or carbon ores buried beneath the surface.",
+						"Basic Ores Mined (Coal/Iron/Copper)", 12, "", 0, 260L, 200, 4, 1, 0);
+			};
+			case 3 -> switch (v) {
+				case 1 -> new ScenarioDef(3, "Scenario #3: Precision Hunter",
+						"Execute enemies using ranged sniping, critical strikes, or Rune Skills.",
+						"Ranged / Crit / Skill Kills", 6, "Hostile Monsters Slain", 12, 380L, 320, 5, 1, 0);
+				case 2 -> new ScenarioDef(3, "Scenario #3: Unbroken Vanguard",
+						"Achieve a flawless kill-streak without taking a single hit.",
+						"Unscathed Kill-Streak", 5, "Hostile Monsters Slain", 14, 390L, 330, 5, 1, 0);
+				default -> new ScenarioDef(3, "Scenario #3: Culling the Night",
+						"Prove your combat dominance against undead & creatures of the dark.",
+						"Hostile Monsters Slain", 16, "", 0, 360L, 300, 5, 1, 0);
+			};
+			case 4 -> switch (v) {
+				case 1 -> new ScenarioDef(4, "Scenario #4: Mana Conduits",
+						"Harvest conductive Redstone, Lapis, or Gold veins alongside rare gems.",
+						"Redstone / Lapis / Gold Ores", 14, "Diamond or Emerald Ores", 2, 540L, 465, 5, 1, 0);
+				case 2 -> new ScenarioDef(4, "Scenario #4: Deepslate Delver",
+						"Carve through ancient Deepslate below Y=0 in search of pure gems.",
+						"Abyssal Blocks Mined (Y<0)", 32, "Diamond or Emerald Ores", 3, 540L, 465, 5, 1, 0);
+				default -> new ScenarioDef(4, "Scenario #4: Azure Brilliance",
+						"Unearth high-purity crystalline mana deep underground.",
+						"Diamond or Emerald Ores Mined", 5, "", 0, 520L, 450, 5, 1, 0);
+			};
+			case 5 -> switch (v) {
+				case 1 -> new ScenarioDef(5, "Scenario #5: Crimson Harvester",
+						"Breach the Nether dimension and strip its fiery mineral veins.",
+						"Enter The Nether", 1, "Nether Quartz / Gold Ores", 14, 770L, 670, 6, 1, 0);
+				case 2 -> new ScenarioDef(5, "Scenario #5: Hellwalker Recon",
+						"March across the Nether wastes while cutting down hellish foes.",
+						"Nether Distance Traversed (m)", 260, "Nether Monsters Slain", 8, 770L, 670, 6, 1, 0);
+				default -> new ScenarioDef(5, "Scenario #5: Into the Red Gate",
+						"Step through a Nether Portal and subjugate hellish denizens.",
+						"Enter The Nether", 1, "Nether Monsters Slain", 10, 750L, 650, 6, 1, 0);
+			};
+			case 6 -> switch (v) {
+				case 1 -> new ScenarioDef(6, "Scenario #6: Bastion & Citadel",
+						"Crush Piglin garrisons, Hoglins, or fiery Fortress sentinels.",
+						"Nether Elites / Piglins / Blazes", 12, "", 0, 1020L, 870, 6, 0, 1);
+				case 2 -> new ScenarioDef(6, "Scenario #6: Soulfire Execution",
+						"Eliminate Fortress guardians alongside tactical skill/crit finishers.",
+						"Blazes or Wither Skeletons", 6, "Ranged / Crit / Skill Kills", 6, 1040L, 880, 6, 0, 1);
+				default -> new ScenarioDef(6, "Scenario #6: Fortress of Ash",
+						"Hunt down the fiery sentinels guarding the Nether Citadel.",
+						"Blazes or Wither Skeletons Slain", 8, "", 0, 1000L, 850, 6, 0, 1);
+			};
+			case 7 -> switch (v) {
+				case 1 -> new ScenarioDef(7, "Scenario #7: Volcanic Core",
+						"Shatter volcanic Obsidian & unearth indestructible Ancient Debris.",
+						"Obsidian / Crying Obsidian", 10, "Ancient Debris Mined", 2, 1320L, 1120, 8, 0, 1);
+				case 2 -> new ScenarioDef(7, "Scenario #7: Hellforge Plunder",
+						"Strip deep Nether ore beds while fending off infernal packs.",
+						"Nether Ores / Ancient Debris", 18, "Nether Monsters Slain", 10, 1320L, 1120, 8, 0, 1);
+				default -> new ScenarioDef(7, "Scenario #7: Primordial Remnant",
+						"Excavate indestructible Ancient Debris from the depths of Hell.",
+						"Ancient Debris Mined", 4, "", 0, 1300L, 1100, 8, 0, 1);
+			};
+			case 8 -> switch (v) {
+				case 1 -> new ScenarioDef(8, "Scenario #8: Monarch's Legion",
+						"Lead your summoned Shadow Army in a relentless monster purge.",
+						"Shadow-Assisted or Skill Kills", 18, "Hostile Monsters Slain", 25, 1680L, 1430, 8, 1, 1);
+				case 2 -> new ScenarioDef(8, "Scenario #8: Elite Extermination",
+						"Hunt dangerous high-HP threats (Endermen, Raiders, Witches, Brutes).",
+						"High-Threat / Elite Foes Slain", 14, "Hostile Monsters Slain", 20, 1680L, 1430, 8, 1, 1);
+				default -> new ScenarioDef(8, "Scenario #8: Dungeon Sweep",
+						"Clear an entire wave of hostile monsters without faltering.",
+						"Hostile Monsters Slain", 40, "", 0, 1650L, 1400, 8, 1, 1);
+			};
+			case 9 -> switch (v) {
+				case 1 -> new ScenarioDef(9, "Scenario #9: Overworld Raid",
+						"Topple an Overworld calamity or crush an army of Raiders & Elites.",
+						"Apex Guardian or 12 Raiders/Elites", 12, "", 0, 2320L, 2120, 10, 0, 2);
+				case 2 -> new ScenarioDef(9, "Scenario #9: Sovereign's Trial",
+						"Land lethal Crit/Skill strikes and conquer an Overworld Apex Guardian.",
+						"Warden / Elder / Ravager / Evoker", 1, "Ranged / Crit / Skill Kills", 10, 2350L, 2150, 10, 0, 2);
+				default -> new ScenarioDef(9, "Scenario #9: Ruler of the Deep",
+						"Conquer an apex guardian of the Overworld's darkest depths.",
+						"Warden / Elder Guardian / Ravager / Evoker", 1, "", 0, 2300L, 2100, 10, 0, 2);
+			};
 			case 10 -> new ScenarioDef(10, "Scenario #10: Calamity Undead",
 					"Summon and annihilate the three-headed avatar of decay.",
-					"Slay The Wither", 1, "", 0, 3200L, 3000, 12, 0, 2);
+					"Slay The Wither", 1, v == 0 ? "" : "Undead Monsters Slain", v == 0 ? 0 : 15, 3200L, 3000, 12, 0, 2);
 			case 11 -> new ScenarioDef(11, "Scenario #11: Fall of the Dragon",
 					"Slay the Sovereign of The End and claim the throne.",
 					"Slay The Ender Dragon", 1, "", 0, 5000L, 4500, 15, 0, 3);
 			default -> {
 				int tier = Math.max(1, chapter - 11);
-				yield new ScenarioDef(
-						chapter,
-						"Sovereign Gate Tier " + toRoman(tier),
-						"Endless S-Rank Dungeon clearance for the Void Monarch.",
-						"Hostile Monsters Slain", 35 + tier * 15,
-						"Any Ores Mined", 20 + tier * 10,
-						1800L + tier * 450L,
-						1500 + tier * 400,
-						6 + Math.min(10, tier),
-						1,
-						1
-				);
+				yield switch (v) {
+					case 1 -> new ScenarioDef(
+							chapter,
+							"Crimson Tactical Gate " + toRoman(tier),
+							"Randomized S-Rank Gate: Precision combat & deep crystalline harvest.",
+							"Ranged / Crit / Skill Kills", 18 + tier * 8,
+							"Gem / Deep Ores Mined", 14 + tier * 6,
+							1850L + tier * 460L, 1550 + tier * 410, 6 + Math.min(10, tier), 1, 1
+					);
+					case 2 -> new ScenarioDef(
+							chapter,
+							"Abyssal Monarch Gate " + toRoman(tier),
+							"Randomized S-Rank Gate: Lead your Shadow Army across hostile territory.",
+							"Elite or Shadow-Army Kills", 20 + tier * 9,
+							"Distance Sprinted (m)", 350 + tier * 120,
+							1850L + tier * 460L, 1550 + tier * 410, 6 + Math.min(10, tier), 1, 1
+					);
+					default -> new ScenarioDef(
+							chapter,
+							"Sovereign Annihilation Gate " + toRoman(tier),
+							"Endless S-Rank Dungeon clearance for the Void Monarch.",
+							"Hostile Monsters Slain", 35 + tier * 15,
+							"Any Ores Mined", 20 + tier * 10,
+							1800L + tier * 450L, 1500 + tier * 400, 6 + Math.min(10, tier), 1, 1
+					);
+				};
 			}
 		};
 	}
@@ -432,10 +670,14 @@ public final class SystemQuestFeature {
 	}
 
 	public static boolean isMainScenarioComplete(PlayerProfile p) {
-		ScenarioDef def = getMainScenarioDef(p.mainChapter);
+		ScenarioDef def = getMainScenarioDef(p.mainChapter, p.mainVariant);
 		boolean okA = p.mainProgressA >= def.goalA();
 		boolean okB = def.goalB() <= 0 || p.mainProgressB >= def.goalB();
 		return okA && okB;
+	}
+
+	public static boolean isBountyComplete(PlayerProfile p) {
+		return p.bountyType != null && !p.bountyType.isBlank() && p.bountyProg >= p.bountyGoal;
 	}
 
 	// =========================================================================
@@ -495,6 +737,11 @@ public final class SystemQuestFeature {
 			String dimId = world.getRegistryKey().getValue().toString();
 			boolean progressChanged = false;
 
+			if (ensureQuestStateInitialized(world.random, profile, tracker)) {
+				dirtySave = true;
+				progressChanged = true;
+			}
+
 			// Active Title Passive: « One Who Overcame Adversity » -> Regeneration I below 40% HP
 			if ("adversity".equals(profile.activeTitleId)
 					&& profile.unlockedTitles.contains("adversity")
@@ -517,45 +764,175 @@ public final class SystemQuestFeature {
 				progressChanged = true;
 			}
 
-			// 1. Check Day rollover -> Daily Quest Reset (+ Optional Penalty Trial if yesterday's daily was missed!)
+			// 1. Check Day rollover -> Randomized Daily Quest Reset (+ Optional Penalty Trial if yesterday's daily was missed!)
 			if (profile.dailyQuestDay != currentDay) {
 				boolean missedYesterday = profile.dailyQuestDay >= 0L
 						&& !profile.dailyClaimed
 						&& !isDailyComplete(profile);
-				resetDailyForDay(profile, currentDay);
+				resetDailyForDay(world.random, profile, currentDay, true, tracker);
 				dirtySave = true;
 				progressChanged = true;
 
 				if (missedYesterday && profile.systemPenaltyEnabled && !player.isCreative()) {
 					startPenaltyTrial(server, player, profile);
 				} else {
+					String tierBadge = DAILY_TIER_BADGES[MathHelper.clamp(profile.dailyTier, 0, 2)];
+					int dailyAccent = profile.dailyTier == 2 ? ACCENT_GOLD : (profile.dailyTier == 1 ? ACCENT_EMERALD : ACCENT_CYAN);
 					sendLiveUpdate(player, profile, "quest_new",
-							"[ ! ] DAILY QUEST ARRIVED",
-							"Preparation to Become Strong",
-							"Complete today's training before dawn for full recovery & boxes.",
-							ACCENT_CYAN);
+							"[ ! ] " + tierBadge + " ARRIVED",
+							profile.dailyTitle,
+							getDailySummaryLine(profile),
+							dailyAccent);
 				}
 			}
 
-			// 2. Track real horizontal movement distance
+			// 2. Track real movement, elevation, swimming/sailing, sprinting & biome exploration!
+			boolean wasDailyDoneTick = isDailyComplete(profile);
+			boolean wasMainDoneTick = isMainScenarioComplete(profile);
+			boolean wasBountyDoneTick = isBountyComplete(profile);
+
+			BlockPos playerBlockPos = player.getBlockPos();
+			String biomeId = world.getBiome(playerBlockPos).getKey().map(k -> k.getValue().toString()).orElse("");
+			if (!biomeId.isEmpty()) {
+				if ("BIOME_SCOUT".equals(profile.dailyTypeA)
+						&& profile.dailyRunMeters < profile.dailyRunGoal
+						&& tracker.dailyBiomes.add(biomeId)) {
+					profile.dailyRunMeters = Math.min(profile.dailyRunGoal, profile.dailyRunMeters + 1);
+					progressChanged = true;
+					dirtySave = true;
+				}
+				if (profile.mainChapter == 1 && Math.floorMod(profile.mainVariant, 3) == 2) {
+					ScenarioDef mDef = getMainScenarioDef(1, profile.mainVariant);
+					if (profile.mainProgressA < mDef.goalA() && tracker.mainBiomes.add(biomeId)) {
+						profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+						progressChanged = true;
+						dirtySave = true;
+					}
+				}
+				if ("BNT_BIOMES".equals(profile.bountyType)
+						&& profile.bountyProg < profile.bountyGoal
+						&& tracker.bountyBiomes.add(biomeId)) {
+					profile.bountyProg = Math.min(profile.bountyGoal, profile.bountyProg + 1);
+					progressChanged = true;
+					dirtySave = true;
+				}
+			}
+
 			Vec3d pos = player.getEntityPos();
 			if (tracker.lastPos != null && dimId.equals(tracker.lastDim)) {
 				double dx = pos.x - tracker.lastPos.x;
+				double dy = pos.y - tracker.lastPos.y;
 				double dz = pos.z - tracker.lastPos.z;
 				double horiz = Math.hypot(dx, dz);
-				if (horiz > 0.05 && horiz < 24.0) {
-					tracker.distanceBuffer += horiz;
-					int wholeMeters = (int) tracker.distanceBuffer;
-					if (wholeMeters > 0) {
-						tracker.distanceBuffer -= wholeMeters;
-						if (profile.dailyRunMeters < profile.dailyRunGoal) {
-							boolean wasComplete = isDailyComplete(profile);
-							profile.dailyRunMeters = Math.min(profile.dailyRunGoal, profile.dailyRunMeters + wholeMeters);
+				double vertUp = dy > 0.05 && dy < 16.0 ? dy : 0.0;
+
+				if ((horiz > 0.05 && horiz < 24.0) || vertUp > 0.05) {
+					boolean sprinting = player.isSprinting() || horiz > 4.6;
+					boolean inWaterOrBoat = player.isTouchingWater()
+							|| player.isSubmergedInWater()
+							|| (player.hasVehicle() && player.getVehicle() != null && player.getVehicle().isTouchingWater())
+							|| (world.isRaining() && sprinting);
+					long tod = world.getTimeOfDay() % 24000L;
+					boolean nightOrDark = (tod >= 12500L && tod <= 23500L)
+							|| !World.OVERWORLD.equals(world.getRegistryKey())
+							|| world.getLightLevel(playerBlockPos) <= 7;
+
+					// Daily Slot A movement variants
+					if (profile.dailyRunMeters < profile.dailyRunGoal) {
+						int gain = 0;
+						switch (profile.dailyTypeA) {
+							case "RUN_EXPLORE" -> {
+								tracker.distanceBuffer += horiz;
+								gain = (int) tracker.distanceBuffer;
+								tracker.distanceBuffer -= gain;
+							}
+							case "SPRINT_DASH" -> {
+								if (sprinting) {
+									tracker.sprintBuffer += horiz;
+									gain = (int) tracker.sprintBuffer;
+									tracker.sprintBuffer -= gain;
+								}
+							}
+							case "SWIM_SAIL" -> {
+								if (inWaterOrBoat) {
+									tracker.swimBuffer += horiz;
+									gain = (int) tracker.swimBuffer;
+									tracker.swimBuffer -= gain;
+								}
+							}
+							case "CLIMB_ASCEND" -> {
+								if (vertUp > 0.0) {
+									tracker.climbBuffer += vertUp;
+									gain = (int) tracker.climbBuffer;
+									tracker.climbBuffer -= gain;
+								}
+							}
+							case "NIGHT_PATROL" -> {
+								if (nightOrDark) {
+									tracker.nightPatrolBuffer += horiz;
+									gain = (int) tracker.nightPatrolBuffer;
+									tracker.nightPatrolBuffer -= gain;
+								}
+							}
+							default -> {
+							}
+						}
+						if (gain > 0) {
+							profile.dailyRunMeters = Math.min(profile.dailyRunGoal, profile.dailyRunMeters + gain);
 							progressChanged = true;
 							dirtySave = true;
-							if (!wasComplete && isDailyComplete(profile)) {
-								notifyDailyReadyToClaim(player, profile);
+						}
+					}
+
+					// Main Scenario traversal variants
+					int mVar = Math.floorMod(profile.mainVariant < 0 ? 0 : profile.mainVariant, 3);
+					if (profile.mainChapter == 1 && mVar == 1 && horiz > 0.05) {
+						ScenarioDef mDef = getMainScenarioDef(1, mVar);
+						if (profile.mainProgressB < mDef.goalB()) {
+							tracker.mainDistBuffer += horiz;
+							int g = (int) tracker.mainDistBuffer;
+							if (g > 0) {
+								tracker.mainDistBuffer -= g;
+								profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + g);
+								progressChanged = true;
+								dirtySave = true;
 							}
+						}
+					} else if (profile.mainChapter == 5 && mVar == 2 && World.NETHER.equals(world.getRegistryKey()) && horiz > 0.05) {
+						ScenarioDef mDef = getMainScenarioDef(5, mVar);
+						if (profile.mainProgressA < mDef.goalA()) {
+							tracker.mainDistBuffer += horiz;
+							int g = (int) tracker.mainDistBuffer;
+							if (g > 0) {
+								tracker.mainDistBuffer -= g;
+								profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + g);
+								progressChanged = true;
+								dirtySave = true;
+							}
+						}
+					} else if (profile.mainChapter >= 12 && mVar == 2 && sprinting && horiz > 0.05) {
+						ScenarioDef mDef = getMainScenarioDef(profile.mainChapter, mVar);
+						if (profile.mainProgressB < mDef.goalB()) {
+							tracker.mainDistBuffer += horiz;
+							int g = (int) tracker.mainDistBuffer;
+							if (g > 0) {
+								tracker.mainDistBuffer -= g;
+								profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + g);
+								progressChanged = true;
+								dirtySave = true;
+							}
+						}
+					}
+
+					// Bounty sprint commission
+					if ("BNT_SPRINT".equals(profile.bountyType) && sprinting && profile.bountyProg < profile.bountyGoal) {
+						tracker.bountyDistBuffer += horiz;
+						int g = (int) tracker.bountyDistBuffer;
+						if (g > 0) {
+							tracker.bountyDistBuffer -= g;
+							profile.bountyProg = Math.min(profile.bountyGoal, profile.bountyProg + g);
+							progressChanged = true;
+							dirtySave = true;
 						}
 					}
 				}
@@ -563,14 +940,20 @@ public final class SystemQuestFeature {
 			tracker.lastPos = pos;
 			tracker.lastDim = dimId;
 
-			// 3. Main Scenario #5 check: Entering The Nether
-			if (profile.mainChapter == 5 && profile.mainProgressA == 0 && World.NETHER.equals(world.getRegistryKey())) {
+			// 3. Main Scenario #5 check: Entering The Nether (variants 0 & 1)
+			int curMainVar = Math.floorMod(profile.mainVariant < 0 ? 0 : profile.mainVariant, 3);
+			if (profile.mainChapter == 5 && curMainVar != 2 && profile.mainProgressA == 0 && World.NETHER.equals(world.getRegistryKey())) {
 				profile.mainProgressA = 1;
 				dirtySave = true;
 				progressChanged = true;
-				if (isMainScenarioComplete(profile)) {
-					notifyMainReadyToClaim(player, profile);
-				}
+			}
+
+			if (!wasDailyDoneTick && isDailyComplete(profile)) {
+				notifyDailyReadyToClaim(player, profile);
+			} else if (!wasMainDoneTick && isMainScenarioComplete(profile)) {
+				notifyMainReadyToClaim(player, profile);
+			} else if (!wasBountyDoneTick && isBountyComplete(profile)) {
+				notifyBountyReadyToClaim(player, profile);
 			}
 
 			// 4. Active Penalty Survival Trial
@@ -604,7 +987,7 @@ public final class SystemQuestFeature {
 				}
 			}
 
-			// 5. Active Urgent / Sudden Quest
+			// 5. Active Urgent / Sudden Quest (+ Expanded Dynamic World Anomaly Triggers!)
 			if (!profile.urgentQuestType.isEmpty()) {
 				if (ticks >= profile.urgentEndTick) {
 					if ("SURVIVE_LOW_HP".equals(profile.urgentQuestType) && player.isAlive()) {
@@ -629,14 +1012,33 @@ public final class SystemQuestFeature {
 			} else if (ticks >= profile.urgentCooldownEndTick && !player.isCreative() && (ticks % 60L == 0L)) {
 				List<HostileEntity> nearbyHostiles = world.getEntitiesByClass(
 						HostileEntity.class,
-						player.getBoundingBox().expand(18.0),
+						player.getBoundingBox().expand(22.0),
 						e -> e.isAlive()
 								&& !e.getCommandTags().contains(PENALTY_STALKER_TAG)
 								&& !e.getCommandTags().contains(SHADOW_SOLDIER_TAG)
 				);
+				long tod = world.getTimeOfDay() % 24000L;
 				if (nearbyHostiles.size() >= 5) {
 					int goal = Math.min(10, Math.max(5, nearbyHostiles.size()));
 					triggerUrgentQuest(player, profile, "HORDE", "Hostile Pack", goal, 20L * 95L, ticks);
+					dirtySave = true;
+					progressChanged = true;
+				} else if (world.isThundering() && nearbyHostiles.size() >= 2 && world.random.nextInt(3) == 0) {
+					int goal = 5 + world.random.nextInt(4);
+					triggerUrgentQuest(player, profile, "STORM_TRIAL", "Tempest Monsters", goal, 20L * 110L, ticks);
+					dirtySave = true;
+					progressChanged = true;
+				} else if (World.NETHER.equals(world.getRegistryKey()) && nearbyHostiles.size() >= 3 && world.random.nextInt(5) == 0) {
+					int goal = 6 + world.random.nextInt(4);
+					triggerUrgentQuest(player, profile, "HELLGATE_BLITZ", "Crimson Denizens", goal, 20L * 105L, ticks);
+					dirtySave = true;
+					progressChanged = true;
+				} else if (World.OVERWORLD.equals(world.getRegistryKey())
+						&& tod >= 13500L && tod <= 21500L
+						&& nearbyHostiles.size() >= 3
+						&& world.random.nextInt(6) == 0) {
+					int goal = 6 + world.random.nextInt(4);
+					triggerUrgentQuest(player, profile, "MOONLIGHT_HUNT", "Blood Moon Beasts", goal, 20L * 105L, ticks);
 					dirtySave = true;
 					progressChanged = true;
 				}
@@ -686,15 +1088,33 @@ public final class SystemQuestFeature {
 		boolean isBoss = isBossEntity(entity);
 		boolean isHostile = isBoss || entity instanceof Monster || entity instanceof HostileEntity;
 		if (!isHostile) {
+			// Passive Livestock / Fish Forage check for Daily Slot C ("FORAGE_SUPPLIES")
+			if ((entity instanceof AnimalEntity || entity instanceof WaterAnimalEntity)
+					&& "FORAGE_SUPPLIES".equals(profile.dailyTypeC)
+					&& profile.dailyBlocksMined < profile.dailyBlocksGoal) {
+				boolean wasDailyDone = isDailyComplete(profile);
+				profile.dailyBlocksMined = Math.min(profile.dailyBlocksGoal, profile.dailyBlocksMined + 1);
+				HardcoreStateManager.save(server);
+				if (!wasDailyDone && isDailyComplete(profile)) {
+					notifyDailyReadyToClaim(killer, profile);
+				} else {
+					sendLiveUpdate(killer, profile, "", "", "", "", ACCENT_CYAN);
+				}
+			}
 			return;
 		}
 
 		// Credit kill to attacking Shadow Soldier if a Shadow dealt the final blow
 		creditShadowKillIfApplicable(source, profile);
 
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(killer.getUuid(), k -> new RuntimeTracker());
+		long nowTick = server.getTicks();
+		ServerWorld world = killer.getEntityWorld();
+
 		profile.systemTotalMonstersSlain++;
 		boolean wasDailyDone = isDailyComplete(profile);
 		boolean wasMainDone = isMainScenarioComplete(profile);
+		boolean wasBountyDone = isBountyComplete(profile);
 
 		// Active Title Passive: « Sovereign of Massacre » -> +2.5 HP & +1 Hunger on kill
 		if ("reaper".equals(profile.activeTitleId) && profile.unlockedTitles.contains("reaper")) {
@@ -715,7 +1135,7 @@ public final class SystemQuestFeature {
 
 		// 2. Spawn Extractable « ARISE » Shadow Soul above fallen MobEntity (excluding self-exploding Creepers & Ender Dragon)
 		if (entity instanceof MobEntity && !(entity instanceof CreeperEntity) && !(entity instanceof EnderDragonEntity)) {
-			spawnAriseSoulForMonarch(killer, profile, (MobEntity) entity, isBoss, server.getTicks());
+			spawnAriseSoulForMonarch(killer, profile, (MobEntity) entity, isBoss, nowTick);
 		}
 
 		// 3. Check Secret Achievement Titles!
@@ -733,40 +1153,154 @@ public final class SystemQuestFeature {
 			unlockedSecretTitle |= unlockTitleIfAbsent(killer, profile, "calamity_slayer", true);
 		}
 
-		// 4. Daily Quest Kill Objective
+		// Classify monster & combat technique for varied Quests & Bounties
+		String entPath = Registries.ENTITY_TYPE.getId(entity.getType()).getPath();
+		boolean isUndead = entity.getType().isIn(UNDEAD_ENTITY_TAG)
+				|| entity instanceof WitherEntity
+				|| entity instanceof AbstractSkeletonEntity
+				|| entity instanceof HuskEntity;
+		boolean isPest = entity.getType().isIn(ARTHROPOD_ENTITY_TAG)
+				|| entity instanceof CreeperEntity
+				|| entPath.contains("spider")
+				|| entPath.contains("slime")
+				|| entPath.contains("silverfish")
+				|| entPath.contains("phantom");
+		boolean isProjectileKill = source != null && source.getSource() instanceof ProjectileEntity;
+		boolean isCritOrSkillKill = (nowTick - tracker.lastCritHitTick <= 35L)
+				|| (nowTick - tracker.lastRuneCastTick <= 20L * 8L);
+		boolean isShadowKill = (source != null && extractShadowOwnerUuid(source.getAttacker()) != null);
+		boolean hasActiveShadows = isShadowKill || (profile.shadowsSummoned && profile.shadowArmy != null && !profile.shadowArmy.isEmpty());
+		boolean isElite = isBoss
+				|| entity.getMaxHealth() >= 26.0F
+				|| entity.getType().isIn(RAIDERS_ENTITY_TAG)
+				|| entity instanceof BlazeEntity
+				|| entity instanceof WitherSkeletonEntity
+				|| entity instanceof RavagerEntity
+				|| entity instanceof EvokerEntity
+				|| entPath.contains("enderman")
+				|| entPath.contains("piglin_brute")
+				|| entPath.contains("witch")
+				|| entPath.contains("breeze")
+				|| entPath.contains("guardian");
+		long tod = world.getTimeOfDay() % 24000L;
+		boolean isDarkOrNight = (tod >= 12500L && tod <= 23500L)
+				|| !World.OVERWORLD.equals(world.getRegistryKey())
+				|| world.getLightLevel(entity.getBlockPos()) <= 7;
+
+		// 4. Randomized Daily Slot B Kill Objective
 		if (profile.dailyMobKills < profile.dailyMobGoal) {
-			profile.dailyMobKills = Math.min(profile.dailyMobGoal, profile.dailyMobKills + 1);
+			boolean countsDailyB = switch (profile.dailyTypeB) {
+				case "SLAY_UNDEAD" -> isUndead;
+				case "SLAY_PESTS" -> isPest;
+				case "RANGED_CRIT_SKILL" -> isProjectileKill || isCritOrSkillKill;
+				case "DARK_NIGHT_HUNT" -> isDarkOrNight;
+				case "ELITE_OR_SHADOW" -> isElite || hasActiveShadows;
+				default -> true; // SLAY_ANY & FLAWLESS_STREAK
+			};
+			if (countsDailyB) {
+				profile.dailyMobKills = Math.min(profile.dailyMobGoal, profile.dailyMobKills + 1);
+			}
 		}
 
-		// 5. Main Scenario Kill Objectives
-		ServerWorld world = killer.getEntityWorld();
+		// 5. Multi-Branch Main Scenario Kill Objectives
+		int mVar = Math.floorMod(profile.mainVariant < 0 ? 0 : profile.mainVariant, 3);
+		ScenarioDef mDef = getMainScenarioDef(profile.mainChapter, mVar);
 		switch (profile.mainChapter) {
-			case 3, 8 -> {
-				ScenarioDef def = getMainScenarioDef(profile.mainChapter);
-				profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+			case 1 -> {
+				if (mVar == 1) {
+					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+				}
+			}
+			case 2 -> {
+				if (mVar == 1 && (isPest || isUndead)) {
+					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+				} else if (mVar == 2) {
+					profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+				}
+			}
+			case 3 -> {
+				if (mVar == 0) {
+					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+				} else if (mVar == 1) {
+					if (isProjectileKill || isCritOrSkillKill) {
+						profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+					}
+					profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+				} else {
+					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+					profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+				}
 			}
 			case 5 -> {
 				if (World.NETHER.equals(world.getRegistryKey())) {
-					ScenarioDef def = getMainScenarioDef(5);
-					profile.mainProgressA = 1;
-					profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
+					if (mVar == 0) {
+						profile.mainProgressA = 1;
+						profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+					} else if (mVar == 2) {
+						profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+					}
 				}
 			}
 			case 6 -> {
-				if (entity instanceof BlazeEntity || entity instanceof WitherSkeletonEntity) {
-					ScenarioDef def = getMainScenarioDef(6);
-					profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+				boolean isFortressSentinel = entity instanceof BlazeEntity || entity instanceof WitherSkeletonEntity;
+				if (mVar == 0 && isFortressSentinel) {
+					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+				} else if (mVar == 1 && (isFortressSentinel || World.NETHER.equals(world.getRegistryKey())
+						|| entPath.contains("piglin") || entPath.contains("hoglin") || entPath.contains("ghast"))) {
+					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+				} else if (mVar == 2) {
+					if (isFortressSentinel) {
+						profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+					}
+					if (isProjectileKill || isCritOrSkillKill) {
+						profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+					}
+				}
+			}
+			case 7 -> {
+				if (mVar == 2 && World.NETHER.equals(world.getRegistryKey())) {
+					profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+				}
+			}
+			case 8 -> {
+				if (mVar == 0) {
+					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+				} else if (mVar == 1) {
+					if (hasActiveShadows || isCritOrSkillKill) {
+						profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+					}
+					profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+				} else {
+					if (isElite) {
+						profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+					}
+					profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
 				}
 			}
 			case 9 -> {
-				if (entity instanceof WardenEntity || entity instanceof ElderGuardianEntity
-						|| entity instanceof RavagerEntity || entity instanceof EvokerEntity || isBoss) {
+				boolean isApex = entity instanceof WardenEntity || entity instanceof ElderGuardianEntity
+						|| entity instanceof RavagerEntity || entity instanceof EvokerEntity || isBoss;
+				if (mVar == 0 && isApex) {
 					profile.mainProgressA = 1;
+				} else if (mVar == 1) {
+					if (isApex) {
+						profile.mainProgressA = mDef.goalA();
+					} else if (isElite) {
+						profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+					}
+				} else if (mVar == 2) {
+					if (isApex) profile.mainProgressA = 1;
+					if (isProjectileKill || isCritOrSkillKill) {
+						profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
+					}
 				}
 			}
 			case 10 -> {
 				if (entity instanceof WitherEntity) {
 					profile.mainProgressA = 1;
+				}
+				if (mVar != 0 && isUndead) {
+					profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
 				}
 			}
 			case 11 -> {
@@ -776,20 +1310,47 @@ public final class SystemQuestFeature {
 			}
 			default -> {
 				if (profile.mainChapter >= 12) {
-					ScenarioDef def = getMainScenarioDef(profile.mainChapter);
-					profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+					boolean okGateKill = switch (mVar) {
+						case 1 -> isProjectileKill || isCritOrSkillKill;
+						case 2 -> isElite || hasActiveShadows;
+						default -> true;
+					};
+					if (okGateKill) {
+						profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
+					}
 				}
 			}
 		}
 
-		// 6. Urgent Quest Kill Objectives
+		// 6. Rotating Bounty Contract Kill Objectives
+		if (profile.bountyProg < profile.bountyGoal) {
+			boolean countsBounty = switch (profile.bountyType) {
+				case "BNT_UNDEAD" -> isUndead;
+				case "BNT_PESTS" -> isPest;
+				case "BNT_SNIPER" -> isProjectileKill;
+				case "BNT_EXECUTIONER" -> isCritOrSkillKill;
+				case "BNT_ELITE" -> isElite;
+				case "BNT_NIGHT" -> isDarkOrNight;
+				case "BNT_STREAK" -> true;
+				default -> false;
+			};
+			if (countsBounty) {
+				profile.bountyProg = Math.min(profile.bountyGoal, profile.bountyProg + 1);
+			}
+		}
+
+		// 7. Urgent Quest Kill Objectives
 		boolean urgentCompletedNow = false;
 		if (!profile.urgentQuestType.isEmpty()) {
 			if ("BOSS".equals(profile.urgentQuestType) && isBoss) {
 				profile.urgentProgress = profile.urgentGoal;
 				completeUrgentQuest(killer, profile);
 				urgentCompletedNow = true;
-			} else if ("HORDE".equals(profile.urgentQuestType) || "SURVIVE_LOW_HP".equals(profile.urgentQuestType)) {
+			} else if ("HORDE".equals(profile.urgentQuestType)
+					|| "SURVIVE_LOW_HP".equals(profile.urgentQuestType)
+					|| "STORM_TRIAL".equals(profile.urgentQuestType)
+					|| "MOONLIGHT_HUNT".equals(profile.urgentQuestType)
+					|| "HELLGATE_BLITZ".equals(profile.urgentQuestType)) {
 				profile.urgentProgress = Math.min(profile.urgentGoal, profile.urgentProgress + 1);
 				if (profile.urgentProgress >= profile.urgentGoal) {
 					completeUrgentQuest(killer, profile);
@@ -804,13 +1365,15 @@ public final class SystemQuestFeature {
 			notifyDailyReadyToClaim(killer, profile);
 		} else if (!wasMainDone && isMainScenarioComplete(profile)) {
 			notifyMainReadyToClaim(killer, profile);
+		} else if (!wasBountyDone && isBountyComplete(profile)) {
+			notifyBountyReadyToClaim(killer, profile);
 		} else if (!urgentCompletedNow && !leveledUp && !unlockedSecretTitle) {
 			sendLiveUpdate(killer, profile, "", "", "", "", ACCENT_CYAN);
 		}
 	}
 
 	// =========================================================================
-	// Block Broken -> Daily, Main Scenario & « Vein Sovereign » Secret Title
+	// Block Broken -> Daily, Main Scenario, Bounty & « Vein Sovereign » Title
 	// =========================================================================
 
 	public static void onBlockBroken(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state) {
@@ -826,22 +1389,47 @@ public final class SystemQuestFeature {
 
 		boolean isLog = state.isIn(BlockTags.LOGS);
 		boolean isOre = isAnyOre(state);
-		boolean countsForDaily = isLog || isOre
-				|| state.isIn(BlockTags.BASE_STONE_OVERWORLD)
+		boolean isStoneOrRock = state.isIn(BlockTags.BASE_STONE_OVERWORLD)
 				|| state.isIn(BlockTags.BASE_STONE_NETHER)
 				|| state.isOf(Blocks.COBBLESTONE)
 				|| state.isOf(Blocks.COBBLED_DEEPSLATE)
-				|| state.isOf(Blocks.OBSIDIAN);
+				|| state.isOf(Blocks.OBSIDIAN)
+				|| state.isOf(Blocks.CRYING_OBSIDIAN)
+				|| state.isOf(Blocks.BLACKSTONE)
+				|| state.isOf(Blocks.END_STONE);
+		boolean isMatureCropOrPlant = (state.getBlock() instanceof CropBlock crop && crop.isMature(state))
+				|| state.isOf(Blocks.SUGAR_CANE)
+				|| state.isOf(Blocks.BAMBOO)
+				|| state.isOf(Blocks.PUMPKIN)
+				|| state.isOf(Blocks.MELON)
+				|| state.isOf(Blocks.NETHER_WART)
+				|| state.isOf(Blocks.COCOA)
+				|| state.isOf(Blocks.SWEET_BERRY_BUSH)
+				|| state.isOf(Blocks.CACTUS)
+				|| state.isOf(Blocks.BROWN_MUSHROOM)
+				|| state.isOf(Blocks.RED_MUSHROOM)
+				|| state.isOf(Blocks.KELP);
+		boolean isGemOrConduitOre = state.isIn(BlockTags.DIAMOND_ORES)
+				|| state.isIn(BlockTags.EMERALD_ORES)
+				|| state.isIn(BlockTags.LAPIS_ORES)
+				|| state.isIn(BlockTags.REDSTONE_ORES)
+				|| state.isIn(BlockTags.GOLD_ORES)
+				|| state.isOf(Blocks.NETHER_QUARTZ_ORE)
+				|| state.isOf(Blocks.NETHER_GOLD_ORE)
+				|| state.isOf(Blocks.ANCIENT_DEBRIS);
 
-		if (!countsForDaily) {
+		if (!isLog && !isOre && !isStoneOrRock && !isMatureCropOrPlant) {
 			return;
 		}
 
 		boolean changed = false;
 		boolean wasDailyDone = isDailyComplete(profile);
 		boolean wasMainDone = isMainScenarioComplete(profile);
+		boolean wasBountyDone = isBountyComplete(profile);
 
-		profile.systemTotalBlocksMined++;
+		if (isLog || isOre || isStoneOrRock) {
+			profile.systemTotalBlocksMined++;
+		}
 		boolean unlockedMiningTitle = false;
 		if (profile.systemTotalBlocksMined >= 120) {
 			unlockedMiningTitle = unlockTitleIfAbsent(player, profile, "ore_sovereign", true);
@@ -851,43 +1439,109 @@ public final class SystemQuestFeature {
 			}
 		}
 
+		// 1. Randomized Daily Slot C Resource Objective
 		if (profile.dailyBlocksMined < profile.dailyBlocksGoal) {
-			profile.dailyBlocksMined = Math.min(profile.dailyBlocksGoal, profile.dailyBlocksMined + 1);
-			changed = true;
+			boolean countsDailyC = switch (profile.dailyTypeC) {
+				case "MINE_ORES" -> isOre;
+				case "FELL_TIMBER" -> isLog;
+				case "HARVEST_CROPS" -> isMatureCropOrPlant;
+				case "DEEP_DELVE" -> (pos.getY() < 32 || !World.OVERWORLD.equals(world.getRegistryKey())) && (isStoneOrRock || isOre);
+				case "FORAGE_SUPPLIES" -> state.isIn(BlockTags.COAL_ORES) || isMatureCropOrPlant;
+				default -> isStoneOrRock || isOre || isLog; // EXCAVATE_ROCK
+			};
+			if (countsDailyC) {
+				profile.dailyBlocksMined = Math.min(profile.dailyBlocksGoal, profile.dailyBlocksMined + 1);
+				changed = true;
+			}
 		}
 
+		// 2. Multi-Branch Main Scenario Block Objectives
+		int mVar = Math.floorMod(profile.mainVariant < 0 ? 0 : profile.mainVariant, 3);
+		ScenarioDef def = getMainScenarioDef(profile.mainChapter, mVar);
 		switch (profile.mainChapter) {
 			case 1 -> {
-				if (isLog) {
-					ScenarioDef def = getMainScenarioDef(1);
-					if (profile.mainProgressA < def.goalA()) {
+				if (mVar == 0) {
+					if (isLog && profile.mainProgressA < def.goalA()) {
 						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 						changed = true;
+					} else if ((isStoneOrRock || isOre) && profile.mainProgressB < def.goalB()) {
+						profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
+						changed = true;
 					}
+				} else if (mVar == 2 && isLog && profile.mainProgressB < def.goalB()) {
+					profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
+					changed = true;
 				}
 			}
 			case 2 -> {
-				if (state.isIn(BlockTags.COAL_ORES) || state.isIn(BlockTags.IRON_ORES)
-						|| state.isIn(BlockTags.COPPER_ORES) || isOre) {
-					ScenarioDef def = getMainScenarioDef(2);
+				if (mVar == 0 && (state.isIn(BlockTags.COAL_ORES) || state.isIn(BlockTags.IRON_ORES)
+						|| state.isIn(BlockTags.COPPER_ORES) || isOre)) {
 					if (profile.mainProgressA < def.goalA()) {
 						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 						changed = true;
 					}
+				} else if (mVar == 1 && isOre && profile.mainProgressB < def.goalB()) {
+					profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
+					changed = true;
+				} else if (mVar == 2 && pos.getY() < 24 && (isStoneOrRock || isOre) && profile.mainProgressA < def.goalA()) {
+					profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+					changed = true;
 				}
 			}
 			case 4 -> {
-				if (state.isIn(BlockTags.DIAMOND_ORES) || state.isIn(BlockTags.EMERALD_ORES)) {
-					ScenarioDef def = getMainScenarioDef(4);
-					if (profile.mainProgressA < def.goalA()) {
+				boolean isDiamondOrEmerald = state.isIn(BlockTags.DIAMOND_ORES) || state.isIn(BlockTags.EMERALD_ORES);
+				if (mVar == 0 && isDiamondOrEmerald && profile.mainProgressA < def.goalA()) {
+					profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+					changed = true;
+				} else if (mVar == 1) {
+					if ((state.isIn(BlockTags.REDSTONE_ORES) || state.isIn(BlockTags.LAPIS_ORES)
+							|| state.isIn(BlockTags.GOLD_ORES) || state.isOf(Blocks.NETHER_GOLD_ORE))
+							&& profile.mainProgressA < def.goalA()) {
 						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+						changed = true;
+					}
+					if (isDiamondOrEmerald && profile.mainProgressB < def.goalB()) {
+						profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
+						changed = true;
+					}
+				} else if (mVar == 2) {
+					if (pos.getY() < 0 && (isStoneOrRock || isOre) && profile.mainProgressA < def.goalA()) {
+						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+						changed = true;
+					}
+					if (isDiamondOrEmerald && profile.mainProgressB < def.goalB()) {
+						profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
+						changed = true;
+					}
+				}
+			}
+			case 5 -> {
+				if (mVar == 1 && (state.isOf(Blocks.NETHER_QUARTZ_ORE) || state.isOf(Blocks.NETHER_GOLD_ORE)
+						|| state.isIn(BlockTags.GOLD_ORES) || state.isOf(Blocks.ANCIENT_DEBRIS))) {
+					if (World.NETHER.equals(world.getRegistryKey())) {
+						profile.mainProgressA = 1;
+					}
+					if (profile.mainProgressB < def.goalB()) {
+						profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
 						changed = true;
 					}
 				}
 			}
 			case 7 -> {
-				if (state.isOf(Blocks.ANCIENT_DEBRIS)) {
-					ScenarioDef def = getMainScenarioDef(7);
+				if (mVar == 0 && state.isOf(Blocks.ANCIENT_DEBRIS) && profile.mainProgressA < def.goalA()) {
+					profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+					changed = true;
+				} else if (mVar == 1) {
+					if ((state.isOf(Blocks.OBSIDIAN) || state.isOf(Blocks.CRYING_OBSIDIAN))
+							&& profile.mainProgressA < def.goalA()) {
+						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
+						changed = true;
+					}
+					if (state.isOf(Blocks.ANCIENT_DEBRIS) && profile.mainProgressB < def.goalB()) {
+						profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
+						changed = true;
+					}
+				} else if (mVar == 2 && ((World.NETHER.equals(world.getRegistryKey()) && isOre) || state.isOf(Blocks.ANCIENT_DEBRIS))) {
 					if (profile.mainProgressA < def.goalA()) {
 						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 						changed = true;
@@ -895,14 +1549,54 @@ public final class SystemQuestFeature {
 				}
 			}
 			default -> {
-				if (profile.mainChapter >= 12 && isOre) {
-					ScenarioDef def = getMainScenarioDef(profile.mainChapter);
-					if (profile.mainProgressB < def.goalB()) {
+				if (profile.mainChapter >= 12) {
+					if (mVar == 0 && isOre && profile.mainProgressB < def.goalB()) {
+						profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
+						changed = true;
+					} else if (mVar == 1 && (isGemOrConduitOre || (pos.getY() < 16 && isOre)) && profile.mainProgressB < def.goalB()) {
 						profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
 						changed = true;
 					}
 				}
 			}
+		}
+
+		// 3. Rotating Bounty Contract Mining / Foraging Objectives
+		if (profile.bountyProg < profile.bountyGoal) {
+			boolean countsBounty = switch (profile.bountyType) {
+				case "BNT_ORES" -> isOre;
+				case "BNT_GEMS" -> isGemOrConduitOre;
+				case "BNT_ABYSS" -> (pos.getY() < 12 || !World.OVERWORLD.equals(world.getRegistryKey())) && (isStoneOrRock || isOre);
+				case "BNT_TIMBER" -> isLog;
+				case "BNT_HARVEST" -> isMatureCropOrPlant;
+				default -> false;
+			};
+			if (countsBounty) {
+				profile.bountyProg = Math.min(profile.bountyGoal, profile.bountyProg + 1);
+				changed = true;
+			}
+		}
+
+		// 4. Urgent Quest ("ABYSS_VEIN" Subterranean Mana Surge!)
+		long nowTick = server.getTicks();
+		boolean urgentDoneNow = false;
+		if ("ABYSS_VEIN".equals(profile.urgentQuestType)) {
+			if (isOre || (pos.getY() < 24 && isStoneOrRock)) {
+				profile.urgentProgress = Math.min(profile.urgentGoal, profile.urgentProgress + 1);
+				changed = true;
+				if (profile.urgentProgress >= profile.urgentGoal) {
+					completeUrgentQuest(player, profile);
+					urgentDoneNow = true;
+				}
+			}
+		} else if (profile.urgentQuestType.isEmpty()
+				&& isOre
+				&& (pos.getY() < 16 || World.NETHER.equals(world.getRegistryKey()))
+				&& nowTick >= profile.urgentCooldownEndTick
+				&& world.random.nextInt(14) == 0) {
+			triggerUrgentQuest(player, profile, "ABYSS_VEIN", "Mana-Infused Veins", 8 + world.random.nextInt(5), 20L * 95L, nowTick);
+			HardcoreStateManager.save(server);
+			return;
 		}
 
 		if (isOre) {
@@ -920,9 +1614,11 @@ public final class SystemQuestFeature {
 		} else if (!wasMainDone && isMainScenarioComplete(profile)) {
 			HardcoreStateManager.save(server);
 			notifyMainReadyToClaim(player, profile);
-		} else if (!unlockedMiningTitle) {
+		} else if (!wasBountyDone && isBountyComplete(profile)) {
+			HardcoreStateManager.save(server);
+			notifyBountyReadyToClaim(player, profile);
+		} else if (!unlockedMiningTitle && !urgentDoneNow) {
 			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
-			long nowTick = server.getTicks();
 			if (nowTick - tracker.lastProgressPacketTick >= 10L) {
 				tracker.lastProgressPacketTick = nowTick;
 				sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
@@ -975,9 +1671,15 @@ public final class SystemQuestFeature {
 			modified *= 1.22F;
 		}
 
+		// Vanilla Jump-Crit detection -> counts toward tactical Crit/Skill quests & bounties!
+		if (player.fallDistance > 0.0D && !player.isOnGround() && !player.isTouchingWater() && !player.hasVehicle()) {
+			tracker.lastCritHitTick = nowTick;
+		}
+
 		// Shadow Stealth Ambush Critical Strike (2.4x Damage!)
 		if (tracker.stealthAmbushUntilTick > nowTick) {
 			tracker.stealthAmbushUntilTick = 0L;
+			tracker.lastCritHitTick = nowTick;
 			player.removeStatusEffect(StatusEffects.INVISIBILITY);
 			modified *= 2.40F;
 			ServerWorld world = player.getEntityWorld();
@@ -991,6 +1693,7 @@ public final class SystemQuestFeature {
 			float critChance = Math.min(0.45F, extraLuk * 0.0035F);
 			ServerWorld world = player.getEntityWorld();
 			if (world.random.nextFloat() < critChance) {
+				tracker.lastCritHitTick = nowTick;
 				modified *= 1.65F;
 				world.spawnParticles(
 						ParticleTypes.ELECTRIC_SPARK,
@@ -1052,6 +1755,36 @@ public final class SystemQuestFeature {
 					&& isBossEntity(livingAttacker)) {
 				finalAmount *= 0.85F;
 			}
+
+			// Reset incomplete Flawless Streak objectives when struck by an enemy!
+			if ((livingAttacker instanceof Monster || livingAttacker instanceof HostileEntity || isBossEntity(livingAttacker))
+					&& finalAmount >= 0.5F) {
+				boolean streakReset = false;
+				if ("FLAWLESS_STREAK".equals(profile.dailyTypeB)
+						&& profile.dailyMobKills > 0
+						&& profile.dailyMobKills < profile.dailyMobGoal) {
+					profile.dailyMobKills = 0;
+					streakReset = true;
+				}
+				if ("BNT_STREAK".equals(profile.bountyType)
+						&& profile.bountyProg > 0
+						&& profile.bountyProg < profile.bountyGoal) {
+					profile.bountyProg = 0;
+					streakReset = true;
+				}
+				if (profile.mainChapter == 3 && Math.floorMod(profile.mainVariant, 3) == 2) {
+					ScenarioDef sDef = getMainScenarioDef(3, 2);
+					if (profile.mainProgressA > 0 && profile.mainProgressA < sDef.goalA()) {
+						profile.mainProgressA = 0;
+						streakReset = true;
+					}
+				}
+				if (streakReset) {
+					MinecraftServer srv = victim.getEntityWorld().getServer();
+					if (srv != null) HardcoreStateManager.save(srv);
+				}
+			}
+
 			if (profile.urgentQuestType.isEmpty() && !victim.isCreative()) {
 				MinecraftServer server = victim.getEntityWorld().getServer();
 				if (server != null && server.getTicks() >= profile.urgentCooldownEndTick) {
@@ -1235,11 +1968,25 @@ public final class SystemQuestFeature {
 					profile.dailyClaimed = true;
 					profile.systemTotalQuestsCleared++;
 					int rank = getRankIndex(profile.systemLevel);
-					long gold = scaleGoldWithBonuses(profile, 200L + rank * 65L);
-					int exp = 150 + rank * 55;
+					int tier = MathHelper.clamp(profile.dailyTier, 0, 2);
+					double tierMult = tier == 2 ? 2.2D : (tier == 1 ? 1.5D : 1.0D);
+					long gold = scaleGoldWithBonuses(profile, Math.round((200L + rank * 65L) * tierMult));
+					int exp = (int) Math.round((150 + rank * 55) * tierMult);
+					int sp = tier == 2 ? 6 : (tier == 1 ? 4 : 3);
 					profile.systemCoins += gold;
-					profile.systemStatPoints += 3;
-					profile.systemBlessedBoxes += 1;
+					profile.systemStatPoints += sp;
+					String boxLabel;
+					if (tier == 2) {
+						profile.systemBlessedBoxes += 1;
+						profile.systemSovereignBoxes += 1;
+						boxLabel = "+1× Sovereign Box & +1× Blessed Box";
+					} else if (tier == 1) {
+						profile.systemBlessedBoxes += 2;
+						boxLabel = "+2× Blessed Mystery Boxes";
+					} else {
+						profile.systemBlessedBoxes += 1;
+						boxLabel = "+1× Blessed Mystery Box";
+					}
 					grantFullStatusRecovery(player);
 					grantSystemExp(player, profile, exp, false);
 					HardcoreStateManager.save(server);
@@ -1247,15 +1994,39 @@ public final class SystemQuestFeature {
 							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.85F, 1.25F);
 					sendLiveUpdate(player, profile, "quest_done",
 							"[ DAILY QUEST CLEARED ]",
-							"Full Recovery + 3 SP + " + gold + "G",
-							"Bonus Reward: +1× Blessed Mystery Box",
-							ACCENT_EMERALD);
+							"Full Recovery + " + sp + " SP + " + gold + "G",
+							"Bonus Reward: " + boxLabel,
+							tier == 2 ? ACCENT_GOLD : ACCENT_EMERALD);
 				}
 				return "";
 			}
+			case "system_reroll_daily" -> {
+				if (profile.dailyClaimed) {
+					return "Today's Daily Quest is already claimed (Buy Daily Reset Ticket in STORE to run another!)";
+				}
+				boolean usedFree = false;
+				if (profile.dailyFreeRerolls > 0) {
+					profile.dailyFreeRerolls--;
+					usedFree = true;
+				} else {
+					long cost = 75L;
+					if (profile.systemCoins < cost) {
+						playServerSound(world, player, "block.note_block.bass", 0.7F, 0.75F);
+						return "Need 75G to reroll today's Daily Quest";
+					}
+					profile.systemCoins -= cost;
+				}
+				long day = Math.max(0L, server.getOverworld().getTimeOfDay() / 24000L);
+				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+				resetDailyForDay(world.random, profile, day, false, tracker);
+				HardcoreStateManager.save(server);
+				playServerSound(world, player, "block.enchantment_table.use", 0.85F, 1.35F);
+				sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
+				return (usedFree ? "Free Reroll → " : "Rerolled (-75G) → ") + profile.dailyTitle;
+			}
 			case "system_claim_main" -> {
 				if (isMainScenarioComplete(profile)) {
-					ScenarioDef def = getMainScenarioDef(profile.mainChapter);
+					ScenarioDef def = getMainScenarioDef(profile.mainChapter, profile.mainVariant);
 					long gold = scaleGoldWithBonuses(profile, def.goldReward());
 					profile.systemCoins += gold;
 					profile.systemStatPoints += def.spReward();
@@ -1264,17 +2035,21 @@ public final class SystemQuestFeature {
 					profile.systemTotalQuestsCleared++;
 					int clearedChap = profile.mainChapter;
 					profile.mainChapter++;
+					profile.mainVariant = world.random.nextInt(3);
 					profile.mainProgressA = 0;
 					profile.mainProgressB = 0;
 					profile.mainClaimed = false;
-					if (profile.mainChapter == 5 && World.NETHER.equals(world.getRegistryKey())) {
+					RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+					tracker.mainBiomes.clear();
+					tracker.mainDistBuffer = 0.0;
+					if (profile.mainChapter == 5 && profile.mainVariant != 2 && World.NETHER.equals(world.getRegistryKey())) {
 						profile.mainProgressA = 1;
 					}
 					grantSystemExp(player, profile, def.expReward(), false);
 					HardcoreStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
 							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.95F, 1.1F);
-					ScenarioDef nextDef = getMainScenarioDef(profile.mainChapter);
+					ScenarioDef nextDef = getMainScenarioDef(profile.mainChapter, profile.mainVariant);
 					sendLiveUpdate(player, profile, "quest_done",
 							"[ SCENARIO #" + clearedChap + " CLEARED ]",
 							"+" + gold + "G · +" + def.spReward() + " SP · +" + def.expReward() + " EXP",
@@ -1282,6 +2057,49 @@ public final class SystemQuestFeature {
 							ACCENT_GOLD);
 				}
 				return "";
+			}
+			case "system_claim_bounty" -> {
+				if (isBountyComplete(profile)) {
+					BountyDef finishedDef = getBountyDef(profile.bountyType);
+					int rank = getRankIndex(profile.systemLevel);
+					BountyReward rw = computeBountyReward(profile.bountyRarity, rank);
+					long gold = scaleGoldWithBonuses(profile, rw.gold());
+					profile.systemCoins += gold;
+					profile.systemStatPoints += rw.sp();
+					profile.systemBlessedBoxes += rw.blessedBoxes();
+					profile.systemSovereignBoxes += rw.sovereignBoxes();
+					profile.systemTotalQuestsCleared++;
+					int clearedRarity = profile.bountyRarity;
+
+					RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+					rollNewBountyContract(world.random, profile, tracker);
+					grantSystemExp(player, profile, rw.exp(), false);
+					HardcoreStateManager.save(server);
+					world.playSound(null, player.getX(), player.getY(), player.getZ(),
+							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.88F, 1.3F);
+
+					BountyDef nextBounty = getBountyDef(profile.bountyType);
+					sendLiveUpdate(player, profile, "quest_done",
+							"[ BOUNTY CONTRACT CLEARED ]",
+							finishedDef.title() + " — +" + gold + "G & +" + rw.sp() + " SP",
+							"New [" + BOUNTY_RARITY_NAMES[profile.bountyRarity] + "] Contract: " + nextBounty.title(),
+							clearedRarity >= 2 ? ACCENT_GOLD : ACCENT_EMERALD);
+				}
+				return "";
+			}
+			case "system_reroll_bounty" -> {
+				long cost = 40L;
+				if (profile.systemCoins < cost) {
+					playServerSound(world, player, "block.note_block.bass", 0.7F, 0.75F);
+					return "Need 40G to refresh Bounty Contract";
+				}
+				profile.systemCoins -= cost;
+				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+				rollNewBountyContract(world.random, profile, tracker);
+				HardcoreStateManager.save(server);
+				playServerSound(world, player, "block.amethyst_block.chime", 0.85F, 1.28F);
+				sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
+				return "New [" + BOUNTY_RARITY_NAMES[profile.bountyRarity] + "] Bounty: " + getBountyDef(profile.bountyType).title();
 			}
 			case "system_open_box" -> {
 				String boxKind = obj.has("kind") ? obj.get("kind").getAsString()
@@ -1344,7 +2162,8 @@ public final class SystemQuestFeature {
 					case "sovereign_box" -> profile.systemSovereignBoxes += 1;
 					case "reroll_daily" -> {
 						long day = Math.max(0L, server.getOverworld().getTimeOfDay() / 24000L);
-						resetDailyForDay(profile, day);
+						RuntimeTracker tr = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+						resetDailyForDay(world.random, profile, day, false, tr);
 					}
 					default -> {
 						Identifier id = Identifier.tryParse(shopEntry.iconItemId());
@@ -1911,6 +2730,7 @@ public final class SystemQuestFeature {
 		}
 
 		tracker.runeCooldownEndTick = nowTick + 20L * def.cooldownSecs();
+		tracker.lastRuneCastTick = nowTick;
 
 		switch (runeId) {
 			case "bloodlust" -> {
@@ -2227,31 +3047,198 @@ public final class SystemQuestFeature {
 		ProtectionHandler.clearHarmfulEffects(player);
 	}
 
+	private static boolean ensureQuestStateInitialized(Random rng, PlayerProfile profile, RuntimeTracker tracker) {
+		boolean changed = false;
+		if (profile.mainVariant < 0 || profile.mainVariant > 2) {
+			profile.mainVariant = rng.nextInt(3);
+			changed = true;
+		}
+		if (profile.dailyTypeA == null || profile.dailyTypeA.isBlank()
+				|| profile.dailyTypeB == null || profile.dailyTypeB.isBlank()
+				|| profile.dailyTypeC == null || profile.dailyTypeC.isBlank()) {
+			DailyTaskDef a = pickRandomDailyTask(rng, DAILY_POOL_A, "");
+			DailyTaskDef b = pickRandomDailyTask(rng, DAILY_POOL_B, "");
+			DailyTaskDef c = pickRandomDailyTask(rng, DAILY_POOL_C, "");
+			profile.dailyTypeA = a.id();
+			profile.dailyTypeB = b.id();
+			profile.dailyTypeC = c.id();
+			profile.prevDailyCombo = a.id() + "|" + b.id() + "|" + c.id();
+			if (profile.dailyTitle == null || profile.dailyTitle.isBlank()) {
+				profile.dailyTitle = DAILY_OP_TITLES[rng.nextInt(DAILY_OP_TITLES.length)];
+			}
+			int rank = getRankIndex(profile.systemLevel);
+			if (profile.dailyRunMeters == 0 && profile.dailyMobKills == 0 && profile.dailyBlocksMined == 0) {
+				profile.dailyRunGoal = computeDailyGoal(rng, a, rank);
+				profile.dailyMobGoal = computeDailyGoal(rng, b, rank);
+				profile.dailyBlocksGoal = computeDailyGoal(rng, c, rank);
+			}
+			changed = true;
+		}
+		if (profile.bountyType == null || profile.bountyType.isBlank()) {
+			rollNewBountyContract(rng, profile, tracker);
+			changed = true;
+		}
+		return changed;
+	}
+
+	private static DailyTaskDef pickRandomDailyTask(Random rng, List<DailyTaskDef> pool, String avoidId) {
+		List<DailyTaskDef> candidates = new ArrayList<>(pool.size());
+		for (DailyTaskDef d : pool) {
+			if (!d.id().equals(avoidId)) {
+				candidates.add(d);
+			}
+		}
+		if (candidates.isEmpty()) {
+			candidates = pool;
+		}
+		return candidates.get(rng.nextInt(candidates.size()));
+	}
+
+	private static int computeDailyGoal(Random rng, DailyTaskDef def, int rank) {
+		if ("BIOME_SCOUT".equals(def.id())) {
+			return MathHelper.clamp(2 + (rank / 2) + rng.nextInt(2), 2, 5);
+		}
+		if ("FLAWLESS_STREAK".equals(def.id())) {
+			return MathHelper.clamp(3 + (rank / 2) + rng.nextInt(3), 3, 10);
+		}
+		int raw = def.baseGoal() + rank * def.perRank();
+		double jitter = 0.86D + rng.nextDouble() * 0.28D;
+		int scaled = (int) Math.round(raw * jitter);
+		if ("m".equals(def.unit())) {
+			scaled = Math.max(20, (scaled / 5) * 5);
+		}
+		return Math.max(2, scaled);
+	}
+
 	private static void ensureDailyInitialized(MinecraftServer server, ServerPlayerEntity player, PlayerProfile profile, boolean silent) {
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+		Random rng = player.getEntityWorld().random;
+		boolean initChanged = ensureQuestStateInitialized(rng, profile, tracker);
 		long currentDay = Math.max(0L, server.getOverworld().getTimeOfDay() / 24000L);
 		if (profile.dailyQuestDay != currentDay) {
-			resetDailyForDay(profile, currentDay);
+			resetDailyForDay(rng, profile, currentDay, true, tracker);
 			HardcoreStateManager.save(server);
 			if (!silent) {
+				String tierBadge = DAILY_TIER_BADGES[MathHelper.clamp(profile.dailyTier, 0, 2)];
+				int accent = profile.dailyTier == 2 ? ACCENT_GOLD : (profile.dailyTier == 1 ? ACCENT_EMERALD : ACCENT_CYAN);
 				sendLiveUpdate(player, profile, "quest_new",
-						"[ ! ] DAILY QUEST ARRIVED",
-						"Preparation to Become Strong",
-						"Complete today's training before dawn for full recovery & boxes.",
-						ACCENT_CYAN);
+						"[ ! ] " + tierBadge + " ARRIVED",
+						profile.dailyTitle,
+						getDailySummaryLine(profile),
+						accent);
 			}
+		} else if (initChanged) {
+			HardcoreStateManager.save(server);
 		}
 	}
 
-	private static void resetDailyForDay(PlayerProfile profile, long day) {
+	private static void resetDailyForDay(Random rng, PlayerProfile profile, long day, boolean refreshFreeReroll, RuntimeTracker tracker) {
 		int rank = getRankIndex(profile.systemLevel);
+		String prevA = profile.dailyTypeA == null ? "" : profile.dailyTypeA;
+		String prevB = profile.dailyTypeB == null ? "" : profile.dailyTypeB;
+		String prevC = profile.dailyTypeC == null ? "" : profile.dailyTypeC;
+		if ((prevA.isBlank() || prevB.isBlank() || prevC.isBlank()) && profile.prevDailyCombo != null && profile.prevDailyCombo.contains("|")) {
+			String[] parts = profile.prevDailyCombo.split("\\|");
+			if (parts.length >= 3) {
+				prevA = parts[0];
+				prevB = parts[1];
+				prevC = parts[2];
+			}
+		}
+
+		DailyTaskDef a = pickRandomDailyTask(rng, DAILY_POOL_A, prevA);
+		DailyTaskDef b = pickRandomDailyTask(rng, DAILY_POOL_B, prevB);
+		DailyTaskDef c = pickRandomDailyTask(rng, DAILY_POOL_C, prevC);
+
+		// Roll Daily Rarity Tier: 62% Normal (0), 28% Blessed 1.5x (1), 10% Mythic 2.2x (2)
+		int tierRoll = rng.nextInt(100);
+		int tier = tierRoll >= 90 ? 2 : (tierRoll >= 62 ? 1 : 0);
+
+		// Pick non-repeating Operation Title
+		String prevTitle = profile.dailyTitle == null ? "" : profile.dailyTitle;
+		String chosenTitle = DAILY_OP_TITLES[rng.nextInt(DAILY_OP_TITLES.length)];
+		if (chosenTitle.equals(prevTitle) && DAILY_OP_TITLES.length > 1) {
+			chosenTitle = DAILY_OP_TITLES[(rng.nextInt(DAILY_OP_TITLES.length - 1) + 1) % DAILY_OP_TITLES.length];
+		}
+
 		profile.dailyQuestDay = day;
+		profile.dailyTitle = chosenTitle;
+		profile.dailyTier = tier;
+		profile.dailyTypeA = a.id();
+		profile.dailyTypeB = b.id();
+		profile.dailyTypeC = c.id();
+		profile.prevDailyCombo = a.id() + "|" + b.id() + "|" + c.id();
+		if (refreshFreeReroll) {
+			profile.dailyFreeRerolls = 1;
+		}
+
 		profile.dailyRunMeters = 0;
-		profile.dailyRunGoal = 250 + rank * 75;
+		profile.dailyRunGoal = computeDailyGoal(rng, a, rank);
 		profile.dailyMobKills = 0;
-		profile.dailyMobGoal = 8 + rank * 4;
+		profile.dailyMobGoal = computeDailyGoal(rng, b, rank);
 		profile.dailyBlocksMined = 0;
-		profile.dailyBlocksGoal = 20 + rank * 10;
+		profile.dailyBlocksGoal = computeDailyGoal(rng, c, rank);
 		profile.dailyClaimed = false;
+
+		if (tracker != null) {
+			tracker.dailyBiomes.clear();
+			tracker.distanceBuffer = 0.0;
+			tracker.sprintBuffer = 0.0;
+			tracker.swimBuffer = 0.0;
+			tracker.climbBuffer = 0.0;
+			tracker.nightPatrolBuffer = 0.0;
+		}
+	}
+
+	private static void rollNewBountyContract(Random rng, PlayerProfile profile, RuntimeTracker tracker) {
+		int rank = getRankIndex(profile.systemLevel);
+		String avoid = (profile.bountyType != null && !profile.bountyType.isBlank())
+				? profile.bountyType : (profile.prevBountyType == null ? "" : profile.prevBountyType);
+		List<BountyDef> candidates = new ArrayList<>(BOUNTY_DEFS.size());
+		for (BountyDef b : BOUNTY_DEFS) {
+			if (!b.id().equals(avoid)) {
+				candidates.add(b);
+			}
+		}
+		if (candidates.isEmpty()) {
+			candidates = BOUNTY_DEFS;
+		}
+		BountyDef chosen = candidates.get(rng.nextInt(candidates.size()));
+
+		// Roll Bounty Rarity: 48% Common (0), 30% Rare (1), 16% Epic (2), 6% Mythic (3)
+		int rRoll = rng.nextInt(100);
+		int rarity = rRoll >= 94 ? 3 : (rRoll >= 78 ? 2 : (rRoll >= 48 ? 1 : 0));
+
+		int goal;
+		if ("BNT_BIOMES".equals(chosen.id())) {
+			goal = MathHelper.clamp(2 + (rarity / 2) + (rank >= 3 ? 1 : 0), 2, 5);
+		} else if ("BNT_STREAK".equals(chosen.id())) {
+			goal = MathHelper.clamp(4 + rarity + (rank / 3), 4, 11);
+		} else {
+			double mult = (1.0D + rarity * 0.22D) * (0.88D + rng.nextDouble() * 0.24D);
+			goal = Math.max(3, (int) Math.round((chosen.baseGoal() + rank * chosen.perRank()) * mult));
+			if ("m".equals(chosen.unit())) {
+				goal = Math.max(40, (goal / 10) * 10);
+			}
+		}
+
+		profile.prevBountyType = avoid;
+		profile.bountyType = chosen.id();
+		profile.bountyRarity = rarity;
+		profile.bountyProg = 0;
+		profile.bountyGoal = goal;
+
+		if (tracker != null) {
+			tracker.bountyBiomes.clear();
+			tracker.bountyDistBuffer = 0.0;
+		}
+	}
+
+	private static String getDailySummaryLine(PlayerProfile p) {
+		DailyTaskDef a = getDailyTaskDef(p.dailyTypeA, 0);
+		DailyTaskDef b = getDailyTaskDef(p.dailyTypeB, 1);
+		DailyTaskDef c = getDailyTaskDef(p.dailyTypeC, 2);
+		return a.label() + " · " + b.label() + " · " + c.label();
 	}
 
 	private static void triggerSuddenAwakeningPrompt(ServerPlayerEntity player, PlayerProfile profile) {
@@ -2265,22 +3252,35 @@ public final class SystemQuestFeature {
 	}
 
 	private static void notifyDailyReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
+		int tier = MathHelper.clamp(profile.dailyTier, 0, 2);
+		int sp = tier == 2 ? 6 : (tier == 1 ? 4 : 3);
 		playServerSound(player.getEntityWorld(), player, "block.note_block.chime", 0.95F, 1.35F);
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ ! ] DAILY QUEST COMPLETE",
-				"Preparation to Become Strong",
-				"Press [J] to claim Full Recovery, +3 SP & Mystery Box!",
-				ACCENT_EMERALD);
+				profile.dailyTitle,
+				"Press [J] to claim Full Recovery, +" + sp + " SP & " + (tier == 2 ? "Sovereign Box!" : "Mystery Box!"),
+				tier == 2 ? ACCENT_GOLD : ACCENT_EMERALD);
 	}
 
 	private static void notifyMainReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
-		ScenarioDef def = getMainScenarioDef(profile.mainChapter);
+		ScenarioDef def = getMainScenarioDef(profile.mainChapter, profile.mainVariant);
 		playServerSound(player.getEntityWorld(), player, "block.note_block.chime", 0.95F, 1.2F);
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ ! ] SCENARIO CLEAR",
 				def.title(),
 				"Press [J] to claim +" + def.goldReward() + "G & +" + def.spReward() + " SP!",
 				ACCENT_GOLD);
+	}
+
+	private static void notifyBountyReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
+		BountyDef bDef = getBountyDef(profile.bountyType);
+		BountyReward rw = computeBountyReward(profile.bountyRarity, getRankIndex(profile.systemLevel));
+		playServerSound(player.getEntityWorld(), player, "block.amethyst_block.chime", 0.95F, 1.32F);
+		sendLiveUpdate(player, profile, "quest_done",
+				"[ ! ] BOUNTY CONTRACT COMPLETE",
+				"[" + BOUNTY_RARITY_NAMES[MathHelper.clamp(profile.bountyRarity, 0, 3)] + "] " + bDef.title(),
+				"Press [J] → QUESTS to claim +" + scaleGoldWithBonuses(profile, rw.gold()) + "G & +" + rw.sp() + " SP!",
+				profile.bountyRarity >= 2 ? ACCENT_GOLD : ACCENT_EMERALD);
 	}
 
 	private static void triggerUrgentQuest(
@@ -2324,9 +3324,10 @@ public final class SystemQuestFeature {
 		profile.systemTotalQuestsCleared++;
 
 		boolean wasBoss = "BOSS".equals(finishedType);
-		long gold = scaleGoldWithBonuses(profile, wasBoss ? 900L : 420L);
-		int exp = wasBoss ? 650 : 300;
-		int sp = wasBoss ? 6 : 3;
+		boolean wasEliteAnomaly = "STORM_TRIAL".equals(finishedType) || "HELLGATE_BLITZ".equals(finishedType);
+		long gold = scaleGoldWithBonuses(profile, wasBoss ? 900L : (wasEliteAnomaly ? 540L : 420L));
+		int exp = wasBoss ? 650 : (wasEliteAnomaly ? 380 : 300);
+		int sp = wasBoss ? 6 : (wasEliteAnomaly ? 4 : 3);
 		profile.systemCoins += gold;
 		profile.systemStatPoints += sp;
 		if (wasBoss) {
@@ -2482,6 +3483,10 @@ public final class SystemQuestFeature {
 			case "BOSS" -> "Emergency: Slay " + profile.urgentTargetLabel;
 			case "SURVIVE_LOW_HP" -> "Heart of Iron: Defy Death";
 			case "HORDE" -> "Sudden Hunt: Cull the Pack";
+			case "STORM_TRIAL" -> "Tempest Anomaly: Thunder Cull";
+			case "MOONLIGHT_HUNT" -> "Blood Moon: Midnight Purge";
+			case "HELLGATE_BLITZ" -> "Crimson Breach: Nether Blitz";
+			case "ABYSS_VEIN" -> "Mana Surge: Deep Vein Rush";
 			default -> "Urgent Quest";
 		};
 	}
@@ -2491,6 +3496,10 @@ public final class SystemQuestFeature {
 			case "BOSS" -> "Eliminate " + profile.urgentTargetLabel + " (" + profile.urgentProgress + "/" + profile.urgentGoal + ")";
 			case "SURVIVE_LOW_HP" -> "Survive 45s or slay " + profile.urgentGoal + " hostiles (" + profile.urgentProgress + "/" + profile.urgentGoal + ")";
 			case "HORDE" -> "Slay " + profile.urgentGoal + " nearby hostiles (" + profile.urgentProgress + "/" + profile.urgentGoal + ")";
+			case "STORM_TRIAL" -> "Slay " + profile.urgentGoal + " storm-charged foes (" + profile.urgentProgress + "/" + profile.urgentGoal + ")";
+			case "MOONLIGHT_HUNT" -> "Slay " + profile.urgentGoal + " midnight beasts (" + profile.urgentProgress + "/" + profile.urgentGoal + ")";
+			case "HELLGATE_BLITZ" -> "Slay " + profile.urgentGoal + " Nether denizens (" + profile.urgentProgress + "/" + profile.urgentGoal + ")";
+			case "ABYSS_VEIN" -> "Excavate " + profile.urgentGoal + " deep ores/rock (" + profile.urgentProgress + "/" + profile.urgentGoal + ")";
 			default -> "";
 		};
 	}
@@ -2680,7 +3689,19 @@ public final class SystemQuestFeature {
 		}
 		s.add("ariseSouls", soulsArr);
 
-		// Quests
+		// Quests — Randomized Daily, Multi-Branch Main Scenario & Rotating Bounty Contracts
+		DailyTaskDef dA = getDailyTaskDef(p.dailyTypeA, 0);
+		DailyTaskDef dB = getDailyTaskDef(p.dailyTypeB, 1);
+		DailyTaskDef dC = getDailyTaskDef(p.dailyTypeC, 2);
+		s.addProperty("dailyTitle", (p.dailyTitle == null || p.dailyTitle.isBlank()) ? "Preparation to Become Strong" : p.dailyTitle);
+		s.addProperty("dailyTier", MathHelper.clamp(p.dailyTier, 0, 2));
+		s.addProperty("dailyFreeRerolls", Math.max(0, p.dailyFreeRerolls));
+		s.addProperty("dailyLabelA", dA.label());
+		s.addProperty("dailyUnitA", dA.unit());
+		s.addProperty("dailyLabelB", dB.label());
+		s.addProperty("dailyUnitB", dB.unit());
+		s.addProperty("dailyLabelC", dC.label());
+		s.addProperty("dailyUnitC", dC.unit());
 		s.addProperty("dailyRun", p.dailyRunMeters);
 		s.addProperty("dailyRunGoal", p.dailyRunGoal);
 		s.addProperty("dailyKills", p.dailyMobKills);
@@ -2690,9 +3711,24 @@ public final class SystemQuestFeature {
 		s.addProperty("dailyClaimed", p.dailyClaimed);
 		s.addProperty("dawnSecsLeft", dawnSecsLeft);
 
+		int resolvedMainVar = p.mainVariant < 0 ? 0 : Math.floorMod(p.mainVariant, 3);
 		s.addProperty("mainChapter", p.mainChapter);
+		s.addProperty("mainVariant", resolvedMainVar);
 		s.addProperty("mainProgA", p.mainProgressA);
 		s.addProperty("mainProgB", p.mainProgressB);
+
+		BountyDef bDef = getBountyDef(p.bountyType);
+		BountyReward bRw = computeBountyReward(p.bountyRarity, getRankIndex(p.systemLevel));
+		s.addProperty("bountyType", bDef.id());
+		s.addProperty("bountyTitle", bDef.title());
+		s.addProperty("bountyObj", bDef.objLabel());
+		s.addProperty("bountyUnit", bDef.unit());
+		s.addProperty("bountyRarity", MathHelper.clamp(p.bountyRarity, 0, 3));
+		s.addProperty("bountyProg", p.bountyProg);
+		s.addProperty("bountyGoal", Math.max(1, p.bountyGoal));
+		s.addProperty("bountyGold", scaleGoldWithBonuses(p, bRw.gold()));
+		s.addProperty("bountySp", bRw.sp());
+		s.addProperty("bountyExp", bRw.exp());
 
 		s.addProperty("urgentType", p.urgentQuestType);
 		s.addProperty("urgentTarget", p.urgentTargetLabel);

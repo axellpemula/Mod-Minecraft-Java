@@ -368,6 +368,10 @@ public final class SystemQuestClientController {
 			case "BOSS" -> "Slay " + s.urgentTargetLabel + " " + s.urgentProg + "/" + s.urgentGoal;
 			case "SURVIVE_LOW_HP" -> "Defy Death " + s.urgentProg + "/" + s.urgentGoal;
 			case "HORDE" -> "Cull Pack " + s.urgentProg + "/" + s.urgentGoal;
+			case "STORM_TRIAL" -> "Tempest Cull " + s.urgentProg + "/" + s.urgentGoal;
+			case "MOONLIGHT_HUNT" -> "Blood Moon " + s.urgentProg + "/" + s.urgentGoal;
+			case "HELLGATE_BLITZ" -> "Crimson Blitz " + s.urgentProg + "/" + s.urgentGoal;
+			case "ABYSS_VEIN" -> "Deep Vein Rush " + s.urgentProg + "/" + s.urgentGoal;
 			default -> "Urgent Quest";
 		};
 	}

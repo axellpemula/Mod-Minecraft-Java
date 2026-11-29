@@ -890,7 +890,10 @@ public final class ActionDispatcher {
 				 "system_add_stat",
 				 "system_reset_stats",
 				 "system_claim_daily",
+				 "system_reroll_daily",
 				 "system_claim_main",
+				 "system_claim_bounty",
+				 "system_reroll_bounty",
 				 "system_open_box",
 				 "system_shop_buy",
 				 "system_buy",
@@ -901,7 +904,8 @@ public final class ActionDispatcher {
 				 "system_dismiss_shadow",
 				 "system_cast_skill" -> {
 				toast = SystemQuestFeature.handleAction(player, profile, action, obj);
-				if ("Insufficient System Gold".equals(toast) || (toast != null && toast.startsWith("System Quest sedang OFF"))) {
+				if ("Insufficient System Gold".equals(toast)
+						|| (toast != null && (toast.startsWith("System Quest sedang OFF") || toast.startsWith("Need ")))) {
 					ok = false;
 				}
 			}

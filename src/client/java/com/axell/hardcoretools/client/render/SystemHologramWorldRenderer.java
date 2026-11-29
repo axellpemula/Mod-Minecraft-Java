@@ -139,7 +139,7 @@ public final class SystemHologramWorldRenderer {
 		int tab = SystemQuestClientController.getActiveTab();
 		if (tab == 1) {
 			SystemQuestClientController.setQuestScrollRow(
-					MathHelper.clamp(SystemQuestClientController.getQuestScrollRow() + step, 0, 2)
+					MathHelper.clamp(SystemQuestClientController.getQuestScrollRow() + step, 0, 3)
 			);
 			return true;
 		} else if (tab == 2) {
@@ -597,8 +597,11 @@ public final class SystemHologramWorldRenderer {
 		} else if (!s.urgentQuestType.isEmpty() && liveUrgent > 0 && (s.systemPinnedCategory == 0 || s.systemPinnedCategory == 3)) {
 			accent = SystemQuestClientController.HOLO_URGENT_RED;
 			line = "[ ! ] " + SystemQuestClientController.buildClientUrgentLabel(s) + " · " + SystemQuestClientController.formatSeconds(liveUrgent);
+		} else if (s.bountyProg >= s.bountyGoal) {
+			accent = s.bountyRarity >= 2 ? SystemQuestClientController.HOLO_GOLD : SystemQuestClientController.HOLO_EMERALD;
+			line = "[ ! ] Bounty « " + s.bountyTitle + " » CLEAR — [J]";
 		} else if (s.systemPinnedCategory == 2 || (s.systemPinnedCategory == 0 && s.dailyClaimed)) {
-			SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter);
+			SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter, s.mainVariant);
 			boolean done = s.mainProgA >= def.goalA() && (def.goalB() <= 0 || s.mainProgB >= def.goalB());
 			if (done) {
 				accent = SystemQuestClientController.HOLO_GOLD;
@@ -611,12 +614,12 @@ public final class SystemHologramWorldRenderer {
 		} else {
 			boolean dailyDone = s.dailyRun >= s.dailyRunGoal && s.dailyKills >= s.dailyKillsGoal && s.dailyMine >= s.dailyMineGoal;
 			if (dailyDone && !s.dailyClaimed) {
-				accent = SystemQuestClientController.HOLO_EMERALD;
+				accent = s.dailyTier == 2 ? SystemQuestClientController.HOLO_GOLD : SystemQuestClientController.HOLO_EMERALD;
 				line = "[ ! ] Daily Quest CLEAR — [J]";
 			} else {
-				line = "[ SYSTEM ] " + s.dailyRun + "/" + s.dailyRunGoal + "m · "
-						+ s.dailyKills + "/" + s.dailyKillsGoal + " Kills · "
-						+ s.dailyMine + "/" + s.dailyMineGoal + " Mine";
+				line = "[ SYSTEM ] " + s.dailyRun + "/" + s.dailyRunGoal + s.dailyUnitA + " · "
+						+ s.dailyKills + "/" + s.dailyKillsGoal + s.dailyUnitB + " · "
+						+ s.dailyMine + "/" + s.dailyMineGoal + s.dailyUnitC;
 			}
 		}
 
@@ -929,104 +932,170 @@ public final class SystemHologramWorldRenderer {
 		long elapsedSec = Math.max(0L, (System.currentTimeMillis() - s.systemSyncTimestampMs) / 1000L);
 		int livePenalty = Math.max(0, s.penaltySecsLeft - (int) elapsedSec);
 		int liveUrgent = Math.max(0, s.urgentSecsLeft - (int) elapsedSec);
+		int liveDawn = Math.max(0, s.dawnSecsLeft - (int) elapsedSec);
 		boolean hasAlert = livePenalty > 0 || (!s.urgentQuestType.isEmpty() && liveUrgent > 0);
 
-		int scrollRow = SystemQuestClientController.getQuestScrollRow();
-		if (!hasAlert) {
-			scrollRow = 0;
+		int maxScroll = hasAlert ? 2 : 1;
+		int scrollRow = MathHelper.clamp(SystemQuestClientController.getQuestScrollRow(), 0, maxScroll);
+
+		// Top Section Header + Scroll Controls
+		c.drawText("DYNAMIC QUESTS & BOUNTIES   (Scroll or Click ▲/▼)", x + 2.0F, y + 1.5F, SystemQuestClientController.HOLO_CYAN_ICE);
+		drawInteractiveButton(c, x + w - 58.0F, y, 26.0F, 12.0F, "▲", SystemQuestClientController.HOLO_CYAN_NEON, scrollRow > 0, () -> {
+			playClick(client, 1.15F);
+			SystemQuestClientController.setQuestScrollRow(scrollRow - 1);
+		});
+		drawInteractiveButton(c, x + w - 28.0F, y, 26.0F, 12.0F, "▼", SystemQuestClientController.HOLO_CYAN_NEON, scrollRow < maxScroll, () -> {
+			playClick(client, 1.15F);
+			SystemQuestClientController.setQuestScrollRow(scrollRow + 1);
+		});
+		y += 15.0F;
+
+		float bottomLimit = 56.0F + h + 3.0F;
+		int itemIdx = 0;
+
+		// Optional Item 0: Urgent / Penalty Emergency Banner
+		if (hasAlert) {
+			if (itemIdx >= scrollRow && y + 36.0F <= bottomLimit) {
+				if (livePenalty > 0) {
+					c.drawCard(x, y, w, 34.0F, SystemQuestClientController.HOLO_URGENT_RED, false);
+					c.drawText("[ ! ] PENALTY SURVIVAL TRIAL  ·  " + SystemQuestClientController.formatSeconds(livePenalty),
+							x + 8.0F, y + 6.0F, SystemQuestClientController.HOLO_URGENT_RED);
+					c.drawText("Survive the Penalty Fangs! (Toggle Penalty OFF below to abort)",
+							x + 8.0F, y + 19.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
+					y += 38.0F;
+				} else {
+					c.drawCard(x, y, w, 36.0F, SystemQuestClientController.HOLO_URGENT_RED, false);
+					c.drawText("[ ! ] URGENT: " + SystemQuestClientController.buildClientUrgentLabel(s)
+							+ "  (" + SystemQuestClientController.formatSeconds(liveUrgent) + ")",
+							x + 8.0F, y + 5.0F, SystemQuestClientController.HOLO_URGENT_RED);
+					float ratio = s.urgentGoal <= 0 ? 0.0F : (s.urgentProg / (float) s.urgentGoal);
+					c.drawProgressBar(x + 8.0F, y + 20.0F, w - 16.0F, 9.0F, ratio, SystemQuestClientController.HOLO_URGENT_RED);
+					y += 40.0F;
+				}
+			}
+			itemIdx++;
 		}
 
-		// Urgent / Penalty Banner at top when active (and scrollRow == 0)
-		if (hasAlert && scrollRow == 0) {
-			if (livePenalty > 0) {
-				c.drawCard(x, y, w, 34.0F, SystemQuestClientController.HOLO_URGENT_RED, false);
-				c.drawText("[ ! ] PENALTY SURVIVAL TRIAL  ·  " + SystemQuestClientController.formatSeconds(livePenalty),
-						x + 8.0F, y + 6.0F, SystemQuestClientController.HOLO_URGENT_RED);
-				c.drawText("Survive the Penalty Fangs! (Toggle Penalty OFF below to abort)",
-						x + 8.0F, y + 19.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
-				y += 38.0F;
-			} else {
-				c.drawCard(x, y, w, 36.0F, SystemQuestClientController.HOLO_URGENT_RED, false);
-				c.drawText("[ ! ] URGENT: " + SystemQuestClientController.buildClientUrgentLabel(s)
-						+ "  (" + SystemQuestClientController.formatSeconds(liveUrgent) + ")",
-						x + 8.0F, y + 5.0F, SystemQuestClientController.HOLO_URGENT_RED);
-				float ratio = s.urgentGoal <= 0 ? 0.0F : (s.urgentProg / (float) s.urgentGoal);
-				c.drawProgressBar(x + 8.0F, y + 20.0F, w - 16.0F, 9.0F, ratio, SystemQuestClientController.HOLO_URGENT_RED);
-				y += 40.0F;
+		// Item A: Randomized Daily Quest Card (with Rarity Tier + Reroll!)
+		if (itemIdx >= scrollRow) {
+			boolean dailyDone = s.dailyRun >= s.dailyRunGoal && s.dailyKills >= s.dailyKillsGoal && s.dailyMine >= s.dailyMineGoal;
+			int tierBaseAcc = s.dailyTier == 2 ? SystemQuestClientController.HOLO_GOLD
+					: (s.dailyTier == 1 ? SystemQuestClientController.HOLO_EMERALD : SystemQuestClientController.HOLO_CYAN_NEON);
+			int dailyAcc = s.dailyClaimed ? SystemQuestClientController.HOLO_EMERALD
+					: (dailyDone ? SystemQuestClientController.HOLO_GOLD : tierBaseAcc);
+			float dailyH = 70.0F;
+			if (y + dailyH <= bottomLimit) {
+				c.drawCard(x, y, w, dailyH, dailyAcc, false);
+				String tierTag = switch (s.dailyTier) {
+					case 2 -> "[ ❖ MYTHIC 2.2× ]  ";
+					case 1 -> "[ ✦ BLESSED 1.5× ]  ";
+					default -> "[ DAILY ]  ";
+				};
+				c.drawText(c.tr.trimToWidth(tierTag + s.dailyTitle, (int) w - 132), x + 8.0F, y + 5.0F, dailyAcc);
+
+				String rerollLbl = s.dailyFreeRerolls > 0 ? "⟳ FREE" : "⟳ 75G";
+				boolean canRerollDaily = !s.dailyClaimed && (s.dailyFreeRerolls > 0 || s.systemCoins >= 75L);
+				drawInteractiveButton(c, x + w - 122.0F, y + 3.5F, 48.0F, 13.0F, rerollLbl,
+						s.dailyFreeRerolls > 0 ? SystemQuestClientController.HOLO_EMERALD : SystemQuestClientController.HOLO_CYAN_SOFT,
+						canRerollDaily, () -> {
+							playClick(client, 1.22F);
+							sendAction("system_reroll_daily", new JsonObject());
+						});
+
+				String claimDailyLbl = s.dailyClaimed ? "✓ DONE"
+						: (dailyDone ? "CLAIM!" : SystemQuestClientController.formatSeconds(liveDawn));
+				drawInteractiveButton(c, x + w - 70.0F, y + 3.5F, 64.0F, 13.0F, claimDailyLbl,
+						dailyAcc, dailyDone && !s.dailyClaimed, () -> {
+							playChime(client, 1.42F);
+							sendAction("system_claim_daily", new JsonObject());
+						});
+
+				drawCompactQuestRow(c, x + 8.0F, y + 20.0F, w - 16.0F, s.dailyLabelA, s.dailyRun, s.dailyRunGoal, s.dailyUnitA, dailyAcc);
+				drawCompactQuestRow(c, x + 8.0F, y + 35.5F, w - 16.0F, s.dailyLabelB, s.dailyKills, s.dailyKillsGoal, s.dailyUnitB, dailyAcc);
+				drawCompactQuestRow(c, x + 8.0F, y + 51.0F, w - 16.0F, s.dailyLabelC, s.dailyMine, s.dailyMineGoal, s.dailyUnitC, dailyAcc);
+				y += dailyH + 4.0F;
+			}
+		}
+		itemIdx++;
+
+		// Item B: Rotating Hunter Bounty Contract Card (Unlimited repeatable side-contracts!)
+		if (itemIdx >= scrollRow) {
+			boolean bountyDone = s.bountyProg >= s.bountyGoal;
+			int rarityAcc = switch (s.bountyRarity) {
+				case 3 -> SystemQuestClientController.HOLO_GOLD;
+				case 2 -> SystemQuestClientController.HOLO_VIOLET;
+				case 1 -> SystemQuestClientController.HOLO_CYAN_NEON;
+				default -> SystemQuestClientController.HOLO_CYAN_ICE;
+			};
+			int bountyAcc = bountyDone ? SystemQuestClientController.HOLO_EMERALD : rarityAcc;
+			float bountyH = 44.0F;
+			if (y + bountyH <= bottomLimit) {
+				c.drawCard(x, y, w, bountyH, bountyAcc, false);
+				String rName = SystemQuestFeature.BOUNTY_RARITY_NAMES[MathHelper.clamp(s.bountyRarity, 0, 3)];
+				String bHead = "[ BOUNTY · " + rName + " ]  " + s.bountyTitle + "  (+" + s.bountyGold + "G · +" + s.bountySp + "SP)";
+				c.drawText(c.tr.trimToWidth(bHead, (int) w - 132), x + 8.0F, y + 5.0F, rarityAcc);
+
+				drawInteractiveButton(c, x + w - 122.0F, y + 3.5F, 48.0F, 13.0F, "⟳ 40G",
+						SystemQuestClientController.HOLO_CYAN_SOFT, s.systemCoins >= 40L, () -> {
+							playClick(client, 1.22F);
+							sendAction("system_reroll_bounty", new JsonObject());
+						});
+
+				drawInteractiveButton(c, x + w - 70.0F, y + 3.5F, 64.0F, 13.0F,
+						bountyDone ? "CLAIM!" : "CONTRACT",
+						bountyAcc, bountyDone, () -> {
+							playChime(client, 1.44F);
+							sendAction("system_claim_bounty", new JsonObject());
+						});
+
+				drawCompactQuestRow(c, x + 8.0F, y + 23.0F, w - 16.0F, s.bountyObj, s.bountyProg, s.bountyGoal, s.bountyUnit, bountyAcc);
+				y += bountyH + 4.0F;
+			}
+		}
+		itemIdx++;
+
+		// Item C: Multi-Branch Main Scenario Card
+		if (itemIdx >= scrollRow) {
+			SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter, s.mainVariant);
+			boolean mainDone = s.mainProgA >= def.goalA() && (def.goalB() <= 0 || s.mainProgB >= def.goalB());
+			int mainAcc = mainDone ? SystemQuestClientController.HOLO_GOLD : SystemQuestClientController.HOLO_CYAN_SOFT;
+			float mainH = def.goalB() > 0 ? 70.0F : 55.0F;
+			if (y + mainH <= bottomLimit) {
+				c.drawCard(x, y, w, mainH, mainAcc, false);
+				c.drawText("[ MAIN SCENARIO ]  " + c.tr.trimToWidth(def.title(), (int) w - 114), x + 8.0F, y + 5.0F, mainAcc);
+
+				drawInteractiveButton(c, x + w - 98.0F, y + 3.5F, 92.0F, 13.0F,
+						mainDone ? "CLAIM CHAPTER!" : ("+" + def.goldReward() + "G · +" + def.spReward() + "SP"),
+						mainAcc, mainDone, () -> {
+							playChime(client, 1.38F);
+							sendAction("system_claim_main", new JsonObject());
+						});
+
+				c.drawText(c.tr.trimToWidth(def.lore(), (int) w - 16), x + 8.0F, y + 19.5F, SystemQuestClientController.HOLO_TEXT_MUTED);
+				drawCompactQuestRow(c, x + 8.0F, y + 34.0F, w - 16.0F, def.objALabel(), s.mainProgA, def.goalA(), "", mainAcc);
+				if (def.goalB() > 0) {
+					drawCompactQuestRow(c, x + 8.0F, y + 49.5F, w - 16.0F, def.objBLabel(), s.mainProgB, def.goalB(), "", mainAcc);
+				}
+				y += mainH + 4.0F;
 			}
 		}
 
-		// 1. Daily Quest Card
-		boolean dailyDone = s.dailyRun >= s.dailyRunGoal && s.dailyKills >= s.dailyKillsGoal && s.dailyMine >= s.dailyMineGoal;
-		int dailyAcc = s.dailyClaimed ? SystemQuestClientController.HOLO_EMERALD
-				: (dailyDone ? SystemQuestClientController.HOLO_GOLD : SystemQuestClientController.HOLO_CYAN_NEON);
-		float dailyH = 74.0F;
-		if (y + dailyH <= 56.0F + h) {
-			c.drawCard(x, y, w, dailyH, dailyAcc, false);
-			c.drawText("[ DAILY QUEST ]  Preparation to Become Strong", x + 8.0F, y + 5.0F, dailyAcc);
-
-			drawInteractiveButton(c, x + w - 98.0F, y + 4.0F, 90.0F, 14.0F,
-					s.dailyClaimed ? "✓ CLAIMED" : (dailyDone ? "CLAIM REWARD!" : "IN PROGRESS"),
-					dailyAcc, dailyDone && !s.dailyClaimed, () -> {
-						playChime(client, 1.42F);
-						sendAction("system_claim_daily", new JsonObject());
-					});
-
-			drawCompactQuestRow(c, x + 8.0F, y + 22.0F, w - 16.0F, "Distance Explored", s.dailyRun, s.dailyRunGoal, "m", dailyAcc);
-			drawCompactQuestRow(c, x + 8.0F, y + 38.0F, w - 16.0F, "Hostile Monsters Slain", s.dailyKills, s.dailyKillsGoal, "", dailyAcc);
-			drawCompactQuestRow(c, x + 8.0F, y + 54.0F, w - 16.0F, "Blocks / Ores Mined", s.dailyMine, s.dailyMineGoal, "", dailyAcc);
-			y += dailyH + 5.0F;
-		}
-
-		// 2. Main Scenario Card
-		SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter);
-		boolean mainDone = s.mainProgA >= def.goalA() && (def.goalB() <= 0 || s.mainProgB >= def.goalB());
-		int mainAcc = mainDone ? SystemQuestClientController.HOLO_GOLD : SystemQuestClientController.HOLO_CYAN_SOFT;
-		float mainH = def.goalB() > 0 ? 74.0F : 58.0F;
-		if (y + mainH <= 56.0F + h + 4.0F) {
-			c.drawCard(x, y, w, mainH, mainAcc, false);
-			c.drawText("[ MAIN SCENARIO ]  " + c.tr.trimToWidth(def.title(), (int) w - 114), x + 8.0F, y + 5.0F, mainAcc);
-
-			drawInteractiveButton(c, x + w - 98.0F, y + 4.0F, 90.0F, 14.0F,
-					mainDone ? "CLAIM CHAPTER!" : ("+" + def.goldReward() + "G · +" + def.spReward() + "SP"),
-					mainAcc, mainDone, () -> {
-						playChime(client, 1.38F);
-						sendAction("system_claim_main", new JsonObject());
-					});
-
-			c.drawText(c.tr.trimToWidth(def.lore(), (int) w - 16), x + 8.0F, y + 20.0F, SystemQuestClientController.HOLO_TEXT_MUTED);
-			drawCompactQuestRow(c, x + 8.0F, y + 35.0F, w - 16.0F, def.objALabel(), s.mainProgA, def.goalA(), "", mainAcc);
-			if (def.goalB() > 0) {
-				drawCompactQuestRow(c, x + 8.0F, y + 51.0F, w - 16.0F, def.objBLabel(), s.mainProgB, def.goalB(), "", mainAcc);
-			}
-			y += mainH + 5.0F;
-		}
-
-		// 3. Mystery Box Quick-Opener Row (when space permits)
-		if (y + 24.0F <= 56.0F + h + 4.0F) {
+		// Item D: Mystery Box Quick-Opener Row (when space permits on current scroll page)
+		if (y + 20.0F <= bottomLimit) {
 			float halfW = (w - 6.0F) * 0.5F;
-			drawInteractiveButton(c, x, y, halfW, 22.0F,
+			drawInteractiveButton(c, x, y, halfW, 20.0F,
 					"Open Blessed Box (" + s.systemBlessedBoxes + ")", SystemQuestClientController.HOLO_CYAN_NEON, s.systemBlessedBoxes > 0, () -> {
 						playChime(client, 1.35F);
 						JsonObject p = new JsonObject();
 						p.addProperty("tier", "blessed");
 						sendAction("system_open_box", p);
 					});
-			drawInteractiveButton(c, x + halfW + 6.0F, y, halfW, 22.0F,
+			drawInteractiveButton(c, x + halfW + 6.0F, y, halfW, 20.0F,
 					"Open Sovereign Box (" + s.systemSovereignBoxes + ")", SystemQuestClientController.HOLO_VIOLET, s.systemSovereignBoxes > 0, () -> {
 						playChime(client, 1.48F);
 						JsonObject p = new JsonObject();
 						p.addProperty("tier", "sovereign");
 						sendAction("system_open_box", p);
-					});
-		} else if (hasAlert) {
-			// Scroll toggle button when Urgent/Penalty banner pushes Mystery Boxes down
-			drawInteractiveButton(c, x + w - 62.0F, 56.0F + h - 15.0F, 62.0F, 13.0F,
-					scrollRow == 0 ? "▼ Boxes" : "▲ Alert", SystemQuestClientController.HOLO_CYAN_ICE, true, () -> {
-						playClick(client, 1.10F);
-						SystemQuestClientController.setQuestScrollRow(
-								SystemQuestClientController.getQuestScrollRow() == 0 ? 1 : 0
-						);
 					});
 		}
 	}
@@ -1332,9 +1401,10 @@ public final class SystemHologramWorldRenderer {
 				&& s.dailyRun >= s.dailyRunGoal
 				&& s.dailyKills >= s.dailyKillsGoal
 				&& s.dailyMine >= s.dailyMineGoal;
-		SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter);
+		boolean bountyReady = s.bountyProg >= s.bountyGoal;
+		SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter, s.mainVariant);
 		boolean mainReady = s.mainProgA >= def.goalA() && (def.goalB() <= 0 || s.mainProgB >= def.goalB());
-		return dailyReady || mainReady || s.systemBlessedBoxes > 0 || s.systemSovereignBoxes > 0;
+		return dailyReady || bountyReady || mainReady || s.systemBlessedBoxes > 0 || s.systemSovereignBoxes > 0;
 	}
 
 	// =========================================================================

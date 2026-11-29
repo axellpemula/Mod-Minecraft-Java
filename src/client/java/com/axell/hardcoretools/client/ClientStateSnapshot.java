@@ -331,6 +331,15 @@ public class ClientStateSnapshot {
 	public List<ShadowSoldierItem> shadowArmy = new ArrayList<>();
 	public Set<Integer> activeShadowEntityIds = new HashSet<>();
 	public List<AriseSoulItem> ariseSouls = new ArrayList<>();
+	public String dailyTitle = "Preparation to Become Strong";
+	public int dailyTier = 0;
+	public int dailyFreeRerolls = 1;
+	public String dailyLabelA = "Traverse Distance";
+	public String dailyUnitA = "m";
+	public String dailyLabelB = "Slay Hostile Monsters";
+	public String dailyUnitB = "";
+	public String dailyLabelC = "Excavate Mineral Ores";
+	public String dailyUnitC = "";
 	public int dailyRun = 0;
 	public int dailyRunGoal = 300;
 	public int dailyKills = 0;
@@ -340,8 +349,19 @@ public class ClientStateSnapshot {
 	public boolean dailyClaimed = false;
 	public int dawnSecsLeft = 600;
 	public int mainChapter = 1;
+	public int mainVariant = 0;
 	public int mainProgA = 0;
 	public int mainProgB = 0;
+	public String bountyType = "BNT_UNDEAD";
+	public String bountyTitle = "Undead Purge";
+	public String bountyObj = "Undead Monsters Slain";
+	public String bountyUnit = "";
+	public int bountyRarity = 0;
+	public int bountyProg = 0;
+	public int bountyGoal = 10;
+	public long bountyGold = 135L;
+	public int bountySp = 1;
+	public int bountyExp = 105;
 	public String urgentQuestType = "";
 	public String urgentTargetLabel = "";
 	public int urgentProg = 0;
@@ -952,6 +972,15 @@ public class ClientStateSnapshot {
 			}
 		}
 
+		this.dailyTitle = str(s, "dailyTitle", this.dailyTitle);
+		this.dailyTier = Math.max(0, Math.min(2, numInt(s, "dailyTier", this.dailyTier)));
+		this.dailyFreeRerolls = Math.max(0, numInt(s, "dailyFreeRerolls", this.dailyFreeRerolls));
+		this.dailyLabelA = str(s, "dailyLabelA", this.dailyLabelA);
+		this.dailyUnitA = str(s, "dailyUnitA", this.dailyUnitA);
+		this.dailyLabelB = str(s, "dailyLabelB", this.dailyLabelB);
+		this.dailyUnitB = str(s, "dailyUnitB", this.dailyUnitB);
+		this.dailyLabelC = str(s, "dailyLabelC", this.dailyLabelC);
+		this.dailyUnitC = str(s, "dailyUnitC", this.dailyUnitC);
 		this.dailyRun = Math.max(0, numInt(s, "dailyRun", this.dailyRun));
 		this.dailyRunGoal = Math.max(1, numInt(s, "dailyRunGoal", this.dailyRunGoal));
 		this.dailyKills = Math.max(0, numInt(s, "dailyKills", this.dailyKills));
@@ -961,8 +990,26 @@ public class ClientStateSnapshot {
 		this.dailyClaimed = bool(s, "dailyClaimed", this.dailyClaimed);
 		this.dawnSecsLeft = Math.max(0, numInt(s, "dawnSecsLeft", this.dawnSecsLeft));
 		this.mainChapter = Math.max(1, numInt(s, "mainChapter", this.mainChapter));
+		this.mainVariant = Math.max(0, Math.min(2, numInt(s, "mainVariant", this.mainVariant)));
 		this.mainProgA = Math.max(0, numInt(s, "mainProgA", this.mainProgA));
 		this.mainProgB = Math.max(0, numInt(s, "mainProgB", this.mainProgB));
+
+		this.bountyType = str(s, "bountyType", this.bountyType);
+		this.bountyTitle = str(s, "bountyTitle", this.bountyTitle);
+		this.bountyObj = str(s, "bountyObj", this.bountyObj);
+		this.bountyUnit = str(s, "bountyUnit", this.bountyUnit);
+		this.bountyRarity = Math.max(0, Math.min(3, numInt(s, "bountyRarity", this.bountyRarity)));
+		this.bountyProg = Math.max(0, numInt(s, "bountyProg", this.bountyProg));
+		this.bountyGoal = Math.max(1, numInt(s, "bountyGoal", this.bountyGoal));
+		if (s.has("bountyGold") && !s.get("bountyGold").isJsonNull()) {
+			try {
+				this.bountyGold = Math.max(1L, s.get("bountyGold").getAsLong());
+			} catch (Exception ignored) {
+			}
+		}
+		this.bountySp = Math.max(1, numInt(s, "bountySp", this.bountySp));
+		this.bountyExp = Math.max(1, numInt(s, "bountyExp", this.bountyExp));
+
 		this.urgentQuestType = str(s, "urgentType", "");
 		this.urgentTargetLabel = str(s, "urgentTarget", "");
 		this.urgentProg = Math.max(0, numInt(s, "urgentProg", 0));

@@ -151,21 +151,36 @@ public class PlayerProfile {
 	public boolean shadowsSummoned = true;
 	public List<ShadowSoldierEntry> shadowArmy = new ArrayList<>();
 
-	// Daily Quest ("Preparation to Become Strong")
+	// Daily Quest (Dynamic Randomized 3-Slot Hunter Regimen)
 	public long dailyQuestDay = -1L;
+	public String dailyTitle = "Preparation to Become Strong";
+	public int dailyTier = 0; // 0 = Normal, 1 = Blessed (1.5x), 2 = Mythic (2.0x + Bonus Box)
+	public String dailyTypeA = "";
+	public String dailyTypeB = "";
+	public String dailyTypeC = "";
+	public String prevDailyCombo = "";
+	public int dailyFreeRerolls = 1;
 	public int dailyRunMeters = 0;
-	public int dailyRunGoal = 300;
+	public int dailyRunGoal = 250;
 	public int dailyMobKills = 0;
 	public int dailyMobGoal = 8;
 	public int dailyBlocksMined = 0;
 	public int dailyBlocksGoal = 20;
 	public boolean dailyClaimed = false;
 
-	// Main Scenario ("Path of the Sovereign")
+	// Main Scenario (Multi-Branch Randomized Path of the Sovereign)
 	public int mainChapter = 1;
+	public int mainVariant = -1;
 	public int mainProgressA = 0;
 	public int mainProgressB = 0;
 	public boolean mainClaimed = false;
+
+	// Rotating Random Hunter Bounty Contract
+	public String bountyType = "";
+	public int bountyRarity = 0; // 0 = Common, 1 = Rare, 2 = Epic, 3 = Mythic
+	public int bountyProg = 0;
+	public int bountyGoal = 10;
+	public String prevBountyType = "";
 
 	// Urgent / Sudden Quest & Optional Penalty Zone
 	public String urgentQuestType = ""; // "", "BOSS", "SURVIVE_LOW_HP", "HORDE"
@@ -270,15 +285,28 @@ public class PlayerProfile {
 		if (systemSovereignBoxes < 0) systemSovereignBoxes = 0;
 		if (systemTotalQuestsCleared < 0) systemTotalQuestsCleared = 0;
 		if (systemTotalMonstersSlain < 0) systemTotalMonstersSlain = 0;
+		if (dailyTitle == null || dailyTitle.isBlank()) dailyTitle = "Preparation to Become Strong";
+		if (dailyTier < 0 || dailyTier > 2) dailyTier = 0;
+		if (dailyTypeA == null) dailyTypeA = "";
+		if (dailyTypeB == null) dailyTypeB = "";
+		if (dailyTypeC == null) dailyTypeC = "";
+		if (prevDailyCombo == null) prevDailyCombo = "";
+		if (dailyFreeRerolls < 0 || dailyFreeRerolls > 5) dailyFreeRerolls = 1;
 		if (dailyRunMeters < 0) dailyRunMeters = 0;
-		if (dailyRunGoal < 50) dailyRunGoal = 300;
+		if (dailyRunGoal < 1) dailyRunGoal = 1;
 		if (dailyMobKills < 0) dailyMobKills = 0;
-		if (dailyMobGoal < 1) dailyMobGoal = 8;
+		if (dailyMobGoal < 1) dailyMobGoal = 1;
 		if (dailyBlocksMined < 0) dailyBlocksMined = 0;
-		if (dailyBlocksGoal < 1) dailyBlocksGoal = 20;
+		if (dailyBlocksGoal < 1) dailyBlocksGoal = 1;
 		if (mainChapter < 1) mainChapter = 1;
+		if (mainVariant < -1 || mainVariant > 2) mainVariant = -1;
 		if (mainProgressA < 0) mainProgressA = 0;
 		if (mainProgressB < 0) mainProgressB = 0;
+		if (bountyType == null) bountyType = "";
+		if (bountyRarity < 0 || bountyRarity > 3) bountyRarity = 0;
+		if (bountyProg < 0) bountyProg = 0;
+		if (bountyGoal < 1) bountyGoal = 1;
+		if (prevBountyType == null) prevBountyType = "";
 		if (urgentQuestType == null) urgentQuestType = "";
 		if (urgentTargetLabel == null) urgentTargetLabel = "";
 		if (urgentProgress < 0) urgentProgress = 0;
