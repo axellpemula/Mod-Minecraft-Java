@@ -2797,7 +2797,15 @@ public class HardcoreDashboardScreen extends Screen {
 		if (radius <= 0.8F || baseAlpha <= 0) {
 			return;
 		}
-		GuiVectorRenderer.drawFeatheredRing(ctx, true, cx, cy, radius, coreHalfW, featherW, 64, color);
+		int softColor = withAlpha(color, Math.max(1, (int) (baseAlpha * 0.42F)));
+		int zeroColor = withAlpha(color, 0);
+		float rInnerEdge = Math.max(0.2F, radius - coreHalfW - featherW);
+		float rOuterEdge = radius + coreHalfW + featherW;
+		float rCoreIn = Math.max(0.2F, radius - coreHalfW);
+		float rCoreOut = radius + coreHalfW;
+		GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, rInnerEdge, radius, 64, zeroColor, softColor);
+		GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, radius, rOuterEdge, 64, softColor, zeroColor);
+		GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, rCoreIn, rCoreOut, 64, color, color);
 	}
 
 	private static int lerpColorRgb(int c1, int c2, float t, int alpha) {
@@ -2850,9 +2858,10 @@ public class HardcoreDashboardScreen extends Screen {
 	private int renderUncraftTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		var mc = MinecraftClient.getInstance();
 		var clientPlayer = mc.player;
-		List<UncraftFeature.UncraftCandidate> candidates = (clientPlayer == null)
+		var clientWorld = mc.world;
+		List<UncraftFeature.UncraftCandidate> candidates = (clientPlayer == null || clientWorld == null)
 				? List.of()
-				: UncraftFeature.collectUncraftableSlots(clientPlayer.getInventory());
+				: UncraftFeature.collectUncraftableSlots(clientWorld, clientPlayer.getInventory());
 
 		UncraftFeature.UncraftCandidate active = null;
 		for (UncraftFeature.UncraftCandidate c : candidates) {
@@ -2869,9 +2878,9 @@ public class HardcoreDashboardScreen extends Screen {
 		int maxBatches = active == null ? 1 : Math.max(1, active.maxBatches());
 		s.uncraftBatches = Math.max(1, Math.min(maxBatches, s.uncraftBatches));
 
-		UncraftFeature.UncraftPlan plan = (active == null || clientPlayer == null)
+		UncraftFeature.UncraftPlan plan = (active == null || clientPlayer == null || clientWorld == null)
 				? new UncraftFeature.UncraftPlan(false, "No craftable or enchanted items found in your inventory.", 0, 0, List.of(), List.of(), false)
-				: UncraftFeature.buildPlan(clientPlayer.getInventory(), active.slot(), s.uncraftBatches, s.uncraftSplitBooks);
+				: UncraftFeature.buildPlan(clientWorld, clientPlayer.getInventory(), active.slot(), s.uncraftBatches, s.uncraftSplitBooks);
 
 		// 1. Top Deconstruction & Enchanted Book Preview Card
 		List<ItemStack> allOutputs = plan.allOutputs();

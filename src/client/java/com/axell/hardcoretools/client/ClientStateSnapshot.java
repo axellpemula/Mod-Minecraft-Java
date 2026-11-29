@@ -17,9 +17,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
 
 public class ClientStateSnapshot {
 	private static final Gson GSON = new Gson();
@@ -198,7 +201,7 @@ public class ClientStateSnapshot {
 		this.aimbotEnabled = false;
 		this.aimSilentEnabled = false;
 		this.timeStopActive = false;
-		UncraftFeature.clearClientRecipeCache();
+		UncraftFeature.updateClientRecipeCache(null);
 	}
 
 	// Toast banner
@@ -589,7 +592,32 @@ public class ClientStateSnapshot {
 			}
 
 			if (r.has("uncraftRecipes") && r.get("uncraftRecipes").isJsonObject()) {
-				UncraftFeature.updateClientRecipeCache(r.getAsJsonObject("uncraftRecipes"));
+				JsonObject uro = r.getAsJsonObject("uncraftRecipes");
+				Map<Item, UncraftFeature.RecipeBreakdown> parsed = new LinkedHashMap<>();
+				for (String itemKey : uro.keySet()) {
+					Identifier itemId = Identifier.tryParse(itemKey);
+					if (itemId == null || !Registries.ITEM.containsId(itemId)) continue;
+					Item targetIt = Registries.ITEM.get(itemId);
+					if (!uro.get(itemKey).isJsonObject()) continue;
+					JsonObject rbo = uro.getAsJsonObject(itemKey);
+					int outCnt = Math.max(1, numInt(rbo, "out", 1));
+					List<ItemStack> ings = new ArrayList<>();
+					if (rbo.has("ing") && rbo.get("ing").isJsonArray()) {
+						for (JsonElement ie : rbo.getAsJsonArray("ing")) {
+							if (!ie.isJsonObject()) continue;
+							JsonObject io = ie.getAsJsonObject();
+							Identifier ingId = Identifier.tryParse(str(io, "id", ""));
+							int cnt = Math.max(1, numInt(io, "count", 1));
+							if (ingId != null && Registries.ITEM.containsId(ingId)) {
+								ings.add(new ItemStack(Registries.ITEM.get(ingId), cnt));
+							}
+						}
+					}
+					if (!ings.isEmpty()) {
+						parsed.put(targetIt, new UncraftFeature.RecipeBreakdown(outCnt, ings));
+					}
+				}
+				UncraftFeature.updateClientRecipeCache(parsed);
 			}
 		} catch (Exception ignored) {
 		}
