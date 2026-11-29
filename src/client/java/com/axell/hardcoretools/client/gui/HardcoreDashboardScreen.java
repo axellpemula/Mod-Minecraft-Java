@@ -3708,7 +3708,7 @@ public class HardcoreDashboardScreen extends Screen {
 		ctx.drawTextWithShadow(this.textRenderer,
 				s.systemAwakened
 						? ("Title: « " + rankTitle + " »  ·  Gold: " + s.systemCoins + " G  ·  SP: " + s.systemStatPoints)
-						: "Unawakened — Open the Hologram Window [" + sysKey + "] to become a [Player]!",
+						: "Dormant — Will suddenly manifest in 3D during gameplay (or near-death)!",
 				tx, y + 21, SystemQuestClientController.HOLO_TEXT_WHITE);
 		ctx.drawTextWithShadow(this.textRenderer,
 				"STR " + s.statStr + " · VIT " + s.statVit + " · AGI " + s.statAgi + " · LUK " + s.statLuk

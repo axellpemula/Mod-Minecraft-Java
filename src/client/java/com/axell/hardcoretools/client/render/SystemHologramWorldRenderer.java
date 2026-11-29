@@ -534,6 +534,11 @@ public final class SystemHologramWorldRenderer {
 		drawInteractiveButton(c, acceptX, btnY, btnW, btnH, "[ ACCEPT ]", SystemQuestClientController.HOLO_CYAN_NEON, true, () -> {
 			playChime(client, 1.45F);
 			sendAction("system_awaken", new JsonObject());
+			if (client.currentScreen != null) {
+				client.currentScreen.close();
+			} else {
+				SystemQuestClientController.notifyWindowClosed();
+			}
 		});
 		drawInteractiveButton(c, closeX, btnY, btnW, btnH, "[ LATER ]", SystemQuestClientController.HOLO_TEXT_MUTED, true, () -> {
 			playClick(client, 0.85F);

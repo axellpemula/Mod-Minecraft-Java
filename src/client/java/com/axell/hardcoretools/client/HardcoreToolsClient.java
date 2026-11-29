@@ -226,6 +226,12 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				if (client.currentScreen instanceof SystemQuestScreen) {
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
 					client.setScreen(null);
+				} else if (!ClientStateSnapshot.INSTANCE.systemAwakened) {
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.76F));
+					client.inGameHud.setOverlayMessage(
+							Text.literal("« ... » Belum ada System yang bangkit.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC),
+							false
+					);
 				} else if (client.currentScreen == null || client.currentScreen instanceof HardcoreDashboardScreen) {
 					if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
 						ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("refresh", "{}"));

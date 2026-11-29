@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
+import com.axell.hardcoretools.client.gui.SystemQuestScreen;
 import com.axell.hardcoretools.client.mixin.CameraAccessor;
 import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.google.gson.JsonObject;
@@ -71,6 +72,8 @@ public final class SystemQuestClientController {
 	private static int storeScrollRow = 0;
 	private static float orbitYaw = 0.0F;
 	private static float orbitPitch = 0.0F;
+	private static boolean pendingSuddenAwakening = false;
+	private static int suddenAwakeningGraceTicks = 0;
 
 	private SystemQuestClientController() {
 	}
@@ -86,6 +89,8 @@ public final class SystemQuestClientController {
 		storeScrollRow = 0;
 		orbitYaw = 0.0F;
 		orbitPitch = 0.0F;
+		pendingSuddenAwakening = false;
+		suddenAwakeningGraceTicks = 0;
 	}
 
 	public static void notifyWindowOpened(MinecraftClient client) {
@@ -240,6 +245,13 @@ public final class SystemQuestClientController {
 		if (event == null || event.isBlank()) {
 			return;
 		}
+		if ("awaken_prompt".equals(event)) {
+			if (!ClientStateSnapshot.INSTANCE.systemAwakened) {
+				pendingSuddenAwakening = true;
+				suddenAwakeningGraceTicks = 6;
+			}
+			return;
+		}
 		String header = sys.has("header") ? sys.get("header").getAsString() : "[ ! ] SYSTEM";
 		String title = sys.has("title") ? sys.get("title").getAsString() : "";
 		String subtitle = sys.has("subtitle") ? sys.get("subtitle").getAsString() : "";
@@ -273,6 +285,31 @@ public final class SystemQuestClientController {
 			activeBanner = BANNER_QUEUE.pollFirst();
 			activeBannerStartMs = now;
 			playBannerOpenChime(client, activeBanner.eventKind());
+		}
+
+		// Sudden Automatic 3D System Awakening Manifestation!
+		if (pendingSuddenAwakening && client != null && client.player != null) {
+			if (ClientStateSnapshot.INSTANCE.systemAwakened) {
+				pendingSuddenAwakening = false;
+			} else if (client.currentScreen == null && !ReturnByDeathClientController.isActive()) {
+				if (suddenAwakeningGraceTicks > 0) {
+					suddenAwakeningGraceTicks--;
+				} else {
+					pendingSuddenAwakening = false;
+					SoundEvent beaconEv = Registries.SOUND_EVENT.get(Identifier.ofVanilla("block.beacon.activate"));
+					SoundEvent chimeEv = Registries.SOUND_EVENT.get(Identifier.ofVanilla("block.amethyst_block.chime"));
+					if (beaconEv != null) {
+						client.getSoundManager().play(PositionedSoundInstance.ui(beaconEv, 1.42F, 0.75F));
+					}
+					if (chimeEv != null) {
+						client.getSoundManager().play(PositionedSoundInstance.ui(chimeEv, 1.28F, 0.95F));
+					}
+					client.setScreen(new SystemQuestScreen());
+				}
+			} else {
+				// Wait patiently until the player finishes closing their inventory/chest/pause menu
+				suddenAwakeningGraceTicks = 12;
+			}
 		}
 	}
 

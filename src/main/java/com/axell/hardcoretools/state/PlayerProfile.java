@@ -102,6 +102,7 @@ public class PlayerProfile {
 
 	// Hunter System Quest ("THE SYSTEM" — Solo Leveling / Manhwa Progression)
 	public boolean systemAwakened = false;
+	public int systemAwakenCountdownSecs = -1;
 	public boolean systemEnabled = false;
 	public boolean systemPenaltyEnabled = true;
 	public boolean systemPinHud = true;

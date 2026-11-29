@@ -179,7 +179,14 @@ public final class SystemQuestFeature {
 	public static void onPlayerJoin(MinecraftServer server, ServerPlayerEntity player) {
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 		applyHunterAttributes(player, profile);
-		if (profile.systemAwakened && profile.systemEnabled) {
+		if (!profile.systemAwakened) {
+			if (profile.systemAwakenCountdownSecs <= 0) {
+				// Unpredictable random delay (18s .. 65s) before the System suddenly manifests on its own!
+				profile.systemAwakenCountdownSecs = 18 + player.getEntityWorld().random.nextInt(48);
+				HardcoreStateManager.save(server);
+			}
+			sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
+		} else if (profile.systemEnabled) {
 			ensureDailyInitialized(server, player, profile, false);
 			sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 		}
@@ -290,7 +297,23 @@ public final class SystemQuestFeature {
 		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
 			if (player.isSpectator()) continue;
 			PlayerProfile profile = HardcoreStateManager.getProfile(player);
-			if (!profile.systemAwakened || !profile.systemEnabled) {
+			if (!profile.systemAwakened) {
+				if (!player.isAlive()) continue;
+				if (profile.systemAwakenCountdownSecs <= 0) {
+					profile.systemAwakenCountdownSecs = 18 + player.getEntityWorld().random.nextInt(48);
+					dirtySave = true;
+				} else {
+					profile.systemAwakenCountdownSecs--;
+					dirtySave = true;
+					if (profile.systemAwakenCountdownSecs <= 0) {
+						// Re-arm a random follow-up interval (45s..99s) in case the player clicks [LATER] / ESC
+						profile.systemAwakenCountdownSecs = 45 + player.getEntityWorld().random.nextInt(55);
+						triggerSuddenAwakeningPrompt(player, profile);
+					}
+				}
+				continue;
+			}
+			if (!profile.systemEnabled) {
 				continue;
 			}
 
@@ -714,7 +737,24 @@ public final class SystemQuestFeature {
 			return amount;
 		}
 		PlayerProfile profile = HardcoreStateManager.getProfile(victim);
-		if (!profile.systemAwakened || !profile.systemEnabled) {
+		if (!profile.systemAwakened) {
+			// True Manhwa Near-Death Awakening ("0.02 seconds before your heart stops..."):
+			// If an unawakened player is struck down below 45% HP, instantly manifest the System!
+			if (!victim.isCreative() && !victim.isSpectator()
+					&& (victim.getHealth() - amount) <= Math.max(4.0F, victim.getMaxHealth() * 0.45F)) {
+				float clamped = Math.min(amount, Math.max(0.0F, victim.getHealth() - 3.0F));
+				victim.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 80, 3, false, false, true));
+				profile.systemAwakenCountdownSecs = 60 + victim.getEntityWorld().random.nextInt(45);
+				MinecraftServer server = victim.getEntityWorld().getServer();
+				if (server != null) {
+					HardcoreStateManager.save(server);
+				}
+				triggerSuddenAwakeningPrompt(victim, profile);
+				return clamped;
+			}
+			return amount;
+		}
+		if (!profile.systemEnabled) {
 			return amount;
 		}
 
@@ -753,19 +793,21 @@ public final class SystemQuestFeature {
 			case "system_awaken" -> {
 				if (!profile.systemAwakened) {
 					profile.systemAwakened = true;
+					profile.systemAwakenCountdownSecs = 0;
 					profile.systemEnabled = true;
 					profile.systemCoins = Math.max(profile.systemCoins, 150L);
 					profile.systemStatPoints += 5;
 					profile.systemBlessedBoxes += 1;
 					ensureDailyInitialized(server, player, profile, true);
 					applyHunterAttributes(player, profile);
+					grantFullStatusRecovery(player);
 					HardcoreStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
 							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.9F, 1.15F);
 					sendLiveUpdate(player, profile, "awaken",
 							"[ ! ] SYSTEM AWAKENED",
 							"Welcome, [Player] " + player.getName().getString(),
-							"Starter Gift: +5 Stat Points, 150G & 1× Blessed Box",
+							"Press [J] anytime to view Status, Quests & System Store!",
 							ACCENT_CYAN);
 				} else {
 					profile.systemEnabled = true;
@@ -1096,6 +1138,16 @@ public final class SystemQuestFeature {
 		profile.dailyBlocksMined = 0;
 		profile.dailyBlocksGoal = 20 + rank * 5;
 		profile.dailyClaimed = false;
+	}
+
+	private static void triggerSuddenAwakeningPrompt(ServerPlayerEntity player, PlayerProfile profile) {
+		playServerSound(player.getEntityWorld(), player, "block.end_portal_frame.fill", 0.85F, 1.28F);
+		playServerSound(player.getEntityWorld(), player, "block.note_block.chime", 0.95F, 1.32F);
+		sendLiveUpdate(player, profile, "awaken_prompt",
+				"[ ! ] NOTIFICATION",
+				"Secret Quest: « Courage of the Weak »",
+				"You have acquired the qualifications to become a [Player].",
+				ACCENT_CYAN);
 	}
 
 	private static void notifyDailyReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
