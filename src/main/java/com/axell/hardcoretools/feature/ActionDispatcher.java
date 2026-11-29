@@ -803,10 +803,17 @@ public final class ActionDispatcher {
 			case "wheel_toggle_equip" -> toast = AdaptationFeature.toggleEquipFromDashboard(player);
 			case "wheel_claim_item" -> toast = AdaptationFeature.claimWheelItem(player);
 			case "wheel_set_mode" -> {
+				int prevMode = profile.adaptationMode;
 				profile.adaptationMode = getInt(obj, "value", profile.adaptationMode);
 				profile.sanitize();
+				if (prevMode == AdaptationFeature.MODE_DEFENSE && profile.adaptationMode != AdaptationFeature.MODE_DEFENSE
+						&& !player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.ABSORPTION)
+						&& player.getAbsorptionAmount() <= 6.0F) {
+					player.setAbsorptionAmount(0.0F);
+				}
+				profile.totalWheelSteps += 1;
 				HardcoreStateManager.save(server);
-				AdaptationFeature.broadcastPlayerWheelState(player, AdaptationFeature.ANIM_STEP_45);
+				AdaptationFeature.broadcastPlayerWheelState(player, AdaptationFeature.ANIM_STEP);
 				String modeName = switch (profile.adaptationMode) {
 					case AdaptationFeature.MODE_DEFENSE -> "Defense";
 					case AdaptationFeature.MODE_ATTACK -> "Attack";

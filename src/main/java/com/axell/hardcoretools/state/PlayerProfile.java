@@ -68,8 +68,10 @@ public class PlayerProfile {
 		public int turns = 0;
 		public int needed = 4;
 		public int tierIndex = 3; // 0..7 (Simple..Fundamental)
+		public double points = 0.0; // Pending points toward next turn (need = 55 * needed)
 		public int evoTurns = 0;
 		public int evoNeeded = 4;
+		public double evoPoints = 0.0; // Pending points toward next Tier II Evolution turn
 		public boolean adapted = false;
 		public boolean evolved = false;
 		public boolean locked = false;
@@ -79,7 +81,10 @@ public class PlayerProfile {
 	public static class AttackAdaptEntry {
 		public String key = "";
 		public String label = "";
-		public int hits = 0; // 1..8 -> up to 80% armor & Resistance pierce
+		public int turns = 0; // Completed attack spins (0..needed)
+		public int needed = 4; // Target turns (1..8 based on target power)
+		public int subHits = 0; // 0..3 hits toward next attack spin (4 hits = +1 turn)
+		public int hits = 0; // Legacy/total field kept for backward save compatibility
 		public boolean locked = false;
 		public long updatedAt = 0L;
 	}
@@ -90,6 +95,7 @@ public class PlayerProfile {
 	public boolean wheelKeepOnDeath = true;
 	public boolean wheelUndyingEnabled = true;
 	public int totalWheelSteps = 0;
+	public boolean wheelSeenFirstSpin = false;
 	public transient long wheelUndyingReadyTick = 0L;
 	public List<AdaptationEntry> adaptations = new ArrayList<>();
 	public List<AttackAdaptEntry> attackAdaptations = new ArrayList<>();
@@ -113,23 +119,36 @@ public class PlayerProfile {
 			if (a.needed > 8) a.needed = 8;
 			if (a.tierIndex < 0) a.tierIndex = 0;
 			if (a.tierIndex > 7) a.tierIndex = 7;
+			if (Double.isNaN(a.points) || a.points < 0.0) a.points = 0.0;
+			if (Double.isNaN(a.evoPoints) || a.evoPoints < 0.0) a.evoPoints = 0.0;
 			if (a.evoNeeded < 2) a.evoNeeded = Math.max(2, a.needed);
 			if (a.turns < 0) a.turns = 0;
 			if (a.turns >= a.needed) {
 				a.turns = a.needed;
+				a.points = 0.0;
 				a.adapted = true;
 			}
 			if (a.evoTurns < 0) a.evoTurns = 0;
 			if (a.evoTurns >= a.evoNeeded) {
 				a.evoTurns = a.evoNeeded;
+				a.evoPoints = 0.0;
 				a.evolved = true;
 			}
 		}
 		if (attackAdaptations == null) attackAdaptations = new ArrayList<>();
 		attackAdaptations.removeIf(a -> a == null || a.key == null || a.key.isBlank());
 		for (AttackAdaptEntry a : attackAdaptations) {
+			if (a.needed < 1) a.needed = 1;
+			if (a.needed > 8) a.needed = 8;
+			if (a.turns < 0) a.turns = 0;
+			if (a.turns > a.needed) a.turns = a.needed;
+			if (a.subHits < 0) a.subHits = 0;
+			if (a.subHits > 3) a.subHits = 3;
 			if (a.hits < 0) a.hits = 0;
 			if (a.hits > 8) a.hits = 8;
+			if (a.turns == 0 && a.hits > 0) {
+				a.turns = Math.min(a.needed, (a.hits + 1) / 2);
+			}
 		}
 		if (panicHpThreshold < 2) panicHpThreshold = 2;
 		if (panicHpThreshold > 18) panicHpThreshold = 18;

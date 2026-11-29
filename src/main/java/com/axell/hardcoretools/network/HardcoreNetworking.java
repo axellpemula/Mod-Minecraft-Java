@@ -539,15 +539,21 @@ public final class HardcoreNetworking {
 			ao.addProperty("label", ae.label);
 			ao.addProperty("turns", ae.turns);
 			ao.addProperty("needed", ae.needed);
+			ao.addProperty("points", Math.round(ae.points * 10.0) / 10.0);
+			ao.addProperty("needPoints", AdaptationFeature.pointsNeededForTurn(ae.needed));
 			ao.addProperty("tierIndex", ae.tierIndex);
 			String tierName = (ae.tierIndex >= 0 && ae.tierIndex < AdaptationFeature.TIER_NAMES.length)
 					? AdaptationFeature.TIER_NAMES[ae.tierIndex] : "Advanced";
 			ao.addProperty("tierName", tierName);
 			ao.addProperty("evoTurns", ae.evoTurns);
 			ao.addProperty("evoNeeded", ae.evoNeeded);
+			ao.addProperty("evoPoints", Math.round(ae.evoPoints * 10.0) / 10.0);
+			ao.addProperty("needEvoPoints", AdaptationFeature.pointsNeededForTurn(ae.evoNeeded));
 			ao.addProperty("adapted", ae.adapted);
 			ao.addProperty("evolved", ae.evolved);
 			ao.addProperty("locked", ae.locked);
+			ao.addProperty("active", AdaptationFeature.isEntryActivelyAnalysing(player.getUuid(), ae.key));
+			ao.addProperty("spinning", AdaptationFeature.isEntrySpinning(player.getUuid(), ae.key));
 			adaptArr.add(ao);
 		}
 		root.add("adaptations", adaptArr);
@@ -557,6 +563,9 @@ public final class HardcoreNetworking {
 			JsonObject ko = new JsonObject();
 			ko.addProperty("key", atk.key);
 			ko.addProperty("label", atk.label);
+			ko.addProperty("turns", atk.turns);
+			ko.addProperty("needed", atk.needed);
+			ko.addProperty("subHits", atk.subHits);
 			ko.addProperty("hits", atk.hits);
 			ko.addProperty("locked", atk.locked);
 			atkAdaptArr.add(ko);

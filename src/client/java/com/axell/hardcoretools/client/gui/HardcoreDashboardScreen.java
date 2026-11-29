@@ -3427,9 +3427,9 @@ public class HardcoreDashboardScreen extends Screen {
 		y += 23;
 
 		String modeDesc = switch (s.adaptationMode) {
-			case AdaptationFeature.MODE_DEFENSE -> "Defense: Faster defensive wheel spins, +10% passive mitigation & rapid Tier II Evolution.";
-			case AdaptationFeature.MODE_ATTACK -> "Attack: Rapidly stacks up to 88% Armor & Resistance Pierce + adaptive strike bonus.";
-			default -> "Balance: Harmonious defensive adaptation, Tier II Evolution & up to 80% Armor Pierce.";
+			case AdaptationFeature.MODE_DEFENSE -> "Defense: -40% DMG, 0 Knockback, +3 Golden Hearts & 0.75x Adapt Rate.";
+			case AdaptationFeature.MODE_ATTACK -> "Attack: +30% Melee DMG, Speed I, rapid Armor Pierce & 75% Heal-Cut.";
+			default -> "Balance: Fastest 1.0x Adapt Rate, Tier II Evolution & Armor Pierce.";
 		};
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(modeDesc, w - 4), x + 2, y, CrimsonTheme.TEXT_MUTED);
 		y += 13;
@@ -3577,20 +3577,30 @@ public class HardcoreDashboardScreen extends Screen {
 			sendAction("wheel_forget_entry", o);
 		});
 
-		// Progress bar & status text
+		// Progress bar & status text (combines completed spins + live pending points toward next spin!)
+		float subTurn = (float) Math.min(1.0, item.points / Math.max(1.0, item.needPoints));
+		float subEvo = (float) Math.min(1.0, item.evoPoints / Math.max(1.0, item.needEvoPoints));
 		float ratio = item.evolved
 				? 1.0F
 				: (item.adapted
-						? Math.min(1.0F, (float) item.evoTurns / Math.max(1, item.evoNeeded))
-						: Math.min(1.0F, (float) item.turns / Math.max(1, item.needed)));
+						? Math.min(1.0F, (item.evoTurns + subEvo) / Math.max(1, item.evoNeeded))
+						: Math.min(1.0F, (item.turns + subTurn) / Math.max(1, item.needed)));
 		String stateText;
 		if (item.evolved) {
 			stateText = "★ EVOLVED II · 100% Nullify + Counter";
 		} else if (item.adapted) {
-			stateText = "ADAPTED (100% Nullify) · Evo " + item.evoTurns + "/" + item.evoNeeded;
+			int ePts = (int) Math.round(item.evoPoints);
+			int eNeed = (int) Math.round(item.needEvoPoints);
+			stateText = "ADAPTED (0 DMG / 0 KB) · Evo " + item.evoTurns + "/" + item.evoNeeded
+					+ (ePts > 0 ? (" (" + ePts + "/" + eNeed + ")") : "");
 		} else {
-			int mitPct = Math.round(((float) item.turns / Math.max(1, item.needed)) * 85.0F);
-			stateText = "Analysing " + item.turns + "/" + item.needed + " Spins (-" + mitPct + "% DMG)";
+			int mitPct = Math.round(((float) item.turns / Math.max(1, item.needed)) * 100.0F);
+			int curPts = (int) Math.round(item.points);
+			int reqPts = (int) Math.round(item.needPoints);
+			String tagState = item.spinning ? "☼ Spinning" : (item.active ? "Analysing" : "Paused");
+			stateText = tagState + " " + item.turns + "/" + item.needed
+					+ " (" + curPts + "/" + reqPts + "pt)"
+					+ (mitPct > 0 ? (" · -" + mitPct + "% DMG") : "");
 		}
 
 		int barX = x + 6;
@@ -3654,9 +3664,10 @@ public class HardcoreDashboardScreen extends Screen {
 			sendAction("wheel_forget_entry", o);
 		});
 
-		float ratio = Math.min(1.0F, atk.hits / 8.0F);
-		int maxPct = (s.adaptationMode == AdaptationFeature.MODE_ATTACK) ? 88 : 80;
-		int curPct = Math.round(ratio * maxPct);
+		int needed = Math.max(1, atk.needed);
+		float ratio = Math.min(1.0F, (atk.turns + (atk.subHits / 4.0F)) / needed);
+		int bonusPct = Math.round(Math.min(1.0F, (float) atk.turns / needed) * 30.0F);
+		int woundPct = Math.round(Math.min(1.0F, (float) atk.turns / needed) * 75.0F);
 		int barX = x + 6;
 		int barY = y + 21;
 		int barW = Math.max(40, Math.min(96, w / 3));
@@ -3664,9 +3675,11 @@ public class HardcoreDashboardScreen extends Screen {
 		if (ratio > 0.01F) {
 			CrimsonTheme.drawRoundedRect(ctx, barX, barY, Math.max(4.0F, barW * ratio), 4.5F, 2.0F, accent);
 		}
-		String pierceLabel = "Stacks " + atk.hits + "/8 · Pierces " + curPct + "% Armor & Resistance";
+		String pierceLabel = (atk.turns >= needed)
+				? ("ADAPTED " + atk.turns + "/" + needed + " · +30% DMG, Full Pierce & 75% Heal-Cut")
+				: ("Spins " + atk.turns + "/" + needed + " (" + atk.subHits + "/4 hits) · +" + bonusPct + "% DMG & -" + woundPct + "% Heal");
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(pierceLabel, w - barW - 18),
-				barX + barW + 6, y + 19, CrimsonTheme.TEXT_SECONDARY);
+				barX + barW + 6, y + 19, (atk.turns >= needed) ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY);
 
 		return y + rowH + 4;
 	}

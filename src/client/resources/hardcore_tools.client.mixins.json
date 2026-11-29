@@ -5,6 +5,7 @@
 	"client": [
 		"CameraAccessor",
 		"CameraMixin",
+		"ClientFireRenderMixin",
 		"ClientWorldPropertiesAccessor",
 		"GameRendererMixin",
 		"HandledScreenMixin",

@@ -2,7 +2,6 @@ package com.axell.hardcoretools.client.render;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
 import com.axell.hardcoretools.client.WheelClientController;
-import com.axell.hardcoretools.feature.AdaptationFeature;
 
 import net.minecraft.client.model.Dilation;
 import net.minecraft.client.model.ModelData;
@@ -21,28 +20,50 @@ import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.ColorHelper;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 
 /**
- * 3D Overhead Dharma Wheel Renderer built from the exact 8-spoke geometry of
- * {@code wheel_of_adaptation.geo.json} (32x16 UV).
- * Cleanly spins & emits fullbright golden divine radiance on adaptation/nullify
- * with zero noisy particle clutter.
+ * Authentic 3D Overhead Dharma Wheel Renderer faithfully implementing
+ * {@code xvoid_wheel.render_controllers.json} + {@code wheel_of_adaptation.geo.json} +
+ * {@code wheel_of_adaptation_glow.geo.json}:
+ * <ul>
+ *   <li>Base / Emissive Wheel ({@code xvoid_wheel_lit}): switches from {@code wheel_of_adaptation.png}
+ *       to {@code wheel_of_adaptation_lit_0..7.png} at fullbright when {@code v.glow > 0.05}.</li>
+ *   <li>Additive Glow Shell ({@code xvoid_wheel_glow} / {@code entity_beam_additive}): uses
+ *       {@link RenderLayers#eyes(Identifier)} (true {@code ONE, ONE} additive blending) across all 8
+ *       {@code wheel_of_adaptation_glow_0..7.png} frames plus an outer golden corona shell at peak glow!</li>
+ * </ul>
  */
 public class WheelOfAdaptationFeatureRenderer extends FeatureRenderer<PlayerEntityRenderState, PlayerEntityModel> {
-	private static final Identifier WHEEL_TEX = Identifier.of(HardcoreToolsMod.MOD_ID, "textures/entity/wheel_of_adaptation.png");
-	private static final Identifier WHEEL_LIT_TEX = Identifier.of(HardcoreToolsMod.MOD_ID, "textures/entity/wheel_of_adaptation_lit.png");
-	private static final Identifier WHEEL_GLOW_TEX = Identifier.of(HardcoreToolsMod.MOD_ID, "textures/entity/wheel_of_adaptation_glow.png");
+	private static final Identifier WHEEL_BASE_TEX =
+			Identifier.of(HardcoreToolsMod.MOD_ID, "textures/entity/wheel_of_adaptation.png");
+
+	private static final Identifier[] WHEEL_LIT_TEX = new Identifier[8];
+	private static final Identifier[] WHEEL_GLOW_TEX = new Identifier[8];
+
+	static {
+		for (int i = 0; i < 8; i++) {
+			WHEEL_LIT_TEX[i] = Identifier.of(
+					HardcoreToolsMod.MOD_ID,
+					"textures/entity/wheel_of_adaptation_lit_" + i + ".png"
+			);
+			WHEEL_GLOW_TEX[i] = Identifier.of(
+					HardcoreToolsMod.MOD_ID,
+					"textures/entity/wheel_of_adaptation_glow_" + i + ".png"
+			);
+		}
+	}
 
 	private final ModelPart baseWheelModel;
-	private final ModelPart glowWheelModel;
+	private final ModelPart innerGlowModel;
+	private final ModelPart outerCoronaModel;
 
 	public WheelOfAdaptationFeatureRenderer(FeatureRendererContext<PlayerEntityRenderState, PlayerEntityModel> context) {
 		super(context);
 		this.baseWheelModel = createWheelModel(0.0F);
-		this.glowWheelModel = createWheelModel(0.18F);
+		this.innerGlowModel = createWheelModel(0.16F);
+		this.outerCoronaModel = createWheelModel(0.36F);
 	}
 
 	@Override
@@ -63,10 +84,10 @@ public class WheelOfAdaptationFeatureRenderer extends FeatureRenderer<PlayerEnti
 		}
 
 		matrices.push();
-		// Follow head base position (sneaking, swimming, gliding, doll look), floating 15 px above head pivot
+		// Track head base transform (sneak, swim, elytra, inventory doll), floating ~0.825 blocks above eyes
 		this.getContextModel().head.applyTransform(matrices);
 
-		float floatY = (-15.0F - pose.bobOffsetPx()) / 16.0F;
+		float floatY = (-15.0F - pose.liftPx()) / 16.0F;
 		matrices.translate(0.0F, floatY, 0.0F);
 
 		if (pose.pitchDeg() != 0.0F) {
@@ -78,38 +99,60 @@ public class WheelOfAdaptationFeatureRenderer extends FeatureRenderer<PlayerEnti
 		if (pose.yawDeg() != 0.0F) {
 			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(pose.yawDeg()));
 		}
+		if (pose.scaleBoost() != 1.0F) {
+			float s = pose.scaleBoost();
+			matrices.scale(s, s, s);
+		}
 
 		float glow = pose.glowIntensity();
-		int wheelLight = blendToFullbright(light, MathHelper.clamp(glow * 1.15F, 0.0F, 1.0F));
-		Identifier mainTex = (glow >= 0.22F) ? WHEEL_LIT_TEX : WHEEL_TEX;
+		int stage = MathHelper.clamp((int) Math.floor(glow * 8.0F), 0, 7);
 
-		queue.submitModelPart(
-				this.baseWheelModel,
-				matrices,
-				RenderLayers.entityCutoutNoCull(mainTex),
-				wheelLight,
-				OverlayTexture.DEFAULT_UV,
-				null
-		);
-
-		// Minimalist, radiant emissive glow directly on the 3D Wheel shell when spinning / adapting / nullifying
-		if (glow > 0.04F) {
-			int alpha = MathHelper.clamp(Math.round(glow * 228.0F), 8, 238);
-			int glowColor = switch (pose.mode()) {
-				case AdaptationFeature.MODE_DEFENSE -> ColorHelper.getArgb(alpha, 255, 232, 148);
-				case AdaptationFeature.MODE_ATTACK -> ColorHelper.getArgb(alpha, 255, 206, 120);
-				default -> ColorHelper.getArgb(alpha, 255, 226, 128);
-			};
+		// 1. xvoid_wheel_lit: unlit wheel_of_adaptation.png at rest; progressive fullbright lit_0..lit_7 when glowing!
+		if (glow > 0.05F) {
+			int emissiveLight = blendToFullbright(light, MathHelper.clamp(0.45F + glow * 0.75F, 0.0F, 1.0F));
 			queue.submitModelPart(
-					this.glowWheelModel,
+					this.baseWheelModel,
 					matrices,
-					RenderLayers.entityTranslucentEmissive(WHEEL_GLOW_TEX),
-					LightmapTextureManager.MAX_LIGHT_COORDINATE,
+					RenderLayers.entityCutoutNoCull(WHEEL_LIT_TEX[stage]),
+					emissiveLight,
 					OverlayTexture.DEFAULT_UV,
-					null,
-					glowColor,
 					null
 			);
+		} else {
+			queue.submitModelPart(
+					this.baseWheelModel,
+					matrices,
+					RenderLayers.entityCutoutNoCull(WHEEL_BASE_TEX),
+					light,
+					OverlayTexture.DEFAULT_UV,
+					null
+			);
+		}
+
+		// 2. xvoid_wheel_glow: true ADDITIVE (ONE, ONE) golden halo via RenderLayers.eyes(glow_1..7)!
+		if (glow > 0.08F) {
+			int glowStage = Math.max(1, stage);
+			queue.submitModelPart(
+					this.innerGlowModel,
+					matrices,
+					RenderLayers.eyes(WHEEL_GLOW_TEX[glowStage]),
+					LightmapTextureManager.MAX_LIGHT_COORDINATE,
+					OverlayTexture.DEFAULT_UV,
+					null
+			);
+
+			// 3. Outer golden corona bloom during strong spins, full adaptation lock-in, and nullify flashes
+			if (glow >= 0.42F) {
+				int outerStage = MathHelper.clamp(glowStage - 2, 1, 7);
+				queue.submitModelPart(
+						this.outerCoronaModel,
+						matrices,
+						RenderLayers.eyes(WHEEL_GLOW_TEX[outerStage]),
+						LightmapTextureManager.MAX_LIGHT_COORDINATE,
+						OverlayTexture.DEFAULT_UV,
+						null
+				);
+			}
 		}
 
 		matrices.pop();

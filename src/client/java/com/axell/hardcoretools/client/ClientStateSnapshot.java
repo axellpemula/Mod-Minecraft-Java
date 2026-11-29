@@ -92,18 +92,27 @@ public class ClientStateSnapshot {
 		public String label = "";
 		public int turns = 0;
 		public int needed = 4;
+		public double points = 0.0;
+		public double needPoints = 220.0;
 		public int tierIndex = 3;
 		public String tierName = "Advanced";
 		public int evoTurns = 0;
 		public int evoNeeded = 4;
+		public double evoPoints = 0.0;
+		public double needEvoPoints = 220.0;
 		public boolean adapted = false;
 		public boolean evolved = false;
 		public boolean locked = false;
+		public boolean active = false;
+		public boolean spinning = false;
 	}
 
 	public static class AttackAdaptItem {
 		public String key = "";
 		public String label = "";
+		public int turns = 0;
+		public int needed = 4;
+		public int subHits = 0;
 		public int hits = 0;
 		public boolean locked = false;
 	}
@@ -224,16 +233,29 @@ public class ClientStateSnapshot {
 		this.aimSilentEnabled = false;
 		this.timeStopActive = false;
 		this.wheelEquipped = false;
+		this.wheelFireAdapted = false;
 		this.adaptations.clear();
 		this.attackAdaptations.clear();
 		WheelClientController.clearAll();
 		UncraftFeature.updateClientRecipeCache(null);
 	}
 
+	public boolean shouldSuppressFireOnClient(net.minecraft.entity.Entity entity) {
+		if (!this.serverModSynced || entity == null) {
+			return false;
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc == null || mc.player == null || entity != mc.player) {
+			return false;
+		}
+		return this.immortal || (this.wheelEquipped && this.wheelFireAdapted);
+	}
+
 	// Wheel of Adaptation & Inventory Head Pop-out Sub-Slot UI State
 	public boolean headSubSlotOpen = false;
 	public int adaptationSubFilter = 0; // 0=All, 1=Adapted & Evolved, 2=Analysing, 3=Attack Pierce
 	public boolean wheelEquipped = false;
+	public boolean wheelFireAdapted = false;
 	public int adaptationMode = 1; // 0=Defense, 1=Balance, 2=Attack
 	public int adaptationMaxSlots = 8;
 	public boolean wheelKeepOnDeath = true;
@@ -670,6 +692,7 @@ public class ClientStateSnapshot {
 
 			if (r.has("adaptations") && r.get("adaptations").isJsonArray()) {
 				adaptations.clear();
+				boolean anyFire = false;
 				for (JsonElement el : r.getAsJsonArray("adaptations")) {
 					if (!el.isJsonObject()) continue;
 					JsonObject ao = el.getAsJsonObject();
@@ -679,15 +702,30 @@ public class ClientStateSnapshot {
 					item.label = str(ao, "label", item.key);
 					item.turns = numInt(ao, "turns", 0);
 					item.needed = Math.max(1, numInt(ao, "needed", 4));
+					item.points = numDouble(ao, "points", 0.0);
+					item.needPoints = Math.max(1.0, numDouble(ao, "needPoints", item.needed * 55.0));
 					item.tierIndex = numInt(ao, "tierIndex", 3);
 					item.tierName = str(ao, "tierName", "Advanced");
 					item.evoTurns = numInt(ao, "evoTurns", 0);
 					item.evoNeeded = Math.max(2, numInt(ao, "evoNeeded", 4));
+					item.evoPoints = numDouble(ao, "evoPoints", 0.0);
+					item.needEvoPoints = Math.max(1.0, numDouble(ao, "needEvoPoints", item.evoNeeded * 55.0));
 					item.adapted = bool(ao, "adapted", false);
 					item.evolved = bool(ao, "evolved", false);
 					item.locked = bool(ao, "locked", false);
+					item.active = bool(ao, "active", false);
+					item.spinning = bool(ao, "spinning", false);
+					if (item.adapted && (item.key.equals("env:minecraft:fire")
+							|| item.key.equals("env:minecraft:in_fire")
+							|| item.key.equals("env:minecraft:on_fire")
+							|| item.key.equals("env:minecraft:lava")
+							|| item.key.equals("env:minecraft:hot_floor")
+							|| item.key.equals("env:minecraft:campfire"))) {
+						anyFire = true;
+					}
 					adaptations.add(item);
 				}
+				this.wheelFireAdapted = anyFire;
 			}
 
 			if (r.has("attackAdaptations") && r.get("attackAdaptations").isJsonArray()) {
@@ -698,6 +736,9 @@ public class ClientStateSnapshot {
 					AttackAdaptItem item = new AttackAdaptItem();
 					item.key = str(ko, "key", "");
 					item.label = str(ko, "label", item.key);
+					item.turns = numInt(ko, "turns", 0);
+					item.needed = Math.max(1, numInt(ko, "needed", 4));
+					item.subHits = numInt(ko, "subHits", 0);
 					item.hits = numInt(ko, "hits", 0);
 					item.locked = bool(ko, "locked", false);
 					attackAdaptations.add(item);
