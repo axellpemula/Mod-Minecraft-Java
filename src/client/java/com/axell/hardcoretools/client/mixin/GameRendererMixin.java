@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.axell.hardcoretools.client.CombatAimClientController;
 import com.axell.hardcoretools.client.ReturnByDeathClientController;
 import com.axell.hardcoretools.client.TimeStopClientController;
+import com.axell.hardcoretools.client.render.SystemHologramWorldRenderer;
 
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
@@ -45,9 +46,12 @@ public abstract class GameRendererMixin {
 			boolean changingFov,
 			CallbackInfoReturnable<Float> cir
 	) {
+		float fov = cir.getReturnValueF();
 		float mult = TimeStopClientController.getFovMultiplier();
 		if (Math.abs(mult - 1.0F) > 0.0005F) {
-			cir.setReturnValue(MathHelper.clamp(cir.getReturnValueF() * mult, 15.0F, 155.0F));
+			fov = MathHelper.clamp(fov * mult, 15.0F, 155.0F);
+			cir.setReturnValue(fov);
 		}
+		SystemHologramWorldRenderer.setLastRenderedFov(fov, tickDelta);
 	}
 }

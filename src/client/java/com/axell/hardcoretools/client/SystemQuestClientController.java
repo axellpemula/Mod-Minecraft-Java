@@ -4,18 +4,21 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
+import com.axell.hardcoretools.client.mixin.CameraAccessor;
 import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.google.gson.JsonObject;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 
 public final class SystemQuestClientController {
 	// Classic Manhwa Cyan-Blue Hologram Palette
@@ -37,12 +40,37 @@ public final class SystemQuestClientController {
 	private static final long BANNER_FOLD_MS = 260L;
 	private static final long BANNER_TOTAL_MS = BANNER_UNFOLD_MS + BANNER_HOLD_MS + BANNER_FOLD_MS;
 
+	private static final long WINDOW_UNFOLD_MS = 195L;
+	private static final long WINDOW_FOLD_MS = 165L;
+
+	public record BannerRenderSnapshot(
+			String header,
+			String title,
+			String subtitle,
+			int accentColor,
+			String eventKind,
+			float openFactor
+	) {
+	}
+
 	private record QueuedBanner(String header, String title, String subtitle, int accentColor, String eventKind) {
 	}
 
 	private static final Deque<QueuedBanner> BANNER_QUEUE = new ArrayDeque<>();
 	private static QueuedBanner activeBanner = null;
 	private static long activeBannerStartMs = 0L;
+
+	// 3D World-Space Interactive Window State
+	private static boolean windowOpen = false;
+	private static long windowStateChangeMs = 0L;
+	private static float windowAnchorYaw = 0.0F;
+	private static float windowAnchorPitch = 0.0F;
+	private static boolean windowAnchorInitialized = false;
+	private static int activeTab = 0; // 0 = STATUS, 1 = QUESTS, 2 = STORE
+	private static int questScrollRow = 0;
+	private static int storeScrollRow = 0;
+	private static float orbitYaw = 0.0F;
+	private static float orbitPitch = 0.0F;
 
 	private SystemQuestClientController() {
 	}
@@ -51,6 +79,158 @@ public final class SystemQuestClientController {
 		BANNER_QUEUE.clear();
 		activeBanner = null;
 		activeBannerStartMs = 0L;
+		windowOpen = false;
+		windowStateChangeMs = 0L;
+		windowAnchorInitialized = false;
+		questScrollRow = 0;
+		storeScrollRow = 0;
+		orbitYaw = 0.0F;
+		orbitPitch = 0.0F;
+	}
+
+	public static void notifyWindowOpened(MinecraftClient client) {
+		long now = System.currentTimeMillis();
+		if (!windowOpen) {
+			windowOpen = true;
+			windowStateChangeMs = now;
+		}
+		orbitYaw = 0.0F;
+		orbitPitch = 0.0F;
+		if (client != null && client.player != null) {
+			windowAnchorYaw = client.player.getYaw();
+			windowAnchorPitch = MathHelper.clamp(client.player.getPitch() * 0.45F, -14.0F, 14.0F);
+			windowAnchorInitialized = true;
+		}
+	}
+
+	public static void notifyWindowClosed() {
+		if (windowOpen) {
+			windowOpen = false;
+			windowStateChangeMs = System.currentTimeMillis();
+		}
+		orbitYaw = 0.0F;
+		orbitPitch = 0.0F;
+	}
+
+	public static void recenterWindowToPlayer(MinecraftClient client) {
+		orbitYaw = 0.0F;
+		orbitPitch = 0.0F;
+		if (client != null && client.player != null) {
+			windowAnchorYaw = client.player.getYaw();
+			windowAnchorPitch = MathHelper.clamp(client.player.getPitch() * 0.45F, -14.0F, 14.0F);
+			windowAnchorInitialized = true;
+		}
+	}
+
+	public static void addCameraOrbit(float deltaYaw, float deltaPitch) {
+		orbitYaw = MathHelper.wrapDegrees(orbitYaw + deltaYaw);
+		orbitPitch = MathHelper.clamp(orbitPitch + deltaPitch, -65.0F, 65.0F);
+	}
+
+	public static void applyCameraOrbit(Camera camera, boolean thirdPerson, float tickProgress) {
+		if (!windowOpen || camera == null) {
+			return;
+		}
+		if (Math.abs(orbitYaw) < 0.01F && Math.abs(orbitPitch) < 0.01F) {
+			return;
+		}
+		CameraAccessor acc = (CameraAccessor) camera;
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (!thirdPerson) {
+			acc.hardcoreTools$setRotation(
+					camera.getYaw() + orbitYaw,
+					MathHelper.clamp(camera.getPitch() + orbitPitch, -85.0F, 85.0F)
+			);
+		} else if (client != null && client.player != null) {
+			Vec3d eyePos = client.player.getCameraPosVec(tickProgress);
+			double rad = Math.toRadians(windowAnchorYaw);
+			Vec3d forward = new Vec3d(-Math.sin(rad), 0.0D, Math.cos(rad));
+			Vec3d midPivot = eyePos.add(forward.multiply(0.55D));
+			acc.hardcoreTools$setPos(midPivot);
+			acc.hardcoreTools$setRotation(
+					camera.getYaw() + orbitYaw,
+					MathHelper.clamp(camera.getPitch() + orbitPitch, -75.0F, 75.0F)
+			);
+			acc.hardcoreTools$moveBy(-acc.hardcoreTools$clipToSpace(3.45F), 0.0F, 0.0F);
+		}
+	}
+
+	public static boolean isWindowOpen() {
+		return windowOpen;
+	}
+
+	public static float getWindowOpenFactor() {
+		long elapsed = Math.max(0L, System.currentTimeMillis() - windowStateChangeMs);
+		if (windowOpen) {
+			if (elapsed >= WINDOW_UNFOLD_MS) return 1.0F;
+			float t = elapsed / (float) WINDOW_UNFOLD_MS;
+			return 1.0F - (float) Math.pow(1.0F - t, 3.0D);
+		} else {
+			if (windowStateChangeMs == 0L || elapsed >= WINDOW_FOLD_MS) return 0.0F;
+			float t = elapsed / (float) WINDOW_FOLD_MS;
+			return Math.max(0.0F, 1.0F - t * t);
+		}
+	}
+
+	public static float getWindowAnchorYaw() {
+		return windowAnchorYaw;
+	}
+
+	public static void setWindowAnchorYaw(float yaw) {
+		windowAnchorYaw = yaw;
+	}
+
+	public static float getWindowAnchorPitch() {
+		return windowAnchorPitch;
+	}
+
+	public static boolean isWindowAnchorInitialized() {
+		return windowAnchorInitialized;
+	}
+
+	public static int getActiveTab() {
+		return activeTab;
+	}
+
+	public static void setActiveTab(int tab) {
+		activeTab = MathHelper.clamp(tab, 0, 2);
+		questScrollRow = 0;
+		storeScrollRow = 0;
+	}
+
+	public static int getQuestScrollRow() {
+		return questScrollRow;
+	}
+
+	public static void setQuestScrollRow(int row) {
+		questScrollRow = Math.max(0, row);
+	}
+
+	public static int getStoreScrollRow() {
+		return storeScrollRow;
+	}
+
+	public static void setStoreScrollRow(int row) {
+		storeScrollRow = Math.max(0, row);
+	}
+
+	public static BannerRenderSnapshot getActiveBannerSnapshot() {
+		QueuedBanner b = activeBanner;
+		if (b == null) return null;
+		long elapsed = Math.max(0L, System.currentTimeMillis() - activeBannerStartMs);
+		if (elapsed >= BANNER_TOTAL_MS) return null;
+
+		float openFactor;
+		if (elapsed < BANNER_UNFOLD_MS) {
+			float t = elapsed / (float) BANNER_UNFOLD_MS;
+			openFactor = 1.0F - (float) Math.pow(1.0F - t, 3.0D);
+		} else if (elapsed < BANNER_UNFOLD_MS + BANNER_HOLD_MS) {
+			openFactor = 1.0F;
+		} else {
+			float t = (elapsed - BANNER_UNFOLD_MS - BANNER_HOLD_MS) / (float) BANNER_FOLD_MS;
+			openFactor = Math.max(0.0F, 1.0F - t * t);
+		}
+		return new BannerRenderSnapshot(b.header(), b.title(), b.subtitle(), b.accentColor(), b.eventKind(), openFactor);
 	}
 
 	public static void handleServerEvent(String rawJson) {
@@ -109,135 +289,9 @@ public final class SystemQuestClientController {
 	}
 
 	public static void renderHud(DrawContext ctx, RenderTickCounter tickCounter) {
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client == null || client.player == null || client.options.hudHidden) {
-			return;
-		}
-		if (ReturnByDeathClientController.isActive()) {
-			return;
-		}
-
-		// 1. Floating Top-Center Hologram Notification Popup (brief, auto-dismisses cleanly)
-		if (activeBanner != null) {
-			renderActiveBanner(ctx, client.textRenderer, ctx.getScaledWindowWidth(), activeBanner);
-		}
-
-		// 2. Optional 1-Line Minimalist Pinned Quest Tracker (ONLY when gameplay screen is clear & Pin HUD is ON)
-		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
-		if (s.systemAwakened && s.systemEnabled && s.systemPinHud && client.currentScreen == null) {
-			renderMinimalPinnedTracker(ctx, client.textRenderer, s, ctx.getScaledWindowWidth());
-		}
-	}
-
-	private static void renderActiveBanner(DrawContext ctx, TextRenderer tr, int sw, QueuedBanner b) {
-		long elapsed = Math.max(0L, System.currentTimeMillis() - activeBannerStartMs);
-		if (elapsed >= BANNER_TOTAL_MS) return;
-
-		float openFactor;
-		if (elapsed < BANNER_UNFOLD_MS) {
-			float t = elapsed / (float) BANNER_UNFOLD_MS;
-			openFactor = 1.0F - (float) Math.pow(1.0F - t, 3.0D);
-		} else if (elapsed < BANNER_UNFOLD_MS + BANNER_HOLD_MS) {
-			openFactor = 1.0F;
-		} else {
-			float t = (elapsed - BANNER_UNFOLD_MS - BANNER_HOLD_MS) / (float) BANNER_FOLD_MS;
-			openFactor = Math.max(0.0F, 1.0F - t * t);
-		}
-
-		int headerW = tr.getWidth(b.header()) + 28;
-		int titleW = tr.getWidth(b.title()) + 32;
-		int subW = b.subtitle().isBlank() ? 0 : (tr.getWidth(b.subtitle()) + 28);
-		int boxW = MathHelper.clamp(Math.max(headerW, Math.max(titleW, subW)), 210, Math.min(340, sw - 24));
-		int fullH = b.subtitle().isBlank() ? 38 : 50;
-
-		float cx = sw * 0.5F;
-		float cy = 14.0F + fullH * 0.5F;
-		float curH = Math.max(2.0F, fullH * openFactor);
-		float x0 = cx - boxW * 0.5F;
-		float y0 = cy - curH * 0.5F;
-
-		int accent = b.accentColor();
-		float alpha = MathHelper.clamp(openFactor * 1.35F, 0.0F, 1.0F);
-
-		// Horizontal slit laser flash during unfold/fold
-		if (openFactor < 0.96F) {
-			float beamHalfW = (boxW * 0.58F) * (0.45F + 0.55F * openFactor);
-			GuiVectorRenderer.drawLineSegment(ctx, true,
-					cx - beamHalfW, cy, cx + beamHalfW, cy,
-					3.2F * (1.0F - openFactor * 0.65F),
-					withAlpha(accent, alpha * 0.85F), withAlpha(0xFFFFFFFF, alpha));
-		}
-
-		if (curH >= 8.0F) {
-			drawHologramWindow(ctx, x0, y0, boxW, curH, accent, alpha, true);
-		}
-
-		if (openFactor > 0.68F) {
-			float textAlpha = MathHelper.clamp((openFactor - 0.68F) / 0.32F, 0.0F, 1.0F);
-			int iy = Math.round(cy - fullH * 0.5F);
-
-			// Header line
-			ctx.drawCenteredTextWithShadow(tr, b.header(), Math.round(cx), iy + 6, withAlpha(accent, textAlpha));
-			// Thin inner divider line
-			int divHalf = (boxW / 2) - 18;
-			ctx.fill(Math.round(cx) - divHalf, iy + 16, Math.round(cx) + divHalf, iy + 17, withAlpha(accent, textAlpha * 0.42F));
-			// Title
-			ctx.drawCenteredTextWithShadow(tr, b.title(), Math.round(cx), iy + 21, withAlpha(HOLO_TEXT_WHITE, textAlpha));
-			// Subtitle
-			if (!b.subtitle().isBlank()) {
-				ctx.drawCenteredTextWithShadow(tr, b.subtitle(), Math.round(cx), iy + 34, withAlpha(HOLO_TEXT_MUTED, textAlpha));
-			}
-		}
-	}
-
-	private static void renderMinimalPinnedTracker(DrawContext ctx, TextRenderer tr, ClientStateSnapshot s, int sw) {
-		long elapsedSec = Math.max(0L, (System.currentTimeMillis() - s.systemSyncTimestampMs) / 1000L);
-		int livePenalty = Math.max(0, s.penaltySecsLeft - (int) elapsedSec);
-		int liveUrgent = Math.max(0, s.urgentSecsLeft - (int) elapsedSec);
-
-		String line;
-		int accent = HOLO_CYAN_NEON;
-
-		if (livePenalty > 0) {
-			accent = HOLO_URGENT_RED;
-			line = "[ ! ] PENALTY TRIAL · Survive " + formatSeconds(livePenalty);
-		} else if (!s.urgentQuestType.isEmpty() && liveUrgent > 0 && (s.systemPinnedCategory == 0 || s.systemPinnedCategory == 3)) {
-			accent = HOLO_URGENT_RED;
-			line = "[ ! ] " + buildClientUrgentLabel(s) + " · " + formatSeconds(liveUrgent);
-		} else if (s.systemPinnedCategory == 2 || (s.systemPinnedCategory == 0 && s.dailyClaimed)) {
-			SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter);
-			boolean done = s.mainProgA >= def.goalA() && (def.goalB() <= 0 || s.mainProgB >= def.goalB());
-			if (done) {
-				accent = HOLO_GOLD;
-				line = "[ ! ] Scenario #" + s.mainChapter + " CLEAR — Press [J]";
-			} else if (def.goalB() > 0) {
-				line = "[ SYSTEM ] Ch." + s.mainChapter + " · " + s.mainProgA + "/" + def.goalA() + " · " + s.mainProgB + "/" + def.goalB();
-			} else {
-				line = "[ SYSTEM ] Ch." + s.mainChapter + " · " + def.objALabel() + " " + s.mainProgA + "/" + def.goalA();
-			}
-		} else {
-			boolean dailyDone = s.dailyRun >= s.dailyRunGoal && s.dailyKills >= s.dailyKillsGoal && s.dailyMine >= s.dailyMineGoal;
-			if (dailyDone && !s.dailyClaimed) {
-				accent = HOLO_EMERALD;
-				line = "[ ! ] Daily Quest CLEAR — Press [J] to Claim";
-			} else {
-				line = "[ SYSTEM ] Daily · " + s.dailyRun + "/" + s.dailyRunGoal + "m · "
-						+ s.dailyKills + "/" + s.dailyKillsGoal + " Kills · "
-						+ s.dailyMine + "/" + s.dailyMineGoal + " Mine";
-			}
-		}
-
-		int textW = tr.getWidth(line);
-		int pillW = textW + 14;
-		int pillH = 15;
-		int x = sw - pillW - 7;
-		int y = 7;
-
-		ctx.fill(x, y, x + pillW, y + pillH, 0xA805101F);
-		ctx.fill(x, y, x + 2, y + pillH, accent);
-		ctx.fill(x, y, x + pillW, y + 1, withAlpha(accent, 0.55F));
-		ctx.fill(x, y + pillH - 1, x + pillW, y + pillH, withAlpha(accent, 0.35F));
-		ctx.drawTextWithShadow(tr, line, x + 7, y + 4, HOLO_TEXT_WHITE);
+		// All System Quest holograms (Notification Popups, [J] Window & Optional Pin Badge)
+		// now render as true 3D World-Space floating holograms in front of the local character
+		// via SystemHologramWorldRenderer (client-only, visible only to the Player).
 	}
 
 	public static String buildClientUrgentLabel(ClientStateSnapshot s) {

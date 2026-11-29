@@ -7,8 +7,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.hardcoretools.client.ReturnByDeathClientController;
+import com.axell.hardcoretools.client.SystemQuestClientController;
 
 import net.minecraft.client.render.Camera;
+import net.minecraft.entity.Entity;
+import net.minecraft.world.BlockView;
 
 /**
  * Applies the Return by Death "soul leaving the body" framing AFTER vanilla has already
@@ -30,6 +33,26 @@ public abstract class CameraMixin {
 		this.hardcoreTools$applyingFraming = true;
 		try {
 			ReturnByDeathClientController.applyDeathCameraRotation((Camera) (Object) this);
+		} finally {
+			this.hardcoreTools$applyingFraming = false;
+		}
+	}
+
+	@Inject(method = "update", at = @At("TAIL"))
+	private void hardcoreTools$applySystemHologramOrbit(
+			BlockView area,
+			Entity focusedEntity,
+			boolean thirdPerson,
+			boolean inverseView,
+			float tickProgress,
+			CallbackInfo ci
+	) {
+		if (ReturnByDeathClientController.isActive()) {
+			return;
+		}
+		this.hardcoreTools$applyingFraming = true;
+		try {
+			SystemQuestClientController.applyCameraOrbit((Camera) (Object) this, thirdPerson, tickProgress);
 		} finally {
 			this.hardcoreTools$applyingFraming = false;
 		}
