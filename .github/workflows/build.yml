@@ -22,31 +22,7 @@ jobs:
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
       - name: build
-        run: |
-          set -o pipefail
-          ./gradlew build 2>&1 | tee build_output.log || {
-            python3 -c '
-          import re
-          with open("build_output.log", "r", encoding="utf-8", errors="replace") as f:
-              lines = [l.rstrip("\n") for l in f]
-          out = []
-          i = 0
-          while i < len(lines):
-              l = lines[i]
-              if ": error:" in l or "Mixin" in l or "FAILED" in l or "Caused by:" in l or "What went wrong" in l:
-                  blk = [l]
-                  for j in range(1, 5):
-                      if i + j < len(lines) and (lines[i + j].startswith(" ") or lines[i + j].startswith(">")):
-                          blk.append(lines[i + j].strip())
-                      else:
-                          break
-                  out.append(" | ".join(blk))
-              i += 1
-          for msg in out[:45]:
-              print("::error::" + msg)
-          '
-            exit 1
-          }
+        run: ./gradlew build
       - name: capture build artifacts
         uses: actions/upload-artifact@v7
         with:
