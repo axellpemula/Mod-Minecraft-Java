@@ -141,7 +141,7 @@ public final class SystemHologramWorldRenderer {
 			);
 			return true;
 		} else if (tab == 2) {
-			int maxStoreRow = Math.max(0, ((SystemQuestFeature.SHOP_ENTRIES.size() + 1) / 2) - 3);
+			int maxStoreRow = Math.max(0, ((SystemQuestFeature.SHOP_ITEMS.size() + 1) / 2) - 3);
 			SystemQuestClientController.setStoreScrollRow(
 					MathHelper.clamp(SystemQuestClientController.getStoreScrollRow() + step, 0, maxStoreRow)
 			);
@@ -657,26 +657,32 @@ public final class SystemHologramWorldRenderer {
 					sendAction("system_toggle_enabled", new JsonObject());
 				});
 
-		String boxesText = "Boxes: " + s.blessedBoxes + "B · " + s.sovereignBoxes + "S";
+		String boxesText = "Boxes: " + s.systemBlessedBoxes + "B · " + s.systemSovereignBoxes + "S";
 		c.drawText(boxesText, w - 12.0F - c.tr.getWidth(boxesText), footY + 3.0F, SystemQuestClientController.HOLO_CYAN_ICE);
 	}
 
 	private static void buildStatusTab3D(MinecraftClient client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w) {
 		String playerName = client.player != null ? client.player.getName().getString() : "Hunter";
+		int cp = 100 + s.systemLevel * 45
+				+ (s.statStr - 10) * 18
+				+ (s.statVit - 10) * 16
+				+ (s.statAgi - 10) * 15
+				+ (s.statLuk - 10) * 14
+				+ SystemQuestFeature.getRankIndex(s.systemLevel) * 250;
 
 		// 1. Hunter Overview Card (46px)
 		c.drawCard(x, y, w, 46.0F, SystemQuestClientController.HOLO_CYAN_NEON, false);
 		c.drawText("NAME: " + playerName + "   ·   LV. " + s.systemLevel, x + 8.0F, y + 6.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
-		String cpStr = "CP: " + s.combatPower;
+		String cpStr = "CP: " + cp;
 		c.drawText(cpStr, x + w - 8.0F - c.tr.getWidth(cpStr), y + 6.0F, SystemQuestClientController.HOLO_GOLD);
 
-		String statsLine = "Slain: " + s.monstersSlain + "   ·   Quests Cleared: " + s.questsCleared
+		String statsLine = "Slain: " + s.systemMonstersSlain + "   ·   Quests Cleared: " + s.systemQuestsCleared
 				+ "   ·   Rank Mitigation: -" + (SystemQuestFeature.getRankIndex(s.systemLevel) * 2) + "% DMG";
 		c.drawText(statsLine, x + 8.0F, y + 18.0F, SystemQuestClientController.HOLO_TEXT_MUTED);
 
-		float expRatio = s.systemExpNeeded <= 0 ? 0.0F : (s.systemExp / (float) s.systemExpNeeded);
+		float expRatio = s.systemNeedExp <= 0 ? 0.0F : (s.systemExp / (float) s.systemNeedExp);
 		c.drawProgressBar(x + 8.0F, y + 31.0F, w - 16.0F, 9.0F, expRatio, SystemQuestClientController.HOLO_CYAN_NEON);
-		String expLabel = "EXP " + s.systemExp + " / " + s.systemExpNeeded;
+		String expLabel = "EXP " + s.systemExp + " / " + s.systemNeedExp;
 		c.drawCenteredText(expLabel, x + w * 0.5F, y + 31.5F, SystemQuestClientController.HOLO_TEXT_WHITE);
 		y += 51.0F;
 
@@ -832,14 +838,14 @@ public final class SystemHologramWorldRenderer {
 		if (y + 24.0F <= 56.0F + h + 4.0F) {
 			float halfW = (w - 6.0F) * 0.5F;
 			drawInteractiveButton(c, x, y, halfW, 22.0F,
-					"Open Blessed Box (" + s.blessedBoxes + ")", SystemQuestClientController.HOLO_CYAN_NEON, s.blessedBoxes > 0, () -> {
+					"Open Blessed Box (" + s.systemBlessedBoxes + ")", SystemQuestClientController.HOLO_CYAN_NEON, s.systemBlessedBoxes > 0, () -> {
 						playChime(client, 1.35F);
 						JsonObject p = new JsonObject();
 						p.addProperty("tier", "blessed");
 						sendAction("system_open_box", p);
 					});
 			drawInteractiveButton(c, x + halfW + 6.0F, y, halfW, 22.0F,
-					"Open Sovereign Box (" + s.sovereignBoxes + ")", SystemQuestClientController.HOLO_VIOLET, s.sovereignBoxes > 0, () -> {
+					"Open Sovereign Box (" + s.systemSovereignBoxes + ")", SystemQuestClientController.HOLO_VIOLET, s.systemSovereignBoxes > 0, () -> {
 						playChime(client, 1.48F);
 						JsonObject p = new JsonObject();
 						p.addProperty("tier", "sovereign");
@@ -876,7 +882,7 @@ public final class SystemHologramWorldRenderer {
 	}
 
 	private static void buildStoreTab3D(MinecraftClient client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
-		List<SystemQuestFeature.ShopEntry> entries = SystemQuestFeature.SHOP_ENTRIES;
+		List<SystemQuestFeature.ShopEntry> entries = SystemQuestFeature.SHOP_ITEMS;
 		int totalRows = (entries.size() + 1) / 2;
 		int maxStartRow = Math.max(0, totalRows - 3);
 		int startRow = MathHelper.clamp(SystemQuestClientController.getStoreScrollRow(), 0, maxStartRow);
@@ -932,14 +938,14 @@ public final class SystemHologramWorldRenderer {
 		if (boxY + 20.0F <= 56.0F + h + 4.0F) {
 			float halfW = (w - 6.0F) * 0.5F;
 			drawInteractiveButton(c, x, boxY, halfW, 19.0F,
-					"Open Blessed Box (" + s.blessedBoxes + ")", SystemQuestClientController.HOLO_CYAN_NEON, s.blessedBoxes > 0, () -> {
+					"Open Blessed Box (" + s.systemBlessedBoxes + ")", SystemQuestClientController.HOLO_CYAN_NEON, s.systemBlessedBoxes > 0, () -> {
 						playChime(client, 1.35F);
 						JsonObject p = new JsonObject();
 						p.addProperty("tier", "blessed");
 						sendAction("system_open_box", p);
 					});
 			drawInteractiveButton(c, x + halfW + 6.0F, boxY, halfW, 19.0F,
-					"Open Sovereign Box (" + s.sovereignBoxes + ")", SystemQuestClientController.HOLO_VIOLET, s.sovereignBoxes > 0, () -> {
+					"Open Sovereign Box (" + s.systemSovereignBoxes + ")", SystemQuestClientController.HOLO_VIOLET, s.systemSovereignBoxes > 0, () -> {
 						playChime(client, 1.48F);
 						JsonObject p = new JsonObject();
 						p.addProperty("tier", "sovereign");
@@ -973,7 +979,7 @@ public final class SystemHologramWorldRenderer {
 				&& s.dailyMine >= s.dailyMineGoal;
 		SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter);
 		boolean mainReady = s.mainProgA >= def.goalA() && (def.goalB() <= 0 || s.mainProgB >= def.goalB());
-		return dailyReady || mainReady || s.blessedBoxes > 0 || s.sovereignBoxes > 0;
+		return dailyReady || mainReady || s.systemBlessedBoxes > 0 || s.systemSovereignBoxes > 0;
 	}
 
 	// =========================================================================
