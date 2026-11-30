@@ -11,7 +11,7 @@ import com.axell.hardcoretools.client.SystemQuestClientController;
 
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
-import net.minecraft.world.BlockView;
+import net.minecraft.world.World;
 
 /**
  * Applies the Return by Death "soul leaving the body" framing AFTER vanilla has already
@@ -38,9 +38,12 @@ public abstract class CameraMixin {
 		}
 	}
 
-	@Inject(method = "update", at = @At("TAIL"))
+	@Inject(
+			method = "update(Lnet/minecraft/world/World;Lnet/minecraft/entity/Entity;ZZF)V",
+			at = @At("TAIL")
+	)
 	private void hardcoreTools$applySystemHologramOrbit(
-			BlockView area,
+			World area,
 			Entity focusedEntity,
 			boolean thirdPerson,
 			boolean inverseView,
