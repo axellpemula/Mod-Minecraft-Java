@@ -3,8 +3,10 @@
 	"package": "com.axell.hardcoretools.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
+		"AbstractFurnaceBlockEntityMixin",
 		"AdaptationCombatMixin",
 		"AdaptationFireMixin",
+		"CampfireBlockEntityMixin",
 		"CreeperEntityMixin",
 		"ExplosionMixin",
 		"HopperBlockEntityMixin",

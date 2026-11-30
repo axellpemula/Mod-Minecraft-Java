@@ -23,18 +23,10 @@ import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.enchantment.Enchantments;
 import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.ExperienceOrbEntity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.recipe.BlastingRecipe;
-import net.minecraft.recipe.RecipeEntry;
-import net.minecraft.recipe.RecipeType;
-import net.minecraft.recipe.ServerRecipeManager;
-import net.minecraft.recipe.SmeltingRecipe;
-import net.minecraft.recipe.input.SingleStackRecipeInput;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.entry.RegistryEntry;
@@ -46,26 +38,12 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
 
 public final class VeinMinerHandler {
 	private static final Set<UUID> ACTIVE_VEIN_PLAYERS = new HashSet<>();
 	private static final TagKey<Block> C_ORES_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("c", "ores"));
 	private static final TagKey<Block> FORGE_ORES_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("forge", "ores"));
 	private static final TagKey<Block> C_RAW_BLOCKS_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("c", "storage_blocks/raw_materials"));
-	private static final Set<Item> NON_ORE_SMELT_BLACKLIST = Set.of(
-			Items.COBBLESTONE,
-			Items.COBBLED_DEEPSLATE,
-			Items.STONE,
-			Items.DEEPSLATE,
-			Items.NETHERRACK,
-			Items.SAND,
-			Items.RED_SAND,
-			Items.CLAY_BALL,
-			Items.CLAY,
-			Items.NETHER_BRICK
-	);
 	private static final int[][] FACES_6 = {
 			{1, 0, 0}, {-1, 0, 0},
 			{0, 1, 0}, {0, -1, 0},
@@ -77,7 +55,7 @@ public final class VeinMinerHandler {
 
 	public static void register() {
 		// Primary block break interception is handled via ServerPlayerInteractionManagerMixin#tryBreakBlock(@At("RETURN"))
-		// so that Block#afterBreak has already spawned Block #1's ItemEntity drops before Auto-Smelt & Auto-Collect run!
+		// so that Block#afterBreak has already spawned Block #1's ItemEntity drops before Auto-Collect runs.
 	}
 
 	public static boolean isActiveVeinPlayer(UUID uuid) {
@@ -107,19 +85,15 @@ public final class VeinMinerHandler {
 
 		boolean isOre = isOreBlock(state);
 		boolean isLog = isTreeLog(state);
-		// Honor Auto-Smelt whenever explicitly enabled by the player (even if their pickaxe has Silk Touch!)
-		boolean canAutoSmelt = isOre && profile.veinAutoSmelt && isValidOreTool(effectiveRefTool, state);
 		boolean shouldAutoCollectPrimary = profile.veinAutoCollect && (isOre || (isLog && profile.treeCapitator));
+		int fortuneBonus = isOre ? getFortuneIfBothSilkAndFortune(serverWorld, effectiveRefTool) : 0;
 
-		// 1. Smelt & Auto-Collect Block #1's freshly spawned drops right after Block#afterBreak!
-		if (canAutoSmelt || shouldAutoCollectPrimary) {
-			int fortuneBonus = getFortuneIfBothSilkAndFortune(serverWorld, effectiveRefTool);
+		// 1. Auto-Collect (and apply Silk+Fortune God-Stack if present) on Block #1's freshly spawned drops
+		if (shouldAutoCollectPrimary || fortuneBonus > 0) {
 			processPrimaryBlockDrops(
 					serverWorld,
 					serverPlayer,
 					pos,
-					state,
-					canAutoSmelt,
 					shouldAutoCollectPrimary,
 					fortuneBonus,
 					preBreakItemIds
@@ -128,14 +102,14 @@ public final class VeinMinerHandler {
 
 		// 2. Apply Ore Plus+ bonus drops to Block #1 as well
 		if (isOre) {
-			grantOrePlusBonus(serverWorld, serverPlayer, pos, state, effectiveRefTool, canAutoSmelt);
+			grantOrePlusBonus(serverWorld, serverPlayer, pos, state, effectiveRefTool);
 		}
 
 		// 3. Chain-mine connected Vein / Tree blocks
 		if (isOre && profile.veinMiner && isValidOreTool(effectiveRefTool, state)) {
 			ACTIVE_VEIN_PLAYERS.add(uuid);
 			try {
-				runVeinMine(serverWorld, serverPlayer, pos, state, liveTool, effectiveRefTool, profile, canAutoSmelt);
+				runVeinMine(serverWorld, serverPlayer, pos, state, liveTool, effectiveRefTool, profile);
 				serverPlayer.playerScreenHandler.sendContentUpdates();
 			} finally {
 				ACTIVE_VEIN_PLAYERS.remove(uuid);
@@ -157,8 +131,6 @@ public final class VeinMinerHandler {
 			ServerWorld world,
 			ServerPlayerEntity player,
 			BlockPos pos,
-			BlockState state,
-			boolean autoSmelt,
 			boolean autoCollect,
 			int godStackFortune,
 			Set<Integer> preBreakItemIds
@@ -172,8 +144,6 @@ public final class VeinMinerHandler {
 			return;
 		}
 
-		float totalSmeltXp = 0.0F;
-		boolean smeltedAny = false;
 		boolean inventoryChanged = false;
 
 		for (ItemEntity entity : freshDrops) {
@@ -189,17 +159,6 @@ public final class VeinMinerHandler {
 				int mult = 1 + world.random.nextInt(godStackFortune + 1);
 				totalCount *= mult;
 				modified = true;
-			}
-
-			if (autoSmelt) {
-				SmeltResult res = smeltOreStack(world, unitStack, totalCount, state);
-				if (res != null) {
-					unitStack = res.unitOutput();
-					totalCount = res.totalCount();
-					totalSmeltXp += res.xp();
-					smeltedAny = true;
-					modified = true;
-				}
 			}
 
 			int maxSize = Math.max(1, unitStack.getMaxCount());
@@ -244,15 +203,12 @@ public final class VeinMinerHandler {
 		if (inventoryChanged) {
 			player.playerScreenHandler.sendContentUpdates();
 		}
-		if (smeltedAny) {
-			awardSmeltingXpAndParticles(world, player, pos, totalSmeltXp, autoCollect);
-		}
 	}
 
-	private static void runVeinMine(ServerWorld world, ServerPlayerEntity player, BlockPos origin, BlockState targetState, ItemStack liveTool, ItemStack refTool, PlayerProfile profile, boolean autoSmelt) {
+	private static void runVeinMine(ServerWorld world, ServerPlayerEntity player, BlockPos origin, BlockState targetState, ItemStack liveTool, ItemStack refTool, PlayerProfile profile) {
 		String targetFamily = getOreFamily(targetState.getBlock());
 		int maxBlocks = profile.veinMaxBlocks;
-		ItemStack lootTool = buildEffectiveLootTool(world, refTool, autoSmelt);
+		ItemStack lootTool = buildEffectiveLootTool(world, refTool);
 
 		Queue<BlockPos> queue = new ArrayDeque<>();
 		Set<BlockPos> visited = new HashSet<>();
@@ -269,7 +225,7 @@ public final class VeinMinerHandler {
 			if (!isOreBlock(state) || !getOreFamily(state.getBlock()).equals(targetFamily)) {
 				continue;
 			}
-			breakAndCollect(world, player, current, state, liveTool, lootTool, profile.veinAutoCollect, true, autoSmelt);
+			breakAndCollect(world, player, current, state, liveTool, lootTool, profile.veinAutoCollect, true);
 			SystemQuestFeature.onBlockBroken(world, player, current, state);
 			broken++;
 			enqueueNeighbors26(current, visited, queue);
@@ -310,7 +266,7 @@ public final class VeinMinerHandler {
 				continue;
 			}
 
-			breakAndCollect(world, player, current, state, tool, tool, profile.veinAutoCollect, false, false);
+			breakAndCollect(world, player, current, state, tool, tool, profile.veinAutoCollect, false);
 			SystemQuestFeature.onBlockBroken(world, player, current, state);
 			BlockPos curImm = current.toImmutable();
 			brokenLogs.add(curImm);
@@ -431,7 +387,7 @@ public final class VeinMinerHandler {
 			}
 			List<ItemStack> drops = Block.getDroppedStacks(leafState, world, leafPos, null, player, ItemStack.EMPTY);
 			world.setBlockState(leafPos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
-			deliverDrops(world, player, leafPos, stateOrAir(leafState), drops, autoCollect, false);
+			deliverDrops(world, player, leafPos, drops, autoCollect);
 			decayed++;
 		}
 	}
@@ -490,20 +446,15 @@ public final class VeinMinerHandler {
 		return 8;
 	}
 
-	private static BlockState stateOrAir(BlockState s) {
-		return s == null ? Blocks.AIR.getDefaultState() : s;
-	}
-
-	private static void breakAndCollect(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state, ItemStack liveTool, ItemStack lootTool, boolean autoCollect, boolean applyOrePlus, boolean autoSmelt) {
+	private static void breakAndCollect(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state, ItemStack liveTool, ItemStack lootTool, boolean autoCollect, boolean applyOrePlus) {
 		BlockEntity be = world.getBlockEntity(pos);
 		List<ItemStack> drops = Block.getDroppedStacks(state, world, pos, be, player, lootTool);
 		world.setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
-		// Pass false to spawnStacks so vanilla only spawns XP orbs (not duplicate raw item drops!)
 		state.onStacksDropped(world, pos, lootTool, true);
 
-		deliverDrops(world, player, pos, state, drops, autoCollect, autoSmelt);
+		deliverDrops(world, player, pos, drops, autoCollect);
 		if (applyOrePlus) {
-			grantOrePlusBonus(world, player, pos, state, lootTool, autoSmelt);
+			grantOrePlusBonus(world, player, pos, state, lootTool);
 		}
 
 		if (!liveTool.isEmpty() && liveTool.isDamageable()) {
@@ -511,12 +462,12 @@ public final class VeinMinerHandler {
 		}
 	}
 
-	private static void grantOrePlusBonus(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state, ItemStack tool, boolean autoSmelt) {
+	private static void grantOrePlusBonus(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state, ItemStack tool) {
 		String oreKey = getOrePlusKey(state.getBlock());
 		if (oreKey == null || !HardcoreStateManager.isOreBoosted(world.getServer(), oreKey)) {
 			return;
 		}
-		if (!autoSmelt && hasPureSilkTouchWithoutFortune(world, tool)) {
+		if (hasPureSilkTouchWithoutFortune(world, tool)) {
 			return;
 		}
 		Item bonusDrop = getOreRawDrop(oreKey);
@@ -530,12 +481,12 @@ public final class VeinMinerHandler {
 		}
 		ItemStack bonusStack = new ItemStack(bonusDrop, extraCount);
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
-		deliverDrops(world, player, pos, state, List.of(bonusStack), profile.veinAutoCollect, autoSmelt);
+		deliverDrops(world, player, pos, List.of(bonusStack), profile.veinAutoCollect);
 	}
 
 	/**
 	 * Returns true ONLY if the tool has Silk Touch WITHOUT Fortune (an intentional Silk-Touch-only pickaxe).
-	 * If a tool has BOTH Silk Touch and Fortune (from Bypass Conflicts God-Stack), Fortune + Auto-Smelt take priority!
+	 * If a tool has BOTH Silk Touch and Fortune (from Bypass Conflicts God-Stack), Fortune takes priority!
 	 */
 	private static boolean hasPureSilkTouchWithoutFortune(ServerWorld world, ItemStack tool) {
 		if (tool.isEmpty()) return false;
@@ -558,14 +509,14 @@ public final class VeinMinerHandler {
 		return 0;
 	}
 
-	private static ItemStack buildEffectiveLootTool(ServerWorld world, ItemStack tool, boolean autoSmelt) {
+	private static ItemStack buildEffectiveLootTool(ServerWorld world, ItemStack tool) {
 		if (tool.isEmpty()) return tool;
 		var reg = world.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
 		RegistryEntry<Enchantment> silk = reg.getOptional(Enchantments.SILK_TOUCH).orElse(null);
 		RegistryEntry<Enchantment> fortune = reg.getOptional(Enchantments.FORTUNE).orElse(null);
 		boolean hasSilk = silk != null && EnchantmentHelper.getLevel(silk, tool) > 0;
 		boolean hasFortune = fortune != null && EnchantmentHelper.getLevel(fortune, tool) > 0;
-		if (hasSilk && (hasFortune || autoSmelt)) {
+		if (hasSilk && hasFortune) {
 			ItemStack cleanCopy = tool.copy();
 			EnchantmentHelper.apply(cleanCopy, b -> b.set(silk, 0));
 			return cleanCopy;
@@ -591,23 +542,11 @@ public final class VeinMinerHandler {
 		return path.endsWith("_ore") || path.startsWith("ore_") || path.contains("_ore_");
 	}
 
-	private static void deliverDrops(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState brokenState, List<ItemStack> drops, boolean autoCollect, boolean autoSmelt) {
-		float totalSmeltXp = 0.0F;
-		boolean smeltedAny = false;
-
+	private static void deliverDrops(ServerWorld world, ServerPlayerEntity player, BlockPos pos, List<ItemStack> drops, boolean autoCollect) {
 		for (ItemStack drop : drops) {
 			if (drop.isEmpty()) continue;
 			ItemStack unitStack = drop.copyWithCount(1);
 			int remaining = drop.getCount();
-			if (autoSmelt) {
-				SmeltResult res = smeltOreStack(world, unitStack, remaining, brokenState);
-				if (res != null) {
-					unitStack = res.unitOutput();
-					remaining = res.totalCount();
-					totalSmeltXp += res.xp();
-					smeltedAny = true;
-				}
-			}
 			int maxSize = Math.max(1, unitStack.getMaxCount());
 			while (remaining > 0) {
 				int batch = Math.min(maxSize, remaining);
@@ -623,133 +562,6 @@ public final class VeinMinerHandler {
 				remaining -= batch;
 			}
 		}
-
-		if (smeltedAny) {
-			awardSmeltingXpAndParticles(world, player, pos, totalSmeltXp, autoCollect);
-		}
-	}
-
-	private static void awardSmeltingXpAndParticles(ServerWorld world, ServerPlayerEntity player, BlockPos pos, float rawXp, boolean autoCollect) {
-		int xp = MathHelper.floor(rawXp);
-		float frac = rawXp - xp;
-		if (frac > 0.0F && world.random.nextFloat() < frac) {
-			xp++;
-		}
-		if (xp > 0) {
-			Vec3d xpPos = autoCollect ? player.getEntityPos() : Vec3d.ofCenter(pos);
-			ExperienceOrbEntity.spawn(world, xpPos, xp);
-		}
-		world.spawnParticles(
-				ParticleTypes.FLAME,
-				pos.getX() + 0.5,
-				pos.getY() + 0.5,
-				pos.getZ() + 0.5,
-				3,
-				0.22,
-				0.22,
-				0.22,
-				0.015
-		);
-	}
-
-	private static SmeltResult smeltOreStack(ServerWorld world, ItemStack unitInput, int count, BlockState brokenState) {
-		if (count <= 0 || unitInput.isEmpty() || NON_ORE_SMELT_BLACKLIST.contains(unitInput.getItem())) {
-			return null;
-		}
-
-		// 1. Compressed Raw Storage Blocks (Vanilla + Modded raw_<metal>_block -> 9x <metal>_ingot)
-		if (unitInput.isOf(Items.RAW_IRON_BLOCK)) {
-			return new SmeltResult(new ItemStack(Items.IRON_INGOT, 1), count * 9, 6.3F * count);
-		}
-		if (unitInput.isOf(Items.RAW_GOLD_BLOCK)) {
-			return new SmeltResult(new ItemStack(Items.GOLD_INGOT, 1), count * 9, 9.0F * count);
-		}
-		if (unitInput.isOf(Items.RAW_COPPER_BLOCK)) {
-			return new SmeltResult(new ItemStack(Items.COPPER_INGOT, 1), count * 9, 6.3F * count);
-		}
-
-		// 2. Nether Gold Ore & Gilded Blackstone (both block drop & nugget drop -> Gold Ingot!)
-		if (unitInput.isOf(Items.GILDED_BLACKSTONE) || unitInput.isOf(Items.NETHER_GOLD_ORE)) {
-			return new SmeltResult(new ItemStack(Items.GOLD_INGOT, 1), count, 1.0F * count);
-		}
-		if (unitInput.isOf(Items.GOLD_NUGGET) && brokenState != null
-				&& (brokenState.isOf(Blocks.NETHER_GOLD_ORE) || brokenState.isOf(Blocks.GILDED_BLACKSTONE))) {
-			int ingots = Math.max(1, count / 4);
-			return new SmeltResult(new ItemStack(Items.GOLD_INGOT, 1), ingots, 1.0F * ingots);
-		}
-
-		// 3. Real Minecraft ServerRecipeManager Lookup (Blast Furnace first, then Smelting Furnace):
-		//    Handles 100% of Vanilla, Modded, and Datapack ores/raw minerals/clusters/debris with exact XP!
-		if (world != null && world.getServer() != null) {
-			ServerRecipeManager recipeManager = world.getServer().getRecipeManager();
-			SingleStackRecipeInput singleInput = new SingleStackRecipeInput(unitInput.copyWithCount(1));
-
-			RecipeEntry<BlastingRecipe> blastMatch = recipeManager
-					.getFirstMatch(RecipeType.BLASTING, singleInput, world)
-					.orElse(null);
-			if (blastMatch != null) {
-				ItemStack crafted = blastMatch.value().craft(singleInput, world.getRegistryManager());
-				if (!crafted.isEmpty() && !crafted.isOf(unitInput.getItem())) {
-					int totalOut = count * Math.max(1, crafted.getCount());
-					float xp = blastMatch.value().getExperience() * count;
-					return new SmeltResult(crafted.copyWithCount(1), totalOut, xp);
-				}
-			}
-
-			RecipeEntry<SmeltingRecipe> smeltMatch = recipeManager
-					.getFirstMatch(RecipeType.SMELTING, singleInput, world)
-					.orElse(null);
-			if (smeltMatch != null) {
-				ItemStack crafted = smeltMatch.value().craft(singleInput, world.getRegistryManager());
-				if (!crafted.isEmpty() && !crafted.isOf(unitInput.getItem())) {
-					int totalOut = count * Math.max(1, crafted.getCount());
-					float xp = smeltMatch.value().getExperience() * count;
-					return new SmeltResult(crafted.copyWithCount(1), totalOut, xp);
-				}
-			}
-		}
-
-		// 4. Fallback Modded Compressed Raw Block & Naming Convention (e.g. <mod>:raw_tin_block -> 9x <mod>:tin_ingot)
-		Identifier itemId = Registries.ITEM.getId(unitInput.getItem());
-		String path = itemId.getPath();
-		if (path.startsWith("raw_") && path.endsWith("_block")) {
-			String metal = path.substring(4, path.length() - 6);
-			Item ingot = findModdedIngot(itemId.getNamespace(), metal);
-			if (ingot != null) {
-				return new SmeltResult(new ItemStack(ingot, 1), count * 9, 6.3F * count);
-			}
-		} else if (path.startsWith("raw_")) {
-			String metal = path.substring(4);
-			Item ingot = findModdedIngot(itemId.getNamespace(), metal);
-			if (ingot != null) {
-				return new SmeltResult(new ItemStack(ingot, 1), count, 0.7F * count);
-			}
-		} else if (path.contains("ore")) {
-			String metal = stripHostStoneAffixes(path).replace("_ore", "").replace("ore_", "");
-			Item ingot = findModdedIngot(itemId.getNamespace(), metal);
-			if (ingot != null) {
-				return new SmeltResult(new ItemStack(ingot, 1), count, 0.7F * count);
-			}
-		}
-		return null;
-	}
-
-	private static Item findModdedIngot(String namespace, String metal) {
-		if (metal == null || metal.isBlank()) return null;
-		Identifier sameNs = Identifier.of(namespace, metal + "_ingot");
-		if (Registries.ITEM.containsId(sameNs)) {
-			Item it = Registries.ITEM.get(sameNs);
-			if (it != Items.AIR) return it;
-		}
-		Identifier mcNs = Identifier.ofVanilla(metal + "_ingot");
-		if (Registries.ITEM.containsId(mcNs)) {
-			Item it = Registries.ITEM.get(mcNs);
-			if (it != Items.AIR) return it;
-		}
-		return null;
-	}
-
-	private record SmeltResult(ItemStack unitOutput, int totalCount, float xp) {
 	}
 
 	private static void enqueueNeighbors26(BlockPos center, Set<BlockPos> visited, Queue<BlockPos> queue) {

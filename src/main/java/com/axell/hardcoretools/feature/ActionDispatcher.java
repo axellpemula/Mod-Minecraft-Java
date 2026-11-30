@@ -192,10 +192,12 @@ public final class ActionDispatcher {
 				HardcoreStateManager.save(server);
 				toast = "Auto-Collect Drops: " + (profile.veinAutoCollect ? "ON" : "OFF");
 			}
-			case "toggle_autosmelt" -> {
-				profile.veinAutoSmelt = !profile.veinAutoSmelt;
+			case "toggle_instant_smelt", "toggle_autosmelt" -> {
+				boolean next = !HardcoreStateManager.isInstantSmeltEnabled(server);
+				worldData.instantSmelt = next;
 				HardcoreStateManager.save(server);
-				toast = "Auto-Smelt Ores: " + (profile.veinAutoSmelt ? "ON" : "OFF");
+				broadcastWorldHardcoreSync(server);
+				toast = "Instant Smelt: " + (next ? "ON" : "OFF");
 			}
 			case "toggle_leafdecay" -> {
 				profile.fastLeafDecay = !profile.fastLeafDecay;
