@@ -1,0 +1,466 @@
+package com.axell.hardcoretools.client.render;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import com.axell.hardcoretools.HardcoreToolsMod;
+import com.axell.hardcoretools.builder.HouseBuilderCatalog;
+import com.axell.hardcoretools.builder.HouseBuilderCatalog.StructureEntry;
+import com.axell.hardcoretools.client.ClientStateSnapshot;
+import com.axell.hardcoretools.client.ReturnByDeathClientController;
+import com.axell.hardcoretools.client.gui.CrimsonTheme;
+import com.axell.hardcoretools.item.HardcoreItems;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderLayers;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.command.OrderedRenderCommandQueue;
+import net.minecraft.client.render.command.RenderCommandQueue;
+import net.minecraft.client.render.state.CameraRenderState;
+import net.minecraft.client.render.state.WorldRenderState;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+/**
+ * Renders the 1:1 3D Holographic Ghost Structure Preview and Active Construction
+ * Scanline directly in world space, plus a compact Builder Wand HUD pill.
+ */
+public final class BuilderPreviewWorldRenderer {
+	private static final Identifier HOLO_WHITE_TEX =
+			Identifier.of(HardcoreToolsMod.MOD_ID, "textures/gui/holo_white.png");
+	private static final int FULLBRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
+	private static final int MAX_PREVIEW_CUBOIDS = 1200;
+
+	private record Box3D(
+			float x0, float y0, float z0,
+			float x1, float y1, float z1,
+			int cTop, int cBottom, int cNorthSouth, int cEastWest
+	) {
+	}
+
+	private static String cachedMeshKey = "";
+	private static List<Box3D> cachedGhostBoxes = List.of();
+	private static List<Box3D> cachedFrameBeams = List.of();
+
+	private BuilderPreviewWorldRenderer() {
+	}
+
+	public static void renderWorldPreview(
+			MatrixStack matrices,
+			WorldRenderState renderStates,
+			OrderedRenderCommandQueue queue
+	) {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null || client.player == null || client.world == null || renderStates == null) {
+			return;
+		}
+		if (client.options.hudHidden || ReturnByDeathClientController.isActive()) {
+			return;
+		}
+		CameraRenderState camState = renderStates.cameraRenderState;
+		if (camState == null || camState.pos == null) {
+			return;
+		}
+
+		ClientStateSnapshot snap = ClientStateSnapshot.INSTANCE;
+		String worldDim = client.world.getRegistryKey().getValue().toString();
+		Vec3d camPos = camState.pos;
+		float pulse = 0.86F + 0.14F * MathHelper.sin((System.currentTimeMillis() % 4000L) / 4000.0F * MathHelper.TAU);
+
+		// 1. Active animated construction scanline box
+		if (snap.builderBuildingActive && worldDim.equals(snap.builderBuildingDim)) {
+			StructureEntry buildEntry = HouseBuilderCatalog.getById(snap.builderBuildingStructureId);
+			if (buildEntry != null) {
+				BlockPos origin = new BlockPos(snap.builderBuildingX, snap.builderBuildingY, snap.builderBuildingZ);
+				if (origin.getSquaredDistance(camPos.x, camPos.y, camPos.z) <= 180.0D * 180.0D) {
+					renderActiveBuildScanline(matrices, queue, camPos, buildEntry, origin,
+							snap.builderBuildingRot, snap.builderBuildingLayer, pulse);
+				}
+			}
+			return;
+		}
+
+		// 2. Pre-build 3D Ghost Structure Preview
+		if (!snap.builderPreviewActive || !worldDim.equals(snap.builderPreviewDim)) {
+			return;
+		}
+		StructureEntry entry = HouseBuilderCatalog.getById(snap.builderStructureId);
+		if (entry == null) {
+			return;
+		}
+
+		BlockPos origin = new BlockPos(snap.builderPreviewX, snap.builderPreviewY, snap.builderPreviewZ);
+		if (origin.getSquaredDistance(camPos.x, camPos.y, camPos.z) > 168.0D * 168.0D) {
+			return;
+		}
+
+		int rot = HouseBuilderCatalog.normalizeRotation(snap.builderPreviewRot);
+		ensureCachedMesh(entry, rot);
+
+		BlockPos minWorld = HouseBuilderCatalog.computeWorldMinCorner(entry, origin, rot);
+		float tx = (float) (minWorld.getX() - camPos.x);
+		float ty = (float) (minWorld.getY() - camPos.y);
+		float tz = (float) (minWorld.getZ() - camPos.z);
+
+		List<Box3D> ghostCopy = cachedGhostBoxes;
+		List<Box3D> frameCopy = cachedFrameBeams;
+		RenderLayer layer = RenderLayers.entityTranslucentEmissive(HOLO_WHITE_TEX);
+		RenderCommandQueue bq = queue.getBatchingQueue(2);
+
+		matrices.push();
+		matrices.translate(tx, ty, tz);
+		bq.submitCustom(matrices, layer, (matEntry, vc) -> {
+			for (Box3D b : ghostCopy) {
+				emitShadedBox(matEntry, vc, b, pulse);
+			}
+			for (Box3D f : frameCopy) {
+				emitShadedBox(matEntry, vc, f, 1.0F);
+			}
+		});
+		matrices.pop();
+	}
+
+	private static void renderActiveBuildScanline(
+			MatrixStack matrices,
+			OrderedRenderCommandQueue queue,
+			Vec3d camPos,
+			StructureEntry entry,
+			BlockPos origin,
+			int rot,
+			int activeLayer,
+			float pulse
+	) {
+		BlockPos minWorld = HouseBuilderCatalog.computeWorldMinCorner(entry, origin, rot);
+		int rx = HouseBuilderCatalog.rotatedSizeX(entry, rot);
+		int ry = entry.sizeY;
+		int rz = HouseBuilderCatalog.rotatedSizeZ(entry, rot);
+
+		List<Box3D> scanBoxes = buildWireframeBeams(rx, ry, rz, entry.markerY, 0xCC23D17B);
+		float scanY = MathHelper.clamp(activeLayer + 0.5F, 0.2F, ry);
+		// Glowing horizontal construction laser plane + perimeter laser rim
+		scanBoxes.add(makeFlatColoredBox(0.0F, scanY - 0.04F, 0.0F, rx, scanY + 0.04F, rz, 0x3623D17B));
+		scanBoxes.add(makeFlatColoredBox(-0.04F, scanY - 0.08F, -0.04F, rx + 0.04F, scanY + 0.08F, 0.06F, 0xDD58F5A6));
+		scanBoxes.add(makeFlatColoredBox(-0.04F, scanY - 0.08F, rz - 0.06F, rx + 0.04F, scanY + 0.08F, rz + 0.04F, 0xDD58F5A6));
+		scanBoxes.add(makeFlatColoredBox(-0.04F, scanY - 0.08F, 0.0F, 0.06F, scanY + 0.08F, rz, 0xDD58F5A6));
+		scanBoxes.add(makeFlatColoredBox(rx - 0.06F, scanY - 0.08F, 0.0F, rx + 0.04F, scanY + 0.08F, rz, 0xDD58F5A6));
+
+		float tx = (float) (minWorld.getX() - camPos.x);
+		float ty = (float) (minWorld.getY() - camPos.y);
+		float tz = (float) (minWorld.getZ() - camPos.z);
+
+		RenderLayer layer = RenderLayers.entityTranslucentEmissive(HOLO_WHITE_TEX);
+		matrices.push();
+		matrices.translate(tx, ty, tz);
+		queue.getBatchingQueue(2).submitCustom(matrices, layer, (matEntry, vc) -> {
+			for (Box3D b : scanBoxes) {
+				emitShadedBox(matEntry, vc, b, pulse);
+			}
+		});
+		matrices.pop();
+	}
+
+	private static void ensureCachedMesh(StructureEntry entry, int rot) {
+		String key = entry.id + "@" + rot;
+		if (key.equals(cachedMeshKey)) {
+			return;
+		}
+
+		int sx = entry.sizeX;
+		int sy = entry.sizeY;
+		int sz = entry.sizeZ;
+		int rx = HouseBuilderCatalog.rotatedSizeX(entry, rot);
+		int rz = HouseBuilderCatalog.rotatedSizeZ(entry, rot);
+
+		// Collect solid cuboids; if huge, prioritize larger structural volumes first
+		int totalCuboids = entry.cuboidCount();
+		List<Integer> solidIndices = new ArrayList<>(Math.min(totalCuboids, 2048));
+		for (int i = 0; i < totalCuboids; i++) {
+			int sid = entry.stateIdAt(i);
+			if (sid > 0 && HouseBuilderCatalog.getPreviewColor(sid) != 0) {
+				solidIndices.add(i);
+			}
+		}
+		if (solidIndices.size() > MAX_PREVIEW_CUBOIDS) {
+			solidIndices.sort((a, b) -> Integer.compare(cuboidVolume(entry, b), cuboidVolume(entry, a)));
+			solidIndices = solidIndices.subList(0, MAX_PREVIEW_CUBOIDS);
+		}
+
+		List<Box3D> ghosts = new ArrayList<>(solidIndices.size());
+		for (int idx : solidIndices) {
+			int sid = entry.stateIdAt(idx);
+			int baseArgb = HouseBuilderCatalog.getPreviewColor(sid);
+			int lx0 = entry.x0(idx), ly0 = entry.y0(idx), lz0 = entry.z0(idx);
+			int lx1 = entry.x1(idx), ly1 = entry.y1(idx), lz1 = entry.z1(idx);
+
+			int px0 = HouseBuilderCatalog.rotateLocalX(lx0, lz0, rot, sx, sz);
+			int pz0 = HouseBuilderCatalog.rotateLocalZ(lx0, lz0, rot, sx, sz);
+			int px1 = HouseBuilderCatalog.rotateLocalX(lx1, lz1, rot, sx, sz);
+			int pz1 = HouseBuilderCatalog.rotateLocalZ(lx1, lz1, rot, sx, sz);
+
+			float x0 = Math.min(px0, px1) + 0.015F;
+			float y0 = ly0 + 0.015F;
+			float z0 = Math.min(pz0, pz1) + 0.015F;
+			float x1 = Math.max(px0, px1) + 0.985F;
+			float y1 = ly1 + 0.985F;
+			float z1 = Math.max(pz0, pz1) + 0.985F;
+
+			// Translucent holographic architectural tint with directional face shading
+			int alpha = Math.min(112, ((baseArgb >>> 24) & 0xFF) * 62 / 100);
+			ghosts.add(new Box3D(
+					x0, y0, z0, x1, y1, z1,
+					shadeArgb(baseArgb, alpha, 1.05F),
+					shadeArgb(baseArgb, alpha, 0.62F),
+					shadeArgb(baseArgb, alpha, 0.86F),
+					shadeArgb(baseArgb, alpha, 0.74F)
+			));
+		}
+
+		List<Box3D> frame = buildWireframeBeams(rx, sy, rz, entry.markerY, 0xCC38E8B0);
+
+		// Add Glowing Golden Entrance Marker & Directional Arrow at rotated marker!
+		int rmx = HouseBuilderCatalog.rotateLocalX(entry.markerX, entry.markerZ, rot, sx, sz);
+		int rmz = HouseBuilderCatalog.rotateLocalZ(entry.markerX, entry.markerZ, rot, sx, sz);
+		float my = entry.markerY + 0.04F;
+		frame.add(makeFlatColoredBox(rmx + 0.1F, my, rmz + 0.1F, rmx + 0.9F, my + 0.10F, rmz + 0.9F, 0xEEFFD24A));
+		// Vertical beacon needle on entrance marker
+		frame.add(makeFlatColoredBox(rmx + 0.44F, my, rmz + 0.44F, rmx + 0.56F, my + 2.4F, rmz + 0.56F, 0xAAFFD24A));
+		// Inward arrow pointing into structure interior from marker
+		float dirX = switch (rot) { case 90 -> -1.0F; case 270 -> 1.0F; default -> 0.0F; };
+		float dirZ = switch (rot) { case 0 -> -1.0F; case 180 -> 1.0F; default -> 0.0F; };
+		float ax0 = Math.min(rmx + 0.5F, rmx + 0.5F + dirX * 1.6F) - 0.10F;
+		float ax1 = Math.max(rmx + 0.5F, rmx + 0.5F + dirX * 1.6F) + 0.10F;
+		float az0 = Math.min(rmz + 0.5F, rmz + 0.5F + dirZ * 1.6F) - 0.10F;
+		float az1 = Math.max(rmz + 0.5F, rmz + 0.5F + dirZ * 1.6F) + 0.10F;
+		frame.add(makeFlatColoredBox(ax0, my + 0.02F, az0, ax1, my + 0.12F, az1, 0xEEFFE875));
+
+		cachedGhostBoxes = ghosts;
+		cachedFrameBeams = frame;
+		cachedMeshKey = key;
+	}
+
+	private static List<Box3D> buildWireframeBeams(int rx, int ry, int rz, int groundLocalY, int edgeColor) {
+		List<Box3D> out = new ArrayList<>(20);
+		float t = 0.055F;
+		// Bottom 4 edges
+		out.add(makeFlatColoredBox(0, 0, 0, rx, t, t, edgeColor));
+		out.add(makeFlatColoredBox(0, 0, rz - t, rx, t, rz, edgeColor));
+		out.add(makeFlatColoredBox(0, 0, 0, t, t, rz, edgeColor));
+		out.add(makeFlatColoredBox(rx - t, 0, 0, rx, t, rz, edgeColor));
+		// Top 4 edges
+		out.add(makeFlatColoredBox(0, ry - t, 0, rx, ry, t, edgeColor));
+		out.add(makeFlatColoredBox(0, ry - t, rz - t, rx, ry, rz, edgeColor));
+		out.add(makeFlatColoredBox(0, ry - t, 0, t, ry, rz, edgeColor));
+		out.add(makeFlatColoredBox(rx - t, 0 + ry - t, 0, rx, ry, rz, edgeColor));
+		// 4 Vertical corner pillars
+		out.add(makeFlatColoredBox(0, 0, 0, t, ry, t, edgeColor));
+		out.add(makeFlatColoredBox(rx - t, 0, 0, rx, ry, t, edgeColor));
+		out.add(makeFlatColoredBox(0, 0, rz - t, t, ry, rz, edgeColor));
+		out.add(makeFlatColoredBox(rx - t, 0, rz - t, rx, ry, rz, edgeColor));
+		// Ground-level perimeter ring (where porch/grass sits!)
+		if (groundLocalY > 0 && groundLocalY < ry) {
+			float gy = groundLocalY + 0.02F;
+			int groundCol = 0xAAFFD24A;
+			out.add(makeFlatColoredBox(-0.02F, gy, -0.02F, rx + 0.02F, gy + 0.045F, 0.03F, groundCol));
+			out.add(makeFlatColoredBox(-0.02F, gy, rz - 0.03F, rx + 0.02F, gy + 0.045F, rz + 0.02F, groundCol));
+			out.add(makeFlatColoredBox(-0.02F, gy, 0, 0.03F, gy + 0.045F, rz, groundCol));
+			out.add(makeFlatColoredBox(rx - 0.03F, gy, 0, rx + 0.02F, gy + 0.045F, rz, groundCol));
+		}
+		return out;
+	}
+
+	private static int cuboidVolume(StructureEntry e, int i) {
+		return (e.x1(i) - e.x0(i) + 1) * (e.y1(i) - e.y0(i) + 1) * (e.z1(i) - e.z0(i) + 1);
+	}
+
+	private static Box3D makeFlatColoredBox(float x0, float y0, float z0, float x1, float y1, float z1, int argb) {
+		return new Box3D(x0, y0, z0, x1, y1, z1, argb, argb, argb, argb);
+	}
+
+	private static int shadeArgb(int baseArgb, int alpha, float brightness) {
+		int r = MathHelper.clamp(Math.round(((baseArgb >>> 16) & 0xFF) * brightness), 0, 255);
+		int g = MathHelper.clamp(Math.round(((baseArgb >>> 8) & 0xFF) * brightness), 0, 255);
+		int b = MathHelper.clamp(Math.round((baseArgb & 0xFF) * brightness), 0, 255);
+		return ((alpha & 0xFF) << 24) | (r << 16) | (g << 8) | b;
+	}
+
+	private static int scaleAlpha(int argb, float mult) {
+		int a = MathHelper.clamp(Math.round(((argb >>> 24) & 0xFF) * mult), 0, 255);
+		return (argb & 0x00FFFFFF) | (a << 24);
+	}
+
+	private static void emitShadedBox(MatrixStack.Entry entry, VertexConsumer vc, Box3D b, float alphaMult) {
+		int cTop = alphaMult == 1.0F ? b.cTop : scaleAlpha(b.cTop, alphaMult);
+		int cBot = alphaMult == 1.0F ? b.cBottom : scaleAlpha(b.cBottom, alphaMult);
+		int cNS = alphaMult == 1.0F ? b.cNorthSouth : scaleAlpha(b.cNorthSouth, alphaMult);
+		int cEW = alphaMult == 1.0F ? b.cEastWest : scaleAlpha(b.cEastWest, alphaMult);
+
+		// Top (+Y)
+		vtx(entry, vc, b.x0, b.y1, b.z0, cTop, 0, 1, 0);
+		vtx(entry, vc, b.x0, b.y1, b.z1, cTop, 0, 1, 0);
+		vtx(entry, vc, b.x1, b.y1, b.z1, cTop, 0, 1, 0);
+		vtx(entry, vc, b.x1, b.y1, b.z0, cTop, 0, 1, 0);
+
+		// Bottom (-Y)
+		vtx(entry, vc, b.x0, b.y0, b.z1, cBot, 0, -1, 0);
+		vtx(entry, vc, b.x0, b.y0, b.z0, cBot, 0, -1, 0);
+		vtx(entry, vc, b.x1, b.y0, b.z0, cBot, 0, -1, 0);
+		vtx(entry, vc, b.x1, b.y0, b.z1, cBot, 0, -1, 0);
+
+		// South (+Z)
+		vtx(entry, vc, b.x0, b.y1, b.z1, cNS, 0, 0, 1);
+		vtx(entry, vc, b.x0, b.y0, b.z1, cNS, 0, 0, 1);
+		vtx(entry, vc, b.x1, b.y0, b.z1, cNS, 0, 0, 1);
+		vtx(entry, vc, b.x1, b.y1, b.z1, cNS, 0, 0, 1);
+
+		// North (-Z)
+		vtx(entry, vc, b.x1, b.y1, b.z0, cNS, 0, 0, -1);
+		vtx(entry, vc, b.x1, b.y0, b.z0, cNS, 0, 0, -1);
+		vtx(entry, vc, b.x0, b.y0, b.z0, cNS, 0, 0, -1);
+		vtx(entry, vc, b.x0, b.y1, b.z0, cNS, 0, 0, -1);
+
+		// East (+X)
+		vtx(entry, vc, b.x1, b.y1, b.z1, cEW, 1, 0, 0);
+		vtx(entry, vc, b.x1, b.y0, b.z1, cEW, 1, 0, 0);
+		vtx(entry, vc, b.x1, b.y0, b.z0, cEW, 1, 0, 0);
+		vtx(entry, vc, b.x1, b.y1, b.z0, cEW, 1, 0, 0);
+
+		// West (-X)
+		vtx(entry, vc, b.x0, b.y1, b.z0, cEW, -1, 0, 0);
+		vtx(entry, vc, b.x0, b.y0, b.z0, cEW, -1, 0, 0);
+		vtx(entry, vc, b.x0, b.y0, b.z1, cEW, -1, 0, 0);
+		vtx(entry, vc, b.x0, b.y1, b.z1, cEW, -1, 0, 0);
+	}
+
+	private static void vtx(
+			MatrixStack.Entry entry,
+			VertexConsumer vc,
+			float x, float y, float z,
+			int argb,
+			float nx, float ny, float nz
+	) {
+		vc.vertex(entry, x, y, z)
+				.color(argb)
+				.texture(0.5F, 0.5F)
+				.overlay(OverlayTexture.DEFAULT_UV)
+				.light(FULLBRIGHT)
+				.normal(entry, nx, ny, nz);
+	}
+
+	// ==================== IN-GAME HUD OVERLAY PILL ====================
+
+	public static void renderHud(DrawContext ctx) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc == null || mc.player == null || mc.options.hudHidden || ReturnByDeathClientController.isActive()) {
+			return;
+		}
+		if (mc.currentScreen != null) {
+			return;
+		}
+
+		ClientStateSnapshot snap = ClientStateSnapshot.INSTANCE;
+		TextRenderer tr = mc.textRenderer;
+		int sw = ctx.getScaledWindowWidth();
+
+		if (snap.builderBuildingActive) {
+			StructureEntry entry = HouseBuilderCatalog.getById(snap.builderBuildingStructureId);
+			String name = entry != null ? entry.nameEn : snap.builderBuildingStructureId;
+			int cur = Math.min(snap.builderBuildingLayer + 1, snap.builderBuildingTotalLayers);
+			int tot = Math.max(1, snap.builderBuildingTotalLayers);
+			float ratio = MathHelper.clamp(cur / (float) tot, 0.0F, 1.0F);
+			String label = "✦ Building " + name + " · Layer " + cur + " of " + tot + " (" + Math.round(ratio * 100.0F) + "%)";
+
+			int boxW = Math.min(sw - 20, Math.max(180, tr.getWidth(label) + 20));
+			int boxX = (sw - boxW) / 2;
+			int boxY = 8;
+			CrimsonTheme.drawRoundedRect(ctx, boxX, boxY, boxW, 24, 5.5F, 0xDC08131A);
+			CrimsonTheme.drawRoundedOutline(ctx, boxX, boxY, boxW, 24, 5.5F, 0.6F, 0xCC23D17B);
+			ctx.drawTextWithShadow(tr, label, boxX + (boxW - tr.getWidth(label)) / 2, boxY + 4, 0xFFE8FFF4);
+
+			int barW = boxW - 16;
+			CrimsonTheme.drawRoundedRect(ctx, boxX + 8, boxY + 16, barW, 4.0F, 2.0F, 0xAA10242E);
+			if (ratio > 0.01F) {
+				CrimsonTheme.drawRoundedGradient(ctx, boxX + 8, boxY + 16, Math.max(4.0F, barW * ratio), 4.0F, 2.0F,
+						0xFF23D17B, 0xFF64FFBE);
+			}
+			return;
+		}
+
+		boolean holdingWand = mc.player.getMainHandStack().isOf(HardcoreItems.BUILDER_WAND)
+				|| mc.player.getOffHandStack().isOf(HardcoreItems.BUILDER_WAND);
+		if (!holdingWand) {
+			return;
+		}
+
+		StructureEntry entry = HouseBuilderCatalog.getById(snap.builderStructureId);
+		if (entry == null) {
+			return;
+		}
+
+		String modeBadge = snap.builderConsumeInventory
+				? ("Bag " + computeBagPercent(mc.player.getInventory(), entry) + "%")
+				: "Free Mode";
+		int rot = snap.builderPreviewActive ? snap.builderPreviewRot : snap.builderRotation;
+		int rx = HouseBuilderCatalog.rotatedSizeX(entry, rot);
+		int rz = HouseBuilderCatalog.rotatedSizeZ(entry, rot);
+
+		String topLine = "✦ " + entry.nameEn + " (" + rx + "x" + entry.sizeY + "x" + rz + " · " + rot + "° · " + modeBadge + ")";
+		String subLine = snap.builderPreviewActive
+				? "Right-Click Block: Move Anchor · Right-Click Air: Open Builder & Build"
+				: "Right-Click Ground: Place 3D Preview · Right-Click Air: Choose House";
+
+		int w1 = tr.getWidth(topLine);
+		int w2 = Math.round(tr.getWidth(subLine) * 0.80F);
+		int pillW = Math.min(sw - 16, Math.max(w1, w2) + 20);
+		int pillX = (sw - pillW) / 2;
+		int pillY = 8;
+
+		CrimsonTheme.drawRoundedRect(ctx, pillX, pillY, pillW, 24, 5.5F, 0xD40A121C);
+		CrimsonTheme.drawRoundedOutline(ctx, pillX, pillY, pillW, 24, 5.5F, 0.55F,
+				snap.builderPreviewActive ? 0xBB38E8B0 : 0x8858A6FF);
+		ctx.drawTextWithShadow(tr, topLine, pillX + (pillW - w1) / 2, pillY + 4, 0xFFF4FAFF);
+
+		ctx.getMatrices().pushMatrix();
+		ctx.getMatrices().translate(pillX + (pillW - w2) * 0.5F, pillY + 14.5F);
+		ctx.getMatrices().scale(0.80F, 0.80F);
+		ctx.drawTextWithShadow(tr, subLine, 0, 0, 0xFF9ED8FF);
+		ctx.getMatrices().popMatrix();
+	}
+
+	public static int countItemInInventory(PlayerInventory inv, Item target) {
+		int count = 0;
+		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
+			if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
+			ItemStack s = inv.getStack(i);
+			if (!s.isEmpty() && s.isOf(target)) {
+				count += s.getCount();
+			}
+		}
+		return count;
+	}
+
+	public static int computeBagPercent(PlayerInventory inv, StructureEntry entry) {
+		Map<Item, Integer> req = entry.getRequiredMaterials();
+		if (req.isEmpty()) return 100;
+		long haveCapped = 0L;
+		long totalNeed = 0L;
+		for (Map.Entry<Item, Integer> e : req.entrySet()) {
+			int need = e.getValue();
+			totalNeed += need;
+			haveCapped += Math.min(need, countItemInInventory(inv, e.getKey()));
+		}
+		if (totalNeed <= 0L) return 100;
+		return (int) Math.min(100L, (haveCapped * 100L) / totalNeed);
+	}
+}

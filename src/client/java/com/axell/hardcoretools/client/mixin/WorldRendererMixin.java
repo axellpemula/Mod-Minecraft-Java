@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.axell.hardcoretools.client.render.BuilderPreviewWorldRenderer;
 import com.axell.hardcoretools.client.render.SystemHologramWorldRenderer;
 
 import net.minecraft.client.render.WorldRenderer;
@@ -21,6 +22,7 @@ public abstract class WorldRendererMixin {
 			OrderedRenderCommandQueue queue,
 			CallbackInfo ci
 	) {
+		BuilderPreviewWorldRenderer.renderWorldPreview(matrices, renderStates, queue);
 		SystemHologramWorldRenderer.renderWorldHolograms(matrices, renderStates, queue);
 	}
 }

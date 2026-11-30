@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.function.IntConsumer;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
+import com.axell.hardcoretools.builder.HouseBuilderCatalog;
 import com.axell.hardcoretools.client.ClientStateSnapshot;
 import com.axell.hardcoretools.client.HardcoreToolsClient;
 import com.axell.hardcoretools.client.SystemQuestClientController;
@@ -44,7 +45,7 @@ import net.minecraft.util.Identifier;
 
 public class HardcoreDashboardScreen extends Screen {
 	private static final Identifier EMBLEM_TEX = Identifier.of(HardcoreToolsMod.MOD_ID, "textures/gui/emblem.png");
-	private static final String MOD_VERSION = "v1.8.0";
+	private static final String MOD_VERSION = "v1.9.0";
 	private static final String DEVELOPER_NAME = "xVoid Axell";
 	private static boolean infoLangIndonesian = false;
 
@@ -79,10 +80,14 @@ public class HardcoreDashboardScreen extends Screen {
 			new TabDef("hc.java.tab.console", "Console", icon("command")),
 			new TabDef("hc.java.tab.adaptation", "Adaptation", icon("adaptation")),
 			new TabDef("hc.java.tab.system", "System Quest", icon("system_quest")),
+			new TabDef("hc.java.tab.builder", "House Builder", icon("builder")),
 			new TabDef("hc.java.tab.info", "Info", icon("info"))
 	);
 
 	private static final List<InfoEntry> INFO_ENTRIES = List.of(
+			new InfoEntry(icon("builder"), "House Builder & 3D Preview", "Builder", 0xFF38E8B0,
+					"Gunakan House Builder Wand untuk menampilkan pratinjau 3D penuh dari 308 rumah, kastil, plot, dan taman, lengkap dengan rotasi 90°, mode Gratis atau Tas Survival, serta Undo.",
+					"Use the House Builder Wand to project full-scale 3D ghost previews of 308 houses, mansions, plots, and gardens with 90° rotation, Free or Survival Bag block mode, and Undo."),
 			new InfoEntry(icon("system_quest"), "System Quest & 3D Hologram", "Divine", 0xFF00E5FF,
 					"Buka jendela Hunter 3D dengan {KEY_SYSTEM}, ekstrak prajurit bayangan dengan {KEY_ARISE}, dan aktifkan Rune Skill dengan {KEY_SKILL}.",
 					"Open the 3D Hunter window with {KEY_SYSTEM}, extract Shadow Soldiers with {KEY_ARISE}, and cast Rune Skills with {KEY_SKILL}."),
@@ -331,7 +336,7 @@ public class HardcoreDashboardScreen extends Screen {
 					});
 				}
 			}
-			case 5, 6, 15, 17 -> {
+			case 5, 6, 15, 18 -> {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setPlaceholder(Text.translatable("hc.java.search").formatted(Formatting.DARK_GRAY));
 				this.primaryInput.setText(this.searchQuery);
@@ -763,7 +768,8 @@ public class HardcoreDashboardScreen extends Screen {
 			case 4 -> "GEAR & MAGIC";
 			case 12 -> "NAVIGATION";
 			case 15 -> "DIVINE";
-			case 17 -> "INFO";
+			case 17 -> "BUILDER";
+			case 18 -> "INFO";
 			default -> null;
 		};
 	}
@@ -884,7 +890,8 @@ public class HardcoreDashboardScreen extends Screen {
 			case 14 -> renderConsoleTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			case 15 -> renderAdaptationTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			case 16 -> renderSystemQuestTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
-			case 17 -> renderInfoTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
+			case 17 -> renderHouseBuilderTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
+			case 18 -> renderInfoTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			default -> y;
 		};
 	}
@@ -3733,7 +3740,67 @@ public class HardcoreDashboardScreen extends Screen {
 		return y + 6;
 	}
 
-	// ==================== TAB 17: INFO, CREDITS & FEATURE GUIDE ====================
+	// ==================== TAB 17: HOUSE BUILDER ====================
+	private int renderHouseBuilderTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "HOUSE BUILDER STUDIO");
+		y += 18;
+
+		HouseBuilderCatalog.StructureEntry entry = HouseBuilderCatalog.getById(s.builderStructureId);
+		String curName = entry != null ? entry.nameEn : s.builderStructureId;
+		String curMeta = entry != null
+				? (entry.sizeX + "x" + entry.sizeY + "x" + entry.sizeZ + " · " + HouseBuilderCatalog.size() + " Structures Ready")
+				: (HouseBuilderCatalog.size() + " Structures Ready");
+
+		int heroH = 44;
+		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, 0xFF38E8B0);
+		ItemStack wandStack = new ItemStack(HardcoreItems.BUILDER_WAND);
+		ctx.drawItem(wandStack, x + 10, y + 14);
+		ctx.drawTextWithShadow(textRenderer, trimToWidth("Selected: " + curName, w - 40), x + 34, y + 9, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawTextWithShadow(textRenderer, trimToWidth(curMeta, w - 40), x + 34, y + 20, CrimsonTheme.TEXT_SECONDARY);
+		String srcSummary = s.builderConsumeInventory ? "Mode: Survival Inventory Blocks" : "Mode: Free & Infinite Blocks";
+		ctx.drawTextWithShadow(textRenderer, srcSummary, x + 34, y + 31, s.builderConsumeInventory ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD);
+		y += heroH + 6;
+
+		int half = (w - 6) / 2;
+		drawActionBtn(ctx, x, y, half, 20, "Open Builder Studio", 0xFF19A96B, clipTop, clipBot, mx, my, () -> {
+			s.builderInspectMode = false;
+			if (this.client != null) {
+				this.client.setScreen(new BuilderWandScreen());
+			}
+		});
+		String wandBtn = s.builderHasWand ? "Claim Extra Wand" : "Claim Builder Wand";
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 20, wandBtn, 0xFF1F7EA8, clipTop, clipBot, mx, my,
+				() -> sendAction("builder_claim_wand", new JsonObject()));
+		y += 26;
+
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "BUILDER SETTINGS");
+		y += 18;
+		y = drawToggleCard(ctx, x, y, w, "Consume Inventory Blocks",
+				s.builderConsumeInventory, clipTop, clipBot, mx, my,
+				() -> sendAction("builder_toggle_source", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Construction Particles",
+				s.builderParticles, clipTop, clipBot, mx, my,
+				() -> sendAction("builder_toggle_particles", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Clear Interior Air",
+				s.builderClearAir, clipTop, clipBot, mx, my,
+				() -> sendAction("builder_toggle_clear_air", new JsonObject()));
+
+		String spdBadge = s.builderSpeed >= 6 ? "Instant" : ("Lv." + s.builderSpeed);
+		y = drawSliderCard(ctx, "builder_spd", x, y, w, "Build Speed", spdBadge,
+				s.builderSpeed, 1, 6, clipTop, clipBot, mx, my,
+				v -> s.builderSpeed = v,
+				v -> sendIntAction("builder_set_speed", v));
+
+		y += 2;
+		drawActionBtn(ctx, x, y, half, 19, "Snap 3D Preview Here", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my,
+				() -> sendAction("builder_snap_here", new JsonObject()));
+		String undoTxt = s.builderUndoCount > 0 ? ("Undo Build (" + s.builderUndoCount + ")") : "Undo Build";
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 19, undoTxt, 0xFF3A2029, clipTop, clipBot, mx, my,
+				() -> sendAction("builder_undo", new JsonObject()));
+		return y + 24;
+	}
+
+	// ==================== TAB 18: INFO, CREDITS & FEATURE GUIDE ====================
 	private int renderInfoTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		// 1. Hero Mod Version & Developer Credits Card
 		int heroH = 54;
@@ -4244,6 +4311,7 @@ public class HardcoreDashboardScreen extends Screen {
 			case 5 -> s.bypassEnchantConflicts;
 			case 15 -> s.wheelEquipped;
 			case 16 -> s.systemMasterEnabled && s.systemAwakened && s.systemEnabled;
+			case 17 -> s.builderPreviewActive || s.builderBuildingActive;
 			default -> false;
 		};
 	}

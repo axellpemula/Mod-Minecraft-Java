@@ -9,6 +9,7 @@ import com.axell.hardcoretools.feature.ActionDispatcher;
 import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.EnchantFeature;
+import com.axell.hardcoretools.feature.HouseBuilderFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.TimeStopFeature;
@@ -66,6 +67,18 @@ public final class HardcoreNetworking {
 				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "open_screen"));
 		public static final PacketCodec<RegistryByteBuf, OpenScreenS2CPayload> CODEC =
 				PacketCodec.tuple(PacketCodecs.string(262144), OpenScreenS2CPayload::json, OpenScreenS2CPayload::new);
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId() {
+			return ID;
+		}
+	}
+
+	public record OpenBuilderScreenS2CPayload(String json) implements CustomPayload {
+		public static final CustomPayload.Id<OpenBuilderScreenS2CPayload> ID =
+				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "open_builder_screen"));
+		public static final PacketCodec<RegistryByteBuf, OpenBuilderScreenS2CPayload> CODEC =
+				PacketCodec.tuple(PacketCodecs.string(262144), OpenBuilderScreenS2CPayload::json, OpenBuilderScreenS2CPayload::new);
 
 		@Override
 		public CustomPayload.Id<? extends CustomPayload> getId() {
@@ -156,6 +169,7 @@ public final class HardcoreNetworking {
 	public static void registerPayloads() {
 		PayloadTypeRegistry.playS2C().register(SyncStateS2CPayload.ID, SyncStateS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(OpenScreenS2CPayload.ID, OpenScreenS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(OpenBuilderScreenS2CPayload.ID, OpenBuilderScreenS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(RewindEventS2CPayload.ID, RewindEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(TimeStopEventS2CPayload.ID, TimeStopEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(WheelSyncS2CPayload.ID, WheelSyncS2CPayload.CODEC);
@@ -184,6 +198,11 @@ public final class HardcoreNetworking {
 	public static void sendOpenScreen(ServerPlayerEntity player) {
 		String json = buildSnapshotJson(player, "", true);
 		ServerPlayNetworking.send(player, new OpenScreenS2CPayload(json));
+	}
+
+	public static void sendOpenBuilderScreen(ServerPlayerEntity player) {
+		String json = buildSnapshotJson(player, "", true);
+		ServerPlayNetworking.send(player, new OpenBuilderScreenS2CPayload(json));
 	}
 
 	public static void sendSyncState(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
@@ -592,6 +611,9 @@ public final class HardcoreNetworking {
 
 		// Hunter System Quest ("THE SYSTEM")
 		root.add("system", SystemQuestFeature.buildSystemJsonForPlayer(server, player, profile));
+
+		// House Builder (Builder Wand & Blueprint Studio)
+		root.add("builder", HouseBuilderFeature.buildBuilderJson(player, profile));
 
 		return GSON.toJson(root);
 	}

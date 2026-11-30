@@ -197,6 +197,14 @@ public class PlayerProfile {
 	public WaypointEntry lastTeleportOrigin = null;
 	public List<WaypointEntry> waypoints = new ArrayList<>();
 
+	// House Builder (Builder Wand & Blueprint Settings)
+	public String builderStructureId = "house_1";
+	public boolean builderConsumeInventory = false; // false = Free/Infinite, true = Consume from Player Inventory
+	public int builderSpeed = 3; // 1=x1, 2=x2, 3=x3, 5=x5, 6=Instant
+	public boolean builderParticles = true;
+	public boolean builderClearAir = true;
+	public int builderRotation = 0; // 0, 90, 180, 270
+
 	public void sanitize() {
 		if (uiTheme < 0 || uiTheme > 4) uiTheme = 0;
 		if (adaptationMode < 0 || adaptationMode > 2) adaptationMode = 1;
@@ -265,6 +273,10 @@ public class PlayerProfile {
 		if (aimExcludedMobs == null) aimExcludedMobs = new ArrayList<>();
 		aimExcludedMobs.removeIf(s -> s == null || s.isBlank());
 		if (waypoints == null) waypoints = new ArrayList<>();
+		if (builderStructureId == null || builderStructureId.isBlank()) builderStructureId = "house_1";
+		if (builderSpeed < 1) builderSpeed = 1;
+		if (builderSpeed > 6) builderSpeed = 6;
+		builderRotation = (((builderRotation % 360) + 360) % 360 / 90) * 90;
 
 		// System Quest sanitization
 		if (systemPinnedCategory < 0 || systemPinnedCategory > 3) systemPinnedCategory = 0;

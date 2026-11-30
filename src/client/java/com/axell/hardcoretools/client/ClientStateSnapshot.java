@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.axell.hardcoretools.client.gui.BuilderWandScreen;
 import com.axell.hardcoretools.client.gui.CrimsonTheme;
 import com.axell.hardcoretools.client.gui.HardcoreDashboardScreen;
 import com.axell.hardcoretools.feature.CombatAimFeature;
@@ -249,8 +250,43 @@ public class ClientStateSnapshot {
 		);
 	}
 
+	// House Builder Studio & 3D Preview State
+	public String builderStructureId = "house_1";
+	public boolean builderConsumeInventory = false;
+	public int builderSpeed = 3;
+	public boolean builderParticles = true;
+	public boolean builderClearAir = true;
+	public int builderRotation = 0;
+	public boolean builderHasWand = false;
+	public boolean builderPreviewActive = false;
+	public String builderPreviewDim = "minecraft:overworld";
+	public int builderPreviewX = 0;
+	public int builderPreviewY = 64;
+	public int builderPreviewZ = 0;
+	public int builderPreviewRot = 0;
+	public boolean builderBuildingActive = false;
+	public String builderBuildingStructureId = "";
+	public String builderBuildingDim = "minecraft:overworld";
+	public int builderBuildingX = 0;
+	public int builderBuildingY = 64;
+	public int builderBuildingZ = 0;
+	public int builderBuildingRot = 0;
+	public int builderBuildingLayer = 0;
+	public int builderBuildingTotalLayers = 1;
+	public int builderUndoCount = 0;
+	public String builderLastUndoName = "";
+
+	// Persistent Builder UI state
+	public int builderCategoryIdx = 0; // 0=Single, 1=Mega, 2=Plot, 3=General, 4=Nature
+	public String builderSubFilter = "all";
+	public boolean builderInspectMode = false;
+
 	public synchronized void resetOnDisconnect() {
 		this.serverModSynced = false;
+		this.builderPreviewActive = false;
+		this.builderBuildingActive = false;
+		this.builderUndoCount = 0;
+		this.builderLastUndoName = "";
 		this.aimbotEnabled = false;
 		this.aimSilentEnabled = false;
 		this.timeStopActive = false;
@@ -462,7 +498,9 @@ public class ClientStateSnapshot {
 					this.upgraderModalOpen = false;
 				}
 				MinecraftClient mc = MinecraftClient.getInstance();
-				if (mc != null && mc.inGameHud != null && !(mc.currentScreen instanceof HardcoreDashboardScreen)) {
+				if (mc != null && mc.inGameHud != null
+						&& !(mc.currentScreen instanceof HardcoreDashboardScreen)
+						&& !(mc.currentScreen instanceof BuilderWandScreen)) {
 					mc.inGameHud.setOverlayMessage(
 							Text.literal(incomingToast).formatted(this.toastOk ? Formatting.GREEN : Formatting.RED),
 							false
@@ -854,6 +892,10 @@ public class ClientStateSnapshot {
 				applySystemObject(r.getAsJsonObject("system"));
 			}
 
+			if (r.has("builder") && r.get("builder").isJsonObject()) {
+				applyBuilderObject(r.getAsJsonObject("builder"));
+			}
+
 			MinecraftClient mc = MinecraftClient.getInstance();
 			if (mc != null && mc.player != null) {
 				WheelClientController.syncLocalFallback(mc.player.getId(), wheelEquipped, adaptationMode, totalWheelSteps);
@@ -1017,6 +1059,41 @@ public class ClientStateSnapshot {
 		this.urgentSecsLeft = Math.max(0, numInt(s, "urgentSecs", 0));
 		this.penaltySecsLeft = Math.max(0, numInt(s, "penaltySecs", 0));
 		this.systemSyncTimestampMs = System.currentTimeMillis();
+	}
+
+	public void applyBuilderObject(JsonObject b) {
+		if (b == null) return;
+		this.builderStructureId = str(b, "structureId", this.builderStructureId);
+		this.builderConsumeInventory = bool(b, "consumeInventory", this.builderConsumeInventory);
+		this.builderSpeed = Math.max(1, Math.min(6, numInt(b, "speed", this.builderSpeed)));
+		this.builderParticles = bool(b, "particles", this.builderParticles);
+		this.builderClearAir = bool(b, "clearAir", this.builderClearAir);
+		this.builderRotation = numInt(b, "rotation", this.builderRotation);
+		this.builderHasWand = bool(b, "hasWand", this.builderHasWand);
+
+		this.builderPreviewActive = bool(b, "previewActive", false);
+		if (this.builderPreviewActive) {
+			this.builderPreviewDim = str(b, "previewDim", this.builderPreviewDim);
+			this.builderPreviewX = numInt(b, "previewX", this.builderPreviewX);
+			this.builderPreviewY = numInt(b, "previewY", this.builderPreviewY);
+			this.builderPreviewZ = numInt(b, "previewZ", this.builderPreviewZ);
+			this.builderPreviewRot = numInt(b, "previewRot", this.builderRotation);
+		}
+
+		this.builderBuildingActive = bool(b, "buildingActive", false);
+		if (this.builderBuildingActive) {
+			this.builderBuildingStructureId = str(b, "buildingStructureId", this.builderStructureId);
+			this.builderBuildingDim = str(b, "buildingDim", this.builderBuildingDim);
+			this.builderBuildingX = numInt(b, "buildingX", this.builderBuildingX);
+			this.builderBuildingY = numInt(b, "buildingY", this.builderBuildingY);
+			this.builderBuildingZ = numInt(b, "buildingZ", this.builderBuildingZ);
+			this.builderBuildingRot = numInt(b, "buildingRot", 0);
+			this.builderBuildingLayer = numInt(b, "buildingLayer", 0);
+			this.builderBuildingTotalLayers = Math.max(1, numInt(b, "buildingTotalLayers", 1));
+		}
+
+		this.builderUndoCount = Math.max(0, numInt(b, "undoCount", 0));
+		this.builderLastUndoName = str(b, "lastUndoName", "");
 	}
 
 	private static String str(JsonObject o, String k, String def) {
