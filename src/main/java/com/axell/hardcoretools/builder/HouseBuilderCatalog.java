@@ -597,6 +597,11 @@ public final class HouseBuilderCatalog {
 		return (stateId > 0 && stateId < statePreviewColor.length) ? statePreviewColor[stateId] : 0;
 	}
 
+	public static int size() {
+		ensureLoaded();
+		return structures.size();
+	}
+
 	// ==================== COORDINATE & ROTATION MATH ====================
 
 	public static int normalizeRotation(int rotDeg) {

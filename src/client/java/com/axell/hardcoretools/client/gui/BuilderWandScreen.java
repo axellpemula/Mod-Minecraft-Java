@@ -363,7 +363,7 @@ public class BuilderWandScreen extends Screen {
 			if (curY + rowH > listTop && curY < listBot) {
 				boolean selected = e.id.equals(s.builderStructureId);
 				boolean hov = my >= listTop && my < listBot && inRect(mx, my, cx, curY, cw - 5, rowH);
-				int accent = themeAccentColor(e.theme, e.category);
+				int accent = themeAccentColor(e.subGroup, e.category);
 
 				int cardBg = selected ? CrimsonTheme.withAlpha(accent, 52)
 						: (hov ? CrimsonTheme.BG_CARD_HOVER : CrimsonTheme.BG_CARD);
@@ -374,13 +374,14 @@ public class BuilderWandScreen extends Screen {
 				CrimsonTheme.drawRoundedRect(ctx, cx + 2, curY + 4, 2.5F, rowH - 8, 1.2F, accent);
 
 				String dispName = e.displayName(langIndonesian);
-				String badge = capitalize(!e.theme.isEmpty() ? e.theme : (!e.subGroup.isEmpty() ? e.subGroup : e.category));
+				String rawSub = e.displaySubGroup(langIndonesian);
+				String badge = !rawSub.isBlank() ? rawSub : capitalize(!e.subGroup.isEmpty() ? e.subGroup : e.category);
 				int badgeW = Math.round(this.textRenderer.getWidth(badge) * 0.78F) + 8;
 
 				ctx.drawTextWithShadow(this.textRenderer, trimToWidth(dispName, cw - badgeW - 18),
 						cx + 9, curY + 4, selected ? 0xFFFFFFFF : CrimsonTheme.TEXT_PRIMARY);
 
-				String meta = e.sizeX + "x" + e.sizeY + "x" + e.sizeZ + " · " + formatCount(e.totalSolidBlocks)
+				String meta = e.sizeX + "x" + e.sizeY + "x" + e.sizeZ + " · " + formatCount(e.solidBlockCount)
 						+ (langIndonesian ? " blok" : " blocks");
 				ctx.getMatrices().pushMatrix();
 				ctx.getMatrices().translate(cx + 9, curY + 15.5F);
@@ -448,7 +449,7 @@ public class BuilderWandScreen extends Screen {
 
 		String nameTitle = trimToWidth(entry.displayName(langIndonesian), rw - 52);
 		ctx.drawTextWithShadow(this.textRenderer, nameTitle, rx + 6, curY + 5, 0xFFF4FAFF);
-		String dimLabel = rotSx + "x" + entry.sizeY + "x" + rotSz + " · " + formatCount(entry.totalSolidBlocks) + " blk";
+		String dimLabel = rotSx + "x" + entry.sizeY + "x" + rotSz + " · " + formatCount(entry.solidBlockCount) + " blk";
 		ctx.getMatrices().pushMatrix();
 		ctx.getMatrices().translate(rx + 6, curY + 15.5F);
 		ctx.getMatrices().scale(0.76F, 0.76F);
@@ -1054,16 +1055,15 @@ public class BuilderWandScreen extends Screen {
 		for (StructureEntry e : HouseBuilderCatalog.getAll()) {
 			if (!catId.equals(e.category)) continue;
 			if (!"all".equals(sub)) {
-				boolean matchTheme = sub.equalsIgnoreCase(e.theme);
-				boolean matchSub = sub.equalsIgnoreCase(e.subGroup);
-				if (!matchTheme && !matchSub) continue;
+				if (!sub.equalsIgnoreCase(e.subGroup)) continue;
 			}
 			if (!q.isEmpty()) {
 				boolean hit = e.nameEn.toLowerCase(Locale.ROOT).contains(q)
 						|| e.nameId.toLowerCase(Locale.ROOT).contains(q)
 						|| e.id.toLowerCase(Locale.ROOT).contains(q)
-						|| e.theme.toLowerCase(Locale.ROOT).contains(q)
-						|| e.subGroup.toLowerCase(Locale.ROOT).contains(q);
+						|| e.subGroup.toLowerCase(Locale.ROOT).contains(q)
+						|| e.subGroupEn.toLowerCase(Locale.ROOT).contains(q)
+						|| e.subGroupId.toLowerCase(Locale.ROOT).contains(q);
 				if (!hit) continue;
 			}
 			out.add(e);
