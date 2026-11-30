@@ -201,25 +201,25 @@ public final class SystemQuestFeature {
 	);
 
 	public static final List<RuneDef> RUNE_DEFS = List.of(
-			new RuneDef("bloodlust", "Bloodlust", "14m Terror Aura: Slowness IV, Weakness II & Glowing (6s)", 1, 16),
-			new RuneDef("quicksilver", "Quicksilver Dash", "Lightning dash burst + Speed III & Zero Fall DMG (5s)", 10, 7),
-			new RuneDef("stealth", "Shadow Stealth", "8s True Invisibility + Aggro Wipe + 2.4× Ambush Crit", 18, 18),
-			new RuneDef("rulers_authority", "Ruler's Authority", "Telekinetic Slam + Loot Vacuum (Sneak = Vortex Pull)", 25, 13)
+			new RuneDef("bloodlust", "Bloodlust", "14m Aura: Slow IV, Weak II & Glow", 1, 16),
+			new RuneDef("quicksilver", "Quicksilver Dash", "Dash slash + Speed III & No Fall DMG", 10, 7),
+			new RuneDef("stealth", "Shadow Stealth", "8s Invisibility + 2.4× Ambush Crit", 18, 18),
+			new RuneDef("rulers_authority", "Ruler's Authority", "Telekinetic Slam + Vacuum · Sneak: Pull", 25, 13)
 	);
 
 	public static final List<ShopEntry> SHOP_ITEMS = List.of(
-			new ShopEntry("full_recovery", "Status Recovery", "Instantly restore 100% HP, Hunger & cleanse debuffs", "minecraft:potion", 1, 100L),
-			new ShopEntry("stat_elixir", "Elixir of Awakening", "Permanently grants +2 Unspent Stat Points", "minecraft:experience_bottle", 1, 450L),
-			new ShopEntry("rune_quicksilver", "Rune: Quicksilver", "Unlocks Active Skill « Quicksilver Dash » [X]", "minecraft:amethyst_shard", 1, 550L),
-			new ShopEntry("rune_stealth", "Rune: Shadow Stealth", "Unlocks Active Skill « Shadow Stealth » [X]", "minecraft:echo_shard", 1, 720L),
-			new ShopEntry("rune_rulers", "Rune: Ruler's Authority", "Unlocks Telekinetic Skill « Ruler's Authority » [X]", "minecraft:ender_eye", 1, 980L),
-			new ShopEntry("blessed_box", "Blessed Mystery Box", "Random rare Hunter supply cache or Stat boost", "minecraft:ender_chest", 1, 380L),
-			new ShopEntry("sovereign_box", "Sovereign Relic Box", "High-tier gacha: Netherite, Notch Apple, Rune or +7 SP", "minecraft:nether_star", 1, 1150L),
-			new ShopEntry("golden_apples", "Golden Apple ×4", "4× Golden Apples delivered straight to inventory", "minecraft:golden_apple", 4, 240L),
-			new ShopEntry("notch_apple", "Enchanted Golden Apple", "1× Forbidden Golden Apple of the Rulers", "minecraft:enchanted_golden_apple", 1, 900L),
-			new ShopEntry("totem", "Totem of Undying", "1× Emergency life-saving talisman", "minecraft:totem_of_undying", 1, 700L),
-			new ShopEntry("diamonds", "Diamond Cache ×8", "8× Pure Diamonds condensed from Dungeon mana", "minecraft:diamond", 8, 500L),
-			new ShopEntry("reroll_daily", "Daily Reset Ticket", "Roll a brand-new Daily Quest so you can earn rewards again", "minecraft:clock", 1, 200L)
+			new ShopEntry("full_recovery", "Status Recovery", "Restore 100% HP, Hunger & clear debuffs", "minecraft:potion", 1, 100L),
+			new ShopEntry("stat_elixir", "Elixir of Awakening", "Grants +2 Stat Points", "minecraft:experience_bottle", 1, 450L),
+			new ShopEntry("rune_quicksilver", "Rune: Quicksilver", "Unlocks « Quicksilver Dash »", "minecraft:amethyst_shard", 1, 550L),
+			new ShopEntry("rune_stealth", "Rune: Shadow Stealth", "Unlocks « Shadow Stealth »", "minecraft:echo_shard", 1, 720L),
+			new ShopEntry("rune_rulers", "Rune: Ruler's Authority", "Unlocks « Ruler's Authority »", "minecraft:ender_eye", 1, 980L),
+			new ShopEntry("blessed_box", "Blessed Mystery Box", "Random rare gear or +4 SP", "minecraft:ender_chest", 1, 380L),
+			new ShopEntry("sovereign_box", "Sovereign Relic Box", "Netherite, Notch Apple, Rune or +7 SP", "minecraft:nether_star", 1, 1150L),
+			new ShopEntry("golden_apples", "Golden Apple ×4", "4× Golden Apples", "minecraft:golden_apple", 4, 240L),
+			new ShopEntry("notch_apple", "Enchanted Golden Apple", "1× Enchanted Golden Apple", "minecraft:enchanted_golden_apple", 1, 900L),
+			new ShopEntry("totem", "Totem of Undying", "1× Totem of Undying", "minecraft:totem_of_undying", 1, 700L),
+			new ShopEntry("diamonds", "Diamond Cache ×8", "8× Diamonds", "minecraft:diamond", 8, 500L),
+			new ShopEntry("reroll_daily", "Daily Reset Ticket", "Roll a fresh Daily Quest", "minecraft:clock", 1, 200L)
 	);
 
 	public record DailyTaskDef(String id, String label, String unit, int baseGoal, int perRank) {
@@ -1828,11 +1828,11 @@ public final class SystemQuestFeature {
 			applyHunterAttributes(player, profile);
 			HardcoreStateManager.save(server);
 			sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
-			return "System Quest Feature: " + (profile.systemMasterEnabled ? "ENABLED" : "DISABLED (Pure Vanilla)");
+			return "System Quest: " + (profile.systemMasterEnabled ? "ON" : "OFF");
 		}
 
 		if (!profile.systemMasterEnabled) {
-			return "System Quest sedang OFF (Nyalakan di Dashboard [H] → System Quest)";
+			return "System Quest is OFF · Enable in {KEY_MENU} → System Quest";
 		}
 
 		switch (action) {
@@ -1854,7 +1854,7 @@ public final class SystemQuestFeature {
 					sendLiveUpdate(player, profile, "awaken",
 							"[ ! ] SYSTEM AWAKENED",
 							"Welcome, [Player] " + player.getName().getString(),
-							"Unlocked Skill « Bloodlust » [X] · Press [J] for System!",
+							"Unlocked « Bloodlust » {KEY_SKILL} · Open System {KEY_SYSTEM}",
 							ACCENT_CYAN);
 				} else {
 					profile.systemEnabled = true;
@@ -2198,7 +2198,7 @@ public final class SystemQuestFeature {
 					HardcoreStateManager.save(server);
 					playServerSound(world, player, "block.enchantment_table.use", 0.8F, 1.3F);
 					sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
-					return "Equipped Skill [X]: « " + getRuneDef(runeId).name() + " »";
+					return "Equipped {KEY_SKILL}: « " + getRuneDef(runeId).name() + " »";
 				}
 				return "";
 			}
@@ -2324,7 +2324,9 @@ public final class SystemQuestFeature {
 		if (profile.shadowArmy.size() >= maxCap) {
 			playServerSound(world, player, "block.note_block.bass", 0.75F, 0.72F);
 			player.sendMessage(
-					Text.literal("« ARISE » Army Full (" + maxCap + "/" + maxCap + ") — Dismiss a shadow in [J] → SHADOWS!")
+					Text.literal("« ARISE » Army Full " + maxCap + "/" + maxCap + " · Dismiss in [")
+							.append(Text.keybind("key.hardcore_tools.system_quest"))
+							.append(Text.literal("] → SHADOWS"))
 							.formatted(Formatting.RED),
 					true
 			);
@@ -2355,7 +2357,7 @@ public final class SystemQuestFeature {
 			sendLiveUpdate(player, profile, "shadow_arise",
 					"[ « ARISE! » EXTRACTION SUCCESS ]",
 					"Shadow " + entry.name + " [" + entry.grade + "]",
-					"Shadow Army: " + profile.shadowArmy.size() + " / " + getMaxShadowCapacity(profile) + " Soldiers",
+					"Shadow Army: " + profile.shadowArmy.size() + " / " + getMaxShadowCapacity(profile),
 					ACCENT_MONARCH_VIOLET);
 		} else {
 			nearest.attemptsLeft--;
@@ -2365,13 +2367,13 @@ public final class SystemQuestFeature {
 			if (nearest.attemptsLeft <= 0) {
 				tracker.ariseSouls.remove(nearest);
 				player.sendMessage(
-						Text.literal("« Extraction Failed » Roh bayangan " + nearest.mobName + " lenyap ke dalam kehampaan.")
+						Text.literal("« EXTRACTION FAILED » " + nearest.mobName + "'s shadow faded.")
 								.formatted(Formatting.GRAY),
 						true
 				);
 			} else {
 				player.sendMessage(
-						Text.literal("« ARISE... » Gagal mengekstrak bayangan! (" + nearest.attemptsLeft + " kesempatan tersisa)")
+						Text.literal("« ARISE... » Failed · " + nearest.attemptsLeft + " tries left")
 								.formatted(Formatting.LIGHT_PURPLE),
 						true
 				);
@@ -2390,7 +2392,9 @@ public final class SystemQuestFeature {
 		if (profile.shadowArmy.isEmpty()) {
 			playServerSound(world, player, "block.note_block.bass", 0.65F, 0.85F);
 			player.sendMessage(
-					Text.literal("« SHADOW » Belum ada pasukan bayangan — Bunuh monster lalu tekan [Z] pada rohnya!")
+					Text.literal("« SHADOW » No shadows yet · Slay a mob and press [")
+							.append(Text.keybind("key.hardcore_tools.shadow_arise"))
+							.append(Text.literal("] near its soul"))
 							.formatted(Formatting.DARK_AQUA),
 					true
 			);
@@ -2402,7 +2406,7 @@ public final class SystemQuestFeature {
 			maintainShadowArmy(server, world, player, profile, tracker, server.getTicks());
 			playServerSound(world, player, "block.beacon.activate", 0.80F, 0.72F);
 			player.sendMessage(
-					Text.literal("« COME FORTH » Pasukan Bayangan bangkit (" + profile.shadowArmy.size() + " prajurit)!")
+					Text.literal("« COME FORTH » Summoned " + profile.shadowArmy.size() + " Shadow Soldiers!")
 							.formatted(Formatting.LIGHT_PURPLE),
 					true
 			);
@@ -2412,7 +2416,7 @@ public final class SystemQuestFeature {
 					10, 0.4, 0.2, 0.4, 0.02);
 			playServerSound(world, player, "block.beacon.deactivate", 0.75F, 0.80F);
 			player.sendMessage(
-					Text.literal("« RETURN » Pasukan Bayangan kembali masuk ke dalam bayanganmu.")
+					Text.literal("« RETURN » Shadow Army recalled.")
 							.formatted(Formatting.GRAY),
 					true
 			);
@@ -2753,7 +2757,7 @@ public final class SystemQuestFeature {
 				playServerSound(world, player, "entity.warden.roar", 0.65F, 1.35F);
 				playServerSound(world, player, "block.respawn_anchor.deplete", 0.80F, 0.72F);
 				player.sendMessage(
-						Text.literal("« BLOODLUST » Intimidasi Monarch melumpuhkan " + targets.size() + " musuh!")
+						Text.literal("« BLOODLUST » Suppressed " + targets.size() + " enemies!")
 								.formatted(Formatting.RED, Formatting.BOLD),
 						true
 				);
@@ -2785,7 +2789,7 @@ public final class SystemQuestFeature {
 				playServerSound(world, player, "entity.breeze.wind_burst", 0.85F, 1.35F);
 				playServerSound(world, player, "entity.player.attack.sweep", 0.85F, 1.25F);
 				player.sendMessage(
-						Text.literal("« QUICKSILVER DASH » +Speed III & Anti-Fall (5s)!")
+						Text.literal("« QUICKSILVER DASH » Speed III · No Fall DMG")
 								.formatted(Formatting.AQUA, Formatting.BOLD),
 						true
 				);
@@ -2808,7 +2812,7 @@ public final class SystemQuestFeature {
 						12, 0.3, 0.4, 0.3, 0.02);
 				playServerSound(world, player, "entity.enderman.teleport", 0.70F, 0.72F);
 				player.sendMessage(
-						Text.literal("« SHADOW STEALTH » Hawa keberadaan lenyap (8s · Serangan berikutnya 2.4× Crit)!")
+						Text.literal("« SHADOW STEALTH » Invisible 8s · Next Hit 2.4× Crit")
 								.formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD),
 						true
 				);
@@ -2862,8 +2866,8 @@ public final class SystemQuestFeature {
 				playServerSound(world, player, "entity.warden.sonic_boom", 0.55F, 1.38F);
 				player.sendMessage(
 						Text.literal(vortexPull
-								? ("« RULER'S AUTHORITY » Vortex menarik " + affected + " musuh & seluruh drop!")
-								: ("« RULER'S AUTHORITY » Telekinesis menghantam " + affected + " musuh & menarik loot!"))
+								? ("« RULER'S AUTHORITY » Pulled " + affected + " foes & loot!")
+								: ("« RULER'S AUTHORITY » Slammed " + affected + " foes & loot!"))
 								.formatted(Formatting.GOLD, Formatting.BOLD),
 						true
 				);
@@ -2913,7 +2917,7 @@ public final class SystemQuestFeature {
 			sendLiveUpdate(player, profile, "title_unlock",
 					"[ ! ] SECRET TITLE ACQUIRED!",
 					"« " + def.name() + " »",
-					"Passive: " + def.bonusDesc() + " (Equip in [J] → SKILLS)",
+					def.bonusDesc() + " · Equip in {KEY_SYSTEM} → SKILLS",
 					ACCENT_GOLD);
 		}
 		return true;
@@ -2935,7 +2939,7 @@ public final class SystemQuestFeature {
 			sendLiveUpdate(player, profile, "rune_unlock",
 					"[ ! ] RUNE STONE ABSORBED!",
 					"Skill Unlocked: « " + def.name() + " »",
-					"Press [X] in combat to unleash this Rune Skill!",
+					"Press {KEY_SKILL} in combat to cast!",
 					ACCENT_MONARCH_VIOLET);
 		}
 	}
@@ -3020,12 +3024,12 @@ public final class SystemQuestFeature {
 					SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.95F, 1.15F);
 			int newRank = getRankIndex(profile.systemLevel);
 			if (announcePopup) {
-				String skillSuffix = newlyUnlockedSkill != null ? (" · Unlocked « " + newlyUnlockedSkill + " » [X]!") : "";
+				String skillSuffix = newlyUnlockedSkill != null ? (" · Unlocked « " + newlyUnlockedSkill + " » {KEY_SKILL}") : "";
 				if (newRank > oldRank) {
 					sendLiveUpdate(player, profile, "rank_up",
 							"[ RANK ASCENSION! ]",
 							RANK_CODES[newRank] + " — " + RANK_TITLES[newRank],
-							"Reached Lv. " + profile.systemLevel + " (+" + ((profile.systemLevel - oldLevel) * 5) + " SP)" + skillSuffix,
+							"Lv. " + profile.systemLevel + " · +" + ((profile.systemLevel - oldLevel) * 5) + " SP" + skillSuffix,
 							ACCENT_MONARCH_VIOLET);
 				} else {
 					sendLiveUpdate(player, profile, "level_up",
@@ -3258,7 +3262,7 @@ public final class SystemQuestFeature {
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ ! ] DAILY QUEST COMPLETE",
 				profile.dailyTitle,
-				"Press [J] to claim Full Recovery, +" + sp + " SP & " + (tier == 2 ? "Sovereign Box!" : "Mystery Box!"),
+				"Press {KEY_SYSTEM} to claim +" + sp + " SP & " + (tier == 2 ? "Sovereign Box!" : "Mystery Box!"),
 				tier == 2 ? ACCENT_GOLD : ACCENT_EMERALD);
 	}
 
@@ -3268,7 +3272,7 @@ public final class SystemQuestFeature {
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ ! ] SCENARIO CLEAR",
 				def.title(),
-				"Press [J] to claim +" + def.goldReward() + "G & +" + def.spReward() + " SP!",
+				"Press {KEY_SYSTEM} to claim +" + def.goldReward() + "G & +" + def.spReward() + " SP!",
 				ACCENT_GOLD);
 	}
 
@@ -3277,9 +3281,9 @@ public final class SystemQuestFeature {
 		BountyReward rw = computeBountyReward(profile.bountyRarity, getRankIndex(profile.systemLevel));
 		playServerSound(player.getEntityWorld(), player, "block.amethyst_block.chime", 0.95F, 1.32F);
 		sendLiveUpdate(player, profile, "quest_done",
-				"[ ! ] BOUNTY CONTRACT COMPLETE",
+				"[ ! ] BOUNTY COMPLETE",
 				"[" + BOUNTY_RARITY_NAMES[MathHelper.clamp(profile.bountyRarity, 0, 3)] + "] " + bDef.title(),
-				"Press [J] → QUESTS to claim +" + scaleGoldWithBonuses(profile, rw.gold()) + "G & +" + rw.sp() + " SP!",
+				"Press {KEY_SYSTEM} to claim +" + scaleGoldWithBonuses(profile, rw.gold()) + "G & +" + rw.sp() + " SP!",
 				profile.bountyRarity >= 2 ? ACCENT_GOLD : ACCENT_EMERALD);
 	}
 
@@ -3356,7 +3360,7 @@ public final class SystemQuestFeature {
 		sendLiveUpdate(player, profile, "penalty",
 				"[ ! ] PENALTY QUEST INITIATED",
 				"Failed Daily Quest — Survive for 60s!",
-				"Endure the Penalty Stalkers (or toggle Penalty OFF in [J]).",
+				"Endure the Penalty Stalkers · Toggle Penalty in {KEY_SYSTEM}",
 				ACCENT_URGENT_RED);
 	}
 
@@ -3436,7 +3440,7 @@ public final class SystemQuestFeature {
 			for (RuneDef r : RUNE_DEFS) {
 				if (!profile.unlockedRunes.contains(r.id())) {
 					unlockRuneAndEquip(player, profile, r.id(), false);
-					return "RUNE STONE: « " + r.name() + " » [X]!";
+					return "RUNE STONE: « " + r.name() + " » {KEY_SKILL}!";
 				}
 			}
 			deliverItemToPlayer(world, player, new ItemStack(Items.NETHERITE_INGOT, 2));

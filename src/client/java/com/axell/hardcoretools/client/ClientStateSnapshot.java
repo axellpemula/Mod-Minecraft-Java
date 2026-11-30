@@ -453,7 +453,7 @@ public class ClientStateSnapshot {
 			JsonObject r = GSON.fromJson(json, JsonObject.class);
 			if (r == null) return;
 
-			String incomingToast = str(r, "toast", "");
+			String incomingToast = HardcoreToolsClient.resolveDynamicKeyTokens(str(r, "toast", ""));
 			if (!incomingToast.isEmpty()) {
 				this.toastText = incomingToast;
 				this.toastOk = bool(r, "toastOk", true);

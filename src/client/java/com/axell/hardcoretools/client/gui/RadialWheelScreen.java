@@ -281,7 +281,7 @@ public class RadialWheelScreen extends Screen {
 
 			int hintY = Math.min(this.height - 24, Math.round(cy + (OUTER_R + 18.0F) * scale));
 			String keyName = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.radialWheelKey, "R");
-			drawCentered(ctx, "Left-Click a slice to activate  ·  Press [" + keyName + "] or Right-Click to close", (int) cx, hintY, CrimsonTheme.TEXT_MUTED);
+			drawCentered(ctx, "Click slice to activate  ·  [" + keyName + "] or Right-Click: Close", (int) cx, hintY, CrimsonTheme.TEXT_MUTED);
 		}
 	}
 

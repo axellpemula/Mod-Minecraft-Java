@@ -48,10 +48,49 @@ public class HardcoreToolsClient implements ClientModInitializer {
 
 	public static String getKeyLabel(KeyBinding kb, String fallback) {
 		if (kb == null || kb.isUnbound()) {
-			return "Unbound";
+			return "NONE";
 		}
 		String raw = kb.getBoundKeyLocalizedText().getString();
 		return (raw == null || raw.isBlank()) ? fallback : raw.toUpperCase();
+	}
+
+	public static String getInventoryKeyLabel() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.inventoryKey, "E") : "E";
+	}
+
+	public static String getPerspectiveKeyLabel() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.togglePerspectiveKey, "F5") : "F5";
+	}
+
+	/**
+	 * Replaces keybind placeholders (and server-sent default key tags) with the player's actual bound keys.
+	 */
+	public static String resolveDynamicKeyTokens(String text) {
+		if (text == null || text.isEmpty()) {
+			return "";
+		}
+		String kMenu = "[" + getKeyLabel(openDashboardKey, "H") + "]";
+		String kWheel = "[" + getKeyLabel(radialWheelKey, "R") + "]";
+		String kFb = "[" + getKeyLabel(toggleFullbrightKey, "G") + "]";
+		String kTs = "[" + getKeyLabel(timeStopKey, "V") + "]";
+		String kSys = "[" + getKeyLabel(systemQuestKey, "J") + "]";
+		String kArise = "[" + getKeyLabel(shadowAriseKey, "Z") + "]";
+		String kSkill = "[" + getKeyLabel(hunterSkillKey, "X") + "]";
+		String kInv = "[" + getInventoryKeyLabel() + "]";
+		String kPersp = "[" + getPerspectiveKeyLabel() + "]";
+
+		return text
+				.replace("{KEY_MENU}", kMenu)
+				.replace("{KEY_WHEEL}", kWheel)
+				.replace("{KEY_FULLBRIGHT}", kFb)
+				.replace("{KEY_TIMESTOP}", kTs)
+				.replace("{KEY_SYSTEM}", kSys)
+				.replace("{KEY_ARISE}", kArise)
+				.replace("{KEY_SKILL}", kSkill)
+				.replace("{KEY_INV}", kInv)
+				.replace("{KEY_PERSP}", kPersp);
 	}
 
 	@Override
@@ -225,9 +264,10 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			while (timeStopKey.wasPressed()) {
 				if (client.player == null || client.currentScreen != null) continue;
 				if (!ClientStateSnapshot.INSTANCE.timeStopEnabled && !ClientStateSnapshot.INSTANCE.timeStopActive) {
+					String menuKey = getKeyLabel(openDashboardKey, "H");
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.75F));
 					client.inGameHud.setOverlayMessage(
-							Text.literal("⏸ Time Stop is OFF — Enable it in Dashboard [H] → Protection").formatted(Formatting.GRAY),
+							Text.literal("⏸ Time Stop is OFF · Enable in [" + menuKey + "] → Protection").formatted(Formatting.GRAY),
 							false
 					);
 					continue;
@@ -243,15 +283,16 @@ public class HardcoreToolsClient implements ClientModInitializer {
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
 					client.setScreen(null);
 				} else if (!ClientStateSnapshot.INSTANCE.systemMasterEnabled) {
+					String menuKey = getKeyLabel(openDashboardKey, "H");
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.72F));
 					client.inGameHud.setOverlayMessage(
-							Text.literal("⚙ System Quest sedang OFF — Nyalakan di Dashboard [H] → System Quest").formatted(Formatting.GRAY),
+							Text.literal("⚙ System Quest is OFF · Enable in [" + menuKey + "] → System Quest").formatted(Formatting.GRAY),
 							false
 					);
 				} else if (!ClientStateSnapshot.INSTANCE.systemAwakened) {
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.76F));
 					client.inGameHud.setOverlayMessage(
-							Text.literal("« ... » Belum ada System yang bangkit.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC),
+							Text.literal("« ... » System is still dormant.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC),
 							false
 					);
 				} else if (client.currentScreen == null || client.currentScreen instanceof HardcoreDashboardScreen) {

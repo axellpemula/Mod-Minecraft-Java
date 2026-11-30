@@ -46,7 +46,7 @@ public class HardcoreDashboardScreen extends Screen {
 	private static final Identifier EMBLEM_TEX = Identifier.of(HardcoreToolsMod.MOD_ID, "textures/gui/emblem.png");
 	private static final String MOD_VERSION = "v1.8.0";
 	private static final String DEVELOPER_NAME = "xVoid Axell";
-	private static boolean infoLangIndonesian = true;
+	private static boolean infoLangIndonesian = false;
 
 	private record TabDef(String key, String fallback, Identifier icon) {
 	}
@@ -83,72 +83,60 @@ public class HardcoreDashboardScreen extends Screen {
 	);
 
 	private static final List<InfoEntry> INFO_ENTRIES = List.of(
-			new InfoEntry(icon("system_quest"), "System Quest: « ARISE », Rune Skills & 3D Hologram", "Divine", 0xFF00E5FF,
-					"Fitur System ala Manhwa yang bangkit otomatis secara mengejutkan dalam 3D di depan karaktermu! Tekan [J] untuk memantau Status, Quest, Shadow Army, Rune Skills, Secret Titles & Store; tekan [Z] di dekat monster yang gugur untuk mengekstrak prajurit bayangan (« ARISE ») atau memanggil/menyimpan pasukan; tekan [X] untuk melancarkan Rune Skill aktif. Bisa dimatikan 100% ke Vanilla lewat Master Toggle di tab System Quest.",
-					"Manhwa Hunter System that surprises you with a true 3D world-space Awakening! Press [J] to inspect Status, Quests, Shadow Army, Rune Skills, Secret Titles & Store; press [Z] near slain monsters to extract loyal Shadow Soldiers (« ARISE ») or summon/recall your army; press [X] to unleash your equipped Rune Skill. Can be turned 100% OFF for pure vanilla gameplay via the Master Toggle in the System Quest tab."),
-			new InfoEntry(icon("adaptation"), "Wheel of Adaptation & Head Sub-Slot", "Divine", 0xFFFFC94A,
-					"Pasang Wheel of Adaptation pada Pop-out Sub-Slot Kepala di Inventory [E] (tanpa mengorbankan slot Helmet). Roda 3D di atas kepala akan otomatis berputar & bercahaya saat menganalisis mob Vanilla maupun Mod eksternal, proyektil, efek buruk, hingga damage elemen — mereduksi lalu meniadakan 100% damage (Adapted), berevolusi ke Tier II (Reflect/Counter/Flip Buff), serta menembus Armor musuh (Attack Pierce).",
-					"Equip the Wheel of Adaptation inside the Inventory [E] Pop-out Head Sub-Slot without sacrificing your Helmet slot. The overhead 3D Dharma Wheel spins and glows as it dynamically adapts to any Vanilla or external Modded mob, projectile, harmful effect, or damage type—progressively mitigating then 100% nullifying hits, evolving to Tier II counters, and piercing enemy armor."),
+			new InfoEntry(icon("system_quest"), "System Quest & 3D Hologram", "Divine", 0xFF00E5FF,
+					"Buka jendela Hunter 3D dengan {KEY_SYSTEM}, ekstrak prajurit bayangan dengan {KEY_ARISE}, dan aktifkan Rune Skill dengan {KEY_SKILL}.",
+					"Open the 3D Hunter window with {KEY_SYSTEM}, extract Shadow Soldiers with {KEY_ARISE}, and cast Rune Skills with {KEY_SKILL}."),
+			new InfoEntry(icon("adaptation"), "Wheel of Adaptation", "Divine", 0xFFFFC94A,
+					"Pasang pada Sub-Slot Kepala di Inventory {KEY_INV} untuk adaptasi otomatis terhadap serangan, efek buruk, dan armor lawan.",
+					"Equip in the Head Sub-Slot via Inventory {KEY_INV} to adapt to incoming hits, debuffs, and enemy armor."),
 			new InfoEntry(icon("immortal"), "Immortal", "Protection", 0xFF23D17B,
-					"Kebal terhadap seluruh jenis damage, lapar & napas air selalu penuh, serta penyelamatan otomatis saat jatuh ke Void.",
-					"Grants full immunity to all incoming damage, keeps hunger and air full, and automatically rescues you from the Void."),
+					"Kebal terhadap semua jenis damage, menjaga lapar tetap penuh, dan menyelamatkan otomatis dari Void.",
+					"Blocks all incoming damage, keeps hunger full, and rescues you from the Void."),
 			new InfoEntry(icon("fullbright"), "Fullbright", "Protection", 0xFFFFB838,
-					"Penerangan 100% terang seperti siang hari di gua gelap, Deep Dark, dan Nether tanpa kabut atau partikel Night Vision.",
-					"Pure client-side daylight visibility inside dark caves, Deep Dark, and the Nether with zero potion fog or particles."),
-			new InfoEntry(icon("totem"), "Auto-Totem, Auto-Refill & Panic Saver", "Protection", 0xFFFFB838,
-					"Memicu Totem of Undying langsung dari slot tas mana pun saat terkena serangan mematikan, mengisi ulang offhand otomatis (Auto-Refill), dan memicu Totem lebih awal saat HP kritis (Low-HP Panic Saver).",
-					"Pops Totems of Undying directly from any inventory slot on lethal hits, auto-restocks your offhand, and pre-emptively triggers a Totem when HP drops below threshold."),
+					"Tekan {KEY_FULLBRIGHT} untuk penerangan penuh di gua gelap dan Nether tanpa efek kabut.",
+					"Press {KEY_FULLBRIGHT} for clear daylight vision in dark caves and the Nether."),
+			new InfoEntry(icon("totem"), "Auto-Totem", "Protection", 0xFFFFB838,
+					"Memicu Totem of Undying otomatis dari slot tas mana pun saat terkena serangan mematikan.",
+					"Triggers Totems of Undying directly from any bag slot upon taking fatal damage."),
 			new InfoEntry(icon("rbd"), "Return by Death", "Protection", 0xFFC86BFF,
-					"Mencegah kematian permanen Hardcore setelah Totem habis lalu memutar balik waktu dunia hingga -60 detik (koreografi 20 detik: karakter rebah & item terpental, kaca layar retak & pecah, lalu dunia monokrom fast-reverse memulihkan blok, mob, langit, posisi, dan isi tas).",
-					"Intercepts fatal Hardcore deaths when no Totems remain and rewinds up to 60 seconds of world state over a 20s sequence—restoring broken blocks, mobs, sky time, position, and full inventory."),
-			new InfoEntry(icon("timestop"), "Time Stop (Hentikan Waktu)", "Protection", 0xFF7DD3FC,
-					"Aktifkan toggle Time Stop di tab Protection lalu tekan keybind [V] di dalam game untuk menghentikan waktu dunia 100% dalam efek monokrom abu-abu kecuali dirimu. Semua pukulan/serangan ke mob akan menumpuk dan baru meledak mematikan target saat kamu menekan [V] lagi untuk menjalankan waktu normal.",
-					"Enable Time Stop in Protection then press [V] in-game to freeze 100% of world time in monochrome grayscale except yourself. Every attack against frozen entities stacks up and detonates simultaneously the instant you press [V] again to resume normal time."),
+					"Mencegah kematian permanen lalu memutar balik waktu dunia ke kondisi aman beberapa detik sebelumnya.",
+					"Prevents fatal death and rewinds world state back up to 60 seconds."),
+			new InfoEntry(icon("timestop"), "Time Stop", "Protection", 0xFF7DD3FC,
+					"Tekan {KEY_TIMESTOP} untuk membekukan waktu dunia sementara semua seranganmu menumpuk hingga waktu berjalan lagi.",
+					"Press {KEY_TIMESTOP} to freeze world time and stack attacks until time resumes."),
 			new InfoEntry(icon("veinminer"), "Vein Miner & Tree Capitator", "World & Ore", 0xFF38C9FF,
-					"Menghancurkan satu urat bijih sekaligus dengan Pickaxe dan menebang pohon alami utuh dengan Axe tanpa merusak bangunan kayu. Dilengkapi Auto-Collect, Auto-Smelt Ores, dan Instant Leaf Decay pintar.",
-					"Breaks connected ore veins in one swing with a Pickaxe and fells natural trees with an Axe while ignoring player builds. Includes Auto-Collect, Auto-Smelt Ores, and smart single-tree Instant Leaf Decay."),
+					"Tambang satu urat bijih atau tebang pohon utuh sekaligus, lengkap dengan Auto-Collect dan Auto-Smelt.",
+					"Harvest connected ore veins or whole trees in one break, with Auto-Collect and Auto-Smelt."),
 			new InfoEntry(icon("sneakgrow"), "Sneak Grow", "World & Ore", 0xFF23D17B,
-					"Jongkok (Shift) di dekat tanaman pertanian, bibit pohon, tebu, atau jamur untuk mempercepat pertumbuhan, lengkap dengan opsi tumbuh instan penuh (Instant Full Maturity) & partikel.",
-					"Crouch/sneak near crops, saplings, sugar cane, or fungi to rapidly accelerate growth, with optional Instant Full Maturity and green sparkle particles."),
+					"Jongkok di dekat tanaman atau bibit pohon untuk mempercepat pertumbuhannya secara instan.",
+					"Sneak near crops or saplings to rapidly accelerate growth."),
 			new InfoEntry(icon("oreplus"), "Ore Plus+", "World & Ore", 0xFFFF8C38,
-					"Menggandakan hasil tambang bijih mentah (x2 hingga x4) dan dapat diatur aktif/nonaktif untuk masing-masing jenis bijih.",
-					"Multiplies raw ore drops (x2 to x4) with individual per-ore filters so you control exactly which ores get boosted."),
-			new InfoEntry(icon("weapons"), "Weapons, Aimbot & Silent Aim", "Gear & Magic", 0xFFFF4264,
-					"Kustomisasi damage seluruh senjata secara live, tempa Attack Damage & Attack Speed kustom per item di tas, serta fitur Aimbot & Aim Silent dengan lingkaran FOV di layar, cek visibilitas (tidak tembus dinding), dan filter mob yang tidak boleh terkena serangan.",
-					"Customize live damage across all weapons, forge custom Attack Damage & Attack Speed onto specific bag items, and configure Aimbot & Silent Aim with an on-screen FOV Circle, Line-of-Sight visibility check, and protected mob exclusion filters."),
-			new InfoEntry(icon("enchant"), "Enchants & God Stack (Lv. 25)", "Gear & Magic", 0xFFC86BFF,
-					"Pasang enchantment langsung ke senjata, alat, atau armor di tas hingga Over-Enchant Level XXV (25), 1-Click Auto Max All Gear, serta God Stack untuk menggabungkan enchant yang normalnya saling bentrok.",
-					"Apply enchantments directly to any gear in your bag up to Over-Enchant Level XXV (25), 1-Click Auto Max All Gear, and God Stack to combine mutually exclusive enchantments."),
-			new InfoEntry(icon("book"), "Enchanted Books", "Gear & Magic", 0xFFFFB838,
-					"Ambil buku enchantment apa pun secara instan mulai dari batas standar Vanilla hingga Over-Enchant Level XXV (25).",
-					"Instantly obtain any Enchanted Book from the full registry at either Vanilla max level or custom Over-Enchant levels up to XXV (25)."),
-			new InfoEntry(icon("repair"), "Repair Workshop", "Gear & Magic", 0xFF38C9FF,
-					"Perbaiki instan durability item di tangan utama, armor yang sedang dipakai, hotbar, atau seluruh isi inventory sekaligus tanpa Anvil.",
-					"Instantly restore full durability to your held item, equipped armor, hotbar, or entire inventory with zero Anvil penalty."),
-			new InfoEntry(icon("upgrader"), "Item Upgrader (Arcane Altar)", "Gear & Magic", 0xFFE02444,
-					"Korbankan item dari tas untuk menempa item target pilihan (otomatis mewariskan enchantment). Jika gagal, kamu tetap mendapat XP dan mengisi Arcane Pity (Soft Pity di 70%, jaminan 100% Jackpot di 100%).",
-					"Sacrifice items from your bag to forge any chosen target reward while inheriting enchantments. Failed rolls grant XP and build Arcane Pity (Soft Pity at 70%, guaranteed 100% Jackpot at 100%)."),
-			new InfoEntry(icon("uncraft"), "Uncraft & Book Extractor", "Gear & Magic", 0xFF23D17B,
-					"Bongkar kembali item hasil crafting menjadi bahan mentahnya dan ekstrak seluruh enchantment menjadi Enchanted Book terpisah (Split Enchanted Books).",
-					"Deconstruct crafted items back into their raw ingredients and extract applied enchantments into Enchanted Books (with optional Split Enchanted Books)."),
-			new InfoEntry(icon("effects"), "Potion Effects", "Gear & Magic", 0xFFC86BFF,
-					"Berikan efek potion positif instan hingga Tier X dengan durasi detik kustom atau Infinite Duration (∞), serta hapus efek buruk sekali klik.",
-					"Apply positive status buffs up to Tier X with custom seconds or Infinite Duration (∞), or cure negative effects in a single click."),
-			new InfoEntry(icon("xp"), "XP Manager", "Gear & Magic", 0xFF23D17B,
-					"Atur level XP ke angka pasti, tambah/kurangi +1 hingga +100 level secara instan, atau reset XP kembali ke 0.",
-					"Set your exact XP level, add or subtract +1 to +100 levels instantly, or reset your XP back to zero."),
-			new InfoEntry(icon("teleport"), "Teleport & Pinpoint Locator", "Navigation", 0xFF38C9FF,
-					"Lacak & teleport aman (Instant Safe Teleport) langsung ke titik inti Biome, Struktur (End Portal Room, End Ship, Ancient City, Trial Vault), Pemain, atau Koordinat X Y Z lintas dimensi + fitur ↩ Back.",
-					"Locate and safely warp directly to Biomes, Structure cores (End Portal Room, End Ship, Ancient City, Trial Vault), online players, or exact X Y Z coordinates across dimensions with ↩ Back support."),
-			new InfoEntry(icon("waypoint"), "Waypoints", "Navigation", 0xFFFFB838,
-					"Simpan lokasi penting dengan nama dan penanda warna di Overworld, Nether, maupun The End untuk teleport kembali kapan saja.",
-					"Save custom named and color-coded locations across Overworld, Nether, and The End for one-click cross-dimensional warping."),
-			new InfoEntry(icon("command"), "Console, GameMode & Gamerules", "Navigation", 0xFFE02444,
-					"Jalankan command meski di dunia Hardcore tanpa cheats, ganti GameMode (Creative, Survival, Hardcore, Spectator, Adventure), atur waktu/cuaca, dan ubah World Gamerules.",
-					"Execute commands even in locked Hardcore worlds, switch between 5 GameModes (including Hardcore), control time/weather, and toggle World Gamerules."),
+					"Lipatgandakan hasil tambang bijih mentah dengan filter aktif per jenis bijih.",
+					"Multiply raw ore drops with individual per-ore toggles."),
+			new InfoEntry(icon("weapons"), "Weapons & Aim Assist", "Gear & Magic", 0xFFFF4264,
+					"Ubah Attack Damage dan Speed senjata, serta atur Aimbot, Silent Aim, dan daftar proteksi mob.",
+					"Customize weapon Damage and Speed, and configure Aimbot, Silent Aim, and target filters."),
+			new InfoEntry(icon("enchant"), "Enchants & Books", "Gear & Magic", 0xFFC86BFF,
+					"Pasang enchant hingga Lv. 25, gabungkan enchant bebas konflik dengan God Stack, atau ambil Enchanted Book instan.",
+					"Apply enchantments up to Lv. 25, stack conflicting enchants with God Stack, or claim Enchanted Books."),
+			new InfoEntry(icon("repair"), "Instant Repair", "Gear & Magic", 0xFF38C9FF,
+					"Pulihkan penuh durability item di tangan, armor, hotbar, atau seluruh tas tanpa biaya XP.",
+					"Restore full durability to held gear, armor, hotbar, or your entire bag."),
+			new InfoEntry(icon("upgrader"), "Item Upgrader", "Gear & Magic", 0xFFE02444,
+					"Korbankan item untuk peluang tempa ke item target pilihan dengan pewarisan enchant dan jaminan Pity 100%.",
+					"Sacrifice items to roll for any target item with enchantment inheritance and 100% Pity."),
+			new InfoEntry(icon("uncraft"), "Uncraft", "Gear & Magic", 0xFF23D17B,
+					"Urai kembali item hasil crafting ke bahan dasar dan ekstrak semua enchant menjadi buku.",
+					"Break crafted items back into raw materials and extract enchantments into books."),
+			new InfoEntry(icon("effects"), "Effects & XP", "Gear & Magic", 0xFFC86BFF,
+					"Berikan efek potion hingga durasi tak terbatas, hapus efek buruk, dan atur level XP secara instan.",
+					"Apply custom or infinite potion buffs, clear debuffs, and manage XP levels."),
+			new InfoEntry(icon("teleport"), "Teleport, Waypoints & Console", "Navigation", 0xFF38C9FF,
+					"Teleport ke Biome, Struktur, Pemain, atau Waypoint lintas dimensi, serta kelola Gamemode dan Gamerules.",
+					"Warp to Biomes, Structures, Players, or saved Waypoints, and toggle Gamemodes or Gamerules."),
 			new InfoEntry(EMBLEM_TEX, "Quick Radial Wheel", "Shortcut", 0xFFFF4264,
-					"Tekan tombol R sekali di dalam game (tanpa perlu ditahan) untuk membuka menu roda cepat 8 fitur favorit, lalu Klik Kiri untuk mengaktifkan.",
-					"Press R once in-game (single-press toggle, no hold needed) to open the 8-slice Quick Radial Wheel, then Left-Click any slice to trigger.")
+					"Tekan {KEY_WHEEL} untuk membuka menu roda cepat berisi pintasan fitur utama.",
+					"Press {KEY_WHEEL} to open the quick 8-slice shortcut wheel.")
 	);
 
 	private record NamedEntry(String id, String label) {
@@ -174,11 +162,11 @@ public class HardcoreDashboardScreen extends Screen {
 			new NamedEntry("minecraft:ice_spikes", "Ice Spikes"),
 			new NamedEntry("minecraft:jagged_peaks", "Jagged Peaks"),
 			new NamedEntry("minecraft:warm_ocean", "Warm Ocean"),
-			new NamedEntry("minecraft:crimson_forest", "Crimson Forest (Nether)"),
-			new NamedEntry("minecraft:warped_forest", "Warped Forest (Nether)"),
-			new NamedEntry("minecraft:soul_sand_valley", "Soul Sand Valley (Nether)"),
-			new NamedEntry("minecraft:basalt_deltas", "Basalt Deltas (Nether)"),
-			new NamedEntry("minecraft:end_highlands", "End Highlands (The End)")
+			new NamedEntry("minecraft:crimson_forest", "Crimson Forest"),
+			new NamedEntry("minecraft:warped_forest", "Warped Forest"),
+			new NamedEntry("minecraft:soul_sand_valley", "Soul Sand Valley"),
+			new NamedEntry("minecraft:basalt_deltas", "Basalt Deltas"),
+			new NamedEntry("minecraft:end_highlands", "End Highlands")
 	);
 
 	private static final List<NamedEntry> STRUCTURES = List.of(
@@ -325,16 +313,16 @@ public class HardcoreDashboardScreen extends Screen {
 							}
 						}
 					});
-					this.primaryInput.setPlaceholder(Text.literal("Exact Damage (e.g. 25, 250, 9999)...").formatted(Formatting.DARK_GRAY));
+					this.primaryInput.setPlaceholder(Text.literal("Exact damage...").formatted(Formatting.DARK_GRAY));
 					this.primaryInput.setText(formatWeaponStat(s.pendingBagDamage));
 				} else if (s.weaponStudioSubMode == 2) {
-					this.primaryInput.setPlaceholder(Text.literal("Search mob to protect/exclude (e.g. creeper, villager)...").formatted(Formatting.DARK_GRAY));
+					this.primaryInput.setPlaceholder(Text.literal("Search mobs...").formatted(Formatting.DARK_GRAY));
 					this.primaryInput.setText(this.searchQuery);
 					this.primaryInput.setChangedListener(val -> {
 						this.searchQuery = val;
 					});
 				} else {
-					this.primaryInput.setPlaceholder(Text.literal("Search sword, axe, mace, bow, trident...").formatted(Formatting.DARK_GRAY));
+					this.primaryInput.setPlaceholder(Text.literal("Search weapons...").formatted(Formatting.DARK_GRAY));
 					this.primaryInput.setText(this.searchQuery);
 					this.primaryInput.setChangedListener(val -> {
 						this.searchQuery = val;
@@ -355,7 +343,7 @@ public class HardcoreDashboardScreen extends Screen {
 			}
 			case 8 -> {
 				this.primaryInput.setVisible(true);
-				this.primaryInput.setPlaceholder(Text.literal("Search any target item...").formatted(Formatting.DARK_GRAY));
+				this.primaryInput.setPlaceholder(Text.literal("Search target item...").formatted(Formatting.DARK_GRAY));
 				this.primaryInput.setText(this.searchQuery);
 				this.primaryInput.setChangedListener(val -> {
 					this.searchQuery = val;
@@ -365,7 +353,7 @@ public class HardcoreDashboardScreen extends Screen {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setChangedListener(val -> {
 				});
-				this.primaryInput.setPlaceholder(Text.literal("Enter target XP Level...").formatted(Formatting.DARK_GRAY));
+				this.primaryInput.setPlaceholder(Text.literal("Target XP level...").formatted(Formatting.DARK_GRAY));
 				this.primaryInput.setText(String.valueOf(ClientStateSnapshot.INSTANCE.xpLevel));
 			}
 			case 12 -> {
@@ -373,7 +361,7 @@ public class HardcoreDashboardScreen extends Screen {
 					this.primaryInput.setVisible(true);
 					this.primaryInput.setChangedListener(val -> {
 					});
-					this.primaryInput.setPlaceholder(Text.literal("X Y Z (e.g. 0 80 0)").formatted(Formatting.DARK_GRAY));
+					this.primaryInput.setPlaceholder(Text.literal("X Y Z").formatted(Formatting.DARK_GRAY));
 					ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 					this.primaryInput.setText(((int) s.posX) + " " + ((int) s.posY) + " " + ((int) s.posZ));
 				} else {
@@ -391,14 +379,14 @@ public class HardcoreDashboardScreen extends Screen {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setChangedListener(val -> {
 				});
-				this.primaryInput.setPlaceholder(Text.literal("New Waypoint Name (e.g. Base)...").formatted(Formatting.DARK_GRAY));
+				this.primaryInput.setPlaceholder(Text.literal("Waypoint name...").formatted(Formatting.DARK_GRAY));
 				this.primaryInput.setText("");
 			}
 			case 14 -> {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setChangedListener(val -> {
 				});
-				this.primaryInput.setPlaceholder(Text.literal("Run command without / or with /...").formatted(Formatting.DARK_GRAY));
+				this.primaryInput.setPlaceholder(Text.literal("Enter command...").formatted(Formatting.DARK_GRAY));
 				this.primaryInput.setText("");
 			}
 			default -> {
@@ -954,29 +942,19 @@ public class HardcoreDashboardScreen extends Screen {
 
 		String tsKey = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.timeStopKey, "V");
 		String tsHdr = s.timeStopActive
-				? ("⏸ TIME STOP  ·  WORLD FROZEN [" + tsKey + "]")
-				: ("⏸ TIME STOP  ·  KEYBIND [" + tsKey + "]");
+				? ("⏸ TIME STOP · FROZEN [" + tsKey + "]")
+				: ("⏸ TIME STOP · [" + tsKey + "]");
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y + 4, w, tsHdr);
 		y += 22;
 		y = drawToggleCard(ctx, x, y, w, "Time Stop",
 				s.timeStopEnabled, clipTop, clipBot, mx, my,
 				() -> sendAction("toggle_timestop_enabled", new JsonObject()));
-
-		CrimsonTheme.drawCard(ctx, x, y, w, 18, false, s.timeStopActive ? 0xFF7DD3FC : 0);
-		String tsHint = s.timeStopActive
-				? ("⏸ World Frozen — Press [" + tsKey + "] in-game to resume time & detonate stacked hits")
-				: (s.timeStopEnabled
-						? ("Ready · Press [" + tsKey + "] in-game to freeze/resume world time & stack damage")
-						: ("Turn ON above, then press [" + tsKey + "] in-game (Controls → Void Sovereign)"));
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(tsHint, w - 14), x + 7, y + 5,
-				s.timeStopActive ? 0xFFBAE6FD : (s.timeStopEnabled ? CrimsonTheme.TEXT_SECONDARY : CrimsonTheme.TEXT_MUTED));
-		y += 22;
 		return y;
 	}
 
 	// ==================== TAB 1: VEIN MINER & TREE ====================
 	private int renderVeinTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "VEIN MINER & TREE CAPITATOR");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "VEIN MINER & TREE");
 		y += 18;
 		y = drawToggleCard(ctx, x, y, w, "Vein Miner",
 				s.veinMiner, clipTop, clipBot, mx, my, () -> sendAction("toggle_vein", new JsonObject()));
@@ -984,12 +962,12 @@ public class HardcoreDashboardScreen extends Screen {
 				s.treeCapitator, clipTop, clipBot, mx, my, () -> sendAction("toggle_tree", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Auto-Collect",
 				s.veinAutoCollect, clipTop, clipBot, mx, my, () -> sendAction("toggle_autocollect", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Auto-Smelt Ores",
+		y = drawToggleCard(ctx, x, y, w, "Auto-Smelt",
 				s.veinAutoSmelt, clipTop, clipBot, mx, my, () -> sendAction("toggle_autosmelt", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Instant Leaf Decay",
+		y = drawToggleCard(ctx, x, y, w, "Fast Leaf Decay",
 				s.fastLeafDecay, clipTop, clipBot, mx, my, () -> sendAction("toggle_leafdecay", new JsonObject()));
 
-		y = drawSliderCard(ctx, "vein_max", x, y, w, "Max Chain Blocks per Break", s.veinMaxBlocks + " blocks",
+		y = drawSliderCard(ctx, "vein_max", x, y, w, "Max Blocks", s.veinMaxBlocks + "",
 				s.veinMaxBlocks, 4, 128, clipTop, clipBot, mx, my,
 				v -> s.veinMaxBlocks = v,
 				v -> sendIntAction("set_vein_max", v));
@@ -998,20 +976,20 @@ public class HardcoreDashboardScreen extends Screen {
 
 	// ==================== TAB 2: SNEAK GROW ====================
 	private int renderSneakTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "SNEAK GROW AURA");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "SNEAK GROW");
 		y += 18;
 		y = drawToggleCard(ctx, x, y, w, "Sneak Grow",
 				s.sneakGrow, clipTop, clipBot, mx, my, () -> sendAction("toggle_sneakgrow", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Instant Full Maturity",
+		y = drawToggleCard(ctx, x, y, w, "Instant Maturity",
 				s.sneakGrowInstant, clipTop, clipBot, mx, my, () -> sendAction("toggle_sneak_instant", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Sparkle Particles",
+		y = drawToggleCard(ctx, x, y, w, "Particles",
 				s.sneakGrowParticles, clipTop, clipBot, mx, my, () -> sendAction("toggle_sneak_particles", new JsonObject()));
 
-		y = drawSliderCard(ctx, "sneak_rad", x, y, w, "Aura Radius", s.sneakGrowRadius + " blocks",
+		y = drawSliderCard(ctx, "sneak_rad", x, y, w, "Radius", s.sneakGrowRadius + "m",
 				s.sneakGrowRadius, 1, 10, clipTop, clipBot, mx, my,
 				v -> s.sneakGrowRadius = v,
 				v -> sendIntAction("set_sneak_radius", v));
-		y = drawSliderCard(ctx, "sneak_spd", x, y, w, "Pulse Speed Sneak", "Speed " + s.sneakGrowSpeed,
+		y = drawSliderCard(ctx, "sneak_spd", x, y, w, "Growth Speed", "x" + s.sneakGrowSpeed,
 				s.sneakGrowSpeed, 1, 20, clipTop, clipBot, mx, my,
 				v -> s.sneakGrowSpeed = v,
 				v -> sendIntAction("set_sneak_speed", v));
@@ -1022,28 +1000,28 @@ public class HardcoreDashboardScreen extends Screen {
 	private int renderOrePlusTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ORE PLUS+");
 		y += 18;
-		y = drawToggleCard(ctx, x, y, w, "Ore Plus Boost",
+		y = drawToggleCard(ctx, x, y, w, "Ore Plus+",
 				s.orePlusEnabled, clipTop, clipBot, mx, my, () -> sendAction("toggle_oreplus", new JsonObject()));
 
-		y = drawSliderCard(ctx, "ore_mult", x, y, w, "Ore Yield Multiplier", "x" + s.orePlusMultiplier,
+		y = drawSliderCard(ctx, "ore_mult", x, y, w, "Drop Multiplier", "x" + s.orePlusMultiplier,
 				s.orePlusMultiplier, 2, 4, clipTop, clipBot, mx, my,
 				v -> s.orePlusMultiplier = v,
 				v -> sendIntAction("set_ore_multiplier", v));
 
 		int half = (w - 6) / 2;
-		drawActionBtn(ctx, x, y, half, 18, "Enable All Ores", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, half, 18, "Enable All", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("enable", true);
 			sendAction("set_all_ores", o);
 		});
-		drawActionBtn(ctx, x + half + 6, y, half, 18, "Disable All Ores", 0xFF3A2029, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x + half + 6, y, half, 18, "Disable All", 0xFF3A2029, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("enable", false);
 			sendAction("set_all_ores", o);
 		});
 		y += 24;
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "PER-ORE FILTER");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ORES");
 		y += 16;
 		List<String> keys = HardcoreStateManager.ALL_ORE_KEYS;
 		for (int i = 0; i < keys.size(); i += 2) {
@@ -1113,14 +1091,14 @@ public class HardcoreDashboardScreen extends Screen {
 
 		// 1. Master Live Toggle
 		y = drawToggleCard(ctx, x, y, w,
-				"Live Weapon Damage Overrides (" + activeOverrides + " Active)",
+				activeOverrides > 0 ? ("Weapon Overrides · " + activeOverrides + " Active") : "Weapon Overrides",
 				s.weaponStudioEnabled, clipTop, clipBot, mx, my,
 				() -> sendAction("toggle_weapon_studio", new JsonObject()));
 
 		// 2. Global Weapon Multiplier Strip
 		boolean multChanged = Math.abs(s.globalWeaponMultiplier - 1.0) > 1e-4;
 		CrimsonTheme.drawCard(ctx, x, y, w, 34, false, multChanged ? CrimsonTheme.GOLD : CrimsonTheme.BORDER_SUBTLE);
-		ctx.drawTextWithShadow(textRenderer, "Global Weapon Multiplier", x + 8, y + 5, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawTextWithShadow(textRenderer, "Global Multiplier", x + 8, y + 5, CrimsonTheme.TEXT_PRIMARY);
 		String multBadge = String.format(Locale.US, "%.2fx", s.globalWeaponMultiplier).replaceAll("0+x$", "x").replaceAll("\\.x$", ".0x");
 		int mbW = textRenderer.getWidth(multBadge) + 10;
 		CrimsonTheme.drawBadge(ctx, textRenderer, x + w - mbW - 6, y + 4, multBadge,
@@ -1156,7 +1134,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 		// 3. Target Live Damage Slider + 1-Click Power Presets
 		int sliderVal = Math.max(1, Math.min(500, (int) Math.round(s.pendingCatalogDamage)));
-		y = drawSliderCard(ctx, "cat_wpn_dmg", x, y, w, "Target Live Damage",
+		y = drawSliderCard(ctx, "cat_wpn_dmg", x, y, w, "Target Damage",
 				formatWeaponStat(s.pendingCatalogDamage) + " DMG",
 				sliderVal, 1, 500, clipTop, clipBot, mx, my,
 				v -> s.pendingCatalogDamage = v,
@@ -1278,10 +1256,10 @@ public class HardcoreDashboardScreen extends Screen {
 			ctx.drawTextWithShadow(textRenderer, trimToWidth(item.name, availTextW), x + 28, y + 4, CrimsonTheme.TEXT_PRIMARY);
 
 			String statLine = item.overridden
-					? ("Vanilla " + formatWeaponStat(item.vanillaDamage) + " → LIVE " + formatWeaponStat(item.activeDamage) + " DMG")
+					? (formatWeaponStat(item.vanillaDamage) + " → " + formatWeaponStat(item.activeDamage) + " DMG")
 					: ("ranged".equals(item.category) && !item.id.endsWith("trident")
-							? ("Vanilla Shot: " + formatWeaponStat(item.vanillaDamage) + " DMG")
-							: ("Vanilla: " + formatWeaponStat(item.vanillaDamage) + " DMG · " + formatWeaponStat(item.vanillaSpeed) + " SPD"));
+							? (formatWeaponStat(item.vanillaDamage) + " DMG")
+							: (formatWeaponStat(item.vanillaDamage) + " DMG · " + formatWeaponStat(item.vanillaSpeed) + " SPD"));
 			int subCol = item.overridden
 					? (s.weaponStudioEnabled ? CrimsonTheme.EMERALD : CrimsonTheme.GOLD)
 					: CrimsonTheme.TEXT_MUTED;
@@ -1334,18 +1312,18 @@ public class HardcoreDashboardScreen extends Screen {
 					CrimsonTheme.withAlpha(badgeCol, 48), badgeCol, badgeCol);
 
 			ctx.drawTextWithShadow(textRenderer, trimToWidth(selected.name, w - bw - 44), x + 32, y + 6, CrimsonTheme.GOLD);
-			String statsSub = "Vanilla " + formatWeaponStat(selected.vanillaDamage) + " DMG · " + formatWeaponStat(selected.vanillaSpeed) + " SPD"
-					+ "  →  Active: " + formatWeaponStat(selected.currentDamage) + " DMG · " + formatWeaponStat(selected.currentSpeed) + " SPD";
+			String statsSub = formatWeaponStat(selected.vanillaDamage) + " → " + formatWeaponStat(selected.currentDamage)
+					+ " DMG  ·  " + formatWeaponStat(selected.currentSpeed) + " SPD";
 			ctx.drawTextWithShadow(textRenderer, trimToWidth(statsSub, w - 40), x + 32, y + 19,
 					selected.customItem ? CrimsonTheme.AMETHYST : CrimsonTheme.TEXT_SECONDARY);
 		} else {
-			ctx.drawTextWithShadow(textRenderer, "Hold or carry any weapon/item in your Hotbar or Bag", x + 32, y + 13, CrimsonTheme.TEXT_MUTED);
+			ctx.drawTextWithShadow(textRenderer, "No item in Hotbar or Bag", x + 32, y + 13, CrimsonTheme.TEXT_MUTED);
 		}
 		y += showH + 5;
 
 		// 2. Interactive 3D Bag & Hand Weapon Picker Strip
 		if (!s.bagWeapons.isEmpty()) {
-			CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "SELECT ITEM IN BAG / HAND — " + s.bagWeapons.size());
+			CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "BAG & HAND · " + s.bagWeapons.size());
 			y += 15;
 
 			int cellW = 24;
@@ -1400,7 +1378,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 		// 3. Custom Attack Damage Slider + 1-Click Presets (synced with top Exact Damage input!)
 		int dmgSliderVal = Math.max(1, Math.min(500, (int) Math.round(s.pendingBagDamage)));
-		y = drawSliderCard(ctx, "bag_wpn_dmg", x, y, w, "Custom Attack Damage (or type above)",
+		y = drawSliderCard(ctx, "bag_wpn_dmg", x, y, w, "Attack Damage",
 				formatWeaponStat(s.pendingBagDamage) + " DMG",
 				dmgSliderVal, 1, 500, clipTop, clipBot, mx, my,
 				v -> {
@@ -1438,7 +1416,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 		// 4. Custom Attack Speed Slider + Presets
 		int spdTenths = Math.max(4, Math.min(200, (int) Math.round(s.pendingBagSpeed * 10.0)));
-		y = drawSliderCard(ctx, "bag_wpn_spd", x, y, w, "Custom Attack Speed",
+		y = drawSliderCard(ctx, "bag_wpn_spd", x, y, w, "Attack Speed",
 				formatWeaponStat(s.pendingBagSpeed) + " SPD",
 				spdTenths, 4, 200, clipTop, clipBot, mx, my,
 				v -> s.pendingBagSpeed = Math.round(v * 10.0) / 100.0,
@@ -1464,7 +1442,7 @@ public class HardcoreDashboardScreen extends Screen {
 		final ClientStateSnapshot.BagWeaponItem activeTarget = selected;
 		int applyW = (w - 6) * 2 / 3;
 		int resetW = w - applyW - 6;
-		drawActionBtn(ctx, x, y, applyW, 21, "⚔ Forge Stats onto Selected Item", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, applyW, 21, "⚔ Apply Stats", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			if (activeTarget == null) return;
 			JsonObject o = new JsonObject();
 			o.addProperty("slot", activeTarget.slot);
@@ -1472,7 +1450,7 @@ public class HardcoreDashboardScreen extends Screen {
 			o.addProperty("speed", s.pendingBagSpeed);
 			sendAction("apply_bag_weapon", o);
 		});
-		drawActionBtn(ctx, x + applyW + 6, y, resetW, 21, "↺ Reset Item", 0xFF5A1D28, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x + applyW + 6, y, resetW, 21, "↺ Reset", 0xFF5A1D28, clipTop, clipBot, mx, my, () -> {
 			if (activeTarget == null) return;
 			JsonObject o = new JsonObject();
 			o.addProperty("slot", activeTarget.slot);
@@ -1481,7 +1459,7 @@ public class HardcoreDashboardScreen extends Screen {
 		y += 25;
 
 		if (activeTarget != null && !activeTarget.itemId.isEmpty()) {
-			String globalLbl = trimToWidth("🌐 Also Set Live Damage (" + formatWeaponStat(s.pendingBagDamage) + " DMG) for ALL " + activeTarget.name, w - 12);
+			String globalLbl = trimToWidth("🌐 Apply " + formatWeaponStat(s.pendingBagDamage) + " DMG to All " + activeTarget.name, w - 12);
 			drawActionBtn(ctx, x, y, w, 18, globalLbl, 0xFF2D5B88, clipTop, clipBot, mx, my, () -> {
 				JsonObject o = new JsonObject();
 				o.addProperty("id", activeTarget.itemId);
@@ -1496,25 +1474,25 @@ public class HardcoreDashboardScreen extends Screen {
 	}
 
 	private int renderCombatAimSubMode(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "AIMBOT & SILENT AIM");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "AIM ASSIST");
 		y += 16;
 
-		y = drawToggleCard(ctx, x, y, w, "Aimbot (Camera Lock-On in FOV)",
+		y = drawToggleCard(ctx, x, y, w, "Aimbot",
 				s.aimbotEnabled, clipTop, clipBot, mx, my, () -> sendAction("toggle_aimbot", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Aim Silent (Hit Inside FOV Circle)",
+		y = drawToggleCard(ctx, x, y, w, "Silent Aim",
 				s.aimSilentEnabled, clipTop, clipBot, mx, my, () -> sendAction("toggle_aim_silent", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Show FOV Circle on HUD",
+		y = drawToggleCard(ctx, x, y, w, "Show FOV Circle",
 				s.aimShowFovCircle, clipTop, clipBot, mx, my, () -> sendAction("toggle_aim_fov_circle", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Aim Visible Only (Tidak Tembus Dinding)",
+		y = drawToggleCard(ctx, x, y, w, "Visible Targets Only",
 				s.aimVisibleOnly, clipTop, clipBot, mx, my, () -> sendAction("toggle_aim_visible", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Active Only When Holding Weapon / Tool",
+		y = drawToggleCard(ctx, x, y, w, "Weapons & Tools Only",
 				s.aimWeaponOnly, clipTop, clipBot, mx, my, () -> sendAction("toggle_aim_weapon_only", new JsonObject()));
 
 		y += 3;
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "FOV CIRCLE, REACH & SMOOTHNESS");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "TUNING");
 		y += 16;
 
-		y = drawSliderCard(ctx, "aim_fov_deg", x, y, w, "FOV Circle Size",
+		y = drawSliderCard(ctx, "aim_fov_deg", x, y, w, "FOV Radius",
 				s.aimFovDegrees + "°", s.aimFovDegrees, 5, 90, clipTop, clipBot, mx, my,
 				v -> s.aimFovDegrees = v,
 				v -> {
@@ -1522,16 +1500,16 @@ public class HardcoreDashboardScreen extends Screen {
 					sendIntAction("set_aim_fov", v);
 				});
 
-		y = drawSliderCard(ctx, "aim_reach_blk", x, y, w, "Melee Aim Reach (Ranged Auto 52m)",
-				s.aimMaxReach + " Blocks", s.aimMaxReach, 3, 16, clipTop, clipBot, mx, my,
+		y = drawSliderCard(ctx, "aim_reach_blk", x, y, w, "Melee Reach",
+				s.aimMaxReach + "m", s.aimMaxReach, 3, 16, clipTop, clipBot, mx, my,
 				v -> s.aimMaxReach = v,
 				v -> {
 					s.aimMaxReach = v;
 					sendIntAction("set_aim_reach", v);
 				});
 
-		String spdBadge = s.aimSmoothSpeed >= 98 ? "Instant (100%)" : (s.aimSmoothSpeed + "% Smooth");
-		y = drawSliderCard(ctx, "aim_smooth_spd", x, y, w, "Aimbot Camera Lock Speed",
+		String spdBadge = s.aimSmoothSpeed >= 98 ? "Instant" : (s.aimSmoothSpeed + "%");
+		y = drawSliderCard(ctx, "aim_smooth_spd", x, y, w, "Lock Speed",
 				spdBadge, s.aimSmoothSpeed, 5, 100, clipTop, clipBot, mx, my,
 				v -> s.aimSmoothSpeed = v,
 				v -> {
@@ -1540,26 +1518,26 @@ public class HardcoreDashboardScreen extends Screen {
 				});
 
 		y += 3;
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "MOB PROTECTION (JANGAN KENA)");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "TARGET PROTECTION");
 		y += 16;
 
-		y = drawToggleCard(ctx, x, y, w, "Protect Pets & Tamed (Wolf, Cat, Horse)",
+		y = drawToggleCard(ctx, x, y, w, "Ignore Tamed Pets",
 				s.aimProtectPets, clipTop, clipBot, mx, my, () -> sendAimProtectToggle("pets"));
-		y = drawToggleCard(ctx, x, y, w, "Protect Villagers, Traders & Golems",
+		y = drawToggleCard(ctx, x, y, w, "Ignore Villagers & Golems",
 				s.aimProtectVillagers, clipTop, clipBot, mx, my, () -> sendAimProtectToggle("villagers"));
-		y = drawToggleCard(ctx, x, y, w, "Protect Passive / Farm Animals",
+		y = drawToggleCard(ctx, x, y, w, "Ignore Passive Animals",
 				s.aimProtectPassive, clipTop, clipBot, mx, my, () -> sendAimProtectToggle("passive"));
-		y = drawToggleCard(ctx, x, y, w, "Protect Unprovoked Neutral (Piglin, Enderman)",
+		y = drawToggleCard(ctx, x, y, w, "Ignore Neutral Mobs",
 				s.aimProtectNeutral, clipTop, clipBot, mx, my, () -> sendAimProtectToggle("neutral"));
-		y = drawToggleCard(ctx, x, y, w, "Protect Named Mobs (Name Tag)",
+		y = drawToggleCard(ctx, x, y, w, "Ignore Named Mobs",
 				s.aimProtectNamed, clipTop, clipBot, mx, my, () -> sendAimProtectToggle("named"));
-		y = drawToggleCard(ctx, x, y, w, "Protect Other Players",
+		y = drawToggleCard(ctx, x, y, w, "Ignore Players",
 				s.aimProtectPlayers, clipTop, clipBot, mx, my, () -> sendAimProtectToggle("players"));
 
 		y += 4;
 		int customExclCount = s.aimExcludedMobs == null ? 0 : s.aimExcludedMobs.size();
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w,
-				"CUSTOM MOB EXCLUSION LIST (" + customExclCount + " Protected)");
+				customExclCount > 0 ? ("MOB FILTER · " + customExclCount + " Protected") : "MOB FILTER");
 		y += 16;
 
 		// Filter bar: [All] | [Protected] | [Friendly/Neutral] | [Hostile] + [Clear]
@@ -1610,7 +1588,7 @@ public class HardcoreDashboardScreen extends Screen {
 				sendAction("toggle_aim_mob_exclude", o);
 			});
 
-			String statusTag = mob.excluded ? "JANGAN KENA" : mob.group.toUpperCase(Locale.ROOT);
+			String statusTag = mob.excluded ? "PROTECTED" : mob.group.toUpperCase(Locale.ROOT);
 			int tagCol = mob.excluded ? CrimsonTheme.EMERALD
 					: ("hostile".equals(mob.group) ? CrimsonTheme.CRIMSON_BRIGHT
 							: ("neutral".equals(mob.group) ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY));
@@ -1653,7 +1631,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 		// Interactive 3D Equipment & Bag Slot Picker (no need to hold items in mainhand!)
 		if (!s.gearSlots.isEmpty()) {
-			CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "SELECT GEAR — " + s.gearSlots.size() + "");
+			CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "GEAR · " + s.gearSlots.size());
 			y += 15;
 
 			int cellW = 24;
@@ -1701,19 +1679,19 @@ public class HardcoreDashboardScreen extends Screen {
 
 		// Row 1: Selected Item Auto Max (Vanilla vs Over-Enchant Lv. 25) + Clear
 		int third = (w - 8) / 3;
-		drawActionBtn(ctx, x, y, third, 19, "Auto Max Vanilla", 0xFF2D5B88, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, third, 19, "Max Vanilla", 0xFF2D5B88, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("over25", false);
 			o.addProperty("slot", s.selectedEnchantSlot);
 			sendAction("enchant_automax", o);
 		});
-		drawActionBtn(ctx, x + third + 4, y, third, 19, "Auto Max Lv. 25", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x + third + 4, y, third, 19, "Max Lv. 25", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("over25", true);
 			o.addProperty("slot", s.selectedEnchantSlot);
 			sendAction("enchant_automax", o);
 		});
-		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 19, "Clear Item", 0xFF47202B, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 19, "Clear", 0xFF47202B, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("slot", s.selectedEnchantSlot);
 			sendAction("enchant_clear", o);
@@ -1722,12 +1700,12 @@ public class HardcoreDashboardScreen extends Screen {
 
 		// Row 2: 1-Click Batch Auto-Max ALL Gear (Armor + Offhand + Hotbar + Bag!)
 		int half = (w - 6) / 2;
-		drawActionBtn(ctx, x, y, half, 18, "✦ Max ALL Gear Vanilla", 0xFF245B42, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, half, 18, "✦ Max All Vanilla", 0xFF245B42, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("over25", false);
 			sendAction("enchant_automax_all", o);
 		});
-		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 18, "✦ Max ALL Gear Lv. 25", 0xFF7B2CBF, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 18, "✦ Max All Lv. 25", 0xFF7B2CBF, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("over25", true);
 			sendAction("enchant_automax_all", o);
@@ -1737,14 +1715,14 @@ public class HardcoreDashboardScreen extends Screen {
 		y = drawToggleCard(ctx, x, y, w, "God Stack",
 				s.bypassEnchantConflicts, clipTop, clipBot, mx, my, () -> sendAction("toggle_bypass_conflicts", new JsonObject()));
 
-		y = drawSliderCard(ctx, "ench_lv", x, y, w, "Target Enchantment Level (1–25)",
-				EnchantFeature.toRoman(s.customEnchantLevel) + " (Lv. " + s.customEnchantLevel + ")",
+		y = drawSliderCard(ctx, "ench_lv", x, y, w, "Enchant Level",
+				"Lv. " + s.customEnchantLevel,
 				s.customEnchantLevel, 1, 25, clipTop, clipBot, mx, my,
 				v -> s.customEnchantLevel = v,
 				v -> s.customEnchantLevel = v);
 
 		String q = this.searchQuery == null ? "" : this.searchQuery.trim().toLowerCase(Locale.ROOT);
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ENCHANTMENT CATALOG (" + s.enchantCatalog.size() + ")");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ENCHANTMENTS · " + s.enchantCatalog.size());
 		y += 16;
 
 		for (ClientStateSnapshot.EnchantItem item : s.enchantCatalog) {
@@ -1757,7 +1735,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 			int nameColor = item.curse ? 0xFFFF6666 : (item.fitsHeld ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
 			ctx.drawTextWithShadow(textRenderer, trimToWidth(item.name, w - 120), x + 7, y + 4, nameColor);
-			String sub = item.maxLevel == 1 ? "Single Level (I)" : ("Vanilla Max " + EnchantFeature.toRoman(item.maxLevel) + " · Over XXV");
+			String sub = "Max " + EnchantFeature.toRoman(item.maxLevel);
 			ctx.drawTextWithShadow(textRenderer, sub, x + 7, y + 13, CrimsonTheme.TEXT_MUTED);
 
 			int rightX = x + w - 4;
@@ -1799,13 +1777,13 @@ public class HardcoreDashboardScreen extends Screen {
 
 	// ==================== TAB 5: ENCHANTED BOOKS ====================
 	private int renderBooksTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		y = drawSliderCard(ctx, "book_lv", x, y, w, "Book Enchantment Level (1–25)",
-				EnchantFeature.toRoman(s.customBookLevel) + " (Lv. " + s.customBookLevel + ")",
+		y = drawSliderCard(ctx, "book_lv", x, y, w, "Book Level",
+				"Lv. " + s.customBookLevel,
 				s.customBookLevel, 1, 25, clipTop, clipBot, mx, my,
 				v -> s.customBookLevel = v,
 				v -> s.customBookLevel = v);
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "GIVE ENCHANTED BOOK");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ENCHANTED BOOKS");
 		y += 16;
 		String q = this.searchQuery == null ? "" : this.searchQuery.trim().toLowerCase(Locale.ROOT);
 
@@ -1846,15 +1824,16 @@ public class HardcoreDashboardScreen extends Screen {
 	private int renderRepairTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		y = drawHeldItemShowcase(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "INSTANT ANVIL WORKSHOP (Damaged in Bag: " + s.damagedCount + ")");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w,
+				s.damagedCount > 0 ? ("REPAIR · " + s.damagedCount + " Damaged") : "REPAIR");
 		y += 18;
 
 		int half = (w - 6) / 2;
-		drawActionBtn(ctx, x, y, half, 22, "Repair Held Item", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> sendRepair("held"));
-		drawActionBtn(ctx, x + half + 6, y, half, 22, "Repair Equipped Armor", 0xFF2D5B88, clipTop, clipBot, mx, my, () -> sendRepair("armor"));
+		drawActionBtn(ctx, x, y, half, 22, "Held Item", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> sendRepair("held"));
+		drawActionBtn(ctx, x + half + 6, y, half, 22, "Armor", 0xFF2D5B88, clipTop, clipBot, mx, my, () -> sendRepair("armor"));
 		y += 26;
-		drawActionBtn(ctx, x, y, half, 22, "Repair Hotbar", 0xFF2E6B4E, clipTop, clipBot, mx, my, () -> sendRepair("hotbar"));
-		drawActionBtn(ctx, x + half + 6, y, half, 22, "Repair Entire Inventory", 0xFF8C4A19, clipTop, clipBot, mx, my, () -> sendRepair("all"));
+		drawActionBtn(ctx, x, y, half, 22, "Hotbar", 0xFF2E6B4E, clipTop, clipBot, mx, my, () -> sendRepair("hotbar"));
+		drawActionBtn(ctx, x + half + 6, y, half, 22, "All Inventory", 0xFF8C4A19, clipTop, clipBot, mx, my, () -> sendRepair("all"));
 		return y + 26;
 	}
 
@@ -1901,7 +1880,8 @@ public class HardcoreDashboardScreen extends Screen {
 		processRitualRevealIfReady(s, now);
 
 		// 1. Top Arcane Altar Pedestal Preview Card
-		int cardH = 58;
+		boolean hasLastRecap = s.upgraderHasResult && s.upgraderResultRevealed;
+		int cardH = hasLastRecap ? 56 : 40;
 		int accentColor = fullPityReady ? CrimsonTheme.GOLD
 				: (spinning ? CrimsonTheme.AMETHYST
 						: (s.upgraderHasResult ? (s.upgraderWon ? CrimsonTheme.EMERALD : CrimsonTheme.CRIMSON_BRIGHT) : CrimsonTheme.AMETHYST));
@@ -1934,81 +1914,62 @@ public class HardcoreDashboardScreen extends Screen {
 		int chanceColor = fullPityReady ? CrimsonTheme.GOLD
 				: (liveChance >= 70.0 ? CrimsonTheme.EMERALD : (liveChance >= 30.0 ? CrimsonTheme.GOLD : CrimsonTheme.CRIMSON_BRIGHT));
 		String inLabel = activeOffer == null ? "Empty Bag" : (s.upgraderAmount + "x " + offerSample.getName().getString());
-		String matchupLine = inLabel + "  ✦➔✦  " + targetPreview.getName().getString();
+		String matchupLine = inLabel + "  ➔  " + targetPreview.getName().getString();
 		ctx.drawTextWithShadow(textRenderer, trimToWidth(matchupLine, midW), midX, y + 6, CrimsonTheme.TEXT_PRIMARY);
 
-		// Mini animated Altar Rune Pulse next to Win Chance
 		int pulseAlpha = 155 + (int) (100 * (0.5 + 0.5 * Math.sin(now * 0.006)));
 		drawRuneDiamond(ctx, midX + 3, y + 20, 3,
 				withAlpha(fullPityReady ? CrimsonTheme.GOLD : CrimsonTheme.AMETHYST, pulseAlpha), CrimsonTheme.GOLD);
-		String chanceHeadline;
-		if (fullPityReady) {
-			chanceHeadline = "☀ Rate: 100.0%";
-		} else if (pityBonus > 0.0 && liveChance > baseChance) {
-			chanceHeadline = "Rate: " + liveChance + "% (" + baseChance + "% + " + Math.round((liveChance - baseChance) * 10.0) / 10.0 + "% Pity)";
-		} else {
-			chanceHeadline = "Ritual Rate: " + liveChance + "%";
-		}
+		String chanceHeadline = fullPityReady ? "☀ Win Rate: 100%" : ("Win Rate: " + liveChance + "%");
 		ctx.drawTextWithShadow(textRenderer, trimToWidth(chanceHeadline, midW - 10), midX + 10, y + 16, chanceColor);
 
 		String bonusLine = hasEnchantsToInherit
-				? "✦ Transfers All Enchantments!"
-				: ("If Shattered: +" + failXp + " XP & +" + estPityGain + "% Pity");
+				? "✦ Keeps Enchantments"
+				: ("Fail: +" + failXp + " XP · +" + estPityGain + "% Pity");
 		ctx.drawTextWithShadow(textRenderer, trimToWidth(bonusLine, midW), midX, y + 26,
 				hasEnchantsToInherit ? CrimsonTheme.EMERALD : CrimsonTheme.TEXT_SECONDARY);
 
-		// Bottom Altar Recap / Hint Strip inside Card
-		int pillX = x + 8;
-		int pillY = y + 39;
-		int pillW = w - 16;
-		CrimsonTheme.drawRoundedRect(ctx, pillX, pillY, pillW, 14, 4.0F, CrimsonTheme.BG_INPUT);
-		CrimsonTheme.drawRoundedOutline(ctx, pillX, pillY, pillW, 14, 4.0F, 0.5F, CrimsonTheme.BORDER_SUBTLE);
-		String footerTxt;
-		int footerColor;
-		if (s.upgraderHasResult && s.upgraderResultRevealed) {
-			if (s.upgraderWon) {
-				String tag = s.upgraderPityTriggered ? " [☀ PITY GUARANTEED]" : (" (" + s.upgraderRolled + "% ≤ " + s.upgraderChance + "%)");
-				footerTxt = "✦ Last Ritual: Forged " + s.upgraderTargetName + tag;
-				footerColor = s.upgraderPityTriggered ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD;
-			} else {
-				footerTxt = "✖ Shattered: +" + s.upgraderXpRefund + " XP · Pity +" + s.upgraderPityGain + "% (Now " + s.upgraderPityAfter + "%)";
-				footerColor = CrimsonTheme.CRIMSON_BRIGHT;
-			}
-		} else {
-			footerTxt = "✦ Arcane Ritual Altar · Failed Rolls Charge Guaranteed Divine Pity";
-			footerColor = CrimsonTheme.AMETHYST;
+		if (hasLastRecap) {
+			int pillX = x + 8;
+			int pillY = y + 38;
+			int pillW = w - 16;
+			CrimsonTheme.drawRoundedRect(ctx, pillX, pillY, pillW, 14, 4.0F, CrimsonTheme.BG_INPUT);
+			CrimsonTheme.drawRoundedOutline(ctx, pillX, pillY, pillW, 14, 4.0F, 0.5F, CrimsonTheme.BORDER_SUBTLE);
+			String footerTxt = s.upgraderWon
+					? ("✦ Forged " + s.upgraderTargetName)
+					: ("✖ Failed · +" + s.upgraderXpRefund + " XP · +" + s.upgraderPityGain + "% Pity");
+			int footerColor = s.upgraderWon
+					? (s.upgraderPityTriggered ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD)
+					: CrimsonTheme.CRIMSON_BRIGHT;
+			ctx.drawTextWithShadow(textRenderer, trimToWidth(footerTxt, pillW - 10), pillX + 5, pillY + 3, footerColor);
 		}
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(footerTxt, pillW - 10), pillX + 5, pillY + 3, footerColor);
 		y += cardH + 5;
 
-		// 1b. Genshin-Style Arcane Pity Meter ("Divine Guarantee") Card
+		// 1b. Arcane Pity Meter Card
 		int pityCardH = 30;
 		int pityAccent = fullPityReady ? CrimsonTheme.GOLD : (softPityActive ? 0xFFFF8C38 : CrimsonTheme.AMETHYST);
 		CrimsonTheme.drawCard(ctx, x, y, w, pityCardH, fullPityReady, pityAccent);
 
 		String pityLeftLabel = fullPityReady
-				? "☀ DIVINE PITY: 100% READY!"
-				: (softPityActive ? ("🔥 SOFT PITY: " + s.upgraderPity + "% / 100%") : ("✦ ARCANE PITY: " + s.upgraderPity + "% / 100%"));
+				? "☀ PITY READY · 100%"
+				: (softPityActive ? ("🔥 SOFT PITY · " + s.upgraderPity + "%") : ("✦ PITY · " + s.upgraderPity + "%"));
 		ctx.drawTextWithShadow(textRenderer, pityLeftLabel, x + 8, y + 5,
 				fullPityReady ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_PRIMARY);
 
 		String pityRightTag;
 		int pityRightCol;
 		if (fullPityReady) {
-			pityRightTag = "Guaranteed Jackpot!";
+			pityRightTag = "Guaranteed";
 			pityRightCol = CrimsonTheme.GOLD;
-		} else if (softPityActive) {
-			pityRightTag = "+" + pityBonus + "% Rate Surge · Streak " + s.upgraderFailStreak;
-			pityRightCol = 0xFFFFB84D;
-		} else if (s.upgraderPity > 0.0) {
-			pityRightTag = "+" + pityBonus + "% Luck · Streak " + s.upgraderFailStreak;
-			pityRightCol = CrimsonTheme.AMETHYST;
+		} else if (pityBonus > 0.0) {
+			pityRightTag = "+" + pityBonus + "% Rate";
+			pityRightCol = softPityActive ? 0xFFFFB84D : CrimsonTheme.AMETHYST;
 		} else {
-			pityRightTag = "Soft Pity @ 70% · Max @ 100%";
+			pityRightTag = "";
 			pityRightCol = CrimsonTheme.TEXT_MUTED;
 		}
 		int prw = textRenderer.getWidth(pityRightTag);
-		if (x + w - prw - 8 > x + textRenderer.getWidth(pityLeftLabel) + 14) {
+		if (!pityRightTag.isEmpty() && x + w - prw - 8 > x + textRenderer.getWidth(pityLeftLabel) + 14) {
 			ctx.drawTextWithShadow(textRenderer, pityRightTag, x + w - prw - 8, y + 5, pityRightCol);
 		}
 
@@ -2018,19 +1979,19 @@ public class HardcoreDashboardScreen extends Screen {
 		// 2. Quantity Slider (when stackable count > 1)
 		if (maxOwned > 1) {
 			y = drawSliderCard(ctx, "upg_qty", x, y, w,
-					"Sacrifice Quantity",
-					s.upgraderAmount + " / " + maxOwned + " (" + liveChance + "%)",
+					"Quantity",
+					s.upgraderAmount + " / " + maxOwned,
 					s.upgraderAmount, 1, maxOwned, clipTop, clipBot, mx, my,
 					v -> s.upgraderAmount = v,
 					v -> s.upgraderAmount = v);
 		}
 
-		// 3. Smart 95% Fill + Summon Altar Ritual Action Row
-		int smartW = 90;
+		// 3. Smart 95% Fill + Roll Action Row
+		int smartW = 78;
 		int rollW = w - smartW - 6;
 		final Item finalTargetItem = targetItem;
 		final int finalMaxOwned = maxOwned;
-		drawActionBtn(ctx, x, y, smartW, 21, "Smart Max 95%", 0xFF2D4F6E, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, smartW, 21, "Max 95%", 0xFF2D4F6E, clipTop, clipBot, mx, my, () -> {
 			if (!offerSample.isEmpty() && finalMaxOwned > 0) {
 				s.upgraderAmount = ItemUpgraderFeature.calculateSmartAmountForMaxChance(offerSample, finalMaxOwned, finalTargetItem);
 			}
@@ -2039,16 +2000,16 @@ public class HardcoreDashboardScreen extends Screen {
 		String rollBtnLabel;
 		int rollBtnColor;
 		if (spinning) {
-			rollBtnLabel = "✦ Spinning Gacha Reel...";
+			rollBtnLabel = "✦ Rolling...";
 			rollBtnColor = 0xFF3E1F47;
 		} else if (fullPityReady) {
-			rollBtnLabel = "☀ SPIN 100% DIVINE PITY!";
+			rollBtnLabel = "☀ ROLL 100% PITY";
 			rollBtnColor = 0xFFB87414;
 		} else if (softPityActive) {
-			rollBtnLabel = "🔥 SPIN GACHA " + liveChance + "% · SOFT PITY";
+			rollBtnLabel = "🔥 ROLL · " + liveChance + "%";
 			rollBtnColor = 0xFFA3264E;
 		} else {
-			rollBtnLabel = "✦ SPIN GACHA · " + liveChance + "% CHANCE";
+			rollBtnLabel = "✦ ROLL · " + liveChance + "%";
 			rollBtnColor = 0xFF8C1D58;
 		}
 		final ItemUpgraderFeature.BagOfferSlot chosenOffer = activeOffer;
@@ -2058,14 +2019,14 @@ public class HardcoreDashboardScreen extends Screen {
 		y += 26;
 
 		// 4. Bag Sacrifice Item Picker (3D Grid)
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "1. SELECT SACRIFICE ITEM FROM BAG (" + bagOffers.size() + ")");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "OFFERING · " + bagOffers.size());
 		y += 15;
 		int cell = 22;
 		int gap = 3;
 		int cols = Math.max(1, (w + gap) / (cell + gap));
 
 		if (bagOffers.isEmpty()) {
-			ctx.drawTextWithShadow(textRenderer, "No items found in your inventory.", x + 4, y + 4, CrimsonTheme.TEXT_MUTED);
+			ctx.drawTextWithShadow(textRenderer, "Inventory empty.", x + 4, y + 4, CrimsonTheme.TEXT_MUTED);
 			y += 18;
 		} else {
 			int col = 0;
@@ -2111,8 +2072,8 @@ public class HardcoreDashboardScreen extends Screen {
 		String q = this.searchQuery == null ? "" : this.searchQuery.trim().toLowerCase(Locale.ROOT);
 		List<Item> targetCatalog = buildUpgraderTargetCatalog(q);
 		String targetHdr = q.isEmpty()
-				? "2. SELECT TARGET REWARD OR TYPE ABOVE TO SEARCH ANY ITEM"
-				: ("2. TARGET SEARCH RESULTS " + targetCatalog.size() + "");
+				? "TARGET ITEM"
+				: ("RESULTS · " + targetCatalog.size());
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, targetHdr);
 		y += 15;
 
@@ -2335,9 +2296,9 @@ public class HardcoreDashboardScreen extends Screen {
 			if (s.upgraderPityTriggered) {
 				sm.play(PositionedSoundInstance.ui(SoundEvents.ITEM_TOTEM_USE, 1.15F));
 			}
-			String enchTag = s.upgraderInheritedEnchants > 0 ? (" [+" + s.upgraderInheritedEnchants + " Enchants]") : "";
-			String pityTag = s.upgraderPityTriggered ? " [☀ 100% PITY!]" : (" (" + s.upgraderRolled + "% ≤ " + s.upgraderChance + "%)");
-			s.toastText = "✦ JACKPOT! Forged " + s.upgraderTargetName + enchTag + pityTag;
+			String enchTag = s.upgraderInheritedEnchants > 0 ? (" · +" + s.upgraderInheritedEnchants + " Enchants") : "";
+			String pityTag = s.upgraderPityTriggered ? " · 100% Pity" : "";
+			s.toastText = "✦ Forged " + s.upgraderTargetName + enchTag + pityTag;
 			s.toastOk = true;
 			s.toastExpireMs = now + 4200L;
 		} else {
@@ -2347,7 +2308,7 @@ public class HardcoreDashboardScreen extends Screen {
 			if (s.upgraderPityAfter >= ItemUpgraderFeature.MAX_PITY) {
 				sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_BEACON_POWER_SELECT, 1.22F));
 			}
-			s.toastText = "✖ Shattered! +" + s.upgraderXpRefund + " XP · Pity +" + s.upgraderPityGain + "% (" + s.upgraderPityAfter + "%)";
+			s.toastText = "✖ Failed · +" + s.upgraderXpRefund + " XP · Pity " + s.upgraderPityAfter + "%";
 			s.toastOk = false;
 			s.toastExpireMs = now + 4200L;
 		}
@@ -2699,9 +2660,9 @@ public class HardcoreDashboardScreen extends Screen {
 			int pityLblY = infoY + 12;
 			boolean maxPityNow = displayPity >= ItemUpgraderFeature.MAX_PITY - 0.01;
 			String pityLeft = maxPityNow
-					? "☀ Divine Pity: 100% READY!"
-					: String.format(Locale.ROOT, "✦ Arcane Pity: %.1f%% / 100%%", displayPity);
-			String pityRight = maxPityNow ? "Guaranteed Next Spin!" : ("Streak " + s.upgraderFailStreak);
+					? "☀ Pity: 100% READY"
+					: String.format(Locale.ROOT, "✦ Pity: %.1f%%", displayPity);
+			String pityRight = maxPityNow ? "Guaranteed" : ("Streak " + s.upgraderFailStreak);
 			ctx.drawTextWithShadow(this.textRenderer, pityLeft, viewX, pityLblY,
 					maxPityNow ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY);
 			ctx.drawTextWithShadow(this.textRenderer, pityRight,
@@ -2734,8 +2695,8 @@ public class HardcoreDashboardScreen extends Screen {
 				int rightBtnX = viewX + btnW + 8;
 
 				String rerollLabel = nextIsFullPity
-						? "☀ Spin 100% Pity!"
-						: ("↻ Spin Again (" + nextChance + "%)");
+						? "☀ Roll 100% Pity"
+						: ("↻ Roll Again · " + nextChance + "%");
 				int rerollCol = nextIsFullPity ? 0xFFB87414 : 0xFF7D1D58;
 				boolean hovReroll = inRect(mx, my, leftBtnX, btnY, btnW, btnH);
 				CrimsonTheme.drawButton(ctx, this.textRenderer, leftBtnX, btnY, btnW, btnH,
@@ -2744,7 +2705,7 @@ public class HardcoreDashboardScreen extends Screen {
 				final Item finalTItem = tItem;
 				clickZones.add(new ClickZone(leftBtnX, btnY, btnW, btnH, () -> triggerRitualRoll(s, finalReroll, finalTItem)));
 
-				String closeLabel = s.upgraderWon ? "✦ Claim & Close" : "Done";
+				String closeLabel = s.upgraderWon ? "✦ Claim" : "Done";
 				int closeColor = s.upgraderWon ? 0xFF1B7A4C : 0xFF352230;
 				boolean hovClose = inRect(mx, my, rightBtnX, btnY, btnW, btnH);
 				CrimsonTheme.drawButton(ctx, this.textRenderer, rightBtnX, btnY, btnW, btnH, closeLabel, closeColor, hovClose);
@@ -2752,7 +2713,7 @@ public class HardcoreDashboardScreen extends Screen {
 			} else {
 				int btnW = Math.min(180, viewW);
 				int btnX = stageX + (stageW - btnW) / 2;
-				String closeLabel = s.upgraderWon ? "✦ Claim & Continue" : "Continue";
+				String closeLabel = s.upgraderWon ? "✦ Claim" : "Done";
 				int closeColor = s.upgraderWon ? 0xFF1B7A4C : CrimsonTheme.CRIMSON;
 				boolean hovClose = inRect(mx, my, btnX, btnY, btnW, btnH);
 				CrimsonTheme.drawButton(ctx, this.textRenderer, btnX, btnY, btnW, btnH, closeLabel, closeColor, hovClose);
@@ -2913,7 +2874,7 @@ public class HardcoreDashboardScreen extends Screen {
 		s.uncraftBatches = Math.max(1, Math.min(maxBatches, s.uncraftBatches));
 
 		UncraftFeature.UncraftPlan plan = (active == null || clientPlayer == null || clientWorld == null)
-				? new UncraftFeature.UncraftPlan(false, "No craftable or enchanted items found in your inventory.", 0, 0, List.of(), List.of(), false)
+				? new UncraftFeature.UncraftPlan(false, "No craftable or enchanted items.", 0, 0, List.of(), List.of(), false)
 				: UncraftFeature.buildPlan(clientWorld, clientPlayer.getInventory(), active.slot(), s.uncraftBatches, s.uncraftSplitBooks);
 
 		// 1. Top Deconstruction & Enchanted Book Preview Card
@@ -2928,8 +2889,8 @@ public class HardcoreDashboardScreen extends Screen {
 
 		CrimsonTheme.drawCard(ctx, x, y, w, previewCardH, false, plan.canUncraft() ? CrimsonTheme.EMERALD : CrimsonTheme.BORDER_SUBTLE);
 		String cardHdr = active == null
-				? "UNCRAFT PREVIEW"
-				: ("DECONSTRUCT: " + Math.max(1, plan.requiredInputCount()) + "x " + active.sample().getName().getString());
+				? "PREVIEW"
+				: (Math.max(1, plan.requiredInputCount()) + "x " + active.sample().getName().getString());
 		ctx.drawTextWithShadow(textRenderer, trimToWidth(cardHdr, w - 14), x + 8, y + 6, CrimsonTheme.GOLD);
 
 		// Source Item 3D Slot
@@ -2970,7 +2931,7 @@ public class HardcoreDashboardScreen extends Screen {
 		y += previewCardH + 5;
 
 		// 2. Split Enchanted Books Toggle
-		y = drawToggleCard(ctx, x, y, w, "Split Enchanted Books",
+		y = drawToggleCard(ctx, x, y, w, "Split Books",
 				s.uncraftSplitBooks, clipTop, clipBot, mx, my,
 				() -> s.uncraftSplitBooks = !s.uncraftSplitBooks);
 
@@ -2978,8 +2939,8 @@ public class HardcoreDashboardScreen extends Screen {
 		if (maxBatches > 1 && active != null) {
 			int perBatch = Math.max(1, active.requiredPerBatch());
 			y = drawSliderCard(ctx, "uncraft_batch", x, y, w,
-					"Uncraft Batches (" + perBatch + ")",
-					s.uncraftBatches + " batch (" + (s.uncraftBatches * perBatch) + ")",
+					"Batches",
+					s.uncraftBatches + "x · " + (s.uncraftBatches * perBatch) + " items",
 					s.uncraftBatches, 1, maxBatches, clipTop, clipBot, mx, my,
 					v -> s.uncraftBatches = v,
 					v -> s.uncraftBatches = v);
@@ -2988,13 +2949,13 @@ public class HardcoreDashboardScreen extends Screen {
 		// 4. Primary Uncraft Action Button
 		String btnLabel;
 		if (!plan.canUncraft()) {
-			btnLabel = "Select a Craftable or Enchanted Item Below";
+			btnLabel = "Select an Item";
 		} else if (!plan.enchantBooks().isEmpty() && plan.disenchantOnlyKeepBase()) {
-			btnLabel = "✦ Extract " + plan.enchantBooks().size() + " Enchanted Book";
+			btnLabel = "✦ Extract Books · " + plan.enchantBooks().size();
 		} else if (!plan.enchantBooks().isEmpty()) {
-			btnLabel = "✦ Uncraft to Raw Materials + " + plan.enchantBooks().size() + " Enchanted Book";
+			btnLabel = "✦ Uncraft + Extract Books";
 		} else {
-			btnLabel = "✦ Uncraft into Raw Materials (" + plan.rawMaterials().size() + ")";
+			btnLabel = "✦ Uncraft Item";
 		}
 		final UncraftFeature.UncraftCandidate chosen = active;
 		drawActionBtn(ctx, x, y, w, 21, btnLabel, plan.canUncraft() ? CrimsonTheme.CRIMSON : 0xFF3A2029, clipTop, clipBot, mx, my, () -> {
@@ -3008,14 +2969,14 @@ public class HardcoreDashboardScreen extends Screen {
 		y += 26;
 
 		// 5. 3D Uncraftable Gear / Bag Picker Grid
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "SELECT CRAFTED OR ENCHANTED ITEM (" + candidates.size() + ")");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ITEMS · " + candidates.size());
 		y += 15;
 		int cell = 22;
 		int gap = 3;
 		int cols = Math.max(1, (w + gap) / (cell + gap));
 
 		if (candidates.isEmpty()) {
-			ctx.drawTextWithShadow(textRenderer, "No craftable or enchanted items in your bag/armor.", x + 4, y + 4, CrimsonTheme.TEXT_MUTED);
+			ctx.drawTextWithShadow(textRenderer, "No craftable or enchanted items.", x + 4, y + 4, CrimsonTheme.TEXT_MUTED);
 			return y + 18;
 		}
 
@@ -3068,27 +3029,27 @@ public class HardcoreDashboardScreen extends Screen {
 					o.addProperty("value", s.fullbright);
 					sendAction("toggle_fullbright", o);
 				});
-		y = drawToggleCard(ctx, x, y, w, "Infinite Duration (∞)",
+		y = drawToggleCard(ctx, x, y, w, "Infinite Duration",
 				s.effectInfinite, clipTop, clipBot, mx, my, () -> s.effectInfinite = !s.effectInfinite);
 
 		if (!s.effectInfinite) {
-			y = drawSliderCard(ctx, "eff_sec", x, y, w, "Effect Duration", s.effectSeconds + "s",
+			y = drawSliderCard(ctx, "eff_sec", x, y, w, "Duration", s.effectSeconds + "s",
 					s.effectSeconds, 30, 1800, clipTop, clipBot, mx, my,
 					v -> s.effectSeconds = v, v -> s.effectSeconds = v);
 		}
-		y = drawSliderCard(ctx, "eff_amp", x, y, w, "Effect Tier / Amplifier",
+		y = drawSliderCard(ctx, "eff_amp", x, y, w, "Amplifier",
 				"Tier " + EnchantFeature.toRoman(s.effectAmplifier + 1),
 				s.effectAmplifier + 1, 1, 10, clipTop, clipBot, mx, my,
 				v -> s.effectAmplifier = v - 1, v -> s.effectAmplifier = v - 1);
 
 		int half = (w - 6) / 2;
-		drawActionBtn(ctx, x, y, half, 18, "Cure Negative Effects", 0xFF2E6B4E, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x, y, half, 18, "Cure Negative", 0xFF2E6B4E, clipTop, clipBot, mx, my,
 				() -> sendAction("effect_clear_negative", new JsonObject()));
-		drawActionBtn(ctx, x + half + 6, y, half, 18, "Clear All Effects", 0xFF5A1D28, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x + half + 6, y, half, 18, "Clear All", 0xFF5A1D28, clipTop, clipBot, mx, my,
 				() -> sendAction("effect_clear_all", new JsonObject()));
 		y += 24;
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "POTION BUFF STUDIO");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "EFFECTS");
 		y += 16;
 		for (int i = 0; i < EFFECTS.size(); i += 2) {
 			for (int col = 0; col < 2 && (i + col) < EFFECTS.size(); col++) {
@@ -3112,30 +3073,30 @@ public class HardcoreDashboardScreen extends Screen {
 	// ==================== TAB 8: XP MANAGER ====================
 	private int renderXpTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawCard(ctx, x, y, w, 28, false, CrimsonTheme.EMERALD);
-		ctx.drawTextWithShadow(textRenderer, "Current Level: " + s.xpLevel, x + 8, y + 6, CrimsonTheme.EMERALD);
-		ctx.drawTextWithShadow(textRenderer, "Total XP Points: " + s.xpTotal, x + 8, y + 16, CrimsonTheme.TEXT_SECONDARY);
-		drawActionBtn(ctx, x + w - 88, y + 5, 82, 18, "Set Exact Lv.", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+		ctx.drawTextWithShadow(textRenderer, "Level: " + s.xpLevel, x + 8, y + 6, CrimsonTheme.EMERALD);
+		ctx.drawTextWithShadow(textRenderer, "Total XP: " + s.xpTotal, x + 8, y + 16, CrimsonTheme.TEXT_SECONDARY);
+		drawActionBtn(ctx, x + w - 78, y + 5, 72, 18, "Set Level", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			try {
 				int lv = Integer.parseInt(this.primaryInput.getText().trim());
 				sendXp("set_level", lv);
 			} catch (NumberFormatException e) {
-				s.toastText = "Enter a valid number in the box above!";
+				s.toastText = "Enter a valid number.";
 				s.toastOk = false;
 				s.toastExpireMs = System.currentTimeMillis() + 2500L;
 			}
 		});
 		y += 34;
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "QUICK XP ADJUSTMENTS");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "QUICK XP");
 		y += 16;
 		int third = (w - 8) / 3;
-		drawActionBtn(ctx, x, y, third, 20, "+1 Level", 0xFF245B42, clipTop, clipBot, mx, my, () -> sendXp("add_levels", 1));
-		drawActionBtn(ctx, x + third + 4, y, third, 20, "+10 Levels", 0xFF245B42, clipTop, clipBot, mx, my, () -> sendXp("add_levels", 10));
-		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 20, "+50 Levels", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> sendXp("add_levels", 50));
+		drawActionBtn(ctx, x, y, third, 20, "+1", 0xFF245B42, clipTop, clipBot, mx, my, () -> sendXp("add_levels", 1));
+		drawActionBtn(ctx, x + third + 4, y, third, 20, "+10", 0xFF245B42, clipTop, clipBot, mx, my, () -> sendXp("add_levels", 10));
+		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 20, "+50", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> sendXp("add_levels", 50));
 		y += 24;
-		drawActionBtn(ctx, x, y, third, 20, "+100 Levels", 0xFF7B2CBF, clipTop, clipBot, mx, my, () -> sendXp("add_levels", 100));
-		drawActionBtn(ctx, x + third + 4, y, third, 20, "-10 Levels", 0xFF47202B, clipTop, clipBot, mx, my, () -> sendXp("add_levels", -10));
-		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 20, "Reset to 0", 0xFF6B1D2A, clipTop, clipBot, mx, my, () -> sendXp("reset", 0));
+		drawActionBtn(ctx, x, y, third, 20, "+100", 0xFF7B2CBF, clipTop, clipBot, mx, my, () -> sendXp("add_levels", 100));
+		drawActionBtn(ctx, x + third + 4, y, third, 20, "-10", 0xFF47202B, clipTop, clipBot, mx, my, () -> sendXp("add_levels", -10));
+		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 20, "Reset", 0xFF6B1D2A, clipTop, clipBot, mx, my, () -> sendXp("reset", 0));
 		return y + 24;
 	}
 
@@ -3160,7 +3121,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 		String q = this.searchQuery == null ? "" : this.searchQuery.trim().toLowerCase(Locale.ROOT);
 		if (s.teleportSubTab == 0 || s.teleportSubTab == 1) {
-			y = drawToggleCard(ctx, x, y, w, "Instant Safe Teleport",
+			y = drawToggleCard(ctx, x, y, w, "Auto Teleport",
 					s.locatorAutoTp, clipTop, clipBot, mx, my, () -> s.locatorAutoTp = !s.locatorAutoTp);
 
 			List<NamedEntry> list = (s.teleportSubTab == 0) ? BIOMES : STRUCTURES;
@@ -3186,7 +3147,7 @@ public class HardcoreDashboardScreen extends Screen {
 				y += 22;
 			}
 		} else if (s.teleportSubTab == 2) {
-			CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ONLINE PLAYERS (" + s.onlinePlayers.size() + ")");
+			CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "PLAYERS · " + s.onlinePlayers.size());
 			y += 16;
 			for (String pName : s.onlinePlayers) {
 				if (!q.isEmpty() && !pName.toLowerCase(Locale.ROOT).contains(q)) continue;
@@ -3201,7 +3162,7 @@ public class HardcoreDashboardScreen extends Screen {
 				y += 23;
 			}
 		} else {
-			CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "TARGET DIMENSION");
+			CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "DIMENSION");
 			y += 16;
 			String[][] dims = {
 					{"minecraft:overworld", "Overworld"},
@@ -3217,10 +3178,10 @@ public class HardcoreDashboardScreen extends Screen {
 				addClippedClick(dx, y, third, 18, clipTop, clipBot, () -> s.selectedCoordDim = dId);
 			}
 			y += 24;
-			drawActionBtn(ctx, x, y, w, 22, "Teleport to X Y Z Coordinates Above", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+			drawActionBtn(ctx, x, y, w, 22, "Teleport to X Y Z", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 				String[] parts = this.primaryInput.getText().trim().split("[\\s,]+");
 				if (parts.length < 3) {
-					s.toastText = "Enter X Y Z separated by spaces (e.g. 120 70 -340)";
+					s.toastText = "Enter X Y Z coordinates.";
 					s.toastOk = false;
 					s.toastExpireMs = System.currentTimeMillis() + 2800L;
 					return;
@@ -3258,7 +3219,7 @@ public class HardcoreDashboardScreen extends Screen {
 			addClippedClick(swX, y + 6, 13, 13, clipTop, clipBot, () -> s.selectedWaypointColor = color);
 			swX += 16;
 		}
-		drawActionBtn(ctx, x + w - 94, y + 4, 90, 18, "+ Save Position", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x + w - 74, y + 4, 70, 18, "+ Save", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("name", this.primaryInput.getText().trim());
 			o.addProperty("color", s.selectedWaypointColor);
@@ -3267,7 +3228,7 @@ public class HardcoreDashboardScreen extends Screen {
 		});
 		y += 32;
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "SAVED WAYPOINTS (" + s.waypoints.size() + ")");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "WAYPOINTS · " + s.waypoints.size());
 		y += 16;
 		for (ClientStateSnapshot.WaypointItem wp : s.waypoints) {
 			boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, 24);
@@ -3293,7 +3254,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 	// ==================== TAB 13: COMMAND CONSOLE & GAMEMODE SWITCHER ====================
 	private int renderConsoleTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		drawActionBtn(ctx, x, y, w, 19, "Execute Command Above!", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, w, 19, "Run Command", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("command", this.primaryInput.getText().trim());
 			sendAction("console_run", o);
@@ -3301,7 +3262,7 @@ public class HardcoreDashboardScreen extends Screen {
 		y += 25;
 
 		String activeGmLabel = formatIdLabel(s.gameMode == null || s.gameMode.isEmpty() ? "survival" : s.gameMode);
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "GAMEMODE SWITCHER ACTIVE: " + activeGmLabel.toUpperCase(Locale.ROOT) + "");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "GAMEMODE · " + activeGmLabel.toUpperCase(Locale.ROOT));
 		y += 16;
 
 		int third = (w - 8) / 3;
@@ -3315,21 +3276,21 @@ public class HardcoreDashboardScreen extends Screen {
 		drawGameModeBtn(ctx, s, x + half + 6, y, w - half - 6, 20, "Adventure", "adventure", 0xFF8F571B, clipTop, clipBot, mx, my);
 		y += 26;
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "QUICK WORLD ACTIONS");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "WORLD");
 		y += 16;
-		drawActionBtn(ctx, x, y, third, 18, "Time: Day", 0xFF2D5B88, clipTop, clipBot, mx, my, () -> sendQuick("day"));
-		drawActionBtn(ctx, x + third + 4, y, third, 18, "Time: Night", 0xFF29224F, clipTop, clipBot, mx, my, () -> sendQuick("night"));
+		drawActionBtn(ctx, x, y, third, 18, "Day", 0xFF2D5B88, clipTop, clipBot, mx, my, () -> sendQuick("day"));
+		drawActionBtn(ctx, x + third + 4, y, third, 18, "Night", 0xFF29224F, clipTop, clipBot, mx, my, () -> sendQuick("night"));
 		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 18, "Heal & Feed", 0xFF245B42, clipTop, clipBot, mx, my, () -> sendQuick("heal_feed"));
 		y += 21;
-		drawActionBtn(ctx, x, y, third, 18, "Weather: Clear", 0xFF2D5B88, clipTop, clipBot, mx, my, () -> sendQuick("weather_clear"));
-		drawActionBtn(ctx, x + third + 4, y, third, 18, "Thunderstorm", 0xFF47335E, clipTop, clipBot, mx, my, () -> sendQuick("weather_thunder"));
-		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 18, "Clear Ground Lag", 0xFF6B2D1D, clipTop, clipBot, mx, my, () -> sendQuick("clear_lag"));
+		drawActionBtn(ctx, x, y, third, 18, "Clear Sky", 0xFF2D5B88, clipTop, clipBot, mx, my, () -> sendQuick("weather_clear"));
+		drawActionBtn(ctx, x + third + 4, y, third, 18, "Thunder", 0xFF47335E, clipTop, clipBot, mx, my, () -> sendQuick("weather_thunder"));
+		drawActionBtn(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, 18, "Clear Drops", 0xFF6B2D1D, clipTop, clipBot, mx, my, () -> sendQuick("clear_lag"));
 		y += 25;
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "WORLD GAMERULES");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "GAMERULES");
 		y += 16;
 		String[][] rules = {
-				{"keepInventory", "Keep Inventory on Death"},
+				{"keepInventory", "Keep Inventory"},
 				{"mobGriefing", "Mob Griefing"},
 				{"daylightCycle", "Daylight Cycle"},
 				{"weatherCycle", "Weather Cycle"},
@@ -3380,7 +3341,8 @@ public class HardcoreDashboardScreen extends Screen {
 		int rightBtnsW = claimW + equipW + 6;
 		int btnBaseX = x + w - rightBtnsW - 6;
 
-		String statusTitle = s.wheelEquipped ? "☼ WHEEL EQUIPPED (HEAD)" : "WHEEL UNEQUIPPED";
+		String invKey = HardcoreToolsClient.getInventoryKeyLabel();
+		String statusTitle = s.wheelEquipped ? "☼ EQUIPPED" : "UNEQUIPPED";
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(statusTitle, Math.max(40, btnBaseX - (slotX + 36))),
 				slotX + 34, y + 8, s.wheelEquipped ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY);
 
@@ -3391,7 +3353,7 @@ public class HardcoreDashboardScreen extends Screen {
 				+ (evolvedCount > 0 ? (" · ★" + evolvedCount) : "");
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(subStats, Math.max(40, btnBaseX - (slotX + 36))),
 				slotX + 34, y + 20, CrimsonTheme.TEXT_MUTED);
-		ctx.drawTextWithShadow(this.textRenderer, trimToWidth("Inventory [E] → Helmet Sub-Slot", Math.max(40, btnBaseX - (slotX + 36))),
+		ctx.drawTextWithShadow(this.textRenderer, trimToWidth("Helmet Sub-Slot [" + invKey + "]", Math.max(40, btnBaseX - (slotX + 36))),
 				slotX + 34, y + 30, CrimsonTheme.withAlpha(CrimsonTheme.TEXT_MUTED, 190));
 
 		drawActionBtn(ctx, btnBaseX, y + 13, equipW, 18,
@@ -3400,13 +3362,13 @@ public class HardcoreDashboardScreen extends Screen {
 				clipTop, clipBot, mx, my,
 				() -> sendAction("wheel_toggle_equip", new JsonObject()));
 		drawActionBtn(ctx, btnBaseX + equipW + 6, y + 13, claimW, 18,
-				"+ Claim Item", 0xFF8C5319,
+				"+ Give Wheel", 0xFF8C5319,
 				clipTop, clipBot, mx, my,
 				() -> sendAction("wheel_claim_item", new JsonObject()));
 		y += heroH + 6;
 
 		// 2. Three-Mode Selector (Defense / Balance / Attack)
-		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "ADAPTATION STANCE MODE");
+		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "STANCE");
 		y += 16;
 		int gap = 4;
 		int modeW = (w - gap * 2) / 3;
@@ -3434,43 +3396,43 @@ public class HardcoreDashboardScreen extends Screen {
 		y += 23;
 
 		String modeDesc = switch (s.adaptationMode) {
-			case AdaptationFeature.MODE_DEFENSE -> "Defense: -40% DMG, 0 Knockback, +3 Golden Hearts & 0.75x Adapt Rate.";
-			case AdaptationFeature.MODE_ATTACK -> "Attack: +30% Melee DMG, Speed I, rapid Armor Pierce & 75% Heal-Cut.";
-			default -> "Balance: Fastest 1.0x Adapt Rate, Tier II Evolution & Armor Pierce.";
+			case AdaptationFeature.MODE_DEFENSE -> "-40% DMG · No Knockback · +3 Hearts";
+			case AdaptationFeature.MODE_ATTACK -> "+30% Melee DMG · Speed I · Fast Pierce";
+			default -> "1.0x Adapt Speed · Tier II Counter · Pierce";
 		};
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(modeDesc, w - 4), x + 2, y, CrimsonTheme.TEXT_MUTED);
 		y += 13;
 
 		// 3. Wheel Rules & Slot Capacity
-		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "WHEEL CONFIGURATION");
+		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "SETTINGS");
 		y += 16;
-		y = drawToggleCard(ctx, x, y, w, "Keep Wheel & Adaptations on Death",
+		y = drawToggleCard(ctx, x, y, w, "Keep on Death",
 				s.wheelKeepOnDeath, clipTop, clipBot, mx, my,
 				() -> sendAction("wheel_toggle_keep_death", new JsonObject()));
 
 		String undyingTitle = s.wheelUndyingCooldownLeft > 0
-				? ("Divine Undying Spin (Cooldown: " + s.wheelUndyingCooldownLeft + "s)")
-				: "Divine Undying Emergency Spin";
+				? ("Undying Spin · " + s.wheelUndyingCooldownLeft + "s")
+				: "Undying Spin";
 		y = drawToggleCard(ctx, x, y, w, undyingTitle,
 				s.wheelUndyingEnabled, clipTop, clipBot, mx, my,
 				() -> sendAction("wheel_toggle_undying", new JsonObject()));
 
 		y = drawSliderCard(ctx, "wheel_slots", x, y, w,
-				"Max Adaptation Slots",
-				s.adaptationMaxSlots + " Slots",
+				"Max Slots",
+				s.adaptationMaxSlots + "",
 				s.adaptationMaxSlots, 4, 24, clipTop, clipBot, mx, my,
 				v -> s.adaptationMaxSlots = v,
 				v -> sendIntAction("wheel_set_max_slots", v));
 
 		// 4. Phenomenon Registry & Sub-Filter Bar
-		int clearW = 86;
+		int clearW = 64;
 		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y + 2, w - clearW - 6,
-				"ADAPTED PHENOMENA (" + (s.adaptations.size() + s.attackAdaptations.size()) + ")");
-		drawActionBtn(ctx, x + w - clearW, y, clearW, 15, "Clear Unlocked", 0xFF6E2232,
+				"ADAPTATIONS · " + (s.adaptations.size() + s.attackAdaptations.size()));
+		drawActionBtn(ctx, x + w - clearW, y, clearW, 15, "Clear", 0xFF6E2232,
 				clipTop, clipBot, mx, my, () -> sendAction("wheel_clear_unlocked", new JsonObject()));
 		y += 19;
 
-		String[] filters = {"All", "Adapted", "Analysing", "Pierce (" + s.attackAdaptations.size() + ")"};
+		String[] filters = {"All", "Adapted", "Active", "Pierce · " + s.attackAdaptations.size()};
 		int fGap = 4;
 		int fW = (w - fGap * 3) / 4;
 		for (int fi = 0; fi < filters.length; fi++) {
@@ -3519,12 +3481,12 @@ public class HardcoreDashboardScreen extends Screen {
 		}
 
 		if (renderedRows == 0) {
-			CrimsonTheme.drawCard(ctx, x, y, w, 34, false, 0);
+			CrimsonTheme.drawCard(ctx, x, y, w, 30, false, 0);
 			String emptyMsg = s.wheelEquipped
-					? "No phenomena recorded here yet — engage any Vanilla or Modded entity in combat!"
-					: "Equip the Wheel of Adaptation via Inventory [E] Head Sub-Slot or click 'Equip' above.";
-			ctx.drawTextWithShadow(this.textRenderer, trimToWidth(emptyMsg, w - 16), x + 8, y + 13, CrimsonTheme.TEXT_MUTED);
-			y += 38;
+					? "No adaptations recorded yet."
+					: ("Equip via Inventory [" + invKey + "] or click Equip.");
+			ctx.drawTextWithShadow(this.textRenderer, trimToWidth(emptyMsg, w - 16), x + 8, y + 11, CrimsonTheme.TEXT_MUTED);
+			y += 34;
 		}
 
 		return y;
@@ -3594,19 +3556,13 @@ public class HardcoreDashboardScreen extends Screen {
 						: Math.min(1.0F, (item.turns + subTurn) / Math.max(1, item.needed)));
 		String stateText;
 		if (item.evolved) {
-			stateText = "★ EVOLVED II · 100% Nullify + Counter";
+			stateText = "★ TIER II · Nullify + Counter";
 		} else if (item.adapted) {
-			int ePts = (int) Math.round(item.evoPoints);
-			int eNeed = (int) Math.round(item.needEvoPoints);
-			stateText = "ADAPTED (0 DMG / 0 KB) · Evo " + item.evoTurns + "/" + item.evoNeeded
-					+ (ePts > 0 ? (" (" + ePts + "/" + eNeed + ")") : "");
+			stateText = "ADAPTED · Evo " + item.evoTurns + "/" + item.evoNeeded;
 		} else {
 			int mitPct = Math.round(((float) item.turns / Math.max(1, item.needed)) * 100.0F);
-			int curPts = (int) Math.round(item.points);
-			int reqPts = (int) Math.round(item.needPoints);
-			String tagState = item.spinning ? "☼ Spinning" : (item.active ? "Analysing" : "Paused");
+			String tagState = item.spinning ? "☼ Spinning" : (item.active ? "Active" : "Paused");
 			stateText = tagState + " " + item.turns + "/" + item.needed
-					+ " (" + curPts + "/" + reqPts + "pt)"
 					+ (mitPct > 0 ? (" · -" + mitPct + "% DMG") : "");
 		}
 
@@ -3683,8 +3639,8 @@ public class HardcoreDashboardScreen extends Screen {
 			CrimsonTheme.drawRoundedRect(ctx, barX, barY, Math.max(4.0F, barW * ratio), 4.5F, 2.0F, accent);
 		}
 		String pierceLabel = (atk.turns >= needed)
-				? ("ADAPTED " + atk.turns + "/" + needed + " · +30% DMG, Full Pierce & 75% Heal-Cut")
-				: ("Spins " + atk.turns + "/" + needed + " (" + atk.subHits + "/4 hits) · +" + bonusPct + "% DMG & -" + woundPct + "% Heal");
+				? "MAX · +30% DMG · Armor Pierce"
+				: (atk.turns + "/" + needed + " · +" + bonusPct + "% DMG · -" + woundPct + "% Heal");
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(pierceLabel, w - barW - 18),
 				barX + barW + 6, y + 19, (atk.turns >= needed) ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY);
 
@@ -3710,40 +3666,38 @@ public class HardcoreDashboardScreen extends Screen {
 		int tx = x + 48;
 		ctx.drawTextWithShadow(this.textRenderer,
 				s.systemMasterEnabled
-						? ("[ ! ] THE SYSTEM  ·  " + rankCode + " (Lv." + s.systemLevel + ")")
-						: "[ SYSTEM QUEST — DISABLED (PURE VANILLA MODE) ]",
+						? ("[ ! ] SYSTEM · " + rankCode + " · Lv." + s.systemLevel)
+						: "[ SYSTEM OFF ]",
 				tx, y + 8, heroAccent);
 		String line2;
 		if (!s.systemMasterEnabled) {
-			line2 = "All System awakenings, stats, shadows, skills & 3D holograms are completely OFF.";
+			line2 = "Disabled — Pure Vanilla gameplay.";
 		} else if (s.systemAwakened) {
-			line2 = "« " + rankTitle + " »  ·  Gold: " + s.systemCoins + " G  ·  Shadows: " + s.shadowArmy.size() + "/" + s.maxShadows + "  ·  SP: " + s.systemStatPoints;
+			line2 = rankTitle + " · " + s.systemCoins + "G · Shadows " + s.shadowArmy.size() + "/" + s.maxShadows + " · " + s.systemStatPoints + " SP";
 		} else {
-			line2 = "Dormant — Will suddenly manifest in 3D during gameplay (or near-death)!";
+			line2 = "Dormant — Awakens automatically during play.";
 		}
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(line2, w - 56), tx, y + 22, SystemQuestClientController.HOLO_TEXT_WHITE);
 		ctx.drawTextWithShadow(this.textRenderer,
-				"Keys:  [" + sysKey + "] 3D System   ·   [" + ariseKey + "] « ARISE » / Army   ·   [" + skillKey + "] Rune Skill",
+				"Keys: [" + sysKey + "] System  ·  [" + ariseKey + "] Arise  ·  [" + skillKey + "] Skill",
 				tx, y + 37, SystemQuestClientController.HOLO_TEXT_MUTED);
 		y += heroH + 8;
 
-		// Master ON/OFF Switch right at the top (Default ON, 100% Pure Vanilla when OFF!)
-		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "MASTER SYSTEM SWITCH");
+		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "SYSTEM SWITCH");
 		y += 18;
-		y = drawToggleCard(ctx, x, y, w, "Enable System Quest Feature (OFF = 100% Pure Vanilla)",
+		y = drawToggleCard(ctx, x, y, w, "Enable System Quest",
 				s.systemMasterEnabled, clipTop, clipBot, mx, my,
 				() -> sendAction("system_toggle_master", new JsonObject()));
 		y += 4;
 
-		// Big Cyan Launch Button -> Opens Dedicated Floating 3D Hologram Window (only after Awakening!)
 		int openH = 24;
 		boolean canOpenWindow = s.systemMasterEnabled && s.systemAwakened;
 		boolean hovOpen = canOpenWindow && inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, openH);
 		String openLbl = !s.systemMasterEnabled
-				? "[ SYSTEM QUEST IS OFF — TURN ON ABOVE TO PLAY ]"
+				? "[ SYSTEM OFF ]"
 				: (s.systemAwakened
-						? ("[ ! ] OPEN 3D FLOATING HOLOGRAM WINDOW  [" + sysKey + "]")
-						: "[ ... AWAITING SURPRISE 3D AWAKENING IN WORLD ... ]");
+						? ("[ ! ] OPEN 3D SYSTEM  [" + sysKey + "]")
+						: "[ AWAITING AWAKENING ]");
 		SystemQuestClientController.drawHologramButton(ctx, this.textRenderer, x, y, w, openH,
 				openLbl, SystemQuestClientController.HOLO_CYAN_NEON, hovOpen, canOpenWindow);
 		if (canOpenWindow && inClip(mx, my, clipTop, clipBot)) {
@@ -3761,17 +3715,17 @@ public class HardcoreDashboardScreen extends Screen {
 		y += openH + 10;
 
 		if (s.systemMasterEnabled) {
-			CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "SYSTEM SUB-CONTROLS");
+			CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, x, y, w, "OPTIONS");
 			y += 18;
 			if (s.systemAwakened) {
-				y = drawToggleCard(ctx, x, y, w, "System Active (Pause/Resume Quests, Shadows & Stat Buffs)",
+				y = drawToggleCard(ctx, x, y, w, "Active Buffs & Quests",
 						s.systemEnabled, clipTop, clipBot, mx, my,
 						() -> sendAction("system_toggle_enabled", new JsonObject()));
 			}
-			y = drawToggleCard(ctx, x, y, w, "Dramatic Penalty Trial (60s Survival if Daily Missed)",
+			y = drawToggleCard(ctx, x, y, w, "Daily Penalty Trial",
 					s.systemPenaltyEnabled, clipTop, clipBot, mx, my,
 					() -> sendAction("system_toggle_penalty", new JsonObject()));
-			y = drawToggleCard(ctx, x, y, w, "3D Floating Mini Quest Pin Badge",
+			y = drawToggleCard(ctx, x, y, w, "3D Quest Pin",
 					s.systemPinHud, clipTop, clipBot, mx, my,
 					() -> sendAction("system_toggle_pin_hud", new JsonObject()));
 		}
@@ -3817,30 +3771,44 @@ public class HardcoreDashboardScreen extends Screen {
 		ctx.drawTextWithShadow(textRenderer, trimToWidth(repoLine, w - 50), infoX, y + 35, CrimsonTheme.TEXT_MUTED);
 		y += heroH + 6;
 
-		// 2. Quick Keybinds Reference Strip
+		// 2. Live Keybinds Reference Grid (Reflects actual player-configured Controls!)
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w,
-				infoLangIndonesian ? "PINTASAN TOMBOL" : "SHORTCUTS & KEYBINDS");
+				infoLangIndonesian ? "KEYBIND AKTIF" : "KEYBINDS");
 		y += 15;
 		int third = (w - 8) / 3;
+		int half = (w - 4) / 2;
 		String kMenu = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.openDashboardKey, "H");
 		String kWheel = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.radialWheelKey, "R");
 		String kFb = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.toggleFullbrightKey, "G");
-		drawKeybindInfoChip(ctx, x, y, third, "[" + kMenu + "]", infoLangIndonesian ? "Menu Utama" : "Dashboard");
+		String kTs = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.timeStopKey, "V");
+		String kSys = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.systemQuestKey, "J");
+		String kArise = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.shadowAriseKey, "Z");
+		String kSkill = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.hunterSkillKey, "X");
+
+		drawKeybindInfoChip(ctx, x, y, third, "[" + kMenu + "]", infoLangIndonesian ? "Menu" : "Dashboard");
 		drawKeybindInfoChip(ctx, x + third + 4, y, third, "[" + kWheel + "]", "Radial Wheel");
 		drawKeybindInfoChip(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, "[" + kFb + "]", "Fullbright");
+		y += 23;
+		drawKeybindInfoChip(ctx, x, y, third, "[" + kTs + "]", "Time Stop");
+		drawKeybindInfoChip(ctx, x + third + 4, y, third, "[" + kSys + "]", "System");
+		drawKeybindInfoChip(ctx, x + (third + 4) * 2, y, w - (third + 4) * 2, "[" + kArise + "]", "Arise");
+		y += 23;
+		drawKeybindInfoChip(ctx, x, y, half, "[" + kSkill + "]", "Rune Skill");
+		drawKeybindInfoChip(ctx, x + half + 4, y, w - half - 4, "[" + HardcoreToolsClient.getInventoryKeyLabel() + "]",
+				infoLangIndonesian ? "Sub-Slot Kepala" : "Head Sub-Slot");
 		y += 25;
 
-		// 3. Complete Feature Encyclopedia (Searchable!)
+		// 3. Concise Feature Guide (Searchable!)
 		String q = this.searchQuery == null ? "" : this.searchQuery.trim().toLowerCase(Locale.ROOT);
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w,
 				infoLangIndonesian
-						? ("KETERANGAN FITUR (" + INFO_ENTRIES.size() + ")")
-						: ("FEATURE DESCRIPTIONS (" + INFO_ENTRIES.size() + ")"));
+						? ("FITUR · " + INFO_ENTRIES.size())
+						: ("FEATURES · " + INFO_ENTRIES.size()));
 		y += 16;
 
 		int descMaxW = Math.max(80, w - 18);
 		for (InfoEntry entry : INFO_ENTRIES) {
-			String desc = infoLangIndonesian ? entry.descId() : entry.descEn();
+			String desc = HardcoreToolsClient.resolveDynamicKeyTokens(infoLangIndonesian ? entry.descId() : entry.descEn());
 			if (!q.isEmpty()
 					&& !entry.title().toLowerCase(Locale.ROOT).contains(q)
 					&& !entry.category().toLowerCase(Locale.ROOT).contains(q)
@@ -3961,15 +3929,15 @@ public class HardcoreDashboardScreen extends Screen {
 			ctx.drawTextWithShadow(textRenderer, trimToWidth(targetStack.getName().getString(), w - slotBadgeW - 46), x + 32, y + 5, CrimsonTheme.GOLD);
 			if (targetStack.isDamageable()) {
 				int rem = targetStack.getMaxDamage() - targetStack.getDamage();
-				ctx.drawTextWithShadow(textRenderer, "Durability: " + rem + " / " + targetStack.getMaxDamage(), x + 32, y + 16, CrimsonTheme.TEXT_SECONDARY);
+				ctx.drawTextWithShadow(textRenderer, rem + " / " + targetStack.getMaxDamage() + " Durability", x + 32, y + 16, CrimsonTheme.TEXT_SECONDARY);
 			} else {
-				ctx.drawTextWithShadow(textRenderer, "Selected for Enchantment Studio", x + 32, y + 16, CrimsonTheme.TEXT_MUTED);
+				ctx.drawTextWithShadow(textRenderer, "Selected", x + 32, y + 16, CrimsonTheme.TEXT_MUTED);
 			}
 			if (hov && inRect(mx, my, x + 6, y + 4, 20, 20)) {
 				this.hoveredTooltipStack = targetStack;
 			}
 		} else {
-			ctx.drawTextWithShadow(textRenderer, "Carry any weapon, tool, or armor in your Armor / Bag",
+			ctx.drawTextWithShadow(textRenderer, "No gear in Armor or Bag",
 					x + 32, y + 10, CrimsonTheme.TEXT_MUTED);
 		}
 		return y + 32;
@@ -3988,15 +3956,15 @@ public class HardcoreDashboardScreen extends Screen {
 			ctx.drawTextWithShadow(textRenderer, trimToWidth(liveStack.getName().getString(), w - 42), x + 32, y + 5, CrimsonTheme.GOLD);
 			if (liveStack.isDamageable()) {
 				int rem = liveStack.getMaxDamage() - liveStack.getDamage();
-				ctx.drawTextWithShadow(textRenderer, "Durability: " + rem + " / " + liveStack.getMaxDamage(), x + 32, y + 16, CrimsonTheme.TEXT_SECONDARY);
+				ctx.drawTextWithShadow(textRenderer, rem + " / " + liveStack.getMaxDamage() + " Durability", x + 32, y + 16, CrimsonTheme.TEXT_SECONDARY);
 			} else {
-				ctx.drawTextWithShadow(textRenderer, "Ready for Enchantment Studio", x + 32, y + 16, CrimsonTheme.TEXT_MUTED);
+				ctx.drawTextWithShadow(textRenderer, "Ready", x + 32, y + 16, CrimsonTheme.TEXT_MUTED);
 			}
 			if (hov && inRect(mx, my, x + 6, y + 4, 20, 20)) {
 				this.hoveredTooltipStack = liveStack;
 			}
 		} else {
-			ctx.drawTextWithShadow(textRenderer, Text.translatableWithFallback("hc.java.no_item", "Hold a weapon, tool, or armor in mainhand").getString(),
+			ctx.drawTextWithShadow(textRenderer, "Hold an item in mainhand",
 					x + 32, y + 10, CrimsonTheme.TEXT_MUTED);
 		}
 		return y + 32;

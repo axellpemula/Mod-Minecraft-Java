@@ -54,8 +54,9 @@ public class SystemQuestScreen extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-		// Subtle 1-line control whisper at bottom edge (the System Window itself renders in 3D World Space)
-		String hint = "[Click] Interact 3D Hologram  ·  [Right-Drag] Look Around  ·  [F5] 3rd-Person  ·  [C] Re-Center  ·  [J] Close";
+		String perspKey = HardcoreToolsClient.getPerspectiveKeyLabel();
+		String sysKey = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.systemQuestKey, "J");
+		String hint = "Click: Interact  ·  Right-Drag: Orbit  ·  [" + perspKey + "] View  ·  [C] Center  ·  [" + sysKey + "] Close";
 		context.drawCenteredTextWithShadow(
 				this.textRenderer,
 				hint,

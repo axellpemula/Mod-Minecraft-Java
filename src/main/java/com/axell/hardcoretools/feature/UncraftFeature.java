@@ -260,15 +260,14 @@ public final class UncraftFeature {
 		}
 		world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 10, 0.35, 0.35, 0.35, 0.04);
 
-		int rawTypes = plan.rawMaterials().size();
 		int bookCount = plan.enchantBooks().size();
 		if (bookCount > 0 && plan.disenchantOnlyKeepBase()) {
-			return "Extracted " + bookCount + " Enchanted Book(s) from " + sourceName + "!";
+			return "Extracted " + bookCount + (bookCount == 1 ? " Book" : " Books") + " from " + sourceName;
 		}
 		if (bookCount > 0) {
-			return "Uncrafted " + sourceName + " ➔ Raw Materials + " + bookCount + " Enchanted Book(s)!";
+			return "Uncrafted " + sourceName + " + " + bookCount + (bookCount == 1 ? " Book" : " Books");
 		}
-		return "Uncrafted " + plan.requiredInputCount() + "x " + sourceName + " ➔ " + rawTypes + " Raw Material(s)!";
+		return "Uncrafted " + plan.requiredInputCount() + "x " + sourceName;
 	}
 
 	public static RecipeBreakdown resolveRecipe(World world, Item targetItem) {

@@ -286,7 +286,13 @@ public final class SystemQuestClientController {
 		if (BANNER_QUEUE.size() >= 5) {
 			BANNER_QUEUE.pollFirst();
 		}
-		BANNER_QUEUE.addLast(new QueuedBanner(header, title, subtitle, accentColor, eventKind));
+		BANNER_QUEUE.addLast(new QueuedBanner(
+				HardcoreToolsClient.resolveDynamicKeyTokens(header),
+				HardcoreToolsClient.resolveDynamicKeyTokens(title),
+				HardcoreToolsClient.resolveDynamicKeyTokens(subtitle),
+				accentColor,
+				eventKind
+		));
 	}
 
 	public static int accentColorForKind(int kind) {

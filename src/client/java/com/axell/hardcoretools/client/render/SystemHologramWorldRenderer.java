@@ -588,6 +588,7 @@ public final class SystemHologramWorldRenderer {
 		int livePenalty = Math.max(0, s.penaltySecsLeft - (int) elapsedSec);
 		int liveUrgent = Math.max(0, s.urgentSecsLeft - (int) elapsedSec);
 
+		String sysKey = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.systemQuestKey, "J");
 		String line;
 		int accent = SystemQuestClientController.HOLO_CYAN_NEON;
 
@@ -599,13 +600,13 @@ public final class SystemHologramWorldRenderer {
 			line = "[ ! ] " + SystemQuestClientController.buildClientUrgentLabel(s) + " · " + SystemQuestClientController.formatSeconds(liveUrgent);
 		} else if (s.bountyProg >= s.bountyGoal) {
 			accent = s.bountyRarity >= 2 ? SystemQuestClientController.HOLO_GOLD : SystemQuestClientController.HOLO_EMERALD;
-			line = "[ ! ] Bounty « " + s.bountyTitle + " » CLEAR — [J]";
+			line = "[ ! ] Bounty CLEAR · [" + sysKey + "]";
 		} else if (s.systemPinnedCategory == 2 || (s.systemPinnedCategory == 0 && s.dailyClaimed)) {
 			SystemQuestFeature.ScenarioDef def = SystemQuestFeature.getMainScenarioDef(s.mainChapter, s.mainVariant);
 			boolean done = s.mainProgA >= def.goalA() && (def.goalB() <= 0 || s.mainProgB >= def.goalB());
 			if (done) {
 				accent = SystemQuestClientController.HOLO_GOLD;
-				line = "[ ! ] Scenario #" + s.mainChapter + " CLEAR — [J]";
+				line = "[ ! ] Ch." + s.mainChapter + " CLEAR · [" + sysKey + "]";
 			} else if (def.goalB() > 0) {
 				line = "[ SYSTEM ] Ch." + s.mainChapter + " · " + s.mainProgA + "/" + def.goalA() + " · " + s.mainProgB + "/" + def.goalB();
 			} else {
@@ -615,7 +616,7 @@ public final class SystemHologramWorldRenderer {
 			boolean dailyDone = s.dailyRun >= s.dailyRunGoal && s.dailyKills >= s.dailyKillsGoal && s.dailyMine >= s.dailyMineGoal;
 			if (dailyDone && !s.dailyClaimed) {
 				accent = s.dailyTier == 2 ? SystemQuestClientController.HOLO_GOLD : SystemQuestClientController.HOLO_EMERALD;
-				line = "[ ! ] Daily Quest CLEAR — [J]";
+				line = "[ ! ] Daily CLEAR · [" + sysKey + "]";
 			} else {
 				line = "[ SYSTEM ] " + s.dailyRun + "/" + s.dailyRunGoal + s.dailyUnitA + " · "
 						+ s.dailyKills + "/" + s.dailyKillsGoal + s.dailyUnitB + " · "
@@ -671,12 +672,11 @@ public final class SystemHologramWorldRenderer {
 		c.drawCenteredText("[ ! ]  NOTIFICATION", cx + 6.0F, 16.0F, SystemQuestClientController.HOLO_CYAN_NEON);
 		c.fillFg(22.0F, 32.0F, w - 22.0F, 33.0F, withAlpha(SystemQuestClientController.HOLO_CYAN_NEON, 0.48F));
 
-		c.drawCenteredText("You have acquired the qualifications", cx, 46.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
-		c.drawCenteredText("to become a [Player].", cx, 60.0F, SystemQuestClientController.HOLO_CYAN_ICE);
+		c.drawCenteredText("You have acquired the qualifications", cx, 48.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
+		c.drawCenteredText("to become a [Player].", cx, 62.0F, SystemQuestClientController.HOLO_CYAN_ICE);
 
-		c.drawCenteredText("Secret Quest: « Courage of the Weak »", cx, 82.0F, SystemQuestClientController.HOLO_GOLD);
-		c.drawCenteredText("Will you accept the System's contract?", cx, 98.0F, SystemQuestClientController.HOLO_TEXT_MUTED);
-		c.drawCenteredText("(Unlocks Hunter Ranks, Stats, Quests & Store)", cx, 112.0F, 0xFF6B9EC2);
+		c.drawCenteredText("Secret Quest: « Courage of the Weak »", cx, 86.0F, SystemQuestClientController.HOLO_GOLD);
+		c.drawCenteredText("Will you accept?", cx, 104.0F, SystemQuestClientController.HOLO_TEXT_MUTED);
 
 		int btnW = 132;
 		int btnH = 24;
@@ -725,7 +725,8 @@ public final class SystemHologramWorldRenderer {
 		int goldW = c.tr.getWidth(goldStr);
 		c.drawText(goldStr, w - 98.0F - goldW, 11.0F, SystemQuestClientController.HOLO_GOLD);
 
-		String perspLabel = client.options.getPerspective().isFirstPerson() ? "F5" : "3D";
+		String perspKey = c.tr.trimToWidth(HardcoreToolsClient.getPerspectiveKeyLabel(), 22);
+		String perspLabel = client.options.getPerspective().isFirstPerson() ? perspKey : "3D";
 		drawInteractiveButton(c, w - 92.0F, 7.0F, 26.0F, 16.0F, "⟳", SystemQuestClientController.HOLO_CYAN_SOFT, true, () -> {
 			playClick(client, 1.20F);
 			SystemQuestClientController.recenterWindowToPlayer(client);
@@ -760,9 +761,9 @@ public final class SystemHologramWorldRenderer {
 			if (i == 0 && s.systemStatPoints > 0) {
 				label = "STATUS +" + s.systemStatPoints;
 			} else if (i == 1 && hasClaimableQuest(s)) {
-				label = "QUESTS [!]";
+				label = "QUESTS !";
 			} else if (i == 2 && !s.shadowArmy.isEmpty()) {
-				label = "SHADOWS (" + s.shadowArmy.size() + ")";
+				label = "SHADOWS · " + s.shadowArmy.size();
 			}
 			int col = sel
 					? (i == 2 ? SystemQuestClientController.HOLO_VIOLET : SystemQuestClientController.HOLO_CYAN_NEON)
@@ -939,7 +940,7 @@ public final class SystemHologramWorldRenderer {
 		int scrollRow = MathHelper.clamp(SystemQuestClientController.getQuestScrollRow(), 0, maxScroll);
 
 		// Top Section Header + Scroll Controls
-		c.drawText("DYNAMIC QUESTS & BOUNTIES   (Scroll or Click ▲/▼)", x + 2.0F, y + 1.5F, SystemQuestClientController.HOLO_CYAN_ICE);
+		c.drawText("QUESTS & BOUNTIES", x + 2.0F, y + 1.5F, SystemQuestClientController.HOLO_CYAN_ICE);
 		drawInteractiveButton(c, x + w - 58.0F, y, 26.0F, 12.0F, "▲", SystemQuestClientController.HOLO_CYAN_NEON, scrollRow > 0, () -> {
 			playClick(client, 1.15F);
 			SystemQuestClientController.setQuestScrollRow(scrollRow - 1);
@@ -958,15 +959,15 @@ public final class SystemHologramWorldRenderer {
 			if (itemIdx >= scrollRow && y + 36.0F <= bottomLimit) {
 				if (livePenalty > 0) {
 					c.drawCard(x, y, w, 34.0F, SystemQuestClientController.HOLO_URGENT_RED, false);
-					c.drawText("[ ! ] PENALTY SURVIVAL TRIAL  ·  " + SystemQuestClientController.formatSeconds(livePenalty),
+					c.drawText("[ ! ] PENALTY TRIAL · " + SystemQuestClientController.formatSeconds(livePenalty),
 							x + 8.0F, y + 6.0F, SystemQuestClientController.HOLO_URGENT_RED);
-					c.drawText("Survive the Penalty Fangs! (Toggle Penalty OFF below to abort)",
+					c.drawText("Survive the Penalty Fangs!",
 							x + 8.0F, y + 19.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
 					y += 38.0F;
 				} else {
 					c.drawCard(x, y, w, 36.0F, SystemQuestClientController.HOLO_URGENT_RED, false);
 					c.drawText("[ ! ] URGENT: " + SystemQuestClientController.buildClientUrgentLabel(s)
-							+ "  (" + SystemQuestClientController.formatSeconds(liveUrgent) + ")",
+							+ " · " + SystemQuestClientController.formatSeconds(liveUrgent),
 							x + 8.0F, y + 5.0F, SystemQuestClientController.HOLO_URGENT_RED);
 					float ratio = s.urgentGoal <= 0 ? 0.0F : (s.urgentProg / (float) s.urgentGoal);
 					c.drawProgressBar(x + 8.0F, y + 20.0F, w - 16.0F, 9.0F, ratio, SystemQuestClientController.HOLO_URGENT_RED);
@@ -1032,7 +1033,7 @@ public final class SystemHologramWorldRenderer {
 			if (y + bountyH <= bottomLimit) {
 				c.drawCard(x, y, w, bountyH, bountyAcc, false);
 				String rName = SystemQuestFeature.BOUNTY_RARITY_NAMES[MathHelper.clamp(s.bountyRarity, 0, 3)];
-				String bHead = "[ BOUNTY · " + rName + " ]  " + s.bountyTitle + "  (+" + s.bountyGold + "G · +" + s.bountySp + "SP)";
+				String bHead = "[ BOUNTY · " + rName + " ]  " + s.bountyTitle + "  ·  +" + s.bountyGold + "G +" + s.bountySp + "SP";
 				c.drawText(c.tr.trimToWidth(bHead, (int) w - 132), x + 8.0F, y + 5.0F, rarityAcc);
 
 				drawInteractiveButton(c, x + w - 122.0F, y + 3.5F, 48.0F, 13.0F, "⟳ 40G",
@@ -1084,14 +1085,14 @@ public final class SystemHologramWorldRenderer {
 		if (y + 20.0F <= bottomLimit) {
 			float halfW = (w - 6.0F) * 0.5F;
 			drawInteractiveButton(c, x, y, halfW, 20.0F,
-					"Open Blessed Box (" + s.systemBlessedBoxes + ")", SystemQuestClientController.HOLO_CYAN_NEON, s.systemBlessedBoxes > 0, () -> {
+					"Blessed Box · " + s.systemBlessedBoxes, SystemQuestClientController.HOLO_CYAN_NEON, s.systemBlessedBoxes > 0, () -> {
 						playChime(client, 1.35F);
 						JsonObject p = new JsonObject();
 						p.addProperty("tier", "blessed");
 						sendAction("system_open_box", p);
 					});
 			drawInteractiveButton(c, x + halfW + 6.0F, y, halfW, 20.0F,
-					"Open Sovereign Box (" + s.systemSovereignBoxes + ")", SystemQuestClientController.HOLO_VIOLET, s.systemSovereignBoxes > 0, () -> {
+					"Sovereign Box · " + s.systemSovereignBoxes, SystemQuestClientController.HOLO_VIOLET, s.systemSovereignBoxes > 0, () -> {
 						playChime(client, 1.48F);
 						JsonObject p = new JsonObject();
 						p.addProperty("tier", "sovereign");
@@ -1124,9 +1125,9 @@ public final class SystemHologramWorldRenderer {
 
 		// Top Monarch Army Control Bar
 		c.drawCard(x, y, w, 34.0F, SystemQuestClientController.HOLO_VIOLET, false);
-		c.drawText("« SHADOW ARMY »   " + s.shadowArmy.size() + " / " + s.maxShadows + " Soldiers",
+		c.drawText("« SHADOW ARMY »   " + s.shadowArmy.size() + " / " + s.maxShadows,
 				x + 8.0F, y + 6.0F, SystemQuestClientController.HOLO_VIOLET);
-		c.drawText("Slay monsters & press [" + ariseKey + "] near their soul to command « ARISE »!",
+		c.drawText("Press [" + ariseKey + "] near a fallen soul to extract.",
 				x + 8.0F, y + 19.0F, SystemQuestClientController.HOLO_TEXT_MUTED);
 
 		String toggleLabel = s.shadowsSummoned ? ("RECALL [" + ariseKey + "]") : ("SUMMON [" + ariseKey + "]");
@@ -1140,14 +1141,10 @@ public final class SystemHologramWorldRenderer {
 
 		if (s.shadowArmy.isEmpty()) {
 			c.drawCard(x, y, w, h - 44.0F, SystemQuestClientController.HOLO_CYAN_SOFT, false);
-			float cy = y + (h - 44.0F) * 0.5F - 22.0F;
-			c.drawCenteredText("« NO SHADOW SOLDIERS EXTRACTED YET »", x + w * 0.5F, cy, SystemQuestClientController.HOLO_VIOLET);
-			c.drawCenteredText("1. Defeat any hostile monster or Boss (Zombie, Skeleton, Blaze, Warden, Wither...).",
-					x + w * 0.5F, cy + 16.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
-			c.drawCenteredText("2. Walk up to the floating 3D Shadow Soul and press [" + ariseKey + "] to command « ARISE »!",
-					x + w * 0.5F, cy + 29.0F, SystemQuestClientController.HOLO_CYAN_ICE);
-			c.drawCenteredText("3. Extracted Shadows fight loyally, scale with your Level, and never burn in sunlight.",
-					x + w * 0.5F, cy + 42.0F, SystemQuestClientController.HOLO_TEXT_MUTED);
+			float cy = y + (h - 44.0F) * 0.5F - 14.0F;
+			c.drawCenteredText("« NO SHADOWS EXTRACTED »", x + w * 0.5F, cy, SystemQuestClientController.HOLO_VIOLET);
+			c.drawCenteredText("Slay hostile mobs or Bosses, then press [" + ariseKey + "] near their soul.",
+					x + w * 0.5F, cy + 16.0F, SystemQuestClientController.HOLO_CYAN_ICE);
 			return;
 		}
 
@@ -1185,13 +1182,13 @@ public final class SystemHologramWorldRenderer {
 			String stateStr;
 			int stateCol;
 			if (!s.shadowsSummoned) {
-				stateStr = "○ RECALLED IN SHADOW";
+				stateStr = "○ RECALLED";
 				stateCol = SystemQuestClientController.HOLO_TEXT_MUTED;
 			} else if (liveRegen > 0) {
-				stateStr = "⟳ MANA REGEN (" + liveRegen + "s)";
+				stateStr = "⟳ REGEN · " + liveRegen + "s";
 				stateCol = SystemQuestClientController.HOLO_GOLD;
 			} else {
-				stateStr = "● SUMMONED & GUARDING";
+				stateStr = "● SUMMONED";
 				stateCol = SystemQuestClientController.HOLO_EMERALD;
 			}
 			c.drawText(stateStr + "   ·   Kills: " + sol.kills, x + 8.0F, y + 21.0F, stateCol);
@@ -1214,8 +1211,8 @@ public final class SystemHologramWorldRenderer {
 		int liveCd = Math.max(0, s.runeCooldownSecs - (int) elapsedSec);
 
 		// Section 1: Active Rune Skills [X] (2×2 Compact Grid)
-		String cdText = liveCd > 0 ? ("Cooldown: " + liveCd + "s") : "READY";
-		c.drawText("HUNTER RUNE SKILLS  —  Cast Key: [" + skillKey + "]  (" + cdText + ")",
+		String cdText = liveCd > 0 ? (liveCd + "s") : "READY";
+		c.drawText("RUNE SKILLS · [" + skillKey + "] · " + cdText,
 				x + 2.0F, y + 1.0F, SystemQuestClientController.HOLO_VIOLET);
 		y += 13.0F;
 
@@ -1259,7 +1256,7 @@ public final class SystemHologramWorldRenderer {
 		int maxTitleStart = Math.max(0, titles.size() - 2);
 		int tStart = MathHelper.clamp(SystemQuestClientController.getTitleScrollRow(), 0, maxTitleStart);
 
-		c.drawText("SECRET [ TITLES ] COLLECTION  (" + s.unlockedTitles.size() + "/" + titles.size() + " Unlocked)",
+		c.drawText("SECRET TITLES · " + s.unlockedTitles.size() + "/" + titles.size(),
 				x + 2.0F, y + 2.0F, SystemQuestClientController.HOLO_GOLD);
 		drawInteractiveButton(c, x + w - 56.0F, y, 25.0F, 12.0F, "▲", SystemQuestClientController.HOLO_GOLD, tStart > 0, () -> {
 			playClick(client, 1.15F);
@@ -1307,7 +1304,7 @@ public final class SystemHologramWorldRenderer {
 		int startRow = MathHelper.clamp(SystemQuestClientController.getStoreScrollRow(), 0, maxStartRow);
 
 		// Header + Paging Buttons
-		c.drawText("SYSTEM ARTIFACT & SUPPLY STORE   (Scroll or Click ▲/▼)", x + 2.0F, y + 2.0F, SystemQuestClientController.HOLO_GOLD);
+		c.drawText("SYSTEM STORE", x + 2.0F, y + 2.0F, SystemQuestClientController.HOLO_GOLD);
 		drawInteractiveButton(c, x + w - 58.0F, y, 26.0F, 13.0F, "▲", SystemQuestClientController.HOLO_CYAN_NEON, startRow > 0, () -> {
 			playClick(client, 1.15F);
 			SystemQuestClientController.setStoreScrollRow(startRow - 1);

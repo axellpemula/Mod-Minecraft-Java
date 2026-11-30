@@ -905,7 +905,7 @@ public final class ActionDispatcher {
 				 "system_cast_skill" -> {
 				toast = SystemQuestFeature.handleAction(player, profile, action, obj);
 				if ("Insufficient System Gold".equals(toast)
-						|| (toast != null && (toast.startsWith("System Quest sedang OFF") || toast.startsWith("Need ")))) {
+						|| (toast != null && (toast.startsWith("System Quest is OFF") || toast.startsWith("Need ")))) {
 					ok = false;
 				}
 			}
