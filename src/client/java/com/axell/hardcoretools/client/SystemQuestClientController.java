@@ -68,6 +68,7 @@ public final class SystemQuestClientController {
 	private static float windowAnchorPitch = 0.0F;
 	private static boolean windowAnchorInitialized = false;
 	private static int activeTab = 0; // 0 = STATUS, 1 = QUESTS, 2 = SHADOWS, 3 = SKILLS & TITLES, 4 = STORE
+	private static int skillsSubTab = 0; // 0 = RUNE SKILLS, 1 = TITLES
 	private static int questScrollRow = 0;
 	private static int shadowScrollRow = 0;
 	private static int titleScrollRow = 0;
@@ -87,6 +88,7 @@ public final class SystemQuestClientController {
 		windowOpen = false;
 		windowStateChangeMs = 0L;
 		windowAnchorInitialized = false;
+		skillsSubTab = 0;
 		questScrollRow = 0;
 		shadowScrollRow = 0;
 		titleScrollRow = 0;
@@ -154,13 +156,13 @@ public final class SystemQuestClientController {
 			Vec3d eyePos = client.player.getCameraPosVec(tickProgress);
 			double rad = Math.toRadians(windowAnchorYaw);
 			Vec3d forward = new Vec3d(-Math.sin(rad), 0.0D, Math.cos(rad));
-			Vec3d midPivot = eyePos.add(forward.multiply(0.55D));
+			Vec3d midPivot = eyePos.add(forward.multiply(0.48D));
 			acc.hardcoreTools$setPos(midPivot);
 			acc.hardcoreTools$setRotation(
 					camera.getYaw() + orbitYaw,
 					MathHelper.clamp(camera.getPitch() + orbitPitch, -75.0F, 75.0F)
 			);
-			acc.hardcoreTools$moveBy(-acc.hardcoreTools$clipToSpace(3.45F), 0.0F, 0.0F);
+			acc.hardcoreTools$moveBy(-acc.hardcoreTools$clipToSpace(2.65F), 0.0F, 0.0F);
 		}
 	}
 
@@ -207,6 +209,15 @@ public final class SystemQuestClientController {
 		shadowScrollRow = 0;
 		titleScrollRow = 0;
 		storeScrollRow = 0;
+	}
+
+	public static int getSkillsSubTab() {
+		return skillsSubTab;
+	}
+
+	public static void setSkillsSubTab(int sub) {
+		skillsSubTab = MathHelper.clamp(sub, 0, 1);
+		titleScrollRow = 0;
 	}
 
 	public static int getQuestScrollRow() {
@@ -498,7 +509,8 @@ public final class SystemQuestClientController {
 		ctx.fill(x, y, x + 1, y + h, border);
 		ctx.fill(x + w - 1, y, x + w, y + h, border);
 
-		ctx.drawCenteredTextWithShadow(tr, label, x + w / 2, y + (h - 8) / 2, textCol);
+		String safeLabel = tr.trimToWidth(label == null ? "" : label, Math.max(8, w - 8));
+		ctx.drawCenteredTextWithShadow(tr, safeLabel, x + w / 2, y + (h - 8) / 2, textCol);
 	}
 
 	public static void drawHologramBar(DrawContext ctx, int x, int y, int w, int h, float progress, int accentColor) {

@@ -104,9 +104,9 @@ public class HardcoreDashboardScreen extends Screen {
 			new InfoEntry(icon("timestop"), "Time Stop", "Protection", 0xFF7DD3FC,
 					"Tekan {KEY_TIMESTOP} untuk membekukan waktu dunia sementara semua seranganmu menumpuk hingga waktu berjalan lagi.",
 					"Press {KEY_TIMESTOP} to freeze world time and stack attacks until time resumes."),
-			new InfoEntry(icon("veinminer"), "Vein Miner & Tree Capitator", "World & Ore", 0xFF38C9FF,
-					"Tambang satu urat bijih atau tebang pohon utuh sekaligus, lengkap dengan Auto-Collect dan Auto-Smelt.",
-					"Harvest connected ore veins or whole trees in one break, with Auto-Collect and Auto-Smelt."),
+			new InfoEntry(icon("veinminer"), "Vein Miner & Instant Smelt", "World & Ore", 0xFF38C9FF,
+					"Tambang satu urat bijih atau tebang pohon sekaligus, dilengkapi Auto-Collect serta Instant Smelt tanpa durasi tunggu untuk semua item di Furnace, Blast Furnace, Smoker, dan Campfire.",
+					"Harvest connected ore veins or whole trees in one break, with Auto-Collect and zero-duration Instant Smelt for all items in Furnaces, Blast Furnaces, Smokers, and Campfires."),
 			new InfoEntry(icon("sneakgrow"), "Sneak Grow", "World & Ore", 0xFF23D17B,
 					"Jongkok di dekat tanaman atau bibit pohon untuk mempercepat pertumbuhannya secara instan.",
 					"Sneak near crops or saplings to rapidly accelerate growth."),
@@ -962,8 +962,8 @@ public class HardcoreDashboardScreen extends Screen {
 				s.treeCapitator, clipTop, clipBot, mx, my, () -> sendAction("toggle_tree", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Auto-Collect",
 				s.veinAutoCollect, clipTop, clipBot, mx, my, () -> sendAction("toggle_autocollect", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Auto-Smelt",
-				s.veinAutoSmelt, clipTop, clipBot, mx, my, () -> sendAction("toggle_autosmelt", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Instant Smelt",
+				s.instantSmelt, clipTop, clipBot, mx, my, () -> sendAction("toggle_instant_smelt", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Fast Leaf Decay",
 				s.fastLeafDecay, clipTop, clipBot, mx, my, () -> sendAction("toggle_leafdecay", new JsonObject()));
 
@@ -4234,7 +4234,7 @@ public class HardcoreDashboardScreen extends Screen {
 	private static boolean isTabFeatureActive(ClientStateSnapshot s, int tab) {
 		return switch (tab) {
 			case 0 -> s.immortal || s.autoTotem || s.fullbright || s.returnByDeath || s.timeStopEnabled || s.timeStopActive;
-			case 1 -> s.veinMiner || s.treeCapitator || s.veinAutoSmelt;
+			case 1 -> s.veinMiner || s.treeCapitator || s.instantSmelt;
 			case 2 -> s.sneakGrow;
 			case 3 -> s.orePlusEnabled;
 			case 4 -> s.aimbotEnabled || s.aimSilentEnabled

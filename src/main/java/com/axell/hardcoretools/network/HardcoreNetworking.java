@@ -285,7 +285,7 @@ public final class HardcoreNetworking {
 		root.addProperty("treeCapitator", profile.treeCapitator);
 		root.addProperty("veinMaxBlocks", profile.veinMaxBlocks);
 		root.addProperty("veinAutoCollect", profile.veinAutoCollect);
-		root.addProperty("veinAutoSmelt", profile.veinAutoSmelt);
+		root.addProperty("instantSmelt", HardcoreStateManager.isInstantSmeltEnabled(server));
 		root.addProperty("fastLeafDecay", profile.fastLeafDecay);
 
 		// Sneak Grow

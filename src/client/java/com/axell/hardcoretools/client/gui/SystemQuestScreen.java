@@ -57,9 +57,10 @@ public class SystemQuestScreen extends Screen {
 		String perspKey = HardcoreToolsClient.getPerspectiveKeyLabel();
 		String sysKey = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.systemQuestKey, "J");
 		String hint = "Click: Interact  ·  Right-Drag: Orbit  ·  [" + perspKey + "] View  ·  [C] Center  ·  [" + sysKey + "] Close";
+		String safeHint = this.textRenderer.trimToWidth(hint, Math.max(40, this.width - 16));
 		context.drawCenteredTextWithShadow(
 				this.textRenderer,
-				hint,
+				safeHint,
 				this.width / 2,
 				this.height - 14,
 				0x889CC8E6

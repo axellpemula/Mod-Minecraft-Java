@@ -28,6 +28,7 @@ public final class HardcoreStateManager {
 
 	public static class WorldData {
 		public boolean allowAllPlayers = true;
+		public Boolean instantSmelt = null;
 		public boolean orePlusEnabled = false;
 		public int orePlusMultiplier = 2;
 		public Map<String, Boolean> oreToggles = new LinkedHashMap<>();
@@ -47,7 +48,7 @@ public final class HardcoreStateManager {
 			if (Double.isNaN(globalWeaponMultiplier) || Double.isInfinite(globalWeaponMultiplier) || globalWeaponMultiplier < 0.0) {
 				globalWeaponMultiplier = 1.0;
 			}
-			if (globalWeaponMultiplier > 10000.0) {
+			if (Double.isNaN(globalWeaponMultiplier) || globalWeaponMultiplier > 10000.0) {
 				globalWeaponMultiplier = 10000.0;
 			}
 			if (weaponDamageOverrides == null) weaponDamageOverrides = new LinkedHashMap<>();
@@ -59,10 +60,18 @@ public final class HardcoreStateManager {
 					e.getKey() == null || e.getValue() == null
 					|| Double.isNaN(e.getValue()) || Double.isInfinite(e.getValue()) || e.getValue() <= 0.0);
 			if (players == null) players = new LinkedHashMap<>();
+			boolean migratedSmelt = false;
 			for (PlayerProfile profile : players.values()) {
 				if (profile != null) {
+					if (profile.veinAutoSmelt) {
+						migratedSmelt = true;
+						profile.veinAutoSmelt = false;
+					}
 					profile.sanitize();
 				}
+			}
+			if (instantSmelt == null) {
+				instantSmelt = migratedSmelt;
 			}
 		}
 	}
@@ -96,6 +105,19 @@ public final class HardcoreStateManager {
 	public static synchronized boolean isOreBoosted(MinecraftServer server, String oreKey) {
 		WorldData data = get(server);
 		return data.orePlusEnabled && Boolean.TRUE.equals(data.oreToggles.getOrDefault(oreKey, true));
+	}
+
+	public static boolean isInstantSmeltEnabled(MinecraftServer server) {
+		if (server == null) {
+			return false;
+		}
+		WorldData fast = (activeServer == server) ? activeData : null;
+		if (fast != null) {
+			return Boolean.TRUE.equals(fast.instantSmelt);
+		}
+		synchronized (HardcoreStateManager.class) {
+			return Boolean.TRUE.equals(get(server).instantSmelt);
+		}
 	}
 
 	public static synchronized boolean canUseTools(ServerPlayerEntity player) {

@@ -406,7 +406,7 @@ public class ClientStateSnapshot {
 	public boolean treeCapitator;
 	public int veinMaxBlocks = 64;
 	public boolean veinAutoCollect = true;
-	public boolean veinAutoSmelt = false;
+	public boolean instantSmelt = false;
 	public boolean fastLeafDecay = true;
 
 	public boolean sneakGrow;
@@ -507,7 +507,7 @@ public class ClientStateSnapshot {
 			this.treeCapitator = bool(r, "treeCapitator", treeCapitator);
 			this.veinMaxBlocks = numInt(r, "veinMaxBlocks", veinMaxBlocks);
 			this.veinAutoCollect = bool(r, "veinAutoCollect", veinAutoCollect);
-			this.veinAutoSmelt = bool(r, "veinAutoSmelt", veinAutoSmelt);
+			this.instantSmelt = bool(r, "instantSmelt", bool(r, "veinAutoSmelt", instantSmelt));
 			this.fastLeafDecay = bool(r, "fastLeafDecay", fastLeafDecay);
 
 			this.sneakGrow = bool(r, "sneakGrow", sneakGrow);
