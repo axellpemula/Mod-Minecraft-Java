@@ -3,11 +3,13 @@ package com.axell.hardcoretools.client;
 import org.lwjgl.glfw.GLFW;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
+import com.axell.hardcoretools.client.gui.BuilderWandScreen;
 import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
 import com.axell.hardcoretools.client.gui.HardcoreDashboardScreen;
 import com.axell.hardcoretools.client.gui.RadialWheelScreen;
 import com.axell.hardcoretools.client.gui.SystemQuestScreen;
 import com.axell.hardcoretools.client.mixin.ClientWorldPropertiesAccessor;
+import com.axell.hardcoretools.client.render.BuilderPreviewWorldRenderer;
 import com.axell.hardcoretools.client.render.WheelOfAdaptationFeatureRenderer;
 import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.google.gson.JsonObject;
@@ -164,6 +166,20 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			});
 		});
 
+		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.OpenBuilderScreenS2CPayload.ID, (payload, context) -> {
+			context.client().execute(() -> {
+				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
+				applyClientWorldHardcore(context.client());
+				if (!ReturnByDeathClientController.isActive()
+						&& !(context.client().currentScreen instanceof BuilderWandScreen)) {
+					ClientStateSnapshot.INSTANCE.builderInspectMode = false;
+					context.client().getSoundManager().play(
+							PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.18F));
+					context.client().setScreen(new BuilderWandScreen());
+				}
+			});
+		});
+
 		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.RewindEventS2CPayload.ID, (payload, context) -> {
 			context.client().execute(() -> ReturnByDeathClientController.handleServerPayload(payload.json()));
 		});
@@ -209,6 +225,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 					TimeStopClientController.renderTimeStopHud(ctx, tickCounter);
 					CombatAimClientController.renderAimHud(ctx, tickCounter);
 					SystemQuestClientController.renderHud(ctx, tickCounter);
+					BuilderPreviewWorldRenderer.renderHud(ctx);
 				}
 		);
 

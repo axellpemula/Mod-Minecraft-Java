@@ -26,12 +26,29 @@ public final class HardcoreItems {
 					.fireproof()
 	);
 
+	public static final RegistryKey<Item> BUILDER_WAND_KEY = RegistryKey.of(
+			RegistryKeys.ITEM,
+			Identifier.of(HardcoreToolsMod.MOD_ID, "builder_wand")
+	);
+
+	public static final Item BUILDER_WAND = Items.register(
+			BUILDER_WAND_KEY,
+			BuilderWandItem::new,
+			new Item.Settings()
+					.maxCount(1)
+					.rarity(Rarity.RARE)
+					.fireproof()
+	);
+
 	private HardcoreItems() {
 	}
 
 	public static void register() {
 		ItemGroupEvents.modifyEntriesEvent(ItemGroups.COMBAT).register(entries -> {
 			entries.add(WHEEL_OF_ADAPTATION);
+		});
+		ItemGroupEvents.modifyEntriesEvent(ItemGroups.TOOLS).register(entries -> {
+			entries.add(BUILDER_WAND);
 		});
 	}
 }

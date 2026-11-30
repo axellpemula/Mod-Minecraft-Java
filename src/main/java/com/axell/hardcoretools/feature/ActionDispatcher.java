@@ -911,6 +911,31 @@ public final class ActionDispatcher {
 					ok = false;
 				}
 			}
+
+			// House Builder (Builder Wand & 308 Blueprints Studio)
+			case "builder_open_screen" -> {
+				HouseBuilderFeature.handleAction(player, profile, action, obj);
+				return;
+			}
+			case "builder_claim_wand",
+				 "builder_select_structure",
+				 "builder_toggle_source",
+				 "builder_set_source",
+				 "builder_set_speed",
+				 "builder_toggle_particles",
+				 "builder_toggle_clear_air",
+				 "builder_snap_here",
+				 "builder_rotate",
+				 "builder_nudge",
+				 "builder_clear_preview",
+				 "builder_confirm_build",
+				 "builder_cancel_build",
+				 "builder_undo" -> {
+				toast = HouseBuilderFeature.handleAction(player, profile, action, obj);
+				if (toast != null && (toast.startsWith("Need ") || toast.startsWith("No ") || toast.startsWith("Cancel ") || toast.contains("already in progress"))) {
+					ok = false;
+				}
+			}
 		}
 
 		HardcoreNetworking.sendSyncState(player, toast, ok);

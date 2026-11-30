@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 
 import com.axell.hardcoretools.command.HardcoreCommands;
 import com.axell.hardcoretools.feature.AdaptationFeature;
+import com.axell.hardcoretools.feature.HouseBuilderFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.ReturnByDeathFeature;
 import com.axell.hardcoretools.feature.SneakGrowHandler;
@@ -42,6 +43,7 @@ public class HardcoreToolsMod implements ModInitializer {
 		ReturnByDeathFeature.register();
 		AdaptationFeature.register();
 		SystemQuestFeature.register();
+		HouseBuilderFeature.register();
 		VeinMinerHandler.register();
 		SneakGrowHandler.register();
 		WeaponDamageFeature.register();
@@ -72,6 +74,7 @@ public class HardcoreToolsMod implements ModInitializer {
 			ReturnByDeathFeature.onPlayerDisconnect(server, player);
 			AdaptationFeature.onPlayerDisconnect(player.getUuid());
 			SystemQuestFeature.onPlayerDisconnect(server, player.getUuid());
+			HouseBuilderFeature.onPlayerDisconnect(player.getUuid());
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
@@ -80,6 +83,7 @@ public class HardcoreToolsMod implements ModInitializer {
 			HardcoreStateManager.save(server);
 			HardcoreStateManager.clearCache();
 			ReturnByDeathFeature.clearAll();
+			HouseBuilderFeature.clearAll();
 		});
 
 		LOGGER.info("Void Sovereign v1.7.5 initialized for Minecraft 1.21.11");
