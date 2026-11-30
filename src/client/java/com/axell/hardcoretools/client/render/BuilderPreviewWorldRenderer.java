@@ -10,7 +10,6 @@ import com.axell.hardcoretools.builder.HouseBuilderCatalog.StructureEntry;
 import com.axell.hardcoretools.client.ClientStateSnapshot;
 import com.axell.hardcoretools.client.ReturnByDeathClientController;
 import com.axell.hardcoretools.client.gui.CrimsonTheme;
-import com.axell.hardcoretools.item.HardcoreItems;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -58,6 +57,18 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	public static void renderWorldPreview(
+			MatrixStack matrices,
+			WorldRenderState renderStates,
+			OrderedRenderCommandQueue queue
+	) {
+		try {
+			renderWorldPreviewInternal(matrices, renderStates, queue);
+		} catch (Throwable t) {
+			HardcoreToolsMod.LOGGER.error("Error rendering House Builder 3D preview", t);
+		}
+	}
+
+	private static void renderWorldPreviewInternal(
 			MatrixStack matrices,
 			WorldRenderState renderStates,
 			OrderedRenderCommandQueue queue
@@ -370,72 +381,32 @@ public final class BuilderPreviewWorldRenderer {
 		}
 
 		ClientStateSnapshot snap = ClientStateSnapshot.INSTANCE;
+		if (!snap.builderBuildingActive) {
+			return;
+		}
+
 		TextRenderer tr = mc.textRenderer;
 		int sw = ctx.getScaledWindowWidth();
+		StructureEntry entry = HouseBuilderCatalog.getById(snap.builderBuildingStructureId);
+		String name = entry != null ? entry.nameEn : snap.builderBuildingStructureId;
+		int cur = Math.min(snap.builderBuildingLayer + 1, snap.builderBuildingTotalLayers);
+		int tot = Math.max(1, snap.builderBuildingTotalLayers);
+		float ratio = MathHelper.clamp(cur / (float) tot, 0.0F, 1.0F);
+		String label = "✦ Building " + name + " · Layer " + cur + " of " + tot + " (" + Math.round(ratio * 100.0F) + "%)";
 
-		if (snap.builderBuildingActive) {
-			StructureEntry entry = HouseBuilderCatalog.getById(snap.builderBuildingStructureId);
-			String name = entry != null ? entry.nameEn : snap.builderBuildingStructureId;
-			int cur = Math.min(snap.builderBuildingLayer + 1, snap.builderBuildingTotalLayers);
-			int tot = Math.max(1, snap.builderBuildingTotalLayers);
-			float ratio = MathHelper.clamp(cur / (float) tot, 0.0F, 1.0F);
-			String label = "✦ Building " + name + " · Layer " + cur + " of " + tot + " (" + Math.round(ratio * 100.0F) + "%)";
+		int boxW = Math.min(sw - 20, Math.max(180, tr.getWidth(label) + 20));
+		int boxX = (sw - boxW) / 2;
+		int boxY = 8;
+		CrimsonTheme.drawRoundedRect(ctx, boxX, boxY, boxW, 24, 5.5F, 0xDC08131A);
+		CrimsonTheme.drawRoundedOutline(ctx, boxX, boxY, boxW, 24, 5.5F, 0.6F, 0xCC23D17B);
+		ctx.drawTextWithShadow(tr, label, boxX + (boxW - tr.getWidth(label)) / 2, boxY + 4, 0xFFE8FFF4);
 
-			int boxW = Math.min(sw - 20, Math.max(180, tr.getWidth(label) + 20));
-			int boxX = (sw - boxW) / 2;
-			int boxY = 8;
-			CrimsonTheme.drawRoundedRect(ctx, boxX, boxY, boxW, 24, 5.5F, 0xDC08131A);
-			CrimsonTheme.drawRoundedOutline(ctx, boxX, boxY, boxW, 24, 5.5F, 0.6F, 0xCC23D17B);
-			ctx.drawTextWithShadow(tr, label, boxX + (boxW - tr.getWidth(label)) / 2, boxY + 4, 0xFFE8FFF4);
-
-			int barW = boxW - 16;
-			CrimsonTheme.drawRoundedRect(ctx, boxX + 8, boxY + 16, barW, 4.0F, 2.0F, 0xAA10242E);
-			if (ratio > 0.01F) {
-				CrimsonTheme.drawRoundedGradient(ctx, boxX + 8, boxY + 16, Math.max(4.0F, barW * ratio), 4.0F, 2.0F,
-						0xFF23D17B, 0xFF64FFBE);
-			}
-			return;
+		int barW = boxW - 16;
+		CrimsonTheme.drawRoundedRect(ctx, boxX + 8, boxY + 16, barW, 4.0F, 2.0F, 0xAA10242E);
+		if (ratio > 0.01F) {
+			CrimsonTheme.drawRoundedGradient(ctx, boxX + 8, boxY + 16, Math.max(4.0F, barW * ratio), 4.0F, 2.0F,
+					0xFF23D17B, 0xFF64FFBE);
 		}
-
-		boolean holdingWand = mc.player.getMainHandStack().isOf(HardcoreItems.BUILDER_WAND)
-				|| mc.player.getOffHandStack().isOf(HardcoreItems.BUILDER_WAND);
-		if (!holdingWand) {
-			return;
-		}
-
-		StructureEntry entry = HouseBuilderCatalog.getById(snap.builderStructureId);
-		if (entry == null) {
-			return;
-		}
-
-		String modeBadge = snap.builderConsumeInventory
-				? ("Bag " + computeBagPercent(mc.player.getInventory(), entry) + "%")
-				: "Free Mode";
-		int rot = snap.builderPreviewActive ? snap.builderPreviewRot : snap.builderRotation;
-		int rx = HouseBuilderCatalog.rotatedSizeX(entry, rot);
-		int rz = HouseBuilderCatalog.rotatedSizeZ(entry, rot);
-
-		String topLine = "✦ " + entry.nameEn + " (" + rx + "x" + entry.sizeY + "x" + rz + " · " + rot + "° · " + modeBadge + ")";
-		String subLine = snap.builderPreviewActive
-				? "Right-Click Block: Move Anchor · Right-Click Air: Open Builder & Build"
-				: "Right-Click Ground: Place 3D Preview · Right-Click Air: Choose House";
-
-		int w1 = tr.getWidth(topLine);
-		int w2 = Math.round(tr.getWidth(subLine) * 0.80F);
-		int pillW = Math.min(sw - 16, Math.max(w1, w2) + 20);
-		int pillX = (sw - pillW) / 2;
-		int pillY = 8;
-
-		CrimsonTheme.drawRoundedRect(ctx, pillX, pillY, pillW, 24, 5.5F, 0xD40A121C);
-		CrimsonTheme.drawRoundedOutline(ctx, pillX, pillY, pillW, 24, 5.5F, 0.55F,
-				snap.builderPreviewActive ? 0xBB38E8B0 : 0x8858A6FF);
-		ctx.drawTextWithShadow(tr, topLine, pillX + (pillW - w1) / 2, pillY + 4, 0xFFF4FAFF);
-
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(pillX + (pillW - w2) * 0.5F, pillY + 14.5F);
-		ctx.getMatrices().scale(0.80F, 0.80F);
-		ctx.drawTextWithShadow(tr, subLine, 0, 0, 0xFF9ED8FF);
-		ctx.getMatrices().popMatrix();
 	}
 
 	public static int countItemInInventory(PlayerInventory inv, Item target) {

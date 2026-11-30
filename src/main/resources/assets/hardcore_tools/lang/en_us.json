@@ -380,6 +380,9 @@
   "hc.java.tab.system": "System Quest",
   "hc.java.tab.builder": "House Builder",
   "item.hardcore_tools.builder_wand": "House Builder Wand",
+  "item.hardcore_tools.builder_wand.desc1": "✦ 3D Architectural Blueprint Wand",
+  "item.hardcore_tools.builder_wand.desc2": "Right-Click Block: Place or Move 3D Preview",
+  "item.hardcore_tools.builder_wand.desc3": "Right-Click Air or Sneak-Click: Open Builder Studio",
   "key.hardcore_tools.system_quest": "Open Hologram System Window",
   "key.hardcore_tools.shadow_arise": "Shadow Extraction « ARISE » / Army",
   "key.hardcore_tools.hunter_skill": "Cast Active Hunter Rune Skill"

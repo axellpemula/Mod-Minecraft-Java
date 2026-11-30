@@ -108,7 +108,15 @@ public class BuilderWandScreen extends Screen {
 		if (ClientStateSnapshot.INSTANCE.builderInspectMode) {
 			return;
 		}
-		super.renderBackground(context, mouseX, mouseY, delta);
+		if (this.client != null && this.client.world != null) {
+			try {
+				this.applyBlur(context);
+			} catch (Exception ignored) {
+			}
+		}
+		int topTint = CrimsonTheme.withAlpha(CrimsonTheme.BG_WINDOW, 132);
+		int botTint = CrimsonTheme.withAlpha(CrimsonTheme.BG_HEADER_TOP, 168);
+		context.fillGradient(0, 0, this.width, this.height, topTint, botTint);
 	}
 
 	@Override
@@ -176,24 +184,27 @@ public class BuilderWandScreen extends Screen {
 		}
 		updateSearchVisibility();
 
-		if (s.builderInspectMode) {
-			renderInspectBarMode(ctx, s, mouseX, mouseY);
+		try {
+			if (s.builderInspectMode) {
+				renderInspectBarMode(ctx, s, mouseX, mouseY);
+				renderToastBanner(ctx, s);
+				return;
+			}
+
+			renderFullStudioMode(ctx, s, mouseX, mouseY, delta);
+
+			if (!this.hoveredTooltipStack.isEmpty()) {
+				ctx.drawItemTooltip(this.textRenderer, this.hoveredTooltipStack, mouseX, mouseY);
+			}
 			renderToastBanner(ctx, s);
-			return;
+		} catch (Throwable t) {
+			HardcoreToolsMod.LOGGER.error("Error rendering BuilderWandScreen", t);
 		}
-
-		renderFullStudioMode(ctx, s, mouseX, mouseY);
-		super.render(ctx, mouseX, mouseY, delta);
-
-		if (!this.hoveredTooltipStack.isEmpty()) {
-			ctx.drawItemTooltip(this.textRenderer, this.hoveredTooltipStack, mouseX, mouseY);
-		}
-		renderToastBanner(ctx, s);
 	}
 
 	// ==================== MODE 1: FULL STUDIO ====================
 
-	private void renderFullStudioMode(DrawContext ctx, ClientStateSnapshot s, int mx, int my) {
+	private void renderFullStudioMode(DrawContext ctx, ClientStateSnapshot s, int mx, int my, float delta) {
 		CrimsonTheme.drawPanel(ctx, panelX, panelY, panelW, panelH);
 
 		// Header Bar
@@ -254,11 +265,11 @@ public class BuilderWandScreen extends Screen {
 		ctx.fill(divX, panelY + headerH + 1, divX + 1, panelY + panelH - 2,
 				CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 175));
 
-		renderLeftCatalog(ctx, s, mx, my);
+		renderLeftCatalog(ctx, s, mx, my, delta);
 		renderRightInspector(ctx, s, mx, my);
 	}
 
-	private void renderLeftCatalog(DrawContext ctx, ClientStateSnapshot s, int mx, int my) {
+	private void renderLeftCatalog(DrawContext ctx, ClientStateSnapshot s, int mx, int my, float delta) {
 		int cx = panelX + 8;
 		int cw = catalogW - 14;
 		int topY = panelY + headerH + 5;
@@ -331,10 +342,11 @@ public class BuilderWandScreen extends Screen {
 				(searchInput != null && searchInput.isFocused()) ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
 		ctx.drawTextWithShadow(this.textRenderer, "⌕", cx + 5, searchBoxY + 5, CrimsonTheme.TEXT_MUTED);
 
-		if (this.searchInput != null) {
+		if (this.searchInput != null && this.searchInput.isVisible()) {
 			this.searchInput.setX(cx + 15);
 			this.searchInput.setY(searchBoxY + 5);
 			this.searchInput.setWidth(Math.max(60, cw - 52));
+			this.searchInput.render(ctx, mx, my, delta);
 		}
 		String countStr = String.valueOf(filtered.size());
 		ctx.drawTextWithShadow(this.textRenderer, countStr,
@@ -350,7 +362,9 @@ public class BuilderWandScreen extends Screen {
 		int totalH = filtered.size() * rowStep + 4;
 		this.maxListScroll = Math.max(0.0, totalH - listH);
 
-		ctx.enableScissor(cx - 1, listTop, cx + cw + 2, listBot);
+		if (cw > 2 && listBot > listTop) {
+			ctx.enableScissor(cx - 1, listTop, cx + cw + 2, listBot);
+		}
 		int curY = listTop - (int) Math.round(this.listScroll);
 
 		if (filtered.isEmpty()) {
@@ -411,7 +425,9 @@ public class BuilderWandScreen extends Screen {
 			}
 			curY += rowStep;
 		}
-		ctx.disableScissor();
+		if (cw > 2 && listBot > listTop) {
+			ctx.disableScissor();
+		}
 
 		if (this.maxListScroll > 1.0) {
 			drawScrollbar(ctx, cx + cw - 2, listTop, listH, totalH, this.listScroll, this.maxListScroll);
@@ -430,8 +446,8 @@ public class BuilderWandScreen extends Screen {
 			entry = all.get(0);
 		}
 
-		// 1. Live Rotating Isometric 3D Miniature Viewport (72px tall)
-		int viewH = 72;
+		// 1. Live Rotating Isometric 3D Miniature Viewport (adaptive height for all GUI scales)
+		int viewH = (panelH < 276) ? 54 : 72;
 		this.turntableBoxX = rx;
 		this.turntableBoxY = curY;
 		this.turntableBoxW = rw;
@@ -570,8 +586,8 @@ public class BuilderWandScreen extends Screen {
 
 		// 5. Scrollable Material Requirements List (fills remaining vertical space cleanly!)
 		int matTop = curY;
-		int matBot = actionTop - 4;
-		int matH = Math.max(24, matBot - matTop);
+		int matBot = Math.max(matTop + 22, actionTop - 4);
+		int matH = matBot - matTop;
 
 		CrimsonTheme.drawRoundedRect(ctx, rx, matTop, rw, matH, 4.5F, CrimsonTheme.withAlpha(CrimsonTheme.BG_CARD, 210));
 		CrimsonTheme.drawRoundedOutline(ctx, rx, matTop, rw, matH, 4.5F, 0.5F, CrimsonTheme.BORDER_SUBTLE);
@@ -584,46 +600,44 @@ public class BuilderWandScreen extends Screen {
 		int mTotalH = mats.size() * mRowH + 4;
 		this.maxMatScroll = Math.max(0.0, mTotalH - matH);
 
-		ctx.enableScissor(rx + 1, matTop + 1, rx + rw - 1, matBot - 1);
-		int myCursor = matTop + 2 - (int) Math.round(this.matScroll);
-		for (Map.Entry<Item, Integer> me : mats) {
-			if (myCursor + mRowH > matTop && myCursor < matBot) {
-				Item item = me.getKey();
-				int need = me.getValue();
-				int have = inv != null ? BuilderPreviewWorldRenderer.countItemInInventory(inv, item) : 0;
-				ItemStack stack = new ItemStack(item);
+		if (rw > 4 && matBot - 1 > matTop + 1) {
+			ctx.enableScissor(rx + 1, matTop + 1, rx + rw - 1, matBot - 1);
+			int myCursor = matTop + 2 - (int) Math.round(this.matScroll);
+			for (Map.Entry<Item, Integer> me : mats) {
+				if (myCursor + mRowH > matTop && myCursor < matBot) {
+					Item item = me.getKey();
+					int need = me.getValue();
+					int have = inv != null ? BuilderPreviewWorldRenderer.countItemInInventory(inv, item) : 0;
+					ItemStack stack = new ItemStack(item);
 
-				ctx.getMatrices().pushMatrix();
-				ctx.getMatrices().translate(rx + 4, myCursor + 1);
-				ctx.getMatrices().scale(0.88F, 0.88F);
-				ctx.drawItem(stack, 0, 0);
-				ctx.getMatrices().popMatrix();
+					ctx.drawItem(stack, rx + 4, myCursor + 1);
 
-				if (my >= matTop && my < matBot && inRect(mx, my, rx + 2, myCursor, rw - 6, mRowH)) {
-					this.hoveredTooltipStack = stack;
+					if (my >= matTop && my < matBot && inRect(mx, my, rx + 2, myCursor, rw - 6, mRowH)) {
+						this.hoveredTooltipStack = stack;
+					}
+
+					String countBadge = isInv ? (formatCount(have) + " of " + formatCount(need)) : ("x" + formatCount(need));
+					int countCol = !isInv ? CrimsonTheme.TEXT_SECONDARY
+							: (have >= need ? 0xFF23D17B : (have > 0 ? 0xFFFFB838 : 0xFFFF5C77));
+					int countW = Math.round(this.textRenderer.getWidth(countBadge) * 0.78F);
+
+					String itemName = trimToWidth(stack.getName().getString(), rw - countW - 30);
+					ctx.getMatrices().pushMatrix();
+					ctx.getMatrices().translate(rx + 22, myCursor + 5.0F);
+					ctx.getMatrices().scale(0.78F, 0.78F);
+					ctx.drawTextWithShadow(this.textRenderer, itemName, 0, 0, CrimsonTheme.TEXT_PRIMARY);
+					ctx.getMatrices().popMatrix();
+
+					ctx.getMatrices().pushMatrix();
+					ctx.getMatrices().translate(rx + rw - countW - 6, myCursor + 5.0F);
+					ctx.getMatrices().scale(0.78F, 0.78F);
+					ctx.drawTextWithShadow(this.textRenderer, countBadge, 0, 0, countCol);
+					ctx.getMatrices().popMatrix();
 				}
-
-				String countBadge = isInv ? (formatCount(have) + " of " + formatCount(need)) : ("x" + formatCount(need));
-				int countCol = !isInv ? CrimsonTheme.TEXT_SECONDARY
-						: (have >= need ? 0xFF23D17B : (have > 0 ? 0xFFFFB838 : 0xFFFF5C77));
-				int countW = Math.round(this.textRenderer.getWidth(countBadge) * 0.78F);
-
-				String itemName = trimToWidth(stack.getName().getString(), rw - countW - 30);
-				ctx.getMatrices().pushMatrix();
-				ctx.getMatrices().translate(rx + 21, myCursor + 5.0F);
-				ctx.getMatrices().scale(0.78F, 0.78F);
-				ctx.drawTextWithShadow(this.textRenderer, itemName, 0, 0, CrimsonTheme.TEXT_PRIMARY);
-				ctx.getMatrices().popMatrix();
-
-				ctx.getMatrices().pushMatrix();
-				ctx.getMatrices().translate(rx + rw - countW - 6, myCursor + 5.0F);
-				ctx.getMatrices().scale(0.78F, 0.78F);
-				ctx.drawTextWithShadow(this.textRenderer, countBadge, 0, 0, countCol);
-				ctx.getMatrices().popMatrix();
+				myCursor += mRowH;
 			}
-			myCursor += mRowH;
+			ctx.disableScissor();
 		}
-		ctx.disableScissor();
 
 		if (this.maxMatScroll > 1.0) {
 			drawScrollbar(ctx, rx + rw - 3, matTop + 2, matH - 4, mTotalH, this.matScroll, this.maxMatScroll);
@@ -803,6 +817,9 @@ public class BuilderWandScreen extends Screen {
 	// ==================== LIVE ISOMETRIC 3D VOXEL TURNTABLE ====================
 
 	private void renderIsometricMiniature(DrawContext ctx, StructureEntry entry, int vx, int vy, int vw, int vh) {
+		if (vw <= 4 || vh <= 4) {
+			return;
+		}
 		ensureMiniModel(entry);
 		List<MiniVoxel> voxels = cachedMiniVoxels;
 		if (voxels.isEmpty()) {
