@@ -8,6 +8,7 @@ import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.ReturnByDeathFeature;
 import com.axell.hardcoretools.feature.SneakGrowHandler;
+import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.TimeStopFeature;
 import com.axell.hardcoretools.feature.VeinMinerHandler;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
@@ -40,6 +41,7 @@ public class HardcoreToolsMod implements ModInitializer {
 		ProtectionHandler.register();
 		ReturnByDeathFeature.register();
 		AdaptationFeature.register();
+		SystemQuestFeature.register();
 		VeinMinerHandler.register();
 		SneakGrowHandler.register();
 		WeaponDamageFeature.register();
@@ -57,6 +59,7 @@ public class HardcoreToolsMod implements ModInitializer {
 					HardcoreStateManager.save(server);
 					player.sendMessage(Text.translatable("hc.java.hint.join", "H"), false);
 				}
+				SystemQuestFeature.onPlayerJoin(server, player);
 				HardcoreNetworking.sendSyncState(player, "", true);
 				TimeStopFeature.syncPlayerOnJoin(server, player);
 				AdaptationFeature.syncOnPlayerJoin(server, player);
@@ -68,6 +71,7 @@ public class HardcoreToolsMod implements ModInitializer {
 			TimeStopFeature.onPlayerDisconnect(server, player);
 			ReturnByDeathFeature.onPlayerDisconnect(server, player);
 			AdaptationFeature.onPlayerDisconnect(player.getUuid());
+			SystemQuestFeature.onPlayerDisconnect(server, player.getUuid());
 		});
 
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {

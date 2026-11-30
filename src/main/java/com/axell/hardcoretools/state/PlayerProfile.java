@@ -68,8 +68,10 @@ public class PlayerProfile {
 		public int turns = 0;
 		public int needed = 4;
 		public int tierIndex = 3; // 0..7 (Simple..Fundamental)
+		public double points = 0.0; // Pending points toward next turn (need = 55 * needed)
 		public int evoTurns = 0;
 		public int evoNeeded = 4;
+		public double evoPoints = 0.0; // Pending points toward next Tier II Evolution turn
 		public boolean adapted = false;
 		public boolean evolved = false;
 		public boolean locked = false;
@@ -79,7 +81,10 @@ public class PlayerProfile {
 	public static class AttackAdaptEntry {
 		public String key = "";
 		public String label = "";
-		public int hits = 0; // 1..8 -> up to 80% armor & Resistance pierce
+		public int turns = 0; // Completed attack spins (0..needed)
+		public int needed = 4; // Target turns (1..8 based on target power)
+		public int subHits = 0; // 0..3 hits toward next attack spin (4 hits = +1 turn)
+		public int hits = 0; // Legacy/total field kept for backward save compatibility
 		public boolean locked = false;
 		public long updatedAt = 0L;
 	}
@@ -90,9 +95,101 @@ public class PlayerProfile {
 	public boolean wheelKeepOnDeath = true;
 	public boolean wheelUndyingEnabled = true;
 	public int totalWheelSteps = 0;
+	public boolean wheelSeenFirstSpin = false;
 	public transient long wheelUndyingReadyTick = 0L;
 	public List<AdaptationEntry> adaptations = new ArrayList<>();
 	public List<AttackAdaptEntry> attackAdaptations = new ArrayList<>();
+
+	public static class ShadowSoldierEntry {
+		public String uid = "";
+		public String entityTypeId = "minecraft:zombie";
+		public String name = "Shadow Soldier";
+		public String grade = "Normal"; // Normal, Elite, Knight, Commander
+		public int kills = 0;
+
+		public ShadowSoldierEntry() {
+		}
+
+		public ShadowSoldierEntry(String uid, String entityTypeId, String name, String grade) {
+			this.uid = uid;
+			this.entityTypeId = entityTypeId;
+			this.name = name;
+			this.grade = grade;
+		}
+	}
+
+	// Hunter System Quest ("THE SYSTEM" — Solo Leveling / Manhwa Progression)
+	public boolean systemMasterEnabled = true; // Master ON/OFF switch (Pure Vanilla if false)
+	public boolean systemAwakened = false;
+	public int systemAwakenCountdownSecs = -1;
+	public boolean systemEnabled = false;
+	public boolean systemPenaltyEnabled = true;
+	public boolean systemPinHud = true;
+	public int systemPinnedCategory = 0; // 0=Auto, 1=Daily, 2=Main, 3=Urgent
+	public int systemLevel = 1;
+	public int systemExp = 0;
+	public int systemStatPoints = 0;
+	public int statStr = 10;
+	public int statVit = 10;
+	public int statAgi = 10;
+	public int statLuk = 10;
+	public long systemCoins = 100L;
+	public int systemBlessedBoxes = 0;
+	public int systemSovereignBoxes = 0;
+	public int systemTotalQuestsCleared = 0;
+	public int systemTotalMonstersSlain = 0;
+	public int systemTotalBlocksMined = 0;
+	public int systemTotalShadowsExtracted = 0;
+
+	// Secret Titles & Active Hunter Rune Skills
+	public String activeTitleId = "awakened_one";
+	public List<String> unlockedTitles = new ArrayList<>();
+	public String equippedRuneId = "bloodlust";
+	public List<String> unlockedRunes = new ArrayList<>();
+
+	// Shadow Extraction ("« ARISE »") Army
+	public boolean shadowsSummoned = true;
+	public List<ShadowSoldierEntry> shadowArmy = new ArrayList<>();
+
+	// Daily Quest (Dynamic Randomized 3-Slot Hunter Regimen)
+	public long dailyQuestDay = -1L;
+	public String dailyTitle = "Preparation to Become Strong";
+	public int dailyTier = 0; // 0 = Normal, 1 = Blessed (1.5x), 2 = Mythic (2.0x + Bonus Box)
+	public String dailyTypeA = "";
+	public String dailyTypeB = "";
+	public String dailyTypeC = "";
+	public String prevDailyCombo = "";
+	public int dailyFreeRerolls = 1;
+	public int dailyRunMeters = 0;
+	public int dailyRunGoal = 250;
+	public int dailyMobKills = 0;
+	public int dailyMobGoal = 8;
+	public int dailyBlocksMined = 0;
+	public int dailyBlocksGoal = 20;
+	public boolean dailyClaimed = false;
+
+	// Main Scenario (Multi-Branch Randomized Path of the Sovereign)
+	public int mainChapter = 1;
+	public int mainVariant = -1;
+	public int mainProgressA = 0;
+	public int mainProgressB = 0;
+	public boolean mainClaimed = false;
+
+	// Rotating Random Hunter Bounty Contract
+	public String bountyType = "";
+	public int bountyRarity = 0; // 0 = Common, 1 = Rare, 2 = Epic, 3 = Mythic
+	public int bountyProg = 0;
+	public int bountyGoal = 10;
+	public String prevBountyType = "";
+
+	// Urgent / Sudden Quest & Optional Penalty Zone
+	public String urgentQuestType = ""; // "", "BOSS", "SURVIVE_LOW_HP", "HORDE"
+	public String urgentTargetLabel = "";
+	public int urgentProgress = 0;
+	public int urgentGoal = 1;
+	public long urgentEndTick = 0L;
+	public long urgentCooldownEndTick = 0L;
+	public long penaltyEndTick = 0L;
 
 	// Misc & UI Theme
 	public int uiTheme = 0; // 0=Crimson Obsidian, 1=Witch's Amethyst, 2=Cyber Emerald, 3=Solar Gold, 4=Arctic Sapphire
@@ -113,23 +210,36 @@ public class PlayerProfile {
 			if (a.needed > 8) a.needed = 8;
 			if (a.tierIndex < 0) a.tierIndex = 0;
 			if (a.tierIndex > 7) a.tierIndex = 7;
+			if (Double.isNaN(a.points) || a.points < 0.0) a.points = 0.0;
+			if (Double.isNaN(a.evoPoints) || a.evoPoints < 0.0) a.evoPoints = 0.0;
 			if (a.evoNeeded < 2) a.evoNeeded = Math.max(2, a.needed);
 			if (a.turns < 0) a.turns = 0;
 			if (a.turns >= a.needed) {
 				a.turns = a.needed;
+				a.points = 0.0;
 				a.adapted = true;
 			}
 			if (a.evoTurns < 0) a.evoTurns = 0;
 			if (a.evoTurns >= a.evoNeeded) {
 				a.evoTurns = a.evoNeeded;
+				a.evoPoints = 0.0;
 				a.evolved = true;
 			}
 		}
 		if (attackAdaptations == null) attackAdaptations = new ArrayList<>();
 		attackAdaptations.removeIf(a -> a == null || a.key == null || a.key.isBlank());
 		for (AttackAdaptEntry a : attackAdaptations) {
+			if (a.needed < 1) a.needed = 1;
+			if (a.needed > 8) a.needed = 8;
+			if (a.turns < 0) a.turns = 0;
+			if (a.turns > a.needed) a.turns = a.needed;
+			if (a.subHits < 0) a.subHits = 0;
+			if (a.subHits > 3) a.subHits = 3;
 			if (a.hits < 0) a.hits = 0;
 			if (a.hits > 8) a.hits = 8;
+			if (a.turns == 0 && a.hits > 0) {
+				a.turns = Math.min(a.needed, (a.hits + 1) / 2);
+			}
 		}
 		if (panicHpThreshold < 2) panicHpThreshold = 2;
 		if (panicHpThreshold > 18) panicHpThreshold = 18;
@@ -155,5 +265,67 @@ public class PlayerProfile {
 		if (aimExcludedMobs == null) aimExcludedMobs = new ArrayList<>();
 		aimExcludedMobs.removeIf(s -> s == null || s.isBlank());
 		if (waypoints == null) waypoints = new ArrayList<>();
+
+		// System Quest sanitization
+		if (systemPinnedCategory < 0 || systemPinnedCategory > 3) systemPinnedCategory = 0;
+		if (systemLevel < 1) systemLevel = 1;
+		if (systemLevel > 999) systemLevel = 999;
+		if (systemExp < 0) systemExp = 0;
+		if (systemStatPoints < 0) systemStatPoints = 0;
+		if (statStr < 10) statStr = 10;
+		if (statStr > 250) statStr = 250;
+		if (statVit < 10) statVit = 10;
+		if (statVit > 250) statVit = 250;
+		if (statAgi < 10) statAgi = 10;
+		if (statAgi > 250) statAgi = 250;
+		if (statLuk < 10) statLuk = 10;
+		if (statLuk > 250) statLuk = 250;
+		if (systemCoins < 0L) systemCoins = 0L;
+		if (systemBlessedBoxes < 0) systemBlessedBoxes = 0;
+		if (systemSovereignBoxes < 0) systemSovereignBoxes = 0;
+		if (systemTotalQuestsCleared < 0) systemTotalQuestsCleared = 0;
+		if (systemTotalMonstersSlain < 0) systemTotalMonstersSlain = 0;
+		if (dailyTitle == null || dailyTitle.isBlank()) dailyTitle = "Preparation to Become Strong";
+		if (dailyTier < 0 || dailyTier > 2) dailyTier = 0;
+		if (dailyTypeA == null) dailyTypeA = "";
+		if (dailyTypeB == null) dailyTypeB = "";
+		if (dailyTypeC == null) dailyTypeC = "";
+		if (prevDailyCombo == null) prevDailyCombo = "";
+		if (dailyFreeRerolls < 0 || dailyFreeRerolls > 5) dailyFreeRerolls = 1;
+		if (dailyRunMeters < 0) dailyRunMeters = 0;
+		if (dailyRunGoal < 1) dailyRunGoal = 1;
+		if (dailyMobKills < 0) dailyMobKills = 0;
+		if (dailyMobGoal < 1) dailyMobGoal = 1;
+		if (dailyBlocksMined < 0) dailyBlocksMined = 0;
+		if (dailyBlocksGoal < 1) dailyBlocksGoal = 1;
+		if (mainChapter < 1) mainChapter = 1;
+		if (mainVariant < -1 || mainVariant > 2) mainVariant = -1;
+		if (mainProgressA < 0) mainProgressA = 0;
+		if (mainProgressB < 0) mainProgressB = 0;
+		if (bountyType == null) bountyType = "";
+		if (bountyRarity < 0 || bountyRarity > 3) bountyRarity = 0;
+		if (bountyProg < 0) bountyProg = 0;
+		if (bountyGoal < 1) bountyGoal = 1;
+		if (prevBountyType == null) prevBountyType = "";
+		if (urgentQuestType == null) urgentQuestType = "";
+		if (urgentTargetLabel == null) urgentTargetLabel = "";
+		if (urgentProgress < 0) urgentProgress = 0;
+		if (urgentGoal < 1) urgentGoal = 1;
+		if (systemTotalBlocksMined < 0) systemTotalBlocksMined = 0;
+		if (systemTotalShadowsExtracted < 0) systemTotalShadowsExtracted = 0;
+		if (activeTitleId == null || activeTitleId.isBlank()) activeTitleId = "awakened_one";
+		if (unlockedTitles == null) unlockedTitles = new ArrayList<>();
+		unlockedTitles.removeIf(s -> s == null || s.isBlank());
+		if (equippedRuneId == null || equippedRuneId.isBlank()) equippedRuneId = "bloodlust";
+		if (unlockedRunes == null) unlockedRunes = new ArrayList<>();
+		unlockedRunes.removeIf(s -> s == null || s.isBlank());
+		if (shadowArmy == null) shadowArmy = new ArrayList<>();
+		shadowArmy.removeIf(e -> e == null || e.entityTypeId == null || e.entityTypeId.isBlank());
+		for (ShadowSoldierEntry e : shadowArmy) {
+			if (e.uid == null || e.uid.isBlank()) e.uid = java.util.UUID.randomUUID().toString();
+			if (e.name == null || e.name.isBlank()) e.name = "Shadow Soldier";
+			if (e.grade == null || e.grade.isBlank()) e.grade = "Normal";
+			if (e.kills < 0) e.kills = 0;
+		}
 	}
 }

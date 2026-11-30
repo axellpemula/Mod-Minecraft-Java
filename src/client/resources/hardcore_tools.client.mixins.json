@@ -5,11 +5,13 @@
 	"client": [
 		"CameraAccessor",
 		"CameraMixin",
+		"ClientFireRenderMixin",
 		"ClientWorldPropertiesAccessor",
 		"GameRendererMixin",
 		"HandledScreenMixin",
 		"LightmapTextureManagerMixin",
-		"MinecraftClientAimMixin"
+		"MinecraftClientAimMixin",
+		"WorldRendererMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

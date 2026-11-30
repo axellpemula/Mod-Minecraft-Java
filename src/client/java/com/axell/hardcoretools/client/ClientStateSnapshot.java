@@ -13,6 +13,7 @@ import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -92,20 +93,50 @@ public class ClientStateSnapshot {
 		public String label = "";
 		public int turns = 0;
 		public int needed = 4;
+		public double points = 0.0;
+		public double needPoints = 220.0;
 		public int tierIndex = 3;
 		public String tierName = "Advanced";
 		public int evoTurns = 0;
 		public int evoNeeded = 4;
+		public double evoPoints = 0.0;
+		public double needEvoPoints = 220.0;
 		public boolean adapted = false;
 		public boolean evolved = false;
 		public boolean locked = false;
+		public boolean active = false;
+		public boolean spinning = false;
 	}
 
 	public static class AttackAdaptItem {
 		public String key = "";
 		public String label = "";
+		public int turns = 0;
+		public int needed = 4;
+		public int subHits = 0;
 		public int hits = 0;
 		public boolean locked = false;
+	}
+
+	public static class ShadowSoldierItem {
+		public String uid = "";
+		public String entityTypeId = "minecraft:zombie";
+		public String name = "Shadow Soldier";
+		public String grade = "Normal";
+		public int kills = 0;
+		public int regenSecs = 0;
+	}
+
+	public static class AriseSoulItem {
+		public String id = "";
+		public String name = "Monster";
+		public String grade = "Normal";
+		public double x = 0.0;
+		public double y = 0.0;
+		public double z = 0.0;
+		public int tries = 3;
+		public int chance = 65;
+		public int secsLeft = 16;
 	}
 
 	// Persistent UI navigation state across sync packets
@@ -224,16 +255,40 @@ public class ClientStateSnapshot {
 		this.aimSilentEnabled = false;
 		this.timeStopActive = false;
 		this.wheelEquipped = false;
+		this.wheelFireAdapted = false;
 		this.adaptations.clear();
 		this.attackAdaptations.clear();
+		this.systemMasterEnabled = true;
+		this.systemAwakened = false;
+		this.systemEnabled = false;
+		this.urgentQuestType = "";
+		this.penaltySecsLeft = 0;
+		this.urgentSecsLeft = 0;
+		this.shadowArmy.clear();
+		this.activeShadowEntityIds.clear();
+		this.ariseSouls.clear();
+		this.unlockedTitles.clear();
+		this.unlockedRunes.clear();
 		WheelClientController.clearAll();
 		UncraftFeature.updateClientRecipeCache(null);
+	}
+
+	public boolean shouldSuppressFireOnClient(net.minecraft.entity.Entity entity) {
+		if (!this.serverModSynced || entity == null) {
+			return false;
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc == null || mc.player == null || entity != mc.player) {
+			return false;
+		}
+		return this.immortal || (this.wheelEquipped && this.wheelFireAdapted);
 	}
 
 	// Wheel of Adaptation & Inventory Head Pop-out Sub-Slot UI State
 	public boolean headSubSlotOpen = false;
 	public int adaptationSubFilter = 0; // 0=All, 1=Adapted & Evolved, 2=Analysing, 3=Attack Pierce
 	public boolean wheelEquipped = false;
+	public boolean wheelFireAdapted = false;
 	public int adaptationMode = 1; // 0=Defense, 1=Balance, 2=Attack
 	public int adaptationMaxSlots = 8;
 	public boolean wheelKeepOnDeath = true;
@@ -242,6 +297,78 @@ public class ClientStateSnapshot {
 	public int totalWheelSteps = 0;
 	public List<AdaptationItem> adaptations = new ArrayList<>();
 	public List<AttackAdaptItem> attackAdaptations = new ArrayList<>();
+
+	// Hunter System Quest ("THE SYSTEM") Client State
+	public int systemActiveSubTab = 0; // 0=Status, 1=Quests, 2=Shadows, 3=Skills & Titles, 4=Store
+	public boolean systemMasterEnabled = true;
+	public boolean systemAwakened = false;
+	public boolean systemEnabled = false;
+	public boolean systemPenaltyEnabled = true;
+	public boolean systemPinHud = true;
+	public int systemPinnedCategory = 0; // 0=Auto, 1=Daily, 2=Main, 3=Urgent
+	public int systemLevel = 1;
+	public int systemExp = 0;
+	public int systemNeedExp = 100;
+	public int systemStatPoints = 0;
+	public int statStr = 10;
+	public int statVit = 10;
+	public int statAgi = 10;
+	public int statLuk = 10;
+	public long systemCoins = 100L;
+	public int systemBlessedBoxes = 0;
+	public int systemSovereignBoxes = 0;
+	public int systemQuestsCleared = 0;
+	public int systemMonstersSlain = 0;
+	public int systemBlocksMined = 0;
+	public int systemShadowsExtracted = 0;
+	public String activeTitleId = "awakened_one";
+	public Set<String> unlockedTitles = new HashSet<>();
+	public String equippedRuneId = "bloodlust";
+	public int runeCooldownSecs = 0;
+	public Set<String> unlockedRunes = new HashSet<>();
+	public boolean shadowsSummoned = true;
+	public int maxShadows = 3;
+	public List<ShadowSoldierItem> shadowArmy = new ArrayList<>();
+	public Set<Integer> activeShadowEntityIds = new HashSet<>();
+	public List<AriseSoulItem> ariseSouls = new ArrayList<>();
+	public String dailyTitle = "Preparation to Become Strong";
+	public int dailyTier = 0;
+	public int dailyFreeRerolls = 1;
+	public String dailyLabelA = "Traverse Distance";
+	public String dailyUnitA = "m";
+	public String dailyLabelB = "Slay Hostile Monsters";
+	public String dailyUnitB = "";
+	public String dailyLabelC = "Excavate Mineral Ores";
+	public String dailyUnitC = "";
+	public int dailyRun = 0;
+	public int dailyRunGoal = 300;
+	public int dailyKills = 0;
+	public int dailyKillsGoal = 8;
+	public int dailyMine = 0;
+	public int dailyMineGoal = 20;
+	public boolean dailyClaimed = false;
+	public int dawnSecsLeft = 600;
+	public int mainChapter = 1;
+	public int mainVariant = 0;
+	public int mainProgA = 0;
+	public int mainProgB = 0;
+	public String bountyType = "BNT_UNDEAD";
+	public String bountyTitle = "Undead Purge";
+	public String bountyObj = "Undead Monsters Slain";
+	public String bountyUnit = "";
+	public int bountyRarity = 0;
+	public int bountyProg = 0;
+	public int bountyGoal = 10;
+	public long bountyGold = 135L;
+	public int bountySp = 1;
+	public int bountyExp = 105;
+	public String urgentQuestType = "";
+	public String urgentTargetLabel = "";
+	public int urgentProg = 0;
+	public int urgentGoal = 1;
+	public int urgentSecsLeft = 0;
+	public int penaltySecsLeft = 0;
+	public long systemSyncTimestampMs = 0L;
 
 	// Toast banner
 	public String toastText = "";
@@ -326,7 +453,7 @@ public class ClientStateSnapshot {
 			JsonObject r = GSON.fromJson(json, JsonObject.class);
 			if (r == null) return;
 
-			String incomingToast = str(r, "toast", "");
+			String incomingToast = HardcoreToolsClient.resolveDynamicKeyTokens(str(r, "toast", ""));
 			if (!incomingToast.isEmpty()) {
 				this.toastText = incomingToast;
 				this.toastOk = bool(r, "toastOk", true);
@@ -670,6 +797,7 @@ public class ClientStateSnapshot {
 
 			if (r.has("adaptations") && r.get("adaptations").isJsonArray()) {
 				adaptations.clear();
+				boolean anyFire = false;
 				for (JsonElement el : r.getAsJsonArray("adaptations")) {
 					if (!el.isJsonObject()) continue;
 					JsonObject ao = el.getAsJsonObject();
@@ -679,15 +807,30 @@ public class ClientStateSnapshot {
 					item.label = str(ao, "label", item.key);
 					item.turns = numInt(ao, "turns", 0);
 					item.needed = Math.max(1, numInt(ao, "needed", 4));
+					item.points = numDouble(ao, "points", 0.0);
+					item.needPoints = Math.max(1.0, numDouble(ao, "needPoints", item.needed * 55.0));
 					item.tierIndex = numInt(ao, "tierIndex", 3);
 					item.tierName = str(ao, "tierName", "Advanced");
 					item.evoTurns = numInt(ao, "evoTurns", 0);
 					item.evoNeeded = Math.max(2, numInt(ao, "evoNeeded", 4));
+					item.evoPoints = numDouble(ao, "evoPoints", 0.0);
+					item.needEvoPoints = Math.max(1.0, numDouble(ao, "needEvoPoints", item.evoNeeded * 55.0));
 					item.adapted = bool(ao, "adapted", false);
 					item.evolved = bool(ao, "evolved", false);
 					item.locked = bool(ao, "locked", false);
+					item.active = bool(ao, "active", false);
+					item.spinning = bool(ao, "spinning", false);
+					if (item.adapted && (item.key.equals("env:minecraft:fire")
+							|| item.key.equals("env:minecraft:in_fire")
+							|| item.key.equals("env:minecraft:on_fire")
+							|| item.key.equals("env:minecraft:lava")
+							|| item.key.equals("env:minecraft:hot_floor")
+							|| item.key.equals("env:minecraft:campfire"))) {
+						anyFire = true;
+					}
 					adaptations.add(item);
 				}
+				this.wheelFireAdapted = anyFire;
 			}
 
 			if (r.has("attackAdaptations") && r.get("attackAdaptations").isJsonArray()) {
@@ -698,10 +841,17 @@ public class ClientStateSnapshot {
 					AttackAdaptItem item = new AttackAdaptItem();
 					item.key = str(ko, "key", "");
 					item.label = str(ko, "label", item.key);
+					item.turns = numInt(ko, "turns", 0);
+					item.needed = Math.max(1, numInt(ko, "needed", 4));
+					item.subHits = numInt(ko, "subHits", 0);
 					item.hits = numInt(ko, "hits", 0);
 					item.locked = bool(ko, "locked", false);
 					attackAdaptations.add(item);
 				}
+			}
+
+			if (r.has("system") && r.get("system").isJsonObject()) {
+				applySystemObject(r.getAsJsonObject("system"));
 			}
 
 			MinecraftClient mc = MinecraftClient.getInstance();
@@ -710,6 +860,163 @@ public class ClientStateSnapshot {
 			}
 		} catch (Exception ignored) {
 		}
+	}
+
+	public JsonObject applySystemEventJson(String rawJson) {
+		try {
+			JsonObject sys = GSON.fromJson(rawJson, JsonObject.class);
+			if (sys != null) {
+				this.serverModSynced = true;
+				applySystemObject(sys);
+			}
+			return sys;
+		} catch (Exception ignored) {
+			return null;
+		}
+	}
+
+	public void applySystemObject(JsonObject s) {
+		if (s == null) return;
+		this.systemMasterEnabled = bool(s, "masterEnabled", this.systemMasterEnabled);
+		this.systemAwakened = bool(s, "awakened", this.systemAwakened);
+		this.systemEnabled = bool(s, "enabled", this.systemEnabled);
+		this.systemPenaltyEnabled = bool(s, "penaltyEnabled", this.systemPenaltyEnabled);
+		this.systemPinHud = bool(s, "pinHud", this.systemPinHud);
+		this.systemPinnedCategory = numInt(s, "pinCat", this.systemPinnedCategory);
+		this.systemLevel = Math.max(1, numInt(s, "level", this.systemLevel));
+		this.systemExp = Math.max(0, numInt(s, "exp", this.systemExp));
+		this.systemNeedExp = Math.max(1, numInt(s, "needExp", this.systemNeedExp));
+		this.systemStatPoints = Math.max(0, numInt(s, "statPoints", this.systemStatPoints));
+		this.statStr = Math.max(10, numInt(s, "str", this.statStr));
+		this.statVit = Math.max(10, numInt(s, "vit", this.statVit));
+		this.statAgi = Math.max(10, numInt(s, "agi", this.statAgi));
+		this.statLuk = Math.max(10, numInt(s, "luk", this.statLuk));
+		if (s.has("coins") && !s.get("coins").isJsonNull()) {
+			try {
+				this.systemCoins = Math.max(0L, s.get("coins").getAsLong());
+			} catch (Exception ignored) {
+			}
+		}
+		this.systemBlessedBoxes = Math.max(0, numInt(s, "blessedBoxes", this.systemBlessedBoxes));
+		this.systemSovereignBoxes = Math.max(0, numInt(s, "sovereignBoxes", this.systemSovereignBoxes));
+		this.systemQuestsCleared = Math.max(0, numInt(s, "questsCleared", this.systemQuestsCleared));
+		this.systemMonstersSlain = Math.max(0, numInt(s, "monstersSlain", this.systemMonstersSlain));
+		this.systemBlocksMined = Math.max(0, numInt(s, "blocksMined", this.systemBlocksMined));
+		this.systemShadowsExtracted = Math.max(0, numInt(s, "shadowsExtracted", this.systemShadowsExtracted));
+
+		this.activeTitleId = str(s, "activeTitle", this.activeTitleId);
+		if (s.has("unlockedTitles") && s.get("unlockedTitles").isJsonArray()) {
+			this.unlockedTitles.clear();
+			for (JsonElement el : s.getAsJsonArray("unlockedTitles")) {
+				if (!el.isJsonNull()) this.unlockedTitles.add(el.getAsString());
+			}
+		}
+
+		this.equippedRuneId = str(s, "equippedRune", this.equippedRuneId);
+		this.runeCooldownSecs = Math.max(0, numInt(s, "runeCdSecs", 0));
+		if (s.has("unlockedRunes") && s.get("unlockedRunes").isJsonArray()) {
+			this.unlockedRunes.clear();
+			for (JsonElement el : s.getAsJsonArray("unlockedRunes")) {
+				if (!el.isJsonNull()) this.unlockedRunes.add(el.getAsString());
+			}
+		}
+
+		this.shadowsSummoned = bool(s, "shadowsSummoned", this.shadowsSummoned);
+		this.maxShadows = Math.max(1, numInt(s, "maxShadows", this.maxShadows));
+		if (s.has("shadows") && s.get("shadows").isJsonArray()) {
+			this.shadowArmy.clear();
+			for (JsonElement el : s.getAsJsonArray("shadows")) {
+				if (el.isJsonObject()) {
+					JsonObject so = el.getAsJsonObject();
+					ShadowSoldierItem item = new ShadowSoldierItem();
+					item.uid = str(so, "uid", "");
+					item.entityTypeId = str(so, "type", "minecraft:zombie");
+					item.name = str(so, "name", "Shadow Soldier");
+					item.grade = str(so, "grade", "Normal");
+					item.kills = Math.max(0, numInt(so, "kills", 0));
+					item.regenSecs = Math.max(0, numInt(so, "regenSecs", 0));
+					this.shadowArmy.add(item);
+				}
+			}
+		}
+
+		if (s.has("shadowEntityIds") && s.get("shadowEntityIds").isJsonArray()) {
+			this.activeShadowEntityIds.clear();
+			for (JsonElement el : s.getAsJsonArray("shadowEntityIds")) {
+				if (!el.isJsonNull()) {
+					try {
+						this.activeShadowEntityIds.add(el.getAsInt());
+					} catch (Exception ignored) {
+					}
+				}
+			}
+		}
+
+		if (s.has("ariseSouls") && s.get("ariseSouls").isJsonArray()) {
+			this.ariseSouls.clear();
+			for (JsonElement el : s.getAsJsonArray("ariseSouls")) {
+				if (el.isJsonObject()) {
+					JsonObject ao = el.getAsJsonObject();
+					AriseSoulItem soul = new AriseSoulItem();
+					soul.id = str(ao, "id", "");
+					soul.name = str(ao, "name", "Monster");
+					soul.grade = str(ao, "grade", "Normal");
+					soul.x = numDouble(ao, "x", 0.0);
+					soul.y = numDouble(ao, "y", 0.0);
+					soul.z = numDouble(ao, "z", 0.0);
+					soul.tries = Math.max(1, numInt(ao, "tries", 3));
+					soul.chance = Math.max(1, numInt(ao, "chance", 60));
+					soul.secsLeft = Math.max(0, numInt(ao, "secsLeft", 15));
+					this.ariseSouls.add(soul);
+				}
+			}
+		}
+
+		this.dailyTitle = str(s, "dailyTitle", this.dailyTitle);
+		this.dailyTier = Math.max(0, Math.min(2, numInt(s, "dailyTier", this.dailyTier)));
+		this.dailyFreeRerolls = Math.max(0, numInt(s, "dailyFreeRerolls", this.dailyFreeRerolls));
+		this.dailyLabelA = str(s, "dailyLabelA", this.dailyLabelA);
+		this.dailyUnitA = str(s, "dailyUnitA", this.dailyUnitA);
+		this.dailyLabelB = str(s, "dailyLabelB", this.dailyLabelB);
+		this.dailyUnitB = str(s, "dailyUnitB", this.dailyUnitB);
+		this.dailyLabelC = str(s, "dailyLabelC", this.dailyLabelC);
+		this.dailyUnitC = str(s, "dailyUnitC", this.dailyUnitC);
+		this.dailyRun = Math.max(0, numInt(s, "dailyRun", this.dailyRun));
+		this.dailyRunGoal = Math.max(1, numInt(s, "dailyRunGoal", this.dailyRunGoal));
+		this.dailyKills = Math.max(0, numInt(s, "dailyKills", this.dailyKills));
+		this.dailyKillsGoal = Math.max(1, numInt(s, "dailyKillsGoal", this.dailyKillsGoal));
+		this.dailyMine = Math.max(0, numInt(s, "dailyMine", this.dailyMine));
+		this.dailyMineGoal = Math.max(1, numInt(s, "dailyMineGoal", this.dailyMineGoal));
+		this.dailyClaimed = bool(s, "dailyClaimed", this.dailyClaimed);
+		this.dawnSecsLeft = Math.max(0, numInt(s, "dawnSecsLeft", this.dawnSecsLeft));
+		this.mainChapter = Math.max(1, numInt(s, "mainChapter", this.mainChapter));
+		this.mainVariant = Math.max(0, Math.min(2, numInt(s, "mainVariant", this.mainVariant)));
+		this.mainProgA = Math.max(0, numInt(s, "mainProgA", this.mainProgA));
+		this.mainProgB = Math.max(0, numInt(s, "mainProgB", this.mainProgB));
+
+		this.bountyType = str(s, "bountyType", this.bountyType);
+		this.bountyTitle = str(s, "bountyTitle", this.bountyTitle);
+		this.bountyObj = str(s, "bountyObj", this.bountyObj);
+		this.bountyUnit = str(s, "bountyUnit", this.bountyUnit);
+		this.bountyRarity = Math.max(0, Math.min(3, numInt(s, "bountyRarity", this.bountyRarity)));
+		this.bountyProg = Math.max(0, numInt(s, "bountyProg", this.bountyProg));
+		this.bountyGoal = Math.max(1, numInt(s, "bountyGoal", this.bountyGoal));
+		if (s.has("bountyGold") && !s.get("bountyGold").isJsonNull()) {
+			try {
+				this.bountyGold = Math.max(1L, s.get("bountyGold").getAsLong());
+			} catch (Exception ignored) {
+			}
+		}
+		this.bountySp = Math.max(1, numInt(s, "bountySp", this.bountySp));
+		this.bountyExp = Math.max(1, numInt(s, "bountyExp", this.bountyExp));
+
+		this.urgentQuestType = str(s, "urgentType", "");
+		this.urgentTargetLabel = str(s, "urgentTarget", "");
+		this.urgentProg = Math.max(0, numInt(s, "urgentProg", 0));
+		this.urgentGoal = Math.max(1, numInt(s, "urgentGoal", 1));
+		this.urgentSecsLeft = Math.max(0, numInt(s, "urgentSecs", 0));
+		this.penaltySecsLeft = Math.max(0, numInt(s, "penaltySecs", 0));
+		this.systemSyncTimestampMs = System.currentTimeMillis();
 	}
 
 	private static String str(JsonObject o, String k, String def) {

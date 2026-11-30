@@ -3,6 +3,8 @@
 	"package": "com.axell.hardcoretools.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
+		"AdaptationCombatMixin",
+		"AdaptationFireMixin",
 		"CreeperEntityMixin",
 		"ExplosionMixin",
 		"HopperBlockEntityMixin",
@@ -13,6 +15,7 @@
 		"ServerPlayerInteractionManagerMixin",
 		"ShapedRecipeAccessor",
 		"ShapelessRecipeAccessor",
+		"ShadowMobMixin",
 		"TimeStopDamageMixin",
 		"WeaponDamageMixin",
 		"WorldMixin"

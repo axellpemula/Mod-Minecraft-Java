@@ -6,6 +6,7 @@ import com.axell.hardcoretools.HardcoreToolsMod;
 import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
 import com.axell.hardcoretools.client.gui.HardcoreDashboardScreen;
 import com.axell.hardcoretools.client.gui.RadialWheelScreen;
+import com.axell.hardcoretools.client.gui.SystemQuestScreen;
 import com.axell.hardcoretools.client.mixin.ClientWorldPropertiesAccessor;
 import com.axell.hardcoretools.client.render.WheelOfAdaptationFeatureRenderer;
 import com.axell.hardcoretools.network.HardcoreNetworking;
@@ -37,6 +38,9 @@ public class HardcoreToolsClient implements ClientModInitializer {
 	public static KeyBinding toggleFullbrightKey;
 	public static KeyBinding radialWheelKey;
 	public static KeyBinding timeStopKey;
+	public static KeyBinding systemQuestKey;
+	public static KeyBinding shadowAriseKey;
+	public static KeyBinding hunterSkillKey;
 
 	public static KeyBinding getRadialWheelKey() {
 		return radialWheelKey;
@@ -44,10 +48,49 @@ public class HardcoreToolsClient implements ClientModInitializer {
 
 	public static String getKeyLabel(KeyBinding kb, String fallback) {
 		if (kb == null || kb.isUnbound()) {
-			return "Unbound";
+			return "NONE";
 		}
 		String raw = kb.getBoundKeyLocalizedText().getString();
 		return (raw == null || raw.isBlank()) ? fallback : raw.toUpperCase();
+	}
+
+	public static String getInventoryKeyLabel() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.inventoryKey, "E") : "E";
+	}
+
+	public static String getPerspectiveKeyLabel() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.togglePerspectiveKey, "F5") : "F5";
+	}
+
+	/**
+	 * Replaces keybind placeholders (and server-sent default key tags) with the player's actual bound keys.
+	 */
+	public static String resolveDynamicKeyTokens(String text) {
+		if (text == null || text.isEmpty()) {
+			return "";
+		}
+		String kMenu = "[" + getKeyLabel(openDashboardKey, "H") + "]";
+		String kWheel = "[" + getKeyLabel(radialWheelKey, "R") + "]";
+		String kFb = "[" + getKeyLabel(toggleFullbrightKey, "G") + "]";
+		String kTs = "[" + getKeyLabel(timeStopKey, "V") + "]";
+		String kSys = "[" + getKeyLabel(systemQuestKey, "J") + "]";
+		String kArise = "[" + getKeyLabel(shadowAriseKey, "Z") + "]";
+		String kSkill = "[" + getKeyLabel(hunterSkillKey, "X") + "]";
+		String kInv = "[" + getInventoryKeyLabel() + "]";
+		String kPersp = "[" + getPerspectiveKeyLabel() + "]";
+
+		return text
+				.replace("{KEY_MENU}", kMenu)
+				.replace("{KEY_WHEEL}", kWheel)
+				.replace("{KEY_FULLBRIGHT}", kFb)
+				.replace("{KEY_TIMESTOP}", kTs)
+				.replace("{KEY_SYSTEM}", kSys)
+				.replace("{KEY_ARISE}", kArise)
+				.replace("{KEY_SKILL}", kSkill)
+				.replace("{KEY_INV}", kInv)
+				.replace("{KEY_PERSP}", kPersp);
 	}
 
 	@Override
@@ -79,6 +122,27 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				"key.hardcore_tools.time_stop",
 				InputUtil.Type.KEYSYM,
 				GLFW.GLFW_KEY_V,
+				KEY_CATEGORY
+		));
+
+		systemQuestKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+				"key.hardcore_tools.system_quest",
+				InputUtil.Type.KEYSYM,
+				GLFW.GLFW_KEY_J,
+				KEY_CATEGORY
+		));
+
+		shadowAriseKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+				"key.hardcore_tools.shadow_arise",
+				InputUtil.Type.KEYSYM,
+				GLFW.GLFW_KEY_Z,
+				KEY_CATEGORY
+		));
+
+		hunterSkillKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+				"key.hardcore_tools.hunter_skill",
+				InputUtil.Type.KEYSYM,
+				GLFW.GLFW_KEY_X,
 				KEY_CATEGORY
 		));
 
@@ -118,6 +182,10 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			));
 		});
 
+		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.SystemEventS2CPayload.ID, (payload, context) -> {
+			context.client().execute(() -> SystemQuestClientController.handleServerEvent(payload.json()));
+		});
+
 		LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, entityRenderer, registrationHelper, context) -> {
 			if (entityRenderer instanceof PlayerEntityRenderer<?> playerRenderer) {
 				registrationHelper.register(new WheelOfAdaptationFeatureRenderer(playerRenderer));
@@ -129,6 +197,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				ReturnByDeathClientController.reset();
 				TimeStopClientController.reset();
 				CombatAimClientController.reset();
+				SystemQuestClientController.reset();
 				ClientStateSnapshot.INSTANCE.resetOnDisconnect();
 			});
 		});
@@ -139,6 +208,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 					ReturnByDeathClientController.renderAct3HudOverlay(ctx, tickCounter);
 					TimeStopClientController.renderTimeStopHud(ctx, tickCounter);
 					CombatAimClientController.renderAimHud(ctx, tickCounter);
+					SystemQuestClientController.renderHud(ctx, tickCounter);
 				}
 		);
 
@@ -146,6 +216,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			applyClientWorldHardcore(client);
 			ReturnByDeathClientController.onClientTick(client);
 			TimeStopClientController.onClientTick(client);
+			SystemQuestClientController.onClientTick(client);
 			if (ReturnByDeathClientController.isActive()) {
 				return;
 			}
@@ -193,15 +264,61 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			while (timeStopKey.wasPressed()) {
 				if (client.player == null || client.currentScreen != null) continue;
 				if (!ClientStateSnapshot.INSTANCE.timeStopEnabled && !ClientStateSnapshot.INSTANCE.timeStopActive) {
+					String menuKey = getKeyLabel(openDashboardKey, "H");
 					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.75F));
 					client.inGameHud.setOverlayMessage(
-							Text.literal("⏸ Time Stop is OFF — Enable it in Dashboard [H] → Protection").formatted(Formatting.GRAY),
+							Text.literal("⏸ Time Stop is OFF · Enable in [" + menuKey + "] → Protection").formatted(Formatting.GRAY),
 							false
 					);
 					continue;
 				}
 				if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
 					ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("trigger_timestop", "{}"));
+				}
+			}
+
+			while (systemQuestKey.wasPressed()) {
+				if (client.player == null) continue;
+				if (client.currentScreen instanceof SystemQuestScreen) {
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
+					client.setScreen(null);
+				} else if (!ClientStateSnapshot.INSTANCE.systemMasterEnabled) {
+					String menuKey = getKeyLabel(openDashboardKey, "H");
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.72F));
+					client.inGameHud.setOverlayMessage(
+							Text.literal("⚙ System Quest is OFF · Enable in [" + menuKey + "] → System Quest").formatted(Formatting.GRAY),
+							false
+					);
+				} else if (!ClientStateSnapshot.INSTANCE.systemAwakened) {
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.76F));
+					client.inGameHud.setOverlayMessage(
+							Text.literal("« ... » System is still dormant.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC),
+							false
+					);
+				} else if (client.currentScreen == null || client.currentScreen instanceof HardcoreDashboardScreen) {
+					if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
+						ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("refresh", "{}"));
+					}
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.32F));
+					client.setScreen(new SystemQuestScreen());
+				}
+			}
+
+			while (shadowAriseKey.wasPressed()) {
+				if (client.player == null || client.currentScreen != null) continue;
+				ClientStateSnapshot st = ClientStateSnapshot.INSTANCE;
+				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
+				if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
+					ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("system_arise_key", "{}"));
+				}
+			}
+
+			while (hunterSkillKey.wasPressed()) {
+				if (client.player == null || client.currentScreen != null) continue;
+				ClientStateSnapshot st = ClientStateSnapshot.INSTANCE;
+				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
+				if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
+					ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("system_cast_skill", "{}"));
 				}
 			}
 		});

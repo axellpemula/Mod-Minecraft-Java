@@ -44,6 +44,6 @@ public class WheelOfAdaptationItem extends Item {
 	) {
 		textConsumer.accept(Text.translatable("item.hardcore_tools.wheel_of_adaptation.desc1").formatted(Formatting.GOLD));
 		textConsumer.accept(Text.translatable("item.hardcore_tools.wheel_of_adaptation.desc2").formatted(Formatting.GRAY));
-		textConsumer.accept(Text.translatable("item.hardcore_tools.wheel_of_adaptation.desc3").formatted(Formatting.DARK_GRAY));
+		textConsumer.accept(Text.translatable("item.hardcore_tools.wheel_of_adaptation.desc3", Text.keybind("key.inventory")).formatted(Formatting.DARK_GRAY));
 	}
 }

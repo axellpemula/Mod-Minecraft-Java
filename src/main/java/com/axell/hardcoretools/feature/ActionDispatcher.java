@@ -803,10 +803,17 @@ public final class ActionDispatcher {
 			case "wheel_toggle_equip" -> toast = AdaptationFeature.toggleEquipFromDashboard(player);
 			case "wheel_claim_item" -> toast = AdaptationFeature.claimWheelItem(player);
 			case "wheel_set_mode" -> {
+				int prevMode = profile.adaptationMode;
 				profile.adaptationMode = getInt(obj, "value", profile.adaptationMode);
 				profile.sanitize();
+				if (prevMode == AdaptationFeature.MODE_DEFENSE && profile.adaptationMode != AdaptationFeature.MODE_DEFENSE
+						&& !player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.ABSORPTION)
+						&& player.getAbsorptionAmount() <= 6.0F) {
+					player.setAbsorptionAmount(0.0F);
+				}
+				profile.totalWheelSteps += 1;
 				HardcoreStateManager.save(server);
-				AdaptationFeature.broadcastPlayerWheelState(player, AdaptationFeature.ANIM_STEP_45);
+				AdaptationFeature.broadcastPlayerWheelState(player, AdaptationFeature.ANIM_STEP);
 				String modeName = switch (profile.adaptationMode) {
 					case AdaptationFeature.MODE_DEFENSE -> "Defense";
 					case AdaptationFeature.MODE_ATTACK -> "Attack";
@@ -870,6 +877,37 @@ public final class ActionDispatcher {
 				int removed = before - (profile.adaptations.size() + profile.attackAdaptations.size());
 				HardcoreStateManager.save(server);
 				toast = "☼ Cleared " + removed + " unlocked adaptations.";
+			}
+
+			// Hunter System Quest ("THE SYSTEM")
+			case "system_toggle_master",
+				 "system_awaken",
+				 "system_toggle_enabled",
+				 "system_toggle_penalty",
+				 "system_toggle_pin_hud",
+				 "system_set_pin_cat",
+				 "system_alloc_stat",
+				 "system_add_stat",
+				 "system_reset_stats",
+				 "system_claim_daily",
+				 "system_reroll_daily",
+				 "system_claim_main",
+				 "system_claim_bounty",
+				 "system_reroll_bounty",
+				 "system_open_box",
+				 "system_shop_buy",
+				 "system_buy",
+				 "system_equip_title",
+				 "system_equip_rune",
+				 "system_arise_key",
+				 "system_toggle_shadows",
+				 "system_dismiss_shadow",
+				 "system_cast_skill" -> {
+				toast = SystemQuestFeature.handleAction(player, profile, action, obj);
+				if ("Insufficient System Gold".equals(toast)
+						|| (toast != null && (toast.startsWith("System Quest is OFF") || toast.startsWith("Need ")))) {
+					ok = false;
+				}
 			}
 		}
 
