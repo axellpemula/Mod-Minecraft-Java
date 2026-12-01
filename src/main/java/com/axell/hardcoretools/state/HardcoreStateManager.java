@@ -20,7 +20,11 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.WorldSavePath;
 
 public final class HardcoreStateManager {
-	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	// Compact (non-pretty) JSON: the state file is machine-read only, pretty-printing
+	// only wasted disk I/O on every save. Gson reads both formats identically.
+	private static final Gson GSON = new GsonBuilder().create();
+	/** Minimum gap between two physical disk writes; mutations inside the window are coalesced. */
+	private static final long SAVE_DEBOUNCE_MS = 2000L;
 	public static final List<String> ALL_ORE_KEYS = List.of(
 			"coal", "copper", "iron", "gold", "redstone", "lapis",
 			"diamond", "emerald", "quartz", "nether_gold", "ancient_debris", "amethyst"
@@ -76,8 +80,10 @@ public final class HardcoreStateManager {
 		}
 	}
 
-	private static MinecraftServer activeServer;
-	private static WorldData activeData;
+	private static volatile MinecraftServer activeServer;
+	private static volatile WorldData activeData;
+	private static long lastSaveMs = 0L;
+	private static boolean savePending = false;
 
 	private HardcoreStateManager() {
 	}
@@ -98,7 +104,10 @@ public final class HardcoreStateManager {
 			created.sanitize();
 			return created;
 		});
-		profile.sanitize();
+		// sanitize() is a no-op unless a mutation re-armed needsSanitize (see PlayerProfile).
+		if (profile.needsSanitize) {
+			profile.sanitize();
+		}
 		return profile;
 	}
 
@@ -153,14 +162,41 @@ public final class HardcoreStateManager {
 		return fresh;
 	}
 
+	/**
+	 * Marks state dirty and writes at most once per {@link #SAVE_DEBOUNCE_MS}.
+	 * Bursts of toggles (Dashboard clicks, per-second Adaptation ticks, System Quest
+	 * progress) previously rewrote the whole JSON file synchronously on the server
+	 * thread for every single mutation. Call {@link #flushPendingSave} on server
+	 * stopping (and periodically from a tick) so no mutation is ever lost.
+	 */
 	public static synchronized void save(MinecraftServer server) {
 		if (server == null || activeData == null) return;
+		long now = System.currentTimeMillis();
+		if (savePending || (lastSaveMs != 0L && now - lastSaveMs < SAVE_DEBOUNCE_MS)) {
+			savePending = true;
+			return;
+		}
+		writeNow(server);
+	}
+
+	/** Writes immediately if a debounced mutation is still pending. */
+	public static synchronized void flushPendingSave(MinecraftServer server) {
+		if (server == null || activeData == null || !savePending) return;
+		writeNow(server);
+	}
+
+	private static void writeNow(MinecraftServer server) {
 		Path path = getStateFile(server);
 		try {
 			Files.createDirectories(path.getParent());
-			try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+			// Atomic replace via temp file: a crash mid-write can no longer corrupt the state.
+			Path tmp = path.resolveSibling("hardcore_tools_state.json.tmp");
+			try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
 				GSON.toJson(activeData, writer);
 			}
+			Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			lastSaveMs = System.currentTimeMillis();
+			savePending = false;
 		} catch (IOException e) {
 			HardcoreToolsMod.LOGGER.error("Failed to save hardcore_tools_state.json", e);
 		}
@@ -169,5 +205,7 @@ public final class HardcoreStateManager {
 	public static synchronized void clearCache() {
 		activeServer = null;
 		activeData = null;
+		savePending = false;
+		lastSaveMs = 0L;
 	}
 }

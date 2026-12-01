@@ -15,7 +15,7 @@ import net.minecraft.client.util.math.MatrixStack;
 
 @Mixin(WorldRenderer.class)
 public abstract class WorldRendererMixin {
-	@Inject(method = "pushEntityRenders", at = @At("TAIL"))
+	@Inject(method = "pushEntityRenders", at = @At("TAIL"), require = 0)
 	private void hardcoreTools$pushSystemHolograms(
 			MatrixStack matrices,
 			WorldRenderState renderStates,

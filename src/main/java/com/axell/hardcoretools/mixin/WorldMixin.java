@@ -20,7 +20,7 @@ public abstract class WorldMixin {
 	)
 	private void hardcoreTools$beforeSetBlockState(BlockPos pos, BlockState state, int flags, int maxUpdateDepth,
 												   CallbackInfoReturnable<Boolean> cir) {
-		if (((Object) this) instanceof ServerWorld serverWorld) {
+		if (ReturnByDeathFeature.hasAnyActiveObserver() && ((Object) this) instanceof ServerWorld serverWorld) {
 			ReturnByDeathFeature.recordBlockChange(serverWorld, pos, state);
 		}
 	}

@@ -912,15 +912,39 @@ public final class ActionDispatcher {
 				}
 			}
 
-			// House Builder (Builder Wand & 308 Blueprints Studio)
-			case "builder_open_screen" -> {
+			// Void Backpack (5 Pages x 54 Slots = 270 Dimensional Slots)
+			case "backpack_open",
+				 "backpack_sync",
+				 "backpack_withdraw",
+				 "backpack_deposit_slot" -> {
+				VoidBackpackFeature.handleAction(player, profile, action, obj);
+				return;
+			}
+			case "backpack_toggle_overflow",
+				 "backpack_deposit_matching",
+				 "backpack_deposit_bag",
+				 "backpack_sort",
+				 "backpack_sort_bag",
+				 "backpack_quick_stack" -> {
+				toast = VoidBackpackFeature.handleAction(player, profile, action, obj);
+				if (toast != null && (toast.startsWith("No matching") || toast.startsWith("Deposit at least") || toast.endsWith("empty"))) {
+					ok = false;
+				}
+			}
+
+			// House Builder (Builder Wand, Blueprint Scanner & Studio)
+			case "builder_open_screen",
+				 "scanner_open_screen" -> {
 				HouseBuilderFeature.handleAction(player, profile, action, obj);
 				return;
 			}
 			case "builder_claim_wand",
+				 "builder_claim_scanner",
 				 "builder_select_structure",
 				 "builder_toggle_source",
 				 "builder_set_source",
+				 "builder_toggle_foundation",
+				 "builder_toggle_pull_containers",
 				 "builder_set_speed",
 				 "builder_toggle_particles",
 				 "builder_toggle_clear_air",
@@ -930,14 +954,24 @@ public final class ActionDispatcher {
 				 "builder_clear_preview",
 				 "builder_confirm_build",
 				 "builder_cancel_build",
-				 "builder_undo" -> {
+				 "builder_undo",
+				 "scanner_set_pos1_here",
+				 "scanner_set_pos2_here",
+				 "scanner_set_entrance_here",
+				 "scanner_clear",
+				 "scanner_save_blueprint",
+				 "scanner_delete_blueprint" -> {
 				toast = HouseBuilderFeature.handleAction(player, profile, action, obj);
-				if (toast != null && (toast.startsWith("Need ") || toast.startsWith("No ") || toast.startsWith("Cancel ") || toast.contains("already in progress"))) {
+				if (toast != null && (toast.startsWith("Need ") || toast.startsWith("No ") || toast.startsWith("Only ")
+						|| toast.startsWith("Cancel ") || toast.contains("already in progress"))) {
 					ok = false;
 				}
 			}
 		}
 
+		// Any Dashboard mutation re-arms one-shot sanitize so the next getProfile()
+		// re-validates clamped fields exactly once (see PlayerProfile.needsSanitize).
+		profile.needsSanitize = true;
 		HardcoreNetworking.sendSyncState(player, toast, ok);
 	}
 

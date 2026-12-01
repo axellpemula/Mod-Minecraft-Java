@@ -4,17 +4,30 @@ import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import net.fabricmc.loader.api.FabricLoader;
 
 import net.minecraft.block.AttachedStemBlock;
 import net.minecraft.block.BambooShootBlock;
@@ -232,21 +245,51 @@ public final class HouseBuilderCatalog {
 		}
 	}
 
+	public static final class CustomBlueprintData {
+		public String id = "";
+		public String name = "Custom Blueprint";
+		public int sizeX = 1;
+		public int sizeY = 1;
+		public int sizeZ = 1;
+		public int markerX = 0;
+		public int markerY = 0;
+		public int markerZ = 0;
+		public int solidBlockCount = 0;
+		public List<String> palette = new ArrayList<>();
+		public int[] cuboids = new int[0]; // Flat groups of 7 ints: [localPid, x0, y0, z0, x1, y1, z1, ...]
+	}
+
+	private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
 	private static volatile boolean loaded = false;
 	private static String[] globalStateStrings = new String[0];
-	private static BlockState[][] rotatedStates = new BlockState[4][0];
-	private static boolean[] stateDeferred = new boolean[0];
-	private static boolean[] stateNeedsConnect = new boolean[0];
-	private static Item[] stateRequiredItem = new Item[0];
-	private static byte[] stateItemMultiplier = new byte[0];
-	private static int[] statePreviewColor = new int[0];
-	private static List<StructureEntry> structures = List.of();
-	private static Map<String, StructureEntry> byId = Map.of();
+	private static final Map<String, Integer> stateSpecToId = new HashMap<>();
+	private static volatile BlockState[][] rotatedStates = new BlockState[4][0];
+	private static volatile boolean[] stateDeferred = new boolean[0];
+	private static volatile boolean[] stateNeedsConnect = new boolean[0];
+	private static volatile Item[] stateRequiredItem = new Item[0];
+	private static volatile byte[] stateItemMultiplier = new byte[0];
+	private static volatile int[] statePreviewColor = new int[0];
+	private static List<StructureEntry> builtInStructures = List.of();
+	private static final Map<String, CustomBlueprintData> customBlueprints = new LinkedHashMap<>();
+	private static volatile List<StructureEntry> structures = List.of();
+	private static volatile Map<String, StructureEntry> byId = Map.of();
 
 	private HouseBuilderCatalog() {
 	}
 
-	public static synchronized void ensureLoaded() {
+	public static Path getCustomBlueprintsDir() {
+		return FabricLoader.getInstance().getConfigDir().resolve("hardcore_tools").resolve("custom_blueprints");
+	}
+
+	public static void ensureLoaded() {
+		if (loaded) {
+			return;
+		}
+		ensureLoadedSlow();
+	}
+
+	private static synchronized void ensureLoadedSlow() {
 		if (loaded) {
 			return;
 		}
@@ -338,18 +381,23 @@ public final class HouseBuilderCatalog {
 				}
 
 				globalStateStrings = palStrings;
+				stateSpecToId.clear();
+				for (int i = 0; i < palCount; i++) {
+					stateSpecToId.put(palStrings[i], i);
+				}
 				rotatedStates = rotTable;
 				stateDeferred = deferred;
 				stateNeedsConnect = connect;
 				stateRequiredItem = reqItems;
 				stateItemMultiplier = reqMult;
 				statePreviewColor = previewColors;
-				structures = Collections.unmodifiableList(list);
-				byId = Collections.unmodifiableMap(map);
+				builtInStructures = Collections.unmodifiableList(list);
 				loaded = true;
+				loadLocalCustomBlueprintsInternal();
+				rebuildCombinedCatalogInternal();
 				HardcoreToolsMod.LOGGER.info(
-						"Loaded {} House Builder blueprints ({} palette states) in {} ms",
-						structCount, palCount, System.currentTimeMillis() - t0
+						"Loaded {} built-in + {} custom House Builder blueprints ({} palette states) in {} ms",
+						structCount, customBlueprints.size(), globalStateStrings.length, System.currentTimeMillis() - t0
 				);
 			}
 		} catch (Exception e) {
@@ -600,6 +648,266 @@ public final class HouseBuilderCatalog {
 	public static int size() {
 		ensureLoaded();
 		return structures.size();
+	}
+
+	public static synchronized int customCount() {
+		ensureLoaded();
+		return customBlueprints.size();
+	}
+
+	public static synchronized List<StructureEntry> getCustomEntries() {
+		ensureLoaded();
+		List<StructureEntry> out = new ArrayList<>();
+		for (StructureEntry e : structures) {
+			if ("custom".equals(e.category)) {
+				out.add(e);
+			}
+		}
+		return out;
+	}
+
+	public static synchronized int getOrRegisterStateId(String rawSpec) {
+		ensureLoaded();
+		String spec = (rawSpec == null || rawSpec.isBlank() || "minecraft:air".equals(rawSpec)) ? "air" : rawSpec;
+		Integer existing = stateSpecToId.get(spec);
+		if (existing != null) {
+			return existing;
+		}
+		if (spec.startsWith("minecraft:")) {
+			Integer stripped = stateSpecToId.get(spec.substring("minecraft:".length()));
+			if (stripped != null) {
+				stateSpecToId.put(spec, stripped);
+				return stripped;
+			}
+		}
+
+		int newId = globalStateStrings.length;
+		if (newId >= 65534) {
+			return 0;
+		}
+		BlockState base = parseBlockState(spec);
+		Block block = base.getBlock();
+
+		globalStateStrings = Arrays.copyOf(globalStateStrings, newId + 1);
+		globalStateStrings[newId] = spec;
+
+		for (int r = 0; r < 4; r++) {
+			rotatedStates[r] = Arrays.copyOf(rotatedStates[r], newId + 1);
+		}
+		rotatedStates[0][newId] = base;
+		rotatedStates[1][newId] = base.rotate(BlockRotation.COUNTERCLOCKWISE_90);
+		rotatedStates[2][newId] = base.rotate(BlockRotation.CLOCKWISE_180);
+		rotatedStates[3][newId] = base.rotate(BlockRotation.CLOCKWISE_90);
+
+		stateDeferred = Arrays.copyOf(stateDeferred, newId + 1);
+		stateDeferred[newId] = classifyDeferred(base, block);
+
+		stateNeedsConnect = Arrays.copyOf(stateNeedsConnect, newId + 1);
+		stateNeedsConnect[newId] = (block instanceof StairsBlock)
+				|| (block instanceof FenceBlock)
+				|| (block instanceof PaneBlock)
+				|| (block instanceof WallBlock);
+
+		stateRequiredItem = Arrays.copyOf(stateRequiredItem, newId + 1);
+		Item req = resolveSurvivalItem(base, block);
+		stateRequiredItem[newId] = req;
+
+		stateItemMultiplier = Arrays.copyOf(stateItemMultiplier, newId + 1);
+		stateItemMultiplier[newId] = (byte) resolveSurvivalItemCount(base, block, req);
+
+		statePreviewColor = Arrays.copyOf(statePreviewColor, newId + 1);
+		statePreviewColor[newId] = classifyPreviewColor(spec, base, block);
+
+		stateSpecToId.put(spec, newId);
+		return newId;
+	}
+
+	public static String formatBlockStateSpec(BlockState state) {
+		if (state == null || state.isAir()) {
+			return "air";
+		}
+		Identifier blockId = Registries.BLOCK.getId(state.getBlock());
+		String base = "minecraft".equals(blockId.getNamespace()) ? blockId.getPath() : blockId.toString();
+		if (state.equals(state.getBlock().getDefaultState()) || state.getEntries().isEmpty()) {
+			return base;
+		}
+		List<Property<?>> props = new ArrayList<>(state.getProperties());
+		props.sort(Comparator.comparing(Property::getName));
+		StringBuilder sb = new StringBuilder(base).append('[');
+		boolean first = true;
+		for (Property<?> prop : props) {
+			if (!first) sb.append(',');
+			first = false;
+			sb.append(prop.getName()).append('=').append(formatPropertyValue(state, prop));
+		}
+		sb.append(']');
+		return sb.toString();
+	}
+
+	private static <T extends Comparable<T>> String formatPropertyValue(BlockState state, Property<T> prop) {
+		return prop.name(state.get(prop));
+	}
+
+	private static void loadLocalCustomBlueprintsInternal() {
+		Path dir = getCustomBlueprintsDir();
+		if (!Files.isDirectory(dir)) {
+			return;
+		}
+		try (Stream<Path> files = Files.list(dir)) {
+			files.filter(p -> p.getFileName().toString().endsWith(".json"))
+					.sorted()
+					.forEach(p -> {
+						try {
+							String raw = Files.readString(p, StandardCharsets.UTF_8);
+							CustomBlueprintData data = GSON.fromJson(raw, CustomBlueprintData.class);
+							if (isValidCustomData(data)) {
+								customBlueprints.put(data.id, data);
+							}
+						} catch (Exception e) {
+							HardcoreToolsMod.LOGGER.warn("Skipping invalid custom blueprint {}", p, e);
+						}
+					});
+		} catch (Exception e) {
+			HardcoreToolsMod.LOGGER.error("Failed listing custom blueprints dir", e);
+		}
+	}
+
+	private static boolean isValidCustomData(CustomBlueprintData d) {
+		return d != null && d.id != null && !d.id.isBlank()
+				&& d.sizeX >= 1 && d.sizeX <= 128
+				&& d.sizeY >= 1 && d.sizeY <= 128
+				&& d.sizeZ >= 1 && d.sizeZ <= 128
+				&& d.palette != null && !d.palette.isEmpty()
+				&& d.cuboids != null && (d.cuboids.length % 7 == 0);
+	}
+
+	private static StructureEntry buildEntryFromCustomData(int index, CustomBlueprintData d) {
+		int pLen = d.palette.size();
+		int[] localToGlobal = new int[pLen];
+		for (int i = 0; i < pLen; i++) {
+			localToGlobal[i] = getOrRegisterStateId(d.palette.get(i));
+		}
+		int cuboidCount = d.cuboids.length / 7;
+		short[] sids = new short[cuboidCount];
+		byte[] bounds = new byte[cuboidCount * 6];
+		for (int c = 0; c < cuboidCount; c++) {
+			int base = c * 7;
+			int localPid = d.cuboids[base];
+			int globalSid = (localPid >= 0 && localPid < pLen) ? localToGlobal[localPid] : 0;
+			sids[c] = (short) globalSid;
+			bounds[c * 6] = (byte) Math.max(0, Math.min(255, d.cuboids[base + 1]));
+			bounds[c * 6 + 1] = (byte) Math.max(0, Math.min(255, d.cuboids[base + 2]));
+			bounds[c * 6 + 2] = (byte) Math.max(0, Math.min(255, d.cuboids[base + 3]));
+			bounds[c * 6 + 3] = (byte) Math.max(0, Math.min(255, d.cuboids[base + 4]));
+			bounds[c * 6 + 4] = (byte) Math.max(0, Math.min(255, d.cuboids[base + 5]));
+			bounds[c * 6 + 5] = (byte) Math.max(0, Math.min(255, d.cuboids[base + 6]));
+		}
+		String cleanName = (d.name == null || d.name.isBlank()) ? d.id : d.name;
+		return new StructureEntry(
+				index,
+				d.id,
+				"custom",
+				"custom",
+				"Custom",
+				"Kustom",
+				cleanName,
+				cleanName,
+				d.sizeX, d.sizeY, d.sizeZ,
+				Math.max(-128, Math.min(127, d.markerX)),
+				Math.max(-128, Math.min(127, d.markerY)),
+				Math.max(-128, Math.min(127, d.markerZ)),
+				0,
+				Math.max(0, d.solidBlockCount),
+				sids,
+				bounds
+		);
+	}
+
+	private static void rebuildCombinedCatalogInternal() {
+		List<StructureEntry> combined = new ArrayList<>(builtInStructures.size() + customBlueprints.size());
+		Map<String, StructureEntry> map = new LinkedHashMap<>((builtInStructures.size() + customBlueprints.size()) * 2);
+		for (StructureEntry e : builtInStructures) {
+			combined.add(e);
+			map.put(e.id, e);
+		}
+		int idx = combined.size();
+		for (CustomBlueprintData d : customBlueprints.values()) {
+			StructureEntry ce = buildEntryFromCustomData(idx++, d);
+			combined.add(ce);
+			map.put(ce.id, ce);
+		}
+		structures = Collections.unmodifiableList(combined);
+		byId = Collections.unmodifiableMap(map);
+	}
+
+	public static synchronized StructureEntry saveCustomBlueprintToDisk(CustomBlueprintData data) {
+		ensureLoaded();
+		if (!isValidCustomData(data)) {
+			return null;
+		}
+		try {
+			Path dir = getCustomBlueprintsDir();
+			Files.createDirectories(dir);
+			Path file = dir.resolve(data.id + ".json");
+			Path tmp = dir.resolve(data.id + ".json.tmp");
+			Files.writeString(tmp, GSON.toJson(data), StandardCharsets.UTF_8);
+			Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+		} catch (Exception e) {
+			HardcoreToolsMod.LOGGER.error("Failed saving custom blueprint {}", data.id, e);
+		}
+		customBlueprints.put(data.id, data);
+		rebuildCombinedCatalogInternal();
+		return byId.get(data.id);
+	}
+
+	public static synchronized boolean deleteCustomBlueprintFromDisk(String id) {
+		ensureLoaded();
+		if (id == null || !customBlueprints.containsKey(id)) {
+			return false;
+		}
+		customBlueprints.remove(id);
+		try {
+			Path file = getCustomBlueprintsDir().resolve(id + ".json");
+			Files.deleteIfExists(file);
+		} catch (Exception e) {
+			HardcoreToolsMod.LOGGER.error("Failed deleting custom blueprint {}", id, e);
+		}
+		rebuildCombinedCatalogInternal();
+		return true;
+	}
+
+	public static synchronized String exportCustomBlueprintsJson() {
+		ensureLoaded();
+		JsonObject root = new JsonObject();
+		JsonArray arr = new JsonArray();
+		for (CustomBlueprintData d : customBlueprints.values()) {
+			arr.add(GSON.toJsonTree(d));
+		}
+		root.add("blueprints", arr);
+		return GSON.toJson(root);
+	}
+
+	public static synchronized void applySyncedCustomBlueprintsJson(String json) {
+		ensureLoaded();
+		if (json == null || json.isBlank()) return;
+		try {
+			JsonObject root = GSON.fromJson(json, JsonObject.class);
+			if (root == null || !root.has("blueprints") || !root.get("blueprints").isJsonArray()) {
+				return;
+			}
+			// Reload local disk blueprints first so client keeps its cross-world library, then overlay server ones
+			customBlueprints.clear();
+			loadLocalCustomBlueprintsInternal();
+			for (JsonElement el : root.getAsJsonArray("blueprints")) {
+				CustomBlueprintData d = GSON.fromJson(el, CustomBlueprintData.class);
+				if (isValidCustomData(d)) {
+					customBlueprints.put(d.id, d);
+				}
+			}
+			rebuildCombinedCatalogInternal();
+		} catch (Exception e) {
+			HardcoreToolsMod.LOGGER.error("Failed applying synced custom blueprints", e);
+		}
 	}
 
 	// ==================== COORDINATE & ROTATION MATH ====================

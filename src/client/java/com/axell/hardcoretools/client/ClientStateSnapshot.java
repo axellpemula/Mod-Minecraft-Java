@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.axell.hardcoretools.client.gui.BlueprintScannerScreen;
 import com.axell.hardcoretools.client.gui.BuilderWandScreen;
 import com.axell.hardcoretools.client.gui.CrimsonTheme;
 import com.axell.hardcoretools.client.gui.HardcoreDashboardScreen;
+import com.axell.hardcoretools.client.gui.VoidBackpackScreen;
 import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.state.HardcoreStateManager;
@@ -250,20 +252,45 @@ public class ClientStateSnapshot {
 		);
 	}
 
-	// House Builder Studio & 3D Preview State
+	// Void Backpack Client State (5 Pages x 54 Slots = 270 Slots)
+	public List<ItemStack> backpackItems = new ArrayList<>();
+	public int backpackUsed = 0;
+	public boolean backpackAutoOverflow = true;
+	public int backpackActivePage = 0; // 0..4
+	public int backpackCategoryFilter = 0; // 0=All, 1=Gear, 2=Ores, 3=Blocks, 4=Food/Misc
+
+	// House Builder Studio, Blueprint Scanner & 3D Preview State
 	public String builderStructureId = "house_1";
 	public boolean builderConsumeInventory = false;
+	public boolean builderAutoFoundation = true;
+	public boolean builderPullContainers = true;
 	public int builderSpeed = 3;
 	public boolean builderParticles = true;
 	public boolean builderClearAir = true;
 	public int builderRotation = 0;
 	public boolean builderHasWand = false;
+	public boolean builderHasScanner = false;
 	public boolean builderPreviewActive = false;
 	public String builderPreviewDim = "minecraft:overworld";
 	public int builderPreviewX = 0;
 	public int builderPreviewY = 64;
 	public int builderPreviewZ = 0;
 	public int builderPreviewRot = 0;
+	public boolean builderScanActive = false;
+	public String builderScanDim = "minecraft:overworld";
+	public boolean builderScanHasPos1 = false;
+	public int builderScanX1 = 0;
+	public int builderScanY1 = 64;
+	public int builderScanZ1 = 0;
+	public boolean builderScanHasPos2 = false;
+	public int builderScanX2 = 0;
+	public int builderScanY2 = 64;
+	public int builderScanZ2 = 0;
+	public boolean builderScanHasEntrance = false;
+	public int builderScanEx = 0;
+	public int builderScanEy = 64;
+	public int builderScanEz = 0;
+	public String builderScanFacing = "north";
 	public boolean builderBuildingActive = false;
 	public String builderBuildingStructureId = "";
 	public String builderBuildingDim = "minecraft:overworld";
@@ -277,13 +304,19 @@ public class ClientStateSnapshot {
 	public String builderLastUndoName = "";
 
 	// Persistent Builder UI state
-	public int builderCategoryIdx = 0; // 0=Single, 1=Mega, 2=Plot, 3=General, 4=Nature
+	public int builderCategoryIdx = 0; // 0=Single, 1=Mega, 2=Plot, 3=General, 4=Nature, 5=Custom
 	public String builderSubFilter = "all";
 	public boolean builderInspectMode = false;
 
 	public synchronized void resetOnDisconnect() {
 		this.serverModSynced = false;
+		this.backpackItems.clear();
+		this.backpackUsed = 0;
 		this.builderPreviewActive = false;
+		this.builderScanActive = false;
+		this.builderScanHasPos1 = false;
+		this.builderScanHasPos2 = false;
+		this.builderScanHasEntrance = false;
 		this.builderBuildingActive = false;
 		this.builderUndoCount = 0;
 		this.builderLastUndoName = "";
@@ -500,7 +533,9 @@ public class ClientStateSnapshot {
 				MinecraftClient mc = MinecraftClient.getInstance();
 				if (mc != null && mc.inGameHud != null
 						&& !(mc.currentScreen instanceof HardcoreDashboardScreen)
-						&& !(mc.currentScreen instanceof BuilderWandScreen)) {
+						&& !(mc.currentScreen instanceof BuilderWandScreen)
+						&& !(mc.currentScreen instanceof BlueprintScannerScreen)
+						&& !(mc.currentScreen instanceof VoidBackpackScreen)) {
 					mc.inGameHud.setOverlayMessage(
 							Text.literal(incomingToast).formatted(this.toastOk ? Formatting.GREEN : Formatting.RED),
 							false
@@ -663,7 +698,7 @@ public class ClientStateSnapshot {
 			this.bypassEnchantConflicts = bool(r, "bypassEnchantConflicts", bypassEnchantConflicts);
 			this.selectedEnchantSlot = numInt(r, "selectedEnchantSlot", selectedEnchantSlot);
 			this.targetSlotLabel = str(r, "targetSlotLabel", targetSlotLabel);
-			this.damagedCount = numInt(r, "damagedCount", 0);
+			this.damagedCount = numInt(r, "damagedCount", this.damagedCount);
 
 			if (r.has("gearSlots") && r.get("gearSlots").isJsonArray()) {
 				List<GearSlotItem> nextGear = new ArrayList<>();
@@ -896,6 +931,13 @@ public class ClientStateSnapshot {
 				applyBuilderObject(r.getAsJsonObject("builder"));
 			}
 
+			if (r.has("backpackUsed")) {
+				this.backpackUsed = Math.max(0, numInt(r, "backpackUsed", this.backpackUsed));
+			}
+			if (r.has("backpackAutoOverflow")) {
+				this.backpackAutoOverflow = bool(r, "backpackAutoOverflow", this.backpackAutoOverflow);
+			}
+
 			MinecraftClient mc = MinecraftClient.getInstance();
 			if (mc != null && mc.player != null) {
 				WheelClientController.syncLocalFallback(mc.player.getId(), wheelEquipped, adaptationMode, totalWheelSteps);
@@ -1061,15 +1103,69 @@ public class ClientStateSnapshot {
 		this.systemSyncTimestampMs = System.currentTimeMillis();
 	}
 
+	public synchronized void applyBackpackSync(List<ItemStack> items, boolean autoOverflow, String rawToast, boolean ok) {
+		this.serverModSynced = true;
+		this.backpackAutoOverflow = autoOverflow;
+		List<ItemStack> next = new ArrayList<>(270);
+		int used = 0;
+		if (items != null) {
+			for (ItemStack s : items) {
+				ItemStack clean = (s == null || s.isEmpty()) ? ItemStack.EMPTY : s.copy();
+				if (!clean.isEmpty()) used++;
+				next.add(clean);
+			}
+		}
+		while (next.size() < 270) {
+			next.add(ItemStack.EMPTY);
+		}
+		this.backpackItems = next;
+		this.backpackUsed = used;
+
+		String incomingToast = HardcoreToolsClient.resolveDynamicKeyTokens(rawToast == null ? "" : rawToast);
+		if (!incomingToast.isEmpty()) {
+			this.toastText = incomingToast;
+			this.toastOk = ok;
+			this.toastExpireMs = System.currentTimeMillis() + 3200L;
+			MinecraftClient mc = MinecraftClient.getInstance();
+			if (mc != null && mc.inGameHud != null
+					&& !(mc.currentScreen instanceof HardcoreDashboardScreen)
+					&& !(mc.currentScreen instanceof BuilderWandScreen)
+					&& !(mc.currentScreen instanceof BlueprintScannerScreen)
+					&& !(mc.currentScreen instanceof VoidBackpackScreen)) {
+				mc.inGameHud.setOverlayMessage(
+						Text.literal(incomingToast).formatted(ok ? Formatting.GREEN : Formatting.RED),
+						false
+				);
+			}
+		}
+	}
+
+	public int countMaterialInClientBackpack(Item target) {
+		if (target == null) return 0;
+		int count = 0;
+		List<ItemStack> local = this.backpackItems;
+		for (int i = 0; i < local.size(); i++) {
+			ItemStack s = local.get(i);
+			if (s != null && !s.isEmpty() && s.isOf(target)
+					&& !s.contains(net.minecraft.component.DataComponentTypes.CUSTOM_NAME)) {
+				count += s.getCount();
+			}
+		}
+		return count;
+	}
+
 	public void applyBuilderObject(JsonObject b) {
 		if (b == null) return;
 		this.builderStructureId = str(b, "structureId", this.builderStructureId);
 		this.builderConsumeInventory = bool(b, "consumeInventory", this.builderConsumeInventory);
+		this.builderAutoFoundation = bool(b, "autoFoundation", this.builderAutoFoundation);
+		this.builderPullContainers = bool(b, "pullContainers", this.builderPullContainers);
 		this.builderSpeed = Math.max(1, Math.min(6, numInt(b, "speed", this.builderSpeed)));
 		this.builderParticles = bool(b, "particles", this.builderParticles);
 		this.builderClearAir = bool(b, "clearAir", this.builderClearAir);
 		this.builderRotation = numInt(b, "rotation", this.builderRotation);
 		this.builderHasWand = bool(b, "hasWand", this.builderHasWand);
+		this.builderHasScanner = bool(b, "hasScanner", this.builderHasScanner);
 
 		this.builderPreviewActive = bool(b, "previewActive", false);
 		if (this.builderPreviewActive) {
@@ -1078,6 +1174,34 @@ public class ClientStateSnapshot {
 			this.builderPreviewY = numInt(b, "previewY", this.builderPreviewY);
 			this.builderPreviewZ = numInt(b, "previewZ", this.builderPreviewZ);
 			this.builderPreviewRot = numInt(b, "previewRot", this.builderRotation);
+		}
+
+		this.builderScanActive = bool(b, "scanActive", false);
+		if (this.builderScanActive) {
+			this.builderScanDim = str(b, "scanDim", this.builderScanDim);
+			this.builderScanHasPos1 = bool(b, "scanHasPos1", false);
+			if (this.builderScanHasPos1) {
+				this.builderScanX1 = numInt(b, "scanX1", this.builderScanX1);
+				this.builderScanY1 = numInt(b, "scanY1", this.builderScanY1);
+				this.builderScanZ1 = numInt(b, "scanZ1", this.builderScanZ1);
+			}
+			this.builderScanHasPos2 = bool(b, "scanHasPos2", false);
+			if (this.builderScanHasPos2) {
+				this.builderScanX2 = numInt(b, "scanX2", this.builderScanX2);
+				this.builderScanY2 = numInt(b, "scanY2", this.builderScanY2);
+				this.builderScanZ2 = numInt(b, "scanZ2", this.builderScanZ2);
+			}
+			this.builderScanHasEntrance = bool(b, "scanHasEntrance", false);
+			if (this.builderScanHasEntrance) {
+				this.builderScanEx = numInt(b, "scanEx", this.builderScanEx);
+				this.builderScanEy = numInt(b, "scanEy", this.builderScanEy);
+				this.builderScanEz = numInt(b, "scanEz", this.builderScanEz);
+			}
+			this.builderScanFacing = str(b, "scanFacing", "north");
+		} else {
+			this.builderScanHasPos1 = false;
+			this.builderScanHasPos2 = false;
+			this.builderScanHasEntrance = false;
 		}
 
 		this.builderBuildingActive = bool(b, "buildingActive", false);

@@ -83,6 +83,26 @@ public final class ReturnByDeathFeature {
 
 	private static boolean restoringWorld = false;
 
+	private record CachedRbdObserver(
+			RegistryKey<World> dimension,
+			double x,
+			double y,
+			double z,
+			double radiusSq
+	) {
+	}
+
+	/**
+	 * Lock-free per-tick snapshot of active Return-by-Death observers.
+	 * Eliminates synchronized getProfile() + world.getPlayers() iteration on EVERY
+	 * World#setBlockState call across the entire server.
+	 */
+	private static volatile List<CachedRbdObserver> cachedObservers = List.of();
+
+	public static boolean hasAnyActiveObserver() {
+		return !restoringWorld && !cachedObservers.isEmpty();
+	}
+
 	public record TrajectorySample(
 			long tick,
 			RegistryKey<World> dimension,
@@ -248,17 +268,24 @@ public final class ReturnByDeathFeature {
 	}
 
 	public static void abortAllActiveSessions(MinecraftServer server) {
-		if (server == null || ACTIVE_REWINDS.isEmpty()) return;
-		for (ActiveRewindSession session : new ArrayList<>(ACTIVE_REWINDS.values())) {
-			discardGhostDrops(server, session);
-			ServerPlayerEntity player = server.getPlayerManager().getPlayer(session.playerUuid);
-			if (player != null && !session.restoredFinalState) {
-				session.restoredFinalState = true;
-				player.setPose(EntityPose.STANDING);
-				restorePlayerFullCheckpoint(server, player, session.targetCheckpoint);
+		if (server != null && !ACTIVE_REWINDS.isEmpty()) {
+			for (ActiveRewindSession session : new ArrayList<>(ACTIVE_REWINDS.values())) {
+				discardGhostDrops(server, session);
+				ServerPlayerEntity player = server.getPlayerManager().getPlayer(session.playerUuid);
+				if (player != null && !session.restoredFinalState) {
+					session.restoredFinalState = true;
+					player.setPose(EntityPose.STANDING);
+					restorePlayerFullCheckpoint(server, player, session.targetCheckpoint);
+				}
 			}
+			ACTIVE_REWINDS.clear();
 		}
-		ACTIVE_REWINDS.clear();
+		cachedObservers = List.of();
+		BLOCK_JOURNAL.clear();
+		ENTITY_DEATHS.clear();
+		ENTITY_TRACKS.clear();
+		LAST_KNOWN_ENTITY_HP.clear();
+		PLAYER_HISTORIES.clear();
 	}
 
 	public static boolean isRestoringWorld() {
@@ -287,6 +314,43 @@ public final class ReturnByDeathFeature {
 		PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUuid(), k -> new PlayerHistory());
 		recordTrajectorySample(player, hist, tick);
 		recordStateCheckpoint(player, hist, tick);
+		refreshObserverSnapshot(server);
+	}
+
+	public static void refreshObserverSnapshot(MinecraftServer server) {
+		if (server == null) {
+			cachedObservers = List.of();
+			return;
+		}
+		List<CachedRbdObserver> built = null;
+		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+			PlayerProfile profile = HardcoreStateManager.getProfile(player);
+			if (!profile.returnByDeath) continue;
+
+			ActiveRewindSession session = ACTIVE_REWINDS.get(player.getUuid());
+			if (session != null) {
+				if (built == null) built = new ArrayList<>(4);
+				built.add(new CachedRbdObserver(
+						session.deathDimension,
+						session.deathX,
+						session.deathY,
+						session.deathZ,
+						REWIND_TRACK_RADIUS_SQ
+				));
+				continue;
+			}
+
+			if (!player.isAlive() || player.isSpectator()) continue;
+			if (built == null) built = new ArrayList<>(4);
+			built.add(new CachedRbdObserver(
+					player.getEntityWorld().getRegistryKey(),
+					player.getX(),
+					player.getY(),
+					player.getZ(),
+					BLOCK_TRACK_RADIUS_SQ
+			));
+		}
+		cachedObservers = built == null ? List.of() : built;
 	}
 
 	public static void recordBlockChange(ServerWorld world, BlockPos pos, BlockState newState) {
@@ -568,6 +632,7 @@ public final class ReturnByDeathFeature {
 				chosenCheckpoint.overworldTimeOfDay
 		);
 		ACTIVE_REWINDS.put(player.getUuid(), session);
+		refreshObserverSnapshot(server);
 
 		String deathMsg;
 		try {
@@ -776,9 +841,33 @@ public final class ReturnByDeathFeature {
 		}
 
 		List<ServerPlayerEntity> activeObservers = new ArrayList<>();
+		List<CachedRbdObserver> builtSnapshot = null;
 		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-			if (!player.isAlive() || player.isSpectator()) continue;
 			PlayerProfile profile = HardcoreStateManager.getProfile(player);
+			if (profile.returnByDeath) {
+				ActiveRewindSession rew = ACTIVE_REWINDS.get(player.getUuid());
+				if (rew != null) {
+					if (builtSnapshot == null) builtSnapshot = new ArrayList<>(4);
+					builtSnapshot.add(new CachedRbdObserver(
+							rew.deathDimension,
+							rew.deathX,
+							rew.deathY,
+							rew.deathZ,
+							REWIND_TRACK_RADIUS_SQ
+					));
+				} else if (player.isAlive() && !player.isSpectator()) {
+					if (builtSnapshot == null) builtSnapshot = new ArrayList<>(4);
+					builtSnapshot.add(new CachedRbdObserver(
+							player.getEntityWorld().getRegistryKey(),
+							player.getX(),
+							player.getY(),
+							player.getZ(),
+							BLOCK_TRACK_RADIUS_SQ
+					));
+				}
+			}
+
+			if (!player.isAlive() || player.isSpectator()) continue;
 			PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUuid(), k -> new PlayerHistory());
 
 			if (tick < hist.graceUntilTick) {
@@ -806,6 +895,7 @@ public final class ReturnByDeathFeature {
 				hist.checkpoints.pollFirst();
 			}
 		}
+		cachedObservers = builtSnapshot == null ? List.of() : builtSnapshot;
 
 		if (!activeObservers.isEmpty() && tick % 6L == 0L) {
 			recordNearbyEntities(activeObservers, tick);
@@ -853,7 +943,9 @@ public final class ReturnByDeathFeature {
 								1, 0.25D, 0.08D, 0.25D, 0.008D);
 					}
 				}
-				freezeNearbyHostiles(player, 36.0D);
+				if (elapsed % 2L == 0L) {
+					freezeNearbyHostiles(player, 36.0D);
+				}
 			} else if (elapsed < ACT1_TICKS + ACT2_TICKS) {
 				player.setHealth(Math.max(1.0F, player.getHealth()));
 				tickScatteredDropsReverseSuction(server, player, session, elapsed);
@@ -866,7 +958,9 @@ public final class ReturnByDeathFeature {
 					}
 					player.setVelocity(0.0D, 0.0D, 0.0D);
 					player.knockedBack = true;
-					freezeNearbyHostiles(player, 36.0D);
+					if (elapsed % 2L == 0L) {
+						freezeNearbyHostiles(player, 36.0D);
+					}
 					continue;
 				}
 
@@ -898,7 +992,9 @@ public final class ReturnByDeathFeature {
 						}
 					}
 				}
-				freezeNearbyHostiles(player, 38.0D);
+				if (elapsed % 2L == 0L) {
+					freezeNearbyHostiles(player, 38.0D);
+				}
 			} else {
 				if (!session.restoredFinalState) {
 					session.restoredFinalState = true;
@@ -926,10 +1022,13 @@ public final class ReturnByDeathFeature {
 					captureImmediateBaseline(player);
 				}
 
-				freezeNearbyHostiles(player, 24.0D);
+				if (elapsed % 2L == 0L) {
+					freezeNearbyHostiles(player, 24.0D);
+				}
 
 				if (elapsed >= TOTAL_SEQUENCE_TICKS) {
 					it.remove();
+					refreshObserverSnapshot(server);
 					HardcoreNetworking.sendSyncState(
 							player,
 							"⏪ Returned by Death (-" + session.rewoundSeconds + "s)",
@@ -1303,25 +1402,21 @@ public final class ReturnByDeathFeature {
 	}
 
 	private static boolean hasActiveRbdObserverNear(ServerWorld world, BlockPos pos) {
-		for (ServerPlayerEntity player : world.getPlayers()) {
-			PlayerProfile profile = HardcoreStateManager.getProfile(player);
-			if (!profile.returnByDeath) continue;
-
-			ActiveRewindSession session = ACTIVE_REWINDS.get(player.getUuid());
-			if (session != null) {
-				if (session.deathDimension.equals(world.getRegistryKey())) {
-					double dx = session.deathX - (pos.getX() + 0.5D);
-					double dy = session.deathY - (pos.getY() + 0.5D);
-					double dz = session.deathZ - (pos.getZ() + 0.5D);
-					if (dx * dx + dy * dy + dz * dz <= REWIND_TRACK_RADIUS_SQ) {
-						return true;
-					}
-				}
-				continue;
-			}
-
-			if (!player.isAlive()) continue;
-			if (player.squaredDistanceTo(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) <= BLOCK_TRACK_RADIUS_SQ) {
+		List<CachedRbdObserver> obs = cachedObservers;
+		if (obs.isEmpty()) {
+			return false;
+		}
+		RegistryKey<World> dim = world.getRegistryKey();
+		double px = pos.getX() + 0.5D;
+		double py = pos.getY() + 0.5D;
+		double pz = pos.getZ() + 0.5D;
+		for (int i = 0, n = obs.size(); i < n; i++) {
+			CachedRbdObserver o = obs.get(i);
+			if (!o.dimension().equals(dim)) continue;
+			double dx = o.x() - px;
+			double dy = o.y() - py;
+			double dz = o.z() - pz;
+			if (dx * dx + dy * dy + dz * dz <= o.radiusSq()) {
 				return true;
 			}
 		}

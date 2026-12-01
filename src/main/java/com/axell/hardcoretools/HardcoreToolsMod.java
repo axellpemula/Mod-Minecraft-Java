@@ -12,6 +12,7 @@ import com.axell.hardcoretools.feature.SneakGrowHandler;
 import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.TimeStopFeature;
 import com.axell.hardcoretools.feature.VeinMinerHandler;
+import com.axell.hardcoretools.feature.VoidBackpackFeature;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
 import com.axell.hardcoretools.item.HardcoreItems;
 import com.axell.hardcoretools.network.HardcoreNetworking;
@@ -22,6 +23,7 @@ import com.axell.hardcoretools.worldgen.HardcoreWorldGen;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -44,6 +46,7 @@ public class HardcoreToolsMod implements ModInitializer {
 		AdaptationFeature.register();
 		SystemQuestFeature.register();
 		HouseBuilderFeature.register();
+		VoidBackpackFeature.register();
 		VeinMinerHandler.register();
 		SneakGrowHandler.register();
 		WeaponDamageFeature.register();
@@ -62,6 +65,8 @@ public class HardcoreToolsMod implements ModInitializer {
 					player.sendMessage(Text.translatable("hc.java.hint.join", "H"), false);
 				}
 				SystemQuestFeature.onPlayerJoin(server, player);
+				HardcoreNetworking.sendCustomBlueprintsSync(player);
+				HardcoreNetworking.sendVoidBackpackSync(player, false, "", true);
 				HardcoreNetworking.sendSyncState(player, "", true);
 				TimeStopFeature.syncPlayerOnJoin(server, player);
 				AdaptationFeature.syncOnPlayerJoin(server, player);
@@ -77,15 +82,24 @@ public class HardcoreToolsMod implements ModInitializer {
 			HouseBuilderFeature.onPlayerDisconnect(player.getUuid());
 		});
 
+		// Flush debounced state writes roughly every 5 seconds (20 ticks * 5).
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (server.getTicks() % 100 == 0) {
+				HardcoreStateManager.flushPendingSave(server);
+			}
+		});
+
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			TimeStopFeature.onServerStopping(server);
 			ReturnByDeathFeature.abortAllActiveSessions(server);
+			VoidBackpackFeature.onServerStopping(server);
+			HardcoreStateManager.flushPendingSave(server);
 			HardcoreStateManager.save(server);
 			HardcoreStateManager.clearCache();
 			ReturnByDeathFeature.clearAll();
 			HouseBuilderFeature.clearAll();
 		});
 
-		LOGGER.info("Void Sovereign v1.7.5 initialized for Minecraft 1.21.11");
+		LOGGER.info("Void Sovereign v2.0.0 initialized for Minecraft 1.21.11");
 	}
 }

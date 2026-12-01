@@ -378,7 +378,18 @@
   "subtitles.hardcore_tools.wheel_heal": "Roda menyerap energi",
   "subtitles.hardcore_tools.wheel_purify": "Roda memurnikan efek buruk",
   "hc.java.tab.system": "System Quest",
+  "hc.java.tab.builder": "House Builder",
+  "hc.java.tab.backpack": "Void Backpack",
+  "item.hardcore_tools.builder_wand": "Builder Wand",
+  "item.hardcore_tools.builder_wand.desc1": "✦ Tongkat Bangunan 3D",
+  "item.hardcore_tools.builder_wand.desc2": "Klik Kanan Blok: Pasang Pratinjau",
+  "item.hardcore_tools.builder_wand.desc3": "Klik Udara: Buka Builder",
+  "item.hardcore_tools.blueprint_scanner": "Blueprint Scanner",
+  "item.hardcore_tools.blueprint_scanner.desc1": "✦ Pemindai Bangunan 3D",
+  "item.hardcore_tools.blueprint_scanner.desc2": "Klik Kiri: Pos 1 · Klik Kanan: Pos 2",
+  "item.hardcore_tools.blueprint_scanner.desc3": "Jongkok+Kanan: Pintu · Udara: Menu",
   "key.hardcore_tools.system_quest": "Buka Jendela Hologram System Quest",
   "key.hardcore_tools.shadow_arise": "Shadow Extraction « ARISE » / Pasukan Bayangan",
-  "key.hardcore_tools.hunter_skill": "Aktifkan Hunter Rune Skill"
+  "key.hardcore_tools.hunter_skill": "Aktifkan Hunter Rune Skill",
+  "key.hardcore_tools.void_backpack": "Void Backpack"
 }

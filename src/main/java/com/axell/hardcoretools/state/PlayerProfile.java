@@ -6,6 +6,14 @@ import java.util.List;
 import com.axell.hardcoretools.feature.ItemUpgraderFeature;
 
 public class PlayerProfile {
+	/**
+	 * Optimization: sanitize() walks every list (adaptations, waypoints, shadow army, ...)
+	 * and was previously executed on EVERY getProfile() call — including per-damage-event
+	 * mixin hot-paths. It now runs only once per profile until a mutation re-arms it.
+	 * Gson ignores transient fields, so this never touches the save format.
+	 */
+	public transient boolean needsSanitize = true;
+
 	// Protection & Vision
 	public boolean immortal = false;
 	public boolean fullbright = false;
@@ -197,15 +205,24 @@ public class PlayerProfile {
 	public WaypointEntry lastTeleportOrigin = null;
 	public List<WaypointEntry> waypoints = new ArrayList<>();
 
-	// House Builder (Builder Wand & Blueprint Settings)
+	// Void Backpack (5 Pages x 54 Slots = 270 Dimensional Slots)
+	public boolean backpackAutoOverflow = true;
+
+	// House Builder (Builder Wand, Blueprint Scanner & v2 Settings)
 	public String builderStructureId = "house_1";
 	public boolean builderConsumeInventory = false; // false = Free/Infinite, true = Consume from Player Inventory
+	public boolean builderAutoFoundation = true;    // Automatic downward support pillars on sloped terrain
+	public boolean builderPullContainers = true;    // Pull missing blocks from Void Backpack & nearby Chests/Barrels
 	public int builderSpeed = 3; // 1=x1, 2=x2, 3=x3, 5=x5, 6=Instant
 	public boolean builderParticles = true;
 	public boolean builderClearAir = true;
 	public int builderRotation = 0; // 0, 90, 180, 270
 
 	public void sanitize() {
+		if (!needsSanitize) {
+			return;
+		}
+		needsSanitize = false;
 		if (uiTheme < 0 || uiTheme > 4) uiTheme = 0;
 		if (adaptationMode < 0 || adaptationMode > 2) adaptationMode = 1;
 		if (adaptationMaxSlots < 4) adaptationMaxSlots = 4;

@@ -45,6 +45,7 @@ public abstract class CampfireBlockEntityMixin {
 		for (int i = 0; i < len; i++) {
 			if (!items.get(i).isEmpty() && self.cookingTimes[i] < self.cookingTotalTimes[i]) {
 				self.cookingTimes[i] = self.cookingTotalTimes[i];
+				break;
 			}
 		}
 	}

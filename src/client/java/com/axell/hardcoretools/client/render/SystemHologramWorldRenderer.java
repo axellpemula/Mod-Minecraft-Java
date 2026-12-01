@@ -58,6 +58,17 @@ public final class SystemHologramWorldRenderer {
 			Identifier.of(HardcoreToolsMod.MOD_ID, "textures/gui/icons/system_quest.png");
 
 	private static final int FULLBRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
+	private static final int MANA_RING_SEGS = 16;
+	private static final float[] MANA_RING_COS = new float[MANA_RING_SEGS + 1];
+	private static final float[] MANA_RING_SIN = new float[MANA_RING_SEGS + 1];
+
+	static {
+		for (int i = 0; i <= MANA_RING_SEGS; i++) {
+			double a = (Math.PI * 2.0D * i) / MANA_RING_SEGS;
+			MANA_RING_COS[i] = (float) Math.cos(a);
+			MANA_RING_SIN[i] = (float) Math.sin(a);
+		}
+	}
 
 	// Virtual hologram dimensions & closer, larger world-space projection
 	private static final int WIN_W_MAIN = 380;
@@ -213,6 +224,20 @@ public final class SystemHologramWorldRenderer {
 			return;
 		}
 
+		float winOpenFactor = SystemQuestClientController.getWindowOpenFactor();
+		SystemQuestClientController.BannerRenderSnapshot banner = SystemQuestClientController.getActiveBannerSnapshot();
+		boolean showPin = winOpenFactor <= 0.01F && snap.systemAwakened && snap.systemEnabled && snap.systemPinHud && client.currentScreen == null;
+		boolean hasSoulsOrShadows = snap.systemAwakened && snap.systemEnabled
+				&& (!snap.ariseSouls.isEmpty() || (snap.shadowsSummoned && !snap.activeShadowEntityIds.isEmpty()));
+
+		if (winOpenFactor <= 0.005F && banner == null && !showPin && !hasSoulsOrShadows) {
+			if (!ACTIVE_HIT_ZONES.isEmpty()) {
+				ACTIVE_HIT_ZONES.clear();
+			}
+			cursorHitsPanel = false;
+			return;
+		}
+
 		long nowNs = System.nanoTime();
 		float dt = lastFrameNs == 0L ? 0.016F : MathHelper.clamp((nowNs - lastFrameNs) / 1_000_000_000.0F, 0.001F, 0.08F);
 		lastFrameNs = nowNs;
@@ -235,8 +260,6 @@ public final class SystemHologramWorldRenderer {
 			smoothBannerPitch = MathHelper.lerp(pitchLerp, smoothBannerPitch, playerPitch);
 		}
 
-		float winOpenFactor = SystemQuestClientController.getWindowOpenFactor();
-
 		// 1. 3D Interactive [J] Floating System Hologram Window
 		if (winOpenFactor > 0.005F) {
 			render3DInteractiveWindow(client, matrices, queue, camPos, eyePos, playerYaw, dt, nowSec, winOpenFactor);
@@ -246,7 +269,6 @@ public final class SystemHologramWorldRenderer {
 		}
 
 		// 2. 3D Floating Notification Popup Banner (above-center in front of character)
-		SystemQuestClientController.BannerRenderSnapshot banner = SystemQuestClientController.getActiveBannerSnapshot();
 		if (banner != null) {
 			double extraLift = winOpenFactor > 0.1F ? 0.30D : 0.16D;
 			double distMult = winOpenFactor > 0.1F ? 0.88D : 1.0D;
@@ -254,12 +276,12 @@ public final class SystemHologramWorldRenderer {
 		}
 
 		// 3. Optional 3D Mini Pinned Quest Hologram Tag (upper-right periphery when [J] is closed)
-		if (winOpenFactor <= 0.01F && snap.systemAwakened && snap.systemEnabled && snap.systemPinHud && client.currentScreen == null) {
+		if (showPin) {
 			render3DPinnedBadge(client, matrices, queue, camPos, eyePos, smoothBannerYaw, smoothBannerPitch, nowSec, snap);
 		}
 
 		// 4. World-Space 3D ARISE Floating Soul Prompts & Abyssal Shadow Soldier Auras
-		if (snap.systemAwakened && snap.systemEnabled) {
+		if (hasSoulsOrShadows) {
 			render3DAriseSouls(client, matrices, queue, camPos, nowSec, snap);
 			renderShadowArmyAuras(client, matrices, queue, camPos, nowSec, snap);
 		}
@@ -282,8 +304,10 @@ public final class SystemHologramWorldRenderer {
 		for (ClientStateSnapshot.AriseSoulItem soul : snap.ariseSouls) {
 			int liveSecs = soul.secsLeft - (int) elapsedSec;
 			if (liveSecs <= 0) continue;
-			Vec3d soulBase = new Vec3d(soul.x, soul.y, soul.z);
-			double distSq = playerPos.squaredDistanceTo(soulBase);
+			double sdx = playerPos.x - soul.x;
+			double sdy = playerPos.y - soul.y;
+			double sdz = playerPos.z - soul.z;
+			double distSq = sdx * sdx + sdy * sdy + sdz * sdz;
 			if (distSq > 32.0D * 32.0D) continue;
 
 			boolean inRange = distSq <= 10.5D * 10.5D;
@@ -295,10 +319,14 @@ public final class SystemHologramWorldRenderer {
 
 			// Floating 3D Hologram Prompt above the fallen soul
 			double bobY = Math.sin(nowSec * 3.1D + soul.x) * 0.055D;
-			Vec3d cardCenter = new Vec3d(soul.x, soul.y + 1.20D + bobY, soul.z);
-			Vec3d toCam = camPos.subtract(cardCenter);
-			float faceYaw = (float) Math.toDegrees(Math.atan2(-toCam.x, toCam.z));
-			float facePitch = MathHelper.clamp((float) Math.toDegrees(Math.atan2(toCam.y, Math.hypot(toCam.x, toCam.z))) * 0.35F, -18.0F, 18.0F);
+			double cardX = soul.x;
+			double cardY = soul.y + 1.20D + bobY;
+			double cardZ = soul.z;
+			double toCamX = camPos.x - cardX;
+			double toCamY = camPos.y - cardY;
+			double toCamZ = camPos.z - cardZ;
+			float faceYaw = (float) Math.toDegrees(Math.atan2(-toCamX, toCamZ));
+			float facePitch = MathHelper.clamp((float) Math.toDegrees(Math.atan2(toCamY, Math.hypot(toCamX, toCamZ))) * 0.35F, -18.0F, 18.0F);
 
 			String line1 = inRange ? "SHADOW EXTRACTION" : "SHADOW SOUL";
 			String line2 = "ARISE [" + ariseKey + "] · " + soul.name + " (" + soul.grade + ")";
@@ -315,7 +343,7 @@ public final class SystemHologramWorldRenderer {
 			c.drawCenteredTrimmed(line3, boxW * 0.5F, 28.0F, boxW - 14.0F, SystemQuestClientController.HOLO_CYAN_ICE);
 
 			matrices.push();
-			matrices.translate(cardCenter.x - camPos.x, cardCenter.y - camPos.y, cardCenter.z - camPos.z);
+			matrices.translate(cardX - camPos.x, cardY - camPos.y, cardZ - camPos.z);
 			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0F - faceYaw));
 			matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-facePitch));
 			matrices.scale(scale, -scale, scale);
@@ -370,19 +398,20 @@ public final class SystemHologramWorldRenderer {
 		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(spinDeg));
 
 		queue.getBatchingQueue(3).submitCustom(matrices, glowLayer, (entry, vc) -> {
-			int segs = 16;
 			float innerR = radius * 0.82F;
-			for (int i = 0; i < segs; i++) {
-				double a0 = (Math.PI * 2.0D * i) / segs;
-				double a1 = (Math.PI * 2.0D * (i + 1)) / segs;
-				float x0In = (float) Math.cos(a0) * innerR;
-				float z0In = (float) Math.sin(a0) * innerR;
-				float x0Out = (float) Math.cos(a0) * radius;
-				float z0Out = (float) Math.sin(a0) * radius;
-				float x1Out = (float) Math.cos(a1) * radius;
-				float z1Out = (float) Math.sin(a1) * radius;
-				float x1In = (float) Math.cos(a1) * innerR;
-				float z1In = (float) Math.sin(a1) * innerR;
+			for (int i = 0; i < MANA_RING_SEGS; i++) {
+				float c0 = MANA_RING_COS[i];
+				float s0 = MANA_RING_SIN[i];
+				float c1 = MANA_RING_COS[i + 1];
+				float s1 = MANA_RING_SIN[i + 1];
+				float x0In = c0 * innerR;
+				float z0In = s0 * innerR;
+				float x0Out = c0 * radius;
+				float z0Out = s0 * radius;
+				float x1Out = c1 * radius;
+				float z1Out = s1 * radius;
+				float x1In = c1 * innerR;
+				float z1In = s1 * innerR;
 
 				int col = (i % 2 == 0) ? ringCol : innerCol;
 				vc.vertex(entry, x0In, 0.0F, z0In).color(col).texture(0.0F, 0.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
@@ -1868,10 +1897,10 @@ public final class SystemHologramWorldRenderer {
 				float zSign
 		) {
 			if (quads.isEmpty()) return;
-			List<QuadCmd> copy = new ArrayList<>(quads);
+			// HoloCanvas3D owns its quad lists and is discarded right after flush(), so no defensive copy is needed.
 			batchQueue.submitCustom(matrices, layer, (entry, vc) -> {
-				for (QuadCmd q : copy) {
-					emitQuad(entry, vc, q, zSign >= 0.0F);
+				for (int i = 0, n = quads.size(); i < n; i++) {
+					emitQuad(entry, vc, quads.get(i), zSign >= 0.0F);
 				}
 			});
 		}

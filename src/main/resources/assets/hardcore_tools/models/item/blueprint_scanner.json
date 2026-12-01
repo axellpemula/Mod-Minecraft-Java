@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "hardcore_tools:item/blueprint_scanner"
+  }
+}
