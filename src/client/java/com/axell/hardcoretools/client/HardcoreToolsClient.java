@@ -3,11 +3,14 @@ package com.axell.hardcoretools.client;
 import org.lwjgl.glfw.GLFW;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
+import com.axell.hardcoretools.builder.HouseBuilderCatalog;
+import com.axell.hardcoretools.client.gui.BlueprintScannerScreen;
 import com.axell.hardcoretools.client.gui.BuilderWandScreen;
 import com.axell.hardcoretools.client.gui.GuiVectorRenderer;
 import com.axell.hardcoretools.client.gui.HardcoreDashboardScreen;
 import com.axell.hardcoretools.client.gui.RadialWheelScreen;
 import com.axell.hardcoretools.client.gui.SystemQuestScreen;
+import com.axell.hardcoretools.client.gui.VoidBackpackScreen;
 import com.axell.hardcoretools.client.mixin.ClientWorldPropertiesAccessor;
 import com.axell.hardcoretools.client.render.BuilderPreviewWorldRenderer;
 import com.axell.hardcoretools.client.render.WheelOfAdaptationFeatureRenderer;
@@ -43,6 +46,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 	public static KeyBinding systemQuestKey;
 	public static KeyBinding shadowAriseKey;
 	public static KeyBinding hunterSkillKey;
+	public static KeyBinding voidBackpackKey;
 
 	public static KeyBinding getRadialWheelKey() {
 		return radialWheelKey;
@@ -80,6 +84,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 		String kSys = "[" + getKeyLabel(systemQuestKey, "J") + "]";
 		String kArise = "[" + getKeyLabel(shadowAriseKey, "Z") + "]";
 		String kSkill = "[" + getKeyLabel(hunterSkillKey, "X") + "]";
+		String kBp = "[" + getKeyLabel(voidBackpackKey, "B") + "]";
 		String kInv = "[" + getInventoryKeyLabel() + "]";
 		String kPersp = "[" + getPerspectiveKeyLabel() + "]";
 
@@ -91,6 +96,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				.replace("{KEY_SYSTEM}", kSys)
 				.replace("{KEY_ARISE}", kArise)
 				.replace("{KEY_SKILL}", kSkill)
+				.replace("{KEY_BACKPACK}", kBp)
 				.replace("{KEY_INV}", kInv)
 				.replace("{KEY_PERSP}", kPersp);
 	}
@@ -148,6 +154,13 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				KEY_CATEGORY
 		));
 
+		voidBackpackKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+				"key.hardcore_tools.void_backpack",
+				InputUtil.Type.KEYSYM,
+				GLFW.GLFW_KEY_B,
+				KEY_CATEGORY
+		));
+
 		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.SyncStateS2CPayload.ID, (payload, context) -> {
 			context.client().execute(() -> {
 				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
@@ -176,6 +189,41 @@ public class HardcoreToolsClient implements ClientModInitializer {
 					context.client().getSoundManager().play(
 							PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.18F));
 					context.client().setScreen(new BuilderWandScreen());
+				}
+			});
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.OpenScannerScreenS2CPayload.ID, (payload, context) -> {
+			context.client().execute(() -> {
+				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
+				applyClientWorldHardcore(context.client());
+				if (!ReturnByDeathClientController.isActive()
+						&& !(context.client().currentScreen instanceof BlueprintScannerScreen)) {
+					context.client().getSoundManager().play(
+							PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.26F));
+					context.client().setScreen(new BlueprintScannerScreen());
+				}
+			});
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.CustomBlueprintsSyncS2CPayload.ID, (payload, context) -> {
+			context.client().execute(() -> HouseBuilderCatalog.applySyncedCustomBlueprintsJson(payload.json()));
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(HardcoreNetworking.VoidBackpackSyncS2CPayload.ID, (payload, context) -> {
+			context.client().execute(() -> {
+				ClientStateSnapshot.INSTANCE.applyBackpackSync(
+						payload.items(),
+						payload.autoOverflow(),
+						payload.toast(),
+						payload.toastOk()
+				);
+				if (payload.openScreen()
+						&& !ReturnByDeathClientController.isActive()
+						&& !(context.client().currentScreen instanceof VoidBackpackScreen)) {
+					context.client().getSoundManager().play(
+							PositionedSoundInstance.ui(SoundEvents.ITEM_BUNDLE_DROP_CONTENTS, 1.08F));
+					context.client().setScreen(new VoidBackpackScreen());
 				}
 			});
 		});
@@ -336,6 +384,18 @@ public class HardcoreToolsClient implements ClientModInitializer {
 				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
 				if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
 					ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("system_cast_skill", "{}"));
+				}
+			}
+
+			while (voidBackpackKey.wasPressed()) {
+				if (client.player == null) continue;
+				if (client.currentScreen instanceof VoidBackpackScreen) {
+					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
+					client.setScreen(null);
+				} else if (client.currentScreen == null || client.currentScreen instanceof HardcoreDashboardScreen) {
+					if (ClientPlayNetworking.canSend(HardcoreNetworking.ActionC2SPayload.ID)) {
+						ClientPlayNetworking.send(new HardcoreNetworking.ActionC2SPayload("backpack_open", "{}"));
+					}
 				}
 			}
 		});

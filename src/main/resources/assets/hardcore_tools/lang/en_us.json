@@ -385,5 +385,11 @@
   "item.hardcore_tools.builder_wand.desc3": "Right-Click Air or Sneak-Click: Open Builder Studio",
   "key.hardcore_tools.system_quest": "Open Hologram System Window",
   "key.hardcore_tools.shadow_arise": "Shadow Extraction « ARISE » / Army",
-  "key.hardcore_tools.hunter_skill": "Cast Active Hunter Rune Skill"
+  "key.hardcore_tools.hunter_skill": "Cast Active Hunter Rune Skill",
+  "key.hardcore_tools.void_backpack": "Open Void Backpack",
+  "hc.java.tab.backpack": "Void Backpack",
+  "item.hardcore_tools.blueprint_scanner": "Blueprint Scanner",
+  "item.hardcore_tools.blueprint_scanner.desc1": "✦ 3D Architectural Blueprint Scanner",
+  "item.hardcore_tools.blueprint_scanner.desc2": "Left-Click Block: Pos 1 · Right-Click Block: Pos 2",
+  "item.hardcore_tools.blueprint_scanner.desc3": "Sneak + Right-Click Block: Set Entrance · Right-Click Air: Save UI"
 }

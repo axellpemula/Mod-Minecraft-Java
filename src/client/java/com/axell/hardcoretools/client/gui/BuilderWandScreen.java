@@ -40,15 +40,16 @@ public class BuilderWandScreen extends Screen {
 	private static final Identifier BUILDER_ICON =
 			Identifier.of(HardcoreToolsMod.MOD_ID, "textures/gui/icons/builder.png");
 
-	private static final String[] CATEGORY_IDS = { "single", "mega", "plot", "general", "nature" };
-	private static final String[] CATEGORY_LABELS_EN = { "Houses", "Mega", "Plots", "Decor", "Nature" };
-	private static final String[] CATEGORY_LABELS_ID = { "Rumah", "Mega", "Plot", "Dekor", "Alam" };
+	private static final String[] CATEGORY_IDS = { "single", "mega", "plot", "general", "nature", "custom" };
+	private static final String[] CATEGORY_LABELS_EN = { "Houses", "Mega", "Plots", "Decor", "Nature", "Custom" };
+	private static final String[] CATEGORY_LABELS_ID = { "Rumah", "Mega", "Plot", "Dekor", "Alam", "Kustom" };
 
 	private static final String[][] SUBFILTERS = {
 			{ "all", "medieval", "modern", "japanese", "fantasy", "nordic", "desert", "tropical", "steampunk" },
 			{ "all", "medieval", "modern", "japanese", "fantasy", "nordic", "desert", "tropical", "steampunk" },
 			{ "all", "modern", "medieval", "fantasy", "asian", "rustic", "special" },
 			{ "all", "fountain", "tower", "statue", "garden", "market", "bridge", "windmill", "ruin" },
+			{ "all" },
 			{ "all" }
 	};
 
@@ -260,6 +261,20 @@ public class BuilderWandScreen extends Screen {
 			updateSearchVisibility();
 		}));
 
+		// Blueprint Scanner Shortcut Button
+		String scanLbl = langIndonesian ? "📐 Scanner" : "📐 Scanner";
+		int scanW = this.textRenderer.getWidth(scanLbl) + 12;
+		int scanX = inspectX - 5 - scanW;
+		if (scanX > panelX + 185) {
+			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, scanX, closeY, scanW, 18, scanLbl, false,
+					inRect(mx, my, scanX, closeY, scanW, 18));
+			clickZones.add(new ClickZone(scanX, closeY, scanW, 18, () -> {
+				if (this.client != null) {
+					this.client.setScreen(new BlueprintScannerScreen());
+				}
+			}));
+		}
+
 		// Vertical divider between Catalog (left) & Inspector (right)
 		int divX = panelX + catalogW;
 		ctx.fill(divX, panelY + headerH + 1, divX + 1, panelY + panelH - 2,
@@ -328,6 +343,26 @@ public class BuilderWandScreen extends Screen {
 					this.targetListScroll = 0.0;
 				}));
 			}
+		} else if (catIdx == 5) {
+			int btnW = 78;
+			int barW = cw - btnW - 4;
+			CrimsonTheme.drawRoundedRect(ctx, cx, subY, barW, 14, 3.5F, CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 150));
+			String custDesc = langIndonesian ? "Blueprint Kustom Lintas-Dunia" : "Cross-World Custom Blueprints";
+			ctx.drawTextWithShadow(this.textRenderer, trimToWidth(custDesc, barW - 10), cx + 6, subY + 3, 0xFF8CD8FF);
+
+			String openSc = s.builderHasScanner
+					? (langIndonesian ? "📐 Scanner" : "📐 Open Scanner")
+					: (langIndonesian ? "📐 Ambil" : "📐 Get Scanner");
+			CrimsonTheme.drawButton(ctx, this.textRenderer, cx + barW + 4, subY, btnW, 14, openSc, 0xFF0E7490,
+					inRect(mx, my, cx + barW + 4, subY, btnW, 14));
+			clickZones.add(new ClickZone(cx + barW + 4, subY, btnW, 14, () -> {
+				if (!s.builderHasScanner) {
+					sendAction("builder_claim_scanner", new JsonObject());
+				}
+				if (this.client != null) {
+					this.client.setScreen(new BlueprintScannerScreen());
+				}
+			}));
 		} else {
 			CrimsonTheme.drawRoundedRect(ctx, cx, subY, cw, 14, 3.5F, CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 150));
 			String natDesc = langIndonesian ? "Pohon Raksasa, Sakura, Bambu & Taman Alam" : "Giant Trees, Cherry Blossoms, Bamboo & Gardens";
@@ -447,7 +482,7 @@ public class BuilderWandScreen extends Screen {
 		}
 
 		// 1. Live Rotating Isometric 3D Miniature Viewport (adaptive height for all GUI scales)
-		int viewH = (panelH < 276) ? 54 : 72;
+		int viewH = (panelH < 292) ? 46 : 62;
 		this.turntableBoxX = rx;
 		this.turntableBoxY = curY;
 		this.turntableBoxW = rw;
@@ -504,7 +539,10 @@ public class BuilderWandScreen extends Screen {
 		int bagPct = inv != null ? BuilderPreviewWorldRenderer.computeBagPercent(inv, entry) : 0;
 
 		String freeLbl = langIndonesian ? "✦ Gratis" : "✦ Free Mode";
-		String bagLbl = (langIndonesian ? "Tas (" : "Inventory (") + bagPct + "%)";
+		String bagPrefix = s.builderPullContainers
+				? (langIndonesian ? "Tas+BP (" : "Bag+BP (")
+				: (langIndonesian ? "Tas (" : "Bag (");
+		String bagLbl = bagPrefix + bagPct + "%)";
 
 		boolean isInv = s.builderConsumeInventory;
 		boolean freeHov = inRect(mx, my, rx, curY, halfW, 17);
@@ -570,16 +608,26 @@ public class BuilderWandScreen extends Screen {
 		}
 		curY += 19;
 
-		// 4. Particles & Clear Air Compact Toggles
+		// 4. v2 Terrain & Container Synergy + Particles & Clear Air Compact Toggles
+		String fndLbl = (langIndonesian ? "Fondasi: " : "Foundation: ") + (s.builderAutoFoundation ? "ON" : "OFF");
+		String pullLbl = (langIndonesian ? "BP+Peti: " : "BP+Chests: ") + (s.builderPullContainers ? "ON" : "OFF");
+		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, halfW, 14, fndLbl, s.builderAutoFoundation,
+				inRect(mx, my, rx, curY, halfW, 14));
+		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + halfW + 4, curY, rw - halfW - 4, 14, pullLbl, s.builderPullContainers,
+				inRect(mx, my, rx + halfW + 4, curY, rw - halfW - 4, 14));
+		clickZones.add(new ClickZone(rx, curY, halfW, 14, () -> sendAction("builder_toggle_foundation", new JsonObject())));
+		clickZones.add(new ClickZone(rx + halfW + 4, curY, rw - halfW - 4, 14, () -> sendAction("builder_toggle_pull_containers", new JsonObject())));
+		curY += 16;
+
 		String partLbl = (langIndonesian ? "Partikel: " : "Particles: ") + (s.builderParticles ? "ON" : "OFF");
 		String airLbl = (langIndonesian ? "Bersih Ruang: " : "Clear Air: ") + (s.builderClearAir ? "ON" : "OFF");
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, halfW, 15, partLbl, s.builderParticles,
-				inRect(mx, my, rx, curY, halfW, 15));
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + halfW + 4, curY, rw - halfW - 4, 15, airLbl, s.builderClearAir,
-				inRect(mx, my, rx + halfW + 4, curY, rw - halfW - 4, 15));
-		clickZones.add(new ClickZone(rx, curY, halfW, 15, () -> sendAction("builder_toggle_particles", new JsonObject())));
-		clickZones.add(new ClickZone(rx + halfW + 4, curY, rw - halfW - 4, 15, () -> sendAction("builder_toggle_clear_air", new JsonObject())));
-		curY += 18;
+		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, halfW, 14, partLbl, s.builderParticles,
+				inRect(mx, my, rx, curY, halfW, 14));
+		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + halfW + 4, curY, rw - halfW - 4, 14, airLbl, s.builderClearAir,
+				inRect(mx, my, rx + halfW + 4, curY, rw - halfW - 4, 14));
+		clickZones.add(new ClickZone(rx, curY, halfW, 14, () -> sendAction("builder_toggle_particles", new JsonObject())));
+		clickZones.add(new ClickZone(rx + halfW + 4, curY, rw - halfW - 4, 14, () -> sendAction("builder_toggle_clear_air", new JsonObject())));
+		curY += 16;
 
 		// Reserve Sticky Bottom Action Area (46px)
 		int actionTop = panelY + panelH - 48;
@@ -607,7 +655,7 @@ public class BuilderWandScreen extends Screen {
 				if (myCursor + mRowH > matTop && myCursor < matBot) {
 					Item item = me.getKey();
 					int need = me.getValue();
-					int have = inv != null ? BuilderPreviewWorldRenderer.countItemInInventory(inv, item) : 0;
+					int have = BuilderPreviewWorldRenderer.countItemAvailableClient(inv, item);
 					ItemStack stack = new ItemStack(item);
 
 					ctx.drawItem(stack, rx + 4, myCursor + 1);
@@ -1118,6 +1166,7 @@ public class BuilderWandScreen extends Screen {
 			default -> switch (category) {
 				case "nature" -> 0xFF38D98A;
 				case "general" -> 0xFF58A6FF;
+				case "custom" -> 0xFF2AE4FF;
 				default -> 0xFF38E8B0;
 			};
 		};

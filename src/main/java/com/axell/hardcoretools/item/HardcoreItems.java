@@ -40,6 +40,20 @@ public final class HardcoreItems {
 					.fireproof()
 	);
 
+	public static final RegistryKey<Item> BLUEPRINT_SCANNER_KEY = RegistryKey.of(
+			RegistryKeys.ITEM,
+			Identifier.of(HardcoreToolsMod.MOD_ID, "blueprint_scanner")
+	);
+
+	public static final Item BLUEPRINT_SCANNER = Items.register(
+			BLUEPRINT_SCANNER_KEY,
+			BlueprintScannerItem::new,
+			new Item.Settings()
+					.maxCount(1)
+					.rarity(Rarity.RARE)
+					.fireproof()
+	);
+
 	private HardcoreItems() {
 	}
 
@@ -49,6 +63,7 @@ public final class HardcoreItems {
 		});
 		ItemGroupEvents.modifyEntriesEvent(ItemGroups.TOOLS).register(entries -> {
 			entries.add(BUILDER_WAND);
+			entries.add(BLUEPRINT_SCANNER);
 		});
 	}
 }

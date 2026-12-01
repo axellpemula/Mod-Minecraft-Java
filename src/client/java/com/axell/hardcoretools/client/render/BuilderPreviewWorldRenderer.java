@@ -90,6 +90,11 @@ public final class BuilderPreviewWorldRenderer {
 		Vec3d camPos = camState.pos;
 		float pulse = 0.86F + 0.14F * MathHelper.sin((System.currentTimeMillis() % 4000L) / 4000.0F * MathHelper.TAU);
 
+		// 0. Blueprint Scanner 3D Selection Box (Cyan Pos1 / Violet Pos2 / Gold Entrance)
+		if (snap.builderScanActive && worldDim.equals(snap.builderScanDim)) {
+			renderScannerSelectionBox(matrices, queue, camPos, snap, pulse);
+		}
+
 		// 1. Active animated construction scanline box
 		if (snap.builderBuildingActive && worldDim.equals(snap.builderBuildingDim)) {
 			StructureEntry buildEntry = HouseBuilderCatalog.getById(snap.builderBuildingStructureId);
@@ -138,6 +143,77 @@ public final class BuilderPreviewWorldRenderer {
 			}
 			for (Box3D f : frameCopy) {
 				emitShadedBox(matEntry, vc, f, 1.0F);
+			}
+		});
+		matrices.pop();
+	}
+
+	private static void renderScannerSelectionBox(
+			MatrixStack matrices,
+			OrderedRenderCommandQueue queue,
+			Vec3d camPos,
+			ClientStateSnapshot snap,
+			float pulse
+	) {
+		List<Box3D> boxes = new ArrayList<>();
+		int baseX, baseY, baseZ;
+
+		if (snap.builderScanHasPos1 && snap.builderScanHasPos2) {
+			baseX = Math.min(snap.builderScanX1, snap.builderScanX2);
+			baseY = Math.min(snap.builderScanY1, snap.builderScanY2);
+			baseZ = Math.min(snap.builderScanZ1, snap.builderScanZ2);
+			int sx = Math.abs(snap.builderScanX2 - snap.builderScanX1) + 1;
+			int sy = Math.abs(snap.builderScanY2 - snap.builderScanY1) + 1;
+			int sz = Math.abs(snap.builderScanZ2 - snap.builderScanZ1) + 1;
+			if (Math.hypot(baseX - camPos.x, baseZ - camPos.z) > 192.0D) {
+				return;
+			}
+			boxes.addAll(buildWireframeBeams(sx, sy, sz, 0, 0xCC2AE4FF));
+		} else if (snap.builderScanHasPos1) {
+			baseX = snap.builderScanX1;
+			baseY = snap.builderScanY1;
+			baseZ = snap.builderScanZ1;
+		} else if (snap.builderScanHasPos2) {
+			baseX = snap.builderScanX2;
+			baseY = snap.builderScanY2;
+			baseZ = snap.builderScanZ2;
+		} else if (snap.builderScanHasEntrance) {
+			baseX = snap.builderScanEx;
+			baseY = snap.builderScanEy;
+			baseZ = snap.builderScanEz;
+		} else {
+			return;
+		}
+
+		if (snap.builderScanHasPos1) {
+			float x = snap.builderScanX1 - baseX;
+			float y = snap.builderScanY1 - baseY;
+			float z = snap.builderScanZ1 - baseZ;
+			boxes.add(makeFlatColoredBox(x - 0.04F, y - 0.04F, z - 0.04F, x + 1.04F, y + 1.04F, z + 1.04F, 0x662AE4FF));
+		}
+		if (snap.builderScanHasPos2) {
+			float x = snap.builderScanX2 - baseX;
+			float y = snap.builderScanY2 - baseY;
+			float z = snap.builderScanZ2 - baseZ;
+			boxes.add(makeFlatColoredBox(x - 0.04F, y - 0.04F, z - 0.04F, x + 1.04F, y + 1.04F, z + 1.04F, 0x66C068FF));
+		}
+		if (snap.builderScanHasEntrance) {
+			float x = snap.builderScanEx - baseX;
+			float y = snap.builderScanEy - baseY;
+			float z = snap.builderScanEz - baseZ;
+			boxes.add(makeFlatColoredBox(x + 0.05F, y + 0.02F, z + 0.05F, x + 0.95F, y + 0.35F, z + 0.95F, 0xAAFFCC40));
+		}
+
+		float tx = (float) (baseX - camPos.x);
+		float ty = (float) (baseY - camPos.y);
+		float tz = (float) (baseZ - camPos.z);
+
+		RenderLayer layer = RenderLayers.entityTranslucentEmissive(HOLO_WHITE_TEX);
+		matrices.push();
+		matrices.translate(tx, ty, tz);
+		queue.getBatchingQueue(2).submitCustom(matrices, layer, (matEntry, vc) -> {
+			for (Box3D b : boxes) {
+				emitShadedBox(matEntry, vc, b, pulse);
 			}
 		});
 		matrices.pop();
@@ -421,6 +497,14 @@ public final class BuilderPreviewWorldRenderer {
 		return count;
 	}
 
+	public static int countItemAvailableClient(PlayerInventory inv, Item target) {
+		int count = inv != null ? countItemInInventory(inv, target) : 0;
+		if (ClientStateSnapshot.INSTANCE.builderPullContainers) {
+			count += ClientStateSnapshot.INSTANCE.countMaterialInClientBackpack(target);
+		}
+		return count;
+	}
+
 	public static int computeBagPercent(PlayerInventory inv, StructureEntry entry) {
 		Map<Item, Integer> req = entry.getRequiredMaterials();
 		if (req.isEmpty()) return 100;
@@ -429,7 +513,7 @@ public final class BuilderPreviewWorldRenderer {
 		for (Map.Entry<Item, Integer> e : req.entrySet()) {
 			int need = e.getValue();
 			totalNeed += need;
-			haveCapped += Math.min(need, countItemInInventory(inv, e.getKey()));
+			haveCapped += Math.min(need, countItemAvailableClient(inv, e.getKey()));
 		}
 		if (totalNeed <= 0L) return 100;
 		return (int) Math.min(100L, (haveCapped * 100L) / totalNeed);

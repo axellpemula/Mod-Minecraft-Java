@@ -2,9 +2,11 @@ package com.axell.hardcoretools.network;
 
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
+import com.axell.hardcoretools.builder.HouseBuilderCatalog;
 import com.axell.hardcoretools.feature.ActionDispatcher;
 import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.CombatAimFeature;
@@ -14,6 +16,7 @@ import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.TimeStopFeature;
 import com.axell.hardcoretools.feature.UncraftFeature;
+import com.axell.hardcoretools.feature.VoidBackpackFeature;
 import com.axell.hardcoretools.feature.WeaponDamageFeature;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.axell.hardcoretools.state.PlayerProfile;
@@ -79,6 +82,55 @@ public final class HardcoreNetworking {
 				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "open_builder_screen"));
 		public static final PacketCodec<RegistryByteBuf, OpenBuilderScreenS2CPayload> CODEC =
 				PacketCodec.tuple(PacketCodecs.string(262144), OpenBuilderScreenS2CPayload::json, OpenBuilderScreenS2CPayload::new);
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId() {
+			return ID;
+		}
+	}
+
+	public record OpenScannerScreenS2CPayload(String json) implements CustomPayload {
+		public static final CustomPayload.Id<OpenScannerScreenS2CPayload> ID =
+				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "open_scanner_screen"));
+		public static final PacketCodec<RegistryByteBuf, OpenScannerScreenS2CPayload> CODEC =
+				PacketCodec.tuple(PacketCodecs.string(262144), OpenScannerScreenS2CPayload::json, OpenScannerScreenS2CPayload::new);
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId() {
+			return ID;
+		}
+	}
+
+	public record CustomBlueprintsSyncS2CPayload(String json) implements CustomPayload {
+		public static final CustomPayload.Id<CustomBlueprintsSyncS2CPayload> ID =
+				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "custom_blueprints_sync"));
+		public static final PacketCodec<RegistryByteBuf, CustomBlueprintsSyncS2CPayload> CODEC =
+				PacketCodec.tuple(PacketCodecs.string(1048576), CustomBlueprintsSyncS2CPayload::json, CustomBlueprintsSyncS2CPayload::new);
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId() {
+			return ID;
+		}
+	}
+
+	public record VoidBackpackSyncS2CPayload(
+			List<ItemStack> items,
+			boolean autoOverflow,
+			boolean openScreen,
+			String toast,
+			boolean toastOk
+	) implements CustomPayload {
+		public static final CustomPayload.Id<VoidBackpackSyncS2CPayload> ID =
+				new CustomPayload.Id<>(Identifier.of(HardcoreToolsMod.MOD_ID, "void_backpack_sync"));
+		public static final PacketCodec<RegistryByteBuf, VoidBackpackSyncS2CPayload> CODEC =
+				PacketCodec.tuple(
+						ItemStack.OPTIONAL_LIST_PACKET_CODEC, VoidBackpackSyncS2CPayload::items,
+						PacketCodecs.BOOLEAN, VoidBackpackSyncS2CPayload::autoOverflow,
+						PacketCodecs.BOOLEAN, VoidBackpackSyncS2CPayload::openScreen,
+						PacketCodecs.string(1024), VoidBackpackSyncS2CPayload::toast,
+						PacketCodecs.BOOLEAN, VoidBackpackSyncS2CPayload::toastOk,
+						VoidBackpackSyncS2CPayload::new
+				);
 
 		@Override
 		public CustomPayload.Id<? extends CustomPayload> getId() {
@@ -170,6 +222,9 @@ public final class HardcoreNetworking {
 		PayloadTypeRegistry.playS2C().register(SyncStateS2CPayload.ID, SyncStateS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(OpenScreenS2CPayload.ID, OpenScreenS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(OpenBuilderScreenS2CPayload.ID, OpenBuilderScreenS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(OpenScannerScreenS2CPayload.ID, OpenScannerScreenS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(CustomBlueprintsSyncS2CPayload.ID, CustomBlueprintsSyncS2CPayload.CODEC);
+		PayloadTypeRegistry.playS2C().register(VoidBackpackSyncS2CPayload.ID, VoidBackpackSyncS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(RewindEventS2CPayload.ID, RewindEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(TimeStopEventS2CPayload.ID, TimeStopEventS2CPayload.CODEC);
 		PayloadTypeRegistry.playS2C().register(WheelSyncS2CPayload.ID, WheelSyncS2CPayload.CODEC);
@@ -203,6 +258,39 @@ public final class HardcoreNetworking {
 	public static void sendOpenBuilderScreen(ServerPlayerEntity player) {
 		String json = buildSnapshotJson(player, "", true);
 		ServerPlayNetworking.send(player, new OpenBuilderScreenS2CPayload(json));
+	}
+
+	public static void sendOpenScannerScreen(ServerPlayerEntity player) {
+		String json = buildSnapshotJson(player, "", true);
+		ServerPlayNetworking.send(player, new OpenScannerScreenS2CPayload(json));
+	}
+
+	public static void sendCustomBlueprintsSync(ServerPlayerEntity player) {
+		String json = HouseBuilderCatalog.exportCustomBlueprintsJson();
+		ServerPlayNetworking.send(player, new CustomBlueprintsSyncS2CPayload(json));
+	}
+
+	public static void broadcastCustomBlueprints(MinecraftServer server) {
+		if (server == null) return;
+		String json = HouseBuilderCatalog.exportCustomBlueprintsJson();
+		CustomBlueprintsSyncS2CPayload pkt = new CustomBlueprintsSyncS2CPayload(json);
+		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+			ServerPlayNetworking.send(p, pkt);
+		}
+	}
+
+	public static void sendVoidBackpackSync(ServerPlayerEntity player, boolean openScreen, String toast, boolean toastOk) {
+		MinecraftServer server = player.getEntityWorld().getServer();
+		if (server == null) return;
+		PlayerProfile profile = HardcoreStateManager.getProfile(player);
+		List<ItemStack> items = VoidBackpackFeature.snapshotSlotsForSync(server, player.getUuid());
+		ServerPlayNetworking.send(player, new VoidBackpackSyncS2CPayload(
+				items,
+				profile.backpackAutoOverflow,
+				openScreen,
+				toast == null ? "" : toast,
+				toastOk
+		));
 	}
 
 	public static void sendSyncState(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
@@ -614,6 +702,10 @@ public final class HardcoreNetworking {
 
 		// House Builder (Builder Wand & Blueprint Studio)
 		root.add("builder", HouseBuilderFeature.buildBuilderJson(player, profile));
+
+		// Void Backpack summary
+		root.addProperty("backpackUsed", VoidBackpackFeature.getUsedSlotCount(server, player.getUuid()));
+		root.addProperty("backpackAutoOverflow", profile.backpackAutoOverflow);
 
 		return GSON.toJson(root);
 	}

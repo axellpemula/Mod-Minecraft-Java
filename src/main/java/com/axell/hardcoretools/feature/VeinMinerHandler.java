@@ -9,6 +9,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 
+import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.axell.hardcoretools.state.PlayerProfile;
 
@@ -88,6 +89,8 @@ public final class VeinMinerHandler {
 		boolean shouldAutoCollectPrimary = profile.veinAutoCollect && (isOre || (isLog && profile.treeCapitator));
 		int fortuneBonus = isOre ? getFortuneIfBothSilkAndFortune(serverWorld, effectiveRefTool) : 0;
 
+		long preBpSeq = VoidBackpackFeature.getChangeSeq();
+
 		// 1. Auto-Collect (and apply Silk+Fortune God-Stack if present) on Block #1's freshly spawned drops
 		if (shouldAutoCollectPrimary || fortuneBonus > 0) {
 			processPrimaryBlockDrops(
@@ -124,6 +127,10 @@ public final class VeinMinerHandler {
 					ACTIVE_VEIN_PLAYERS.remove(uuid);
 				}
 			}
+		}
+
+		if (VoidBackpackFeature.getChangeSeq() != preBpSeq) {
+			HardcoreNetworking.sendVoidBackpackSync(serverPlayer, false, "", true);
 		}
 	}
 
@@ -163,12 +170,16 @@ public final class VeinMinerHandler {
 
 			int maxSize = Math.max(1, unitStack.getMaxCount());
 			if (autoCollect) {
+				boolean overflowToBp = HardcoreStateManager.getProfile(player).backpackAutoOverflow;
 				int remaining = totalCount;
 				int leftover = 0;
 				while (remaining > 0) {
 					int batch = Math.min(maxSize, remaining);
 					ItemStack part = unitStack.copyWithCount(batch);
 					player.getInventory().insertStack(part);
+					if (!part.isEmpty() && overflowToBp) {
+						VoidBackpackFeature.insertIntoBackpack(world.getServer(), player.getUuid(), part, 0);
+					}
 					if (!part.isEmpty()) {
 						leftover += part.getCount();
 					}
@@ -543,6 +554,7 @@ public final class VeinMinerHandler {
 	}
 
 	private static void deliverDrops(ServerWorld world, ServerPlayerEntity player, BlockPos pos, List<ItemStack> drops, boolean autoCollect) {
+		boolean overflowToBp = autoCollect && HardcoreStateManager.getProfile(player).backpackAutoOverflow;
 		for (ItemStack drop : drops) {
 			if (drop.isEmpty()) continue;
 			ItemStack unitStack = drop.copyWithCount(1);
@@ -553,6 +565,9 @@ public final class VeinMinerHandler {
 				ItemStack part = unitStack.copyWithCount(batch);
 				if (autoCollect) {
 					player.getInventory().insertStack(part);
+					if (!part.isEmpty() && overflowToBp) {
+						VoidBackpackFeature.insertIntoBackpack(world.getServer(), player.getUuid(), part, 0);
+					}
 					if (!part.isEmpty()) {
 						Block.dropStack(world, player.getBlockPos(), part);
 					}
