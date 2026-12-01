@@ -698,7 +698,7 @@ public class ClientStateSnapshot {
 			this.bypassEnchantConflicts = bool(r, "bypassEnchantConflicts", bypassEnchantConflicts);
 			this.selectedEnchantSlot = numInt(r, "selectedEnchantSlot", selectedEnchantSlot);
 			this.targetSlotLabel = str(r, "targetSlotLabel", targetSlotLabel);
-			this.damagedCount = numInt(r, "damagedCount", 0);
+			this.damagedCount = numInt(r, "damagedCount", this.damagedCount);
 
 			if (r.has("gearSlots") && r.get("gearSlots").isJsonArray()) {
 				List<GearSlotItem> nextGear = new ArrayList<>();

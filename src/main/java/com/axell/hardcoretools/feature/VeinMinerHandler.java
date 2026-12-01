@@ -63,6 +63,10 @@ public final class VeinMinerHandler {
 		return ACTIVE_VEIN_PLAYERS.contains(uuid);
 	}
 
+	public static boolean needsPreBreakCapture(BlockState state) {
+		return state != null && !state.isAir() && (isOreBlock(state) || isTreeLog(state));
+	}
+
 	public static void handlePrimaryBlockBroken(
 			ServerWorld serverWorld,
 			ServerPlayerEntity serverPlayer,
@@ -397,7 +401,8 @@ public final class VeinMinerHandler {
 				continue;
 			}
 			List<ItemStack> drops = Block.getDroppedStacks(leafState, world, leafPos, null, player, ItemStack.EMPTY);
-			world.setBlockState(leafPos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
+			// NOTIFY_LISTENERS syncs clients & lighting without firing 6x neighbor leaf distance cascades per broken leaf.
+			world.setBlockState(leafPos, Blocks.AIR.getDefaultState(), Block.NOTIFY_LISTENERS);
 			deliverDrops(world, player, leafPos, drops, autoCollect);
 			decayed++;
 		}
@@ -554,6 +559,9 @@ public final class VeinMinerHandler {
 	}
 
 	private static void deliverDrops(ServerWorld world, ServerPlayerEntity player, BlockPos pos, List<ItemStack> drops, boolean autoCollect) {
+		if (drops == null || drops.isEmpty()) {
+			return;
+		}
 		boolean overflowToBp = autoCollect && HardcoreStateManager.getProfile(player).backpackAutoOverflow;
 		for (ItemStack drop : drops) {
 			if (drop.isEmpty()) continue;

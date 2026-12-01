@@ -448,7 +448,34 @@ public final class CombatAimFeature {
 		return dir.normalize().multiply(speed);
 	}
 
+	/**
+	 * Optimization: entity-type registry iteration + name translation ran on every
+	 * Dashboard snapshot. The static base (id/name/group) is built once; per-call work
+	 * is only overlaying the player's excluded set and re-sorting (same comparator).
+	 */
+	private static volatile List<MobFilterEntry> cachedMobCatalogBase = null;
+
 	public static List<MobFilterEntry> collectMobCatalog(Set<String> excludedIds) {
+		List<MobFilterEntry> base = cachedMobCatalogBase;
+		if (base == null) {
+			base = buildMobCatalogBase();
+			cachedMobCatalogBase = base;
+		}
+		if (excludedIds == null || excludedIds.isEmpty()) {
+			return base;
+		}
+		List<MobFilterEntry> list = new ArrayList<>(base.size());
+		for (MobFilterEntry e : base) {
+			list.add(new MobFilterEntry(e.id(), e.name(), e.group(), excludedIds.contains(e.id())));
+		}
+		list.sort(Comparator
+				.comparingInt((MobFilterEntry e) -> e.excluded() ? 0 : 1)
+				.thenComparingInt(e -> groupOrder(e.group()))
+				.thenComparing(e -> e.name().toLowerCase(Locale.ROOT)));
+		return list;
+	}
+
+	private static List<MobFilterEntry> buildMobCatalogBase() {
 		List<MobFilterEntry> list = new ArrayList<>();
 		for (EntityType<?> type : Registries.ENTITY_TYPE) {
 			SpawnGroup sg = type.getSpawnGroup();
@@ -463,15 +490,13 @@ public final class CombatAimFeature {
 
 			String group = classifyMobGroup(sg, path);
 			String idStr = id.toString();
-			boolean isExcluded = excludedIds != null && excludedIds.contains(idStr);
-			list.add(new MobFilterEntry(idStr, type.getName().getString(), group, isExcluded));
+			list.add(new MobFilterEntry(idStr, type.getName().getString(), group, false));
 		}
 
 		list.sort(Comparator
-				.comparingInt((MobFilterEntry e) -> e.excluded() ? 0 : 1)
-				.thenComparingInt(e -> groupOrder(e.group()))
+				.comparingInt((MobFilterEntry e) -> groupOrder(e.group()))
 				.thenComparing(e -> e.name().toLowerCase(Locale.ROOT)));
-		return list;
+		return java.util.Collections.unmodifiableList(list);
 	}
 
 	private static String classifyMobGroup(SpawnGroup sg, String path) {

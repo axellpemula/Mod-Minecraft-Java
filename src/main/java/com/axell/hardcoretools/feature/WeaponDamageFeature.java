@@ -367,16 +367,29 @@ public final class WeaponDamageFeature {
 	}
 
 	public static boolean syncSingleStackWithCatalog(ItemStack stack, HardcoreStateManager.WorldData worldData) {
-		if (stack == null || stack.isEmpty() || isCustomItemWeapon(stack)) {
+		if (stack == null || stack.isEmpty()) {
+			return false;
+		}
+		boolean hasAnyOverrides = worldData.weaponStudioEnabled
+				&& (!worldData.weaponDamageOverrides.isEmpty() || !worldData.weaponSpeedOverrides.isEmpty());
+		NbtComponent custom = stack.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT);
+		if (!hasAnyOverrides && custom.isEmpty()) {
+			return false;
+		}
+		if (!custom.isEmpty() && custom.copyNbt().getBoolean(NBT_CUSTOM_ITEM, false)) {
 			return false;
 		}
 		Item item = stack.getItem();
-		String id = Registries.ITEM.getId(item).toString();
-		Double catDmg = worldData.weaponStudioEnabled ? worldData.weaponDamageOverrides.get(id) : null;
-		Double catSpd = worldData.weaponStudioEnabled ? worldData.weaponSpeedOverrides.get(id) : null;
+		Double catDmg = null;
+		Double catSpd = null;
+		if (hasAnyOverrides) {
+			String id = Registries.ITEM.getId(item).toString();
+			catDmg = worldData.weaponDamageOverrides.get(id);
+			catSpd = worldData.weaponSpeedOverrides.get(id);
+		}
 
 		if (catDmg == null && catSpd == null) {
-			if (isCatalogSyncedStack(stack)) {
+			if (!custom.isEmpty() && custom.copyNbt().getBoolean(NBT_CATALOG_SYNCED, false)) {
 				stripWeaponTags(stack);
 				stack.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, getBasePrototypeModifiers(item));
 				return true;
@@ -473,7 +486,48 @@ public final class WeaponDamageFeature {
 		return Math.max(0.0F, modified);
 	}
 
+	/**
+	 * Optimization: the weapon catalog is static (item registry never changes at runtime),
+	 * but collectWeaponCatalog() previously re-iterated every item, re-read attribute
+	 * components and re-sorted on EVERY Dashboard snapshot. The static base (id/name/
+	 * category/vanilla stats, already sorted) is now built once; per-call work is only
+	 * overlaying the live override maps.
+	 */
+	private static volatile List<CatalogWeaponEntry> cachedCatalogBase = null;
+
 	public static List<CatalogWeaponEntry> collectWeaponCatalog(HardcoreStateManager.WorldData worldData) {
+		List<CatalogWeaponEntry> base = cachedCatalogBase;
+		if (base == null) {
+			base = buildCatalogBase();
+			cachedCatalogBase = base;
+		}
+		if (worldData == null
+				|| (worldData.weaponDamageOverrides.isEmpty() && worldData.weaponSpeedOverrides.isEmpty())) {
+			return base;
+		}
+		List<CatalogWeaponEntry> list = new ArrayList<>(base.size());
+		for (CatalogWeaponEntry e : base) {
+			Double ovDmg = worldData.weaponDamageOverrides.get(e.id());
+			Double ovSpd = worldData.weaponSpeedOverrides.get(e.id());
+			if (ovDmg == null && ovSpd == null) {
+				list.add(e);
+				continue;
+			}
+			list.add(new CatalogWeaponEntry(
+					e.id(),
+					e.name(),
+					e.category(),
+					e.vanillaDamage(),
+					e.vanillaSpeed(),
+					ovDmg != null ? clampDamage(ovDmg) : e.vanillaDamage(),
+					ovSpd != null ? clampSpeed(ovSpd) : e.vanillaSpeed(),
+					true
+			));
+		}
+		return list;
+	}
+
+	private static List<CatalogWeaponEntry> buildCatalogBase() {
 		List<CatalogWeaponEntry> list = new ArrayList<>();
 		for (Item item : Registries.ITEM) {
 			String cat = classifyWeaponCategory(item);
@@ -482,11 +536,6 @@ public final class WeaponDamageFeature {
 			Identifier id = Registries.ITEM.getId(item);
 			String idStr = id.toString();
 			WeaponStats proto = getPrototypeStats(item);
-			Double ovDmg = worldData != null ? worldData.weaponDamageOverrides.get(idStr) : null;
-			Double ovSpd = worldData != null ? worldData.weaponSpeedOverrides.get(idStr) : null;
-			boolean overridden = ovDmg != null || ovSpd != null;
-			double activeDmg = ovDmg != null ? clampDamage(ovDmg) : proto.damage();
-			double activeSpd = ovSpd != null ? clampSpeed(ovSpd) : proto.speed();
 
 			list.add(new CatalogWeaponEntry(
 					idStr,
@@ -494,9 +543,9 @@ public final class WeaponDamageFeature {
 					cat,
 					proto.damage(),
 					proto.speed(),
-					activeDmg,
-					activeSpd,
-					overridden
+					proto.damage(),
+					proto.speed(),
+					false
 			));
 		}
 
@@ -504,7 +553,7 @@ public final class WeaponDamageFeature {
 				.comparingInt((CatalogWeaponEntry e) -> categoryRank(e.category()))
 				.thenComparingInt(e -> tierRank(e.id()))
 				.thenComparing(e -> e.name().toLowerCase(Locale.ROOT)));
-		return list;
+		return java.util.Collections.unmodifiableList(list);
 	}
 
 	private static int categoryRank(String cat) {

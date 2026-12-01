@@ -43,22 +43,34 @@ public abstract class ServerPlayerInteractionManagerMixin {
 
 	@Inject(method = "tryBreakBlock", at = @At("HEAD"))
 	private void hardcoreTools$capturePreBreak(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
-		if (this.world != null && this.player != null && !VeinMinerHandler.isActiveVeinPlayer(this.player.getUuid())) {
-			this.hardcoreTools$breakingState = this.world.getBlockState(pos);
-			this.hardcoreTools$breakingTool = this.player.getMainHandStack().copy();
-			List<ItemEntity> existing = this.world.getEntitiesByClass(
-					ItemEntity.class,
-					new Box(pos).expand(2.5),
-					e -> !e.isRemoved()
-			);
-			if (existing.isEmpty()) {
-				this.hardcoreTools$preBreakItemIds = Set.of();
-			} else {
-				Set<Integer> ids = new HashSet<>(existing.size());
-				for (ItemEntity ie : existing) {
-					ids.add(ie.getId());
+		if (this.world != null
+				&& this.player != null
+				&& !this.player.isCreative()
+				&& !this.player.isSpectator()
+				&& !VeinMinerHandler.isActiveVeinPlayer(this.player.getUuid())) {
+			BlockState state = this.world.getBlockState(pos);
+			this.hardcoreTools$breakingState = state;
+			// Only allocate a tool copy and scan nearby ItemEntities when breaking an Ore or Tree Log;
+			// ordinary stone/dirt/building blocks never use preBreakTool or preBreakItemIds.
+			if (VeinMinerHandler.needsPreBreakCapture(state)) {
+				this.hardcoreTools$breakingTool = this.player.getMainHandStack().copy();
+				List<ItemEntity> existing = this.world.getEntitiesByClass(
+						ItemEntity.class,
+						new Box(pos).expand(2.5),
+						e -> !e.isRemoved()
+				);
+				if (existing.isEmpty()) {
+					this.hardcoreTools$preBreakItemIds = Set.of();
+				} else {
+					Set<Integer> ids = new HashSet<>(existing.size());
+					for (ItemEntity ie : existing) {
+						ids.add(ie.getId());
+					}
+					this.hardcoreTools$preBreakItemIds = ids;
 				}
-				this.hardcoreTools$preBreakItemIds = ids;
+			} else {
+				this.hardcoreTools$breakingTool = ItemStack.EMPTY;
+				this.hardcoreTools$preBreakItemIds = Set.of();
 			}
 		} else {
 			this.hardcoreTools$breakingState = null;

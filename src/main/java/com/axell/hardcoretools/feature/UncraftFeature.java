@@ -66,6 +66,9 @@ public final class UncraftFeature {
 
 	// Client-side synced recipe breakdowns so Uncraft UI works on dedicated multiplayer servers too
 	private static final Map<Item, RecipeBreakdown> CLIENT_RECIPE_CACHE = new ConcurrentHashMap<>();
+	// Server-side recipe lookup cache tied to the active ServerRecipeManager identity (auto-invalidates on /reload)
+	private static volatile ServerRecipeManager cachedServerRecipeManager = null;
+	private static final Map<Item, java.util.Optional<RecipeBreakdown>> SERVER_RECIPE_CACHE = new ConcurrentHashMap<>();
 
 	private UncraftFeature() {
 	}
@@ -293,6 +296,26 @@ public final class UncraftFeature {
 			return null;
 		}
 
+		if (cachedServerRecipeManager != recipeManager) {
+			synchronized (SERVER_RECIPE_CACHE) {
+				if (cachedServerRecipeManager != recipeManager) {
+					SERVER_RECIPE_CACHE.clear();
+					cachedServerRecipeManager = recipeManager;
+				}
+			}
+		}
+
+		java.util.Optional<RecipeBreakdown> cached = SERVER_RECIPE_CACHE.get(targetItem);
+		if (cached != null) {
+			return cached.orElse(null);
+		}
+
+		RecipeBreakdown computed = computeRecipeFromManager(recipeManager, targetItem);
+		SERVER_RECIPE_CACHE.put(targetItem, java.util.Optional.ofNullable(computed));
+		return computed;
+	}
+
+	private static RecipeBreakdown computeRecipeFromManager(ServerRecipeManager recipeManager, Item targetItem) {
 		RecipeBreakdown netherite = resolveNetheriteGearBreakdown(targetItem);
 		if (netherite != null) {
 			return netherite;

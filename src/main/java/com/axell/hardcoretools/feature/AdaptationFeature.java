@@ -256,7 +256,7 @@ public final class AdaptationFeature {
 			HardcoreStateManager.save(server);
 			playWheelSound(player, HardcoreSounds.WHEEL_SPIN, 0.75F, 1.08F);
 			broadcastPlayerWheelState(player, ANIM_STEP);
-			HardcoreNetworking.sendSyncState(player, "", true);
+			HardcoreNetworking.sendLightSyncState(player, "", true);
 			return true;
 		}
 		if (!player.isCreative()) {
@@ -267,7 +267,7 @@ public final class AdaptationFeature {
 		HardcoreStateManager.save(server);
 		playWheelSound(player, HardcoreSounds.WHEEL_SPIN, 0.85F, 1.0F);
 		broadcastPlayerWheelState(player, ANIM_SPIN);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 		return true;
 	}
 
@@ -290,7 +290,7 @@ public final class AdaptationFeature {
 				HardcoreStateManager.save(server);
 				handler.syncState();
 				broadcastPlayerWheelState(player, ANIM_NONE);
-				HardcoreNetworking.sendSyncState(player, "", true);
+				HardcoreNetworking.sendLightSyncState(player, "", true);
 			}
 			return;
 		}
@@ -310,7 +310,7 @@ public final class AdaptationFeature {
 				handler.syncState();
 				playWheelSound(player, HardcoreSounds.WHEEL_SPIN, 0.85F, 1.0F);
 				broadcastPlayerWheelState(player, ANIM_SPIN);
-				HardcoreNetworking.sendSyncState(player, "", true);
+				HardcoreNetworking.sendLightSyncState(player, "", true);
 			}
 		} else {
 			if (cursor.isEmpty()) {
@@ -320,7 +320,7 @@ public final class AdaptationFeature {
 				HardcoreStateManager.save(server);
 				handler.syncState();
 				broadcastPlayerWheelState(player, ANIM_NONE);
-				HardcoreNetworking.sendSyncState(player, "", true);
+				HardcoreNetworking.sendLightSyncState(player, "", true);
 			}
 		}
 	}
@@ -349,7 +349,7 @@ public final class AdaptationFeature {
 		handler.syncState();
 		playWheelSound(player, HardcoreSounds.WHEEL_SPIN, 0.85F, 1.0F);
 		broadcastPlayerWheelState(player, ANIM_SPIN);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 		return true;
 	}
 
@@ -549,7 +549,11 @@ public final class AdaptationFeature {
 		if (player == null) return false;
 		MinecraftServer server = player.getEntityWorld().getServer();
 		if (server == null) return false;
-		PlayerProfile profile = HardcoreStateManager.getProfile(player);
+		return isPlayerFireAdapted(HardcoreStateManager.getProfile(player));
+	}
+
+	public static boolean isPlayerFireAdapted(PlayerProfile profile) {
+		if (profile == null) return false;
 		if (profile.immortal) return true;
 		if (!profile.wheelEquipped) return false;
 		for (PlayerProfile.AdaptationEntry e : profile.adaptations) {
@@ -663,9 +667,14 @@ public final class AdaptationFeature {
 		if (source.getAttacker() instanceof LivingEntity meleeAttacker
 				&& meleeAttacker != player
 				&& !(source.getSource() instanceof ProjectileEntity)
-				&& isPlayerFireAdapted(player)) {
-			boolean anyFireEvolved = profile.adaptations.stream()
-					.anyMatch(a -> a.evolved && FIRE_FAMILY_KEYS.contains(a.key));
+				&& isPlayerFireAdapted(profile)) {
+			boolean anyFireEvolved = false;
+			for (PlayerProfile.AdaptationEntry a : profile.adaptations) {
+				if (a.evolved && FIRE_FAMILY_KEYS.contains(a.key)) {
+					anyFireEvolved = true;
+					break;
+				}
+			}
 			meleeAttacker.setOnFireFor(anyFireEvolved ? 8.0F : 4.0F);
 		}
 
@@ -830,7 +839,7 @@ public final class AdaptationFeature {
 			PlayerRuntime rt = runtime(player);
 
 			// A. Immediately keep fire extinguished if Fire/Lava Adapted!
-			if (player.getFireTicks() > 0 && isPlayerFireAdapted(player)) {
+			if (player.getFireTicks() > 0 && isPlayerFireAdapted(profile)) {
 				player.extinguish();
 				player.setFireTicks(0);
 			}
@@ -851,7 +860,7 @@ public final class AdaptationFeature {
 			}
 
 			// D. Check if any phenomenon has accumulated enough points (p >= 55 * n) to trigger a Wheel Spin!
-			if (rt.landing == null && nowTick >= rt.nextSpinAllowedTick) {
+			if (rt.landing == null && nowTick >= rt.nextSpinAllowedTick && !profile.adaptations.isEmpty()) {
 				tryStartReadyWheelSpin(server, player, profile, rt, nowTick);
 			}
 
@@ -865,7 +874,7 @@ public final class AdaptationFeature {
 				if (rt.snapshotDirty) {
 					rt.snapshotDirty = false;
 					HardcoreStateManager.save(server);
-					HardcoreNetworking.sendSyncState(player, "", true);
+					HardcoreNetworking.sendLightSyncState(player, "", true);
 				}
 			}
 		}
@@ -1022,9 +1031,9 @@ public final class AdaptationFeature {
 		profile.totalWheelSteps += (completing ? 8 : 1);
 		playWheelSound(player, sound, 0.88F, pitch);
 		broadcastPlayerWheelState(player, animKind);
-		rt.snapshotDirty = true;
+		rt.snapshotDirty = false;
 		HardcoreStateManager.save(server);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 	}
 
 	private static void completeSpinLanding(
@@ -1065,8 +1074,9 @@ public final class AdaptationFeature {
 		// Authentic Spin Heal on Missing HP (spinHeal in main.js lines 3989, 4011, 4030!)
 		applySpinMissingHpHeal(player, profile, rt, completedNow, nowTick);
 
+		rt.snapshotDirty = false;
 		HardcoreStateManager.save(server);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 	}
 
 	private static void onPhenomenonAdapted(
@@ -1432,7 +1442,7 @@ public final class AdaptationFeature {
 		playWheelSound(player, HardcoreSounds.WHEEL_UNDYING, 0.90F, 1.0F);
 		playWheelSound(player, HardcoreSounds.WHEEL_SPIN, 0.85F, 1.0F);
 		broadcastPlayerWheelState(player, ANIM_FAST);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 		return true;
 	}
 
@@ -1537,7 +1547,7 @@ public final class AdaptationFeature {
 						broadcastPlayerWheelState(attacker, ANIM_STEP);
 					}
 				}
-				HardcoreNetworking.sendSyncState(attacker, "", true);
+				HardcoreNetworking.sendLightSyncState(attacker, "", true);
 			}
 		}
 

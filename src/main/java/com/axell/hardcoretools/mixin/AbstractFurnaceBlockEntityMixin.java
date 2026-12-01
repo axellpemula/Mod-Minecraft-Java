@@ -54,6 +54,10 @@ public abstract class AbstractFurnaceBlockEntityMixin {
 			return;
 		}
 		AbstractFurnaceBlockEntityMixin self = (AbstractFurnaceBlockEntityMixin) (Object) blockEntity;
+		boolean instantEnabled = HardcoreStateManager.isInstantSmeltEnabled(world.getServer());
+		if (!instantEnabled && self.cookingTotalTime != 1) {
+			return;
+		}
 		// Restore real recipe cook time if a furnace was previously saved with cookingTotalTime == 1
 		if (self.cookingTotalTime <= 1 && !blockEntity.getStack(0).isEmpty()) {
 			int realCookTime = getCookTime(world, blockEntity);
@@ -61,8 +65,10 @@ public abstract class AbstractFurnaceBlockEntityMixin {
 				self.cookingTotalTime = realCookTime;
 			}
 		}
-		self.hardcoreTools$inputBeforeTick = blockEntity.getStack(0).getCount();
-		self.hardcoreTools$cookBeforeTick = self.cookingTimeSpent;
+		if (instantEnabled) {
+			self.hardcoreTools$inputBeforeTick = blockEntity.getStack(0).getCount();
+			self.hardcoreTools$cookBeforeTick = self.cookingTimeSpent;
+		}
 	}
 
 	@Inject(

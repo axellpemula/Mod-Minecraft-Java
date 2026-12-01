@@ -94,7 +94,7 @@ public final class TimeStopFeature {
 			if (timeStopped) {
 				resumeTimeStop(server, player, true);
 			} else {
-				HardcoreNetworking.sendSyncState(player, "⏸ Enable Time Stop first in Protection menu!", false);
+				HardcoreNetworking.sendLightSyncState(player, "⏸ Enable Time Stop first in Protection menu!", false);
 			}
 			return;
 		}
@@ -121,7 +121,7 @@ public final class TimeStopFeature {
 
 		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
 			HardcoreNetworking.sendTimeStopEvent(p, true, "freeze", 0, 0.0F);
-			HardcoreNetworking.sendSyncState(p, "", true);
+			HardcoreNetworking.sendLightSyncState(p, "", true);
 		}
 	}
 
@@ -147,7 +147,7 @@ public final class TimeStopFeature {
 		if (wasStopped) {
 			for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
 				HardcoreNetworking.sendTimeStopEvent(p, false, "resume", flushedHits, flushedDmg);
-				HardcoreNetworking.sendSyncState(p, "", true);
+				HardcoreNetworking.sendLightSyncState(p, "", true);
 			}
 		}
 

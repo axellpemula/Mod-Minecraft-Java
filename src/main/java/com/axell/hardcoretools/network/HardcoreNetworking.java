@@ -293,8 +293,50 @@ public final class HardcoreNetworking {
 		));
 	}
 
+	private record CachedEnchantMeta(
+			net.minecraft.registry.entry.RegistryEntry.Reference<Enchantment> entry,
+			String id,
+			String name,
+			int maxLevel,
+			boolean curse
+	) {
+	}
+
+	private static volatile Registry<Enchantment> cachedEnchantRegistry = null;
+	private static volatile List<CachedEnchantMeta> cachedEnchantMetaList = List.of();
+
+	private static List<CachedEnchantMeta> getSortedEnchantMeta(Registry<Enchantment> enchReg) {
+		if (cachedEnchantRegistry == enchReg && !cachedEnchantMetaList.isEmpty()) {
+			return cachedEnchantMetaList;
+		}
+		List<CachedEnchantMeta> built = enchReg.streamEntries()
+				.sorted(Comparator.comparing(e -> e.registryKey().getValue().getPath()))
+				.map(entry -> new CachedEnchantMeta(
+						entry,
+						entry.registryKey().getValue().toString(),
+						stripRomanSuffix(Enchantment.getName(entry, 1).getString(), entry.value().getMaxLevel()),
+						entry.value().getMaxLevel(),
+						entry.isIn(CURSE_TAG)
+				))
+				.toList();
+		cachedEnchantMetaList = built;
+		cachedEnchantRegistry = enchReg;
+		return built;
+	}
+
 	public static void sendSyncState(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
-		String json = buildSnapshotJson(player, toastMessage, toastSuccess);
+		String json = buildSnapshotJson(player, toastMessage, toastSuccess, true);
+		ServerPlayNetworking.send(player, new SyncStateS2CPayload(json));
+	}
+
+	/**
+	 * Lightweight state sync for frequent tick/combat/builder updates.
+	 * Skips large Dashboard-only catalogs (weaponCatalog, aimMobCatalog, enchantCatalog,
+	 * uncraftRecipes, bagWeapons, gearSlots, waypoints, gamerules, onlinePlayers) while
+	 * keeping all live gameplay, HUD, Wheel, System, Builder, and Void Backpack state fresh.
+	 */
+	public static void sendLightSyncState(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
+		String json = buildSnapshotJson(player, toastMessage, toastSuccess, false);
 		ServerPlayNetworking.send(player, new SyncStateS2CPayload(json));
 	}
 
@@ -341,11 +383,18 @@ public final class HardcoreNetworking {
 	}
 
 	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
+		return buildSnapshotJson(player, toastMessage, toastSuccess, true);
+	}
+
+	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess, boolean includeHeavyCatalogs) {
 		MinecraftServer server = player.getEntityWorld().getServer();
 		HardcoreStateManager.WorldData worldData = HardcoreStateManager.get(server);
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 
 		JsonObject root = new JsonObject();
+		if (!includeHeavyCatalogs) {
+			root.addProperty("light", true);
+		}
 		root.addProperty("toast", toastMessage == null ? "" : toastMessage);
 		root.addProperty("toastOk", toastSuccess);
 
@@ -412,45 +461,47 @@ public final class HardcoreNetworking {
 		root.add("ores", oresObj);
 
 		// Live Weapon Damage Studio (Global All-Weapons Catalog + Per-Item Bag Forge)
-		WeaponDamageFeature.syncPlayerInventory(player, worldData);
 		root.addProperty("weaponStudioEnabled", worldData.weaponStudioEnabled);
 		root.addProperty("globalWeaponMultiplier", worldData.globalWeaponMultiplier);
-		int resolvedWeaponSlot = WeaponDamageFeature.resolveSelectedWeaponSlot(player, profile.selectedWeaponSlot);
-		profile.selectedWeaponSlot = resolvedWeaponSlot;
-		root.addProperty("selectedWeaponSlot", resolvedWeaponSlot);
-		root.addProperty("selectedWeaponSlotLabel", EnchantFeature.describeSlot(player, resolvedWeaponSlot));
+		if (includeHeavyCatalogs) {
+			WeaponDamageFeature.syncPlayerInventory(player, worldData);
+			int resolvedWeaponSlot = WeaponDamageFeature.resolveSelectedWeaponSlot(player, profile.selectedWeaponSlot);
+			profile.selectedWeaponSlot = resolvedWeaponSlot;
+			root.addProperty("selectedWeaponSlot", resolvedWeaponSlot);
+			root.addProperty("selectedWeaponSlotLabel", EnchantFeature.describeSlot(player, resolvedWeaponSlot));
 
-		JsonArray bagWeaponsArr = new JsonArray();
-		for (WeaponDamageFeature.BagWeaponEntry bwe : WeaponDamageFeature.collectBagWeapons(player)) {
-			JsonObject bo = new JsonObject();
-			bo.addProperty("slot", bwe.slot());
-			bo.addProperty("tag", bwe.tag());
-			bo.addProperty("itemId", bwe.itemId());
-			bo.addProperty("name", bwe.name());
-			bo.addProperty("vanillaDamage", bwe.vanillaDamage());
-			bo.addProperty("vanillaSpeed", bwe.vanillaSpeed());
-			bo.addProperty("currentDamage", bwe.currentDamage());
-			bo.addProperty("currentSpeed", bwe.currentSpeed());
-			bo.addProperty("customItem", bwe.customItem());
-			bo.addProperty("catalogOverridden", bwe.catalogOverridden());
-			bagWeaponsArr.add(bo);
-		}
-		root.add("bagWeapons", bagWeaponsArr);
+			JsonArray bagWeaponsArr = new JsonArray();
+			for (WeaponDamageFeature.BagWeaponEntry bwe : WeaponDamageFeature.collectBagWeapons(player)) {
+				JsonObject bo = new JsonObject();
+				bo.addProperty("slot", bwe.slot());
+				bo.addProperty("tag", bwe.tag());
+				bo.addProperty("itemId", bwe.itemId());
+				bo.addProperty("name", bwe.name());
+				bo.addProperty("vanillaDamage", bwe.vanillaDamage());
+				bo.addProperty("vanillaSpeed", bwe.vanillaSpeed());
+				bo.addProperty("currentDamage", bwe.currentDamage());
+				bo.addProperty("currentSpeed", bwe.currentSpeed());
+				bo.addProperty("customItem", bwe.customItem());
+				bo.addProperty("catalogOverridden", bwe.catalogOverridden());
+				bagWeaponsArr.add(bo);
+			}
+			root.add("bagWeapons", bagWeaponsArr);
 
-		JsonArray weaponCatArr = new JsonArray();
-		for (WeaponDamageFeature.CatalogWeaponEntry cwe : WeaponDamageFeature.collectWeaponCatalog(worldData)) {
-			JsonObject wo = new JsonObject();
-			wo.addProperty("id", cwe.id());
-			wo.addProperty("name", cwe.name());
-			wo.addProperty("category", cwe.category());
-			wo.addProperty("vanillaDamage", cwe.vanillaDamage());
-			wo.addProperty("vanillaSpeed", cwe.vanillaSpeed());
-			wo.addProperty("activeDamage", cwe.activeDamage());
-			wo.addProperty("activeSpeed", cwe.activeSpeed());
-			wo.addProperty("overridden", cwe.overridden());
-			weaponCatArr.add(wo);
+			JsonArray weaponCatArr = new JsonArray();
+			for (WeaponDamageFeature.CatalogWeaponEntry cwe : WeaponDamageFeature.collectWeaponCatalog(worldData)) {
+				JsonObject wo = new JsonObject();
+				wo.addProperty("id", cwe.id());
+				wo.addProperty("name", cwe.name());
+				wo.addProperty("category", cwe.category());
+				wo.addProperty("vanillaDamage", cwe.vanillaDamage());
+				wo.addProperty("vanillaSpeed", cwe.vanillaSpeed());
+				wo.addProperty("activeDamage", cwe.activeDamage());
+				wo.addProperty("activeSpeed", cwe.activeSpeed());
+				wo.addProperty("overridden", cwe.overridden());
+				weaponCatArr.add(wo);
+			}
+			root.add("weaponCatalog", weaponCatArr);
 		}
-		root.add("weaponCatalog", weaponCatArr);
 
 		// Combat Aim (Aimbot, Silent Aim, FOV Circle, Line-of-Sight & Mob Exclusion Filter)
 		root.addProperty("aimbotEnabled", profile.aimbotEnabled);
@@ -475,117 +526,119 @@ public final class HardcoreNetworking {
 		}
 		root.add("aimExcludedMobs", exclArr);
 
-		JsonArray mobCatArr = new JsonArray();
-		for (CombatAimFeature.MobFilterEntry mfe : CombatAimFeature.collectMobCatalog(exclSet)) {
-			JsonObject mo = new JsonObject();
-			mo.addProperty("id", mfe.id());
-			mo.addProperty("name", mfe.name());
-			mo.addProperty("group", mfe.group());
-			mo.addProperty("excluded", mfe.excluded());
-			mobCatArr.add(mo);
+		if (includeHeavyCatalogs) {
+			JsonArray mobCatArr = new JsonArray();
+			for (CombatAimFeature.MobFilterEntry mfe : CombatAimFeature.collectMobCatalog(exclSet)) {
+				JsonObject mo = new JsonObject();
+				mo.addProperty("id", mfe.id());
+				mo.addProperty("name", mfe.name());
+				mo.addProperty("group", mfe.group());
+				mo.addProperty("excluded", mfe.excluded());
+				mobCatArr.add(mo);
+			}
+			root.add("aimMobCatalog", mobCatArr);
 		}
-		root.add("aimMobCatalog", mobCatArr);
 
 		// Enchantment Studio & Target Item details (Armor / Offhand / Hotbar / Backpack)
 		root.addProperty("bypassEnchantConflicts", profile.bypassEnchantConflicts);
 		root.addProperty("upgraderPity", profile.upgraderPity);
 		root.addProperty("upgraderFailStreak", profile.upgraderFailStreak);
-		int resolvedSlot = EnchantFeature.resolveEffectiveSlotIndex(player, profile.selectedEnchantSlot);
-		profile.selectedEnchantSlot = resolvedSlot;
-		ItemStack targetStack = EnchantFeature.getStackAtSlot(player, resolvedSlot);
 
-		root.addProperty("selectedEnchantSlot", resolvedSlot);
-		root.addProperty("targetSlotLabel", EnchantFeature.describeSlot(player, resolvedSlot));
+		if (includeHeavyCatalogs) {
+			int resolvedSlot = EnchantFeature.resolveEffectiveSlotIndex(player, profile.selectedEnchantSlot);
+			profile.selectedEnchantSlot = resolvedSlot;
+			ItemStack targetStack = EnchantFeature.getStackAtSlot(player, resolvedSlot);
 
-		JsonArray gearArr = new JsonArray();
-		for (EnchantFeature.GearSlotEntry ge : EnchantFeature.collectEnchantableSlots(player)) {
-			JsonObject go = new JsonObject();
-			go.addProperty("slot", ge.slot());
-			go.addProperty("tag", ge.tag());
-			go.addProperty("name", ge.stack().getName().getString());
-			go.addProperty("enchantCount", ge.enchantCount());
-			gearArr.add(go);
-		}
-		root.add("gearSlots", gearArr);
+			root.addProperty("selectedEnchantSlot", resolvedSlot);
+			root.addProperty("targetSlotLabel", EnchantFeature.describeSlot(player, resolvedSlot));
 
-		ItemStack held = player.getMainHandStack();
-		JsonObject heldObj = new JsonObject();
-		heldObj.addProperty("empty", held.isEmpty());
-		if (!held.isEmpty()) {
-			heldObj.addProperty("id", Registries.ITEM.getId(held.getItem()).toString());
-			heldObj.addProperty("name", held.getName().getString());
-			heldObj.addProperty("damage", held.getDamage());
-			heldObj.addProperty("maxDamage", held.getMaxDamage());
-			heldObj.addProperty("damageable", held.isDamageable());
-		}
-		root.add("held", heldObj);
-
-		// Registry catalog of all Enchantments + current level on SELECTED target item
-		Registry<Enchantment> enchReg = server.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
-		ItemEnchantmentsComponent targetEnchants = targetStack.isEmpty()
-				? ItemEnchantmentsComponent.DEFAULT
-				: (targetStack.isOf(Items.ENCHANTED_BOOK)
-						? targetStack.getOrDefault(DataComponentTypes.STORED_ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT)
-						: EnchantmentHelper.getEnchantments(targetStack));
-
-		JsonArray enchCatalog = new JsonArray();
-		enchReg.streamEntries()
-				.sorted(Comparator.comparing(e -> e.registryKey().getValue().getPath()))
-				.forEach(entry -> {
-					JsonObject eo = new JsonObject();
-					String idStr = entry.registryKey().getValue().toString();
-					int curLv = targetStack.isEmpty() ? 0 : targetEnchants.getLevel(entry);
-					boolean fitsHeld = !targetStack.isEmpty() && (targetStack.isOf(Items.ENCHANTED_BOOK) || entry.value().isAcceptableItem(targetStack));
-					eo.addProperty("id", idStr);
-					eo.addProperty("name", stripRomanSuffix(Enchantment.getName(entry, 1).getString(), entry.value().getMaxLevel()));
-					eo.addProperty("maxLevel", entry.value().getMaxLevel());
-					eo.addProperty("currentLevel", curLv);
-					eo.addProperty("currentRoman", curLv > 0 ? EnchantFeature.toRoman(curLv) : "");
-					eo.addProperty("fitsHeld", fitsHeld);
-					eo.addProperty("curse", entry.isIn(CURSE_TAG));
-					enchCatalog.add(eo);
-				});
-		root.add("enchantCatalog", enchCatalog);
-
-		// Repair summary + Synced Uncraft recipe breakdowns for all items currently in player's inventory
-		int damagedCount = 0;
-		PlayerInventory inv = player.getInventory();
-		Set<Item> seenUncraftItems = new HashSet<>();
-		JsonObject uncraftRecipesObj = new JsonObject();
-		for (int slot = 0; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
-			ItemStack s = inv.getStack(slot);
-			if (s.isEmpty()) continue;
-			if (s.isDamaged()) {
-				damagedCount++;
+			JsonArray gearArr = new JsonArray();
+			for (EnchantFeature.GearSlotEntry ge : EnchantFeature.collectEnchantableSlots(player)) {
+				JsonObject go = new JsonObject();
+				go.addProperty("slot", ge.slot());
+				go.addProperty("tag", ge.tag());
+				go.addProperty("name", ge.stack().getName().getString());
+				go.addProperty("enchantCount", ge.enchantCount());
+				gearArr.add(go);
 			}
-			Item item = s.getItem();
-			if (seenUncraftItems.add(item)) {
-				UncraftFeature.RecipeBreakdown rb = UncraftFeature.resolveRecipeFromManager(server.getRecipeManager(), item);
-				if (rb != null && !rb.ingredientsPerBatch().isEmpty()) {
-					JsonObject rbo = new JsonObject();
-					rbo.addProperty("out", rb.outputCountPerBatch());
-					JsonArray ingArr = new JsonArray();
-					for (ItemStack ing : rb.ingredientsPerBatch()) {
-						if (ing.isEmpty()) continue;
-						JsonObject io = new JsonObject();
-						io.addProperty("id", Registries.ITEM.getId(ing.getItem()).toString());
-						io.addProperty("count", ing.getCount());
-						ingArr.add(io);
+			root.add("gearSlots", gearArr);
+
+			ItemStack held = player.getMainHandStack();
+			JsonObject heldObj = new JsonObject();
+			heldObj.addProperty("empty", held.isEmpty());
+			if (!held.isEmpty()) {
+				heldObj.addProperty("id", Registries.ITEM.getId(held.getItem()).toString());
+				heldObj.addProperty("name", held.getName().getString());
+				heldObj.addProperty("damage", held.getDamage());
+				heldObj.addProperty("maxDamage", held.getMaxDamage());
+				heldObj.addProperty("damageable", held.isDamageable());
+			}
+			root.add("held", heldObj);
+
+			// Registry catalog of all Enchantments + current level on SELECTED target item
+			Registry<Enchantment> enchReg = server.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
+			ItemEnchantmentsComponent targetEnchants = targetStack.isEmpty()
+					? ItemEnchantmentsComponent.DEFAULT
+					: (targetStack.isOf(Items.ENCHANTED_BOOK)
+							? targetStack.getOrDefault(DataComponentTypes.STORED_ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT)
+							: EnchantmentHelper.getEnchantments(targetStack));
+
+			JsonArray enchCatalog = new JsonArray();
+			for (CachedEnchantMeta meta : getSortedEnchantMeta(enchReg)) {
+				JsonObject eo = new JsonObject();
+				int curLv = targetStack.isEmpty() ? 0 : targetEnchants.getLevel(meta.entry());
+				boolean fitsHeld = !targetStack.isEmpty() && (targetStack.isOf(Items.ENCHANTED_BOOK) || meta.entry().value().isAcceptableItem(targetStack));
+				eo.addProperty("id", meta.id());
+				eo.addProperty("name", meta.name());
+				eo.addProperty("maxLevel", meta.maxLevel());
+				eo.addProperty("currentLevel", curLv);
+				eo.addProperty("currentRoman", curLv > 0 ? EnchantFeature.toRoman(curLv) : "");
+				eo.addProperty("fitsHeld", fitsHeld);
+				eo.addProperty("curse", meta.curse());
+				enchCatalog.add(eo);
+			}
+			root.add("enchantCatalog", enchCatalog);
+
+			// Repair summary + Synced Uncraft recipe breakdowns for all items currently in player's inventory
+			int damagedCount = 0;
+			PlayerInventory inv = player.getInventory();
+			Set<Item> seenUncraftItems = new HashSet<>();
+			JsonObject uncraftRecipesObj = new JsonObject();
+			for (int slot = 0; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
+				ItemStack s = inv.getStack(slot);
+				if (s.isEmpty()) continue;
+				if (s.isDamaged()) {
+					damagedCount++;
+				}
+				Item item = s.getItem();
+				if (seenUncraftItems.add(item)) {
+					UncraftFeature.RecipeBreakdown rb = UncraftFeature.resolveRecipeFromManager(server.getRecipeManager(), item);
+					if (rb != null && !rb.ingredientsPerBatch().isEmpty()) {
+						JsonObject rbo = new JsonObject();
+						rbo.addProperty("out", rb.outputCountPerBatch());
+						JsonArray ingArr = new JsonArray();
+						for (ItemStack ing : rb.ingredientsPerBatch()) {
+							if (ing.isEmpty()) continue;
+							JsonObject io = new JsonObject();
+							io.addProperty("id", Registries.ITEM.getId(ing.getItem()).toString());
+							io.addProperty("count", ing.getCount());
+							ingArr.add(io);
+						}
+						rbo.add("ing", ingArr);
+						uncraftRecipesObj.add(Registries.ITEM.getId(item).toString(), rbo);
 					}
-					rbo.add("ing", ingArr);
-					uncraftRecipesObj.add(Registries.ITEM.getId(item).toString(), rbo);
 				}
 			}
-		}
-		root.addProperty("damagedCount", damagedCount);
-		root.add("uncraftRecipes", uncraftRecipesObj);
+			root.addProperty("damagedCount", damagedCount);
+			root.add("uncraftRecipes", uncraftRecipesObj);
 
-		// Online Players
-		JsonArray playersArr = new JsonArray();
-		for (ServerPlayerEntity online : server.getPlayerManager().getPlayerList()) {
-			playersArr.add(online.getName().getString());
+			// Online Players
+			JsonArray playersArr = new JsonArray();
+			for (ServerPlayerEntity online : server.getPlayerManager().getPlayerList()) {
+				playersArr.add(online.getName().getString());
+			}
+			root.add("onlinePlayers", playersArr);
 		}
-		root.add("onlinePlayers", playersArr);
 
 		// Last Teleport Origin (for ↩ Back button)
 		if (profile.lastTeleportOrigin != null) {
@@ -620,31 +673,33 @@ public final class HardcoreNetworking {
 			root.add("upgraderRoll", uo);
 		}
 
-		// Waypoints
-		JsonArray wpArr = new JsonArray();
-		for (WaypointEntry wp : profile.waypoints) {
-			JsonObject wo = new JsonObject();
-			wo.addProperty("id", wp.id);
-			wo.addProperty("name", wp.name);
-			wo.addProperty("dimension", wp.dimension);
-			wo.addProperty("x", wp.x);
-			wo.addProperty("y", wp.y);
-			wo.addProperty("z", wp.z);
-			wo.addProperty("color", wp.color);
-			wpArr.add(wo);
-		}
-		root.add("waypoints", wpArr);
+		if (includeHeavyCatalogs) {
+			// Waypoints
+			JsonArray wpArr = new JsonArray();
+			for (WaypointEntry wp : profile.waypoints) {
+				JsonObject wo = new JsonObject();
+				wo.addProperty("id", wp.id);
+				wo.addProperty("name", wp.name);
+				wo.addProperty("dimension", wp.dimension);
+				wo.addProperty("x", wp.x);
+				wo.addProperty("y", wp.y);
+				wo.addProperty("z", wp.z);
+				wo.addProperty("color", wp.color);
+				wpArr.add(wo);
+			}
+			root.add("waypoints", wpArr);
 
-		// GameRules
-		GameRules gr = server.getOverworld().getGameRules();
-		JsonObject rulesObj = new JsonObject();
-		rulesObj.addProperty("keepInventory", Boolean.TRUE.equals(gr.getValue(GameRules.KEEP_INVENTORY)));
-		rulesObj.addProperty("mobGriefing", Boolean.TRUE.equals(gr.getValue(GameRules.DO_MOB_GRIEFING)));
-		rulesObj.addProperty("daylightCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_TIME)));
-		rulesObj.addProperty("weatherCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_WEATHER)));
-		rulesObj.addProperty("immediateRespawn", Boolean.TRUE.equals(gr.getValue(GameRules.DO_IMMEDIATE_RESPAWN)));
-		rulesObj.addProperty("pvp", Boolean.TRUE.equals(gr.getValue(GameRules.PVP)));
-		root.add("gamerules", rulesObj);
+			// GameRules
+			GameRules gr = server.getOverworld().getGameRules();
+			JsonObject rulesObj = new JsonObject();
+			rulesObj.addProperty("keepInventory", Boolean.TRUE.equals(gr.getValue(GameRules.KEEP_INVENTORY)));
+			rulesObj.addProperty("mobGriefing", Boolean.TRUE.equals(gr.getValue(GameRules.DO_MOB_GRIEFING)));
+			rulesObj.addProperty("daylightCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_TIME)));
+			rulesObj.addProperty("weatherCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_WEATHER)));
+			rulesObj.addProperty("immediateRespawn", Boolean.TRUE.equals(gr.getValue(GameRules.DO_IMMEDIATE_RESPAWN)));
+			rulesObj.addProperty("pvp", Boolean.TRUE.equals(gr.getValue(GameRules.PVP)));
+			root.add("gamerules", rulesObj);
+		}
 
 		// Wheel of Adaptation & Head Pop-out Sub-Slot
 		root.addProperty("wheelEquipped", profile.wheelEquipped);

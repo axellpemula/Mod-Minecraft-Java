@@ -6,6 +6,14 @@ import java.util.List;
 import com.axell.hardcoretools.feature.ItemUpgraderFeature;
 
 public class PlayerProfile {
+	/**
+	 * Optimization: sanitize() walks every list (adaptations, waypoints, shadow army, ...)
+	 * and was previously executed on EVERY getProfile() call — including per-damage-event
+	 * mixin hot-paths. It now runs only once per profile until a mutation re-arms it.
+	 * Gson ignores transient fields, so this never touches the save format.
+	 */
+	public transient boolean needsSanitize = true;
+
 	// Protection & Vision
 	public boolean immortal = false;
 	public boolean fullbright = false;
@@ -211,6 +219,10 @@ public class PlayerProfile {
 	public int builderRotation = 0; // 0, 90, 180, 270
 
 	public void sanitize() {
+		if (!needsSanitize) {
+			return;
+		}
+		needsSanitize = false;
 		if (uiTheme < 0 || uiTheme > 4) uiTheme = 0;
 		if (adaptationMode < 0 || adaptationMode > 2) adaptationMode = 1;
 		if (adaptationMaxSlots < 4) adaptationMaxSlots = 4;

@@ -264,16 +264,16 @@ public final class HouseBuilderCatalog {
 	private static volatile boolean loaded = false;
 	private static String[] globalStateStrings = new String[0];
 	private static final Map<String, Integer> stateSpecToId = new HashMap<>();
-	private static BlockState[][] rotatedStates = new BlockState[4][0];
-	private static boolean[] stateDeferred = new boolean[0];
-	private static boolean[] stateNeedsConnect = new boolean[0];
-	private static Item[] stateRequiredItem = new Item[0];
-	private static byte[] stateItemMultiplier = new byte[0];
-	private static int[] statePreviewColor = new int[0];
+	private static volatile BlockState[][] rotatedStates = new BlockState[4][0];
+	private static volatile boolean[] stateDeferred = new boolean[0];
+	private static volatile boolean[] stateNeedsConnect = new boolean[0];
+	private static volatile Item[] stateRequiredItem = new Item[0];
+	private static volatile byte[] stateItemMultiplier = new byte[0];
+	private static volatile int[] statePreviewColor = new int[0];
 	private static List<StructureEntry> builtInStructures = List.of();
 	private static final Map<String, CustomBlueprintData> customBlueprints = new LinkedHashMap<>();
-	private static List<StructureEntry> structures = List.of();
-	private static Map<String, StructureEntry> byId = Map.of();
+	private static volatile List<StructureEntry> structures = List.of();
+	private static volatile Map<String, StructureEntry> byId = Map.of();
 
 	private HouseBuilderCatalog() {
 	}
@@ -282,7 +282,14 @@ public final class HouseBuilderCatalog {
 		return FabricLoader.getInstance().getConfigDir().resolve("hardcore_tools").resolve("custom_blueprints");
 	}
 
-	public static synchronized void ensureLoaded() {
+	public static void ensureLoaded() {
+		if (loaded) {
+			return;
+		}
+		ensureLoadedSlow();
+	}
+
+	private static synchronized void ensureLoadedSlow() {
 		if (loaded) {
 			return;
 		}

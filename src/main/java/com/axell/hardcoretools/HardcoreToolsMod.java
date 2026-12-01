@@ -23,6 +23,7 @@ import com.axell.hardcoretools.worldgen.HardcoreWorldGen;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -81,10 +82,18 @@ public class HardcoreToolsMod implements ModInitializer {
 			HouseBuilderFeature.onPlayerDisconnect(player.getUuid());
 		});
 
+		// Flush debounced state writes roughly every 5 seconds (20 ticks * 5).
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (server.getTicks() % 100 == 0) {
+				HardcoreStateManager.flushPendingSave(server);
+			}
+		});
+
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
 			TimeStopFeature.onServerStopping(server);
 			ReturnByDeathFeature.abortAllActiveSessions(server);
 			VoidBackpackFeature.onServerStopping(server);
+			HardcoreStateManager.flushPendingSave(server);
 			HardcoreStateManager.save(server);
 			HardcoreStateManager.clearCache();
 			ReturnByDeathFeature.clearAll();

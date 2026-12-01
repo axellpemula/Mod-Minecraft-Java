@@ -969,6 +969,9 @@ public final class ActionDispatcher {
 			}
 		}
 
+		// Any Dashboard mutation re-arms one-shot sanitize so the next getProfile()
+		// re-validates clamped fields exactly once (see PlayerProfile.needsSanitize).
+		profile.needsSanitize = true;
 		HardcoreNetworking.sendSyncState(player, toast, ok);
 	}
 

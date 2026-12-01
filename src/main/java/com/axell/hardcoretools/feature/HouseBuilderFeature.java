@@ -135,6 +135,9 @@ public final class HouseBuilderFeature {
 		final LinkedHashMap<Long, BlockState> recordedPrevious = new LinkedHashMap<>();
 		final Map<Item, Integer> consumedItems = new LinkedHashMap<>();
 		final Set<Long> paidLowerOrFootPositions = new HashSet<>();
+		/** Per-tick cache of depleted items (item -> minimum count that failed this tick) to avoid O(cells * slots) rescans. */
+		final Map<Item, Integer> exhaustedMinNeedThisTick = new HashMap<>();
+		final BlockPos.Mutable mutablePos = new BlockPos.Mutable();
 
 		List<VoidBackpackFeature.ContainerTarget> cachedContainers = null;
 		boolean foundationBuilt = false;
@@ -147,6 +150,7 @@ public final class HouseBuilderFeature {
 		int foundationPlacedCount = 0;
 		int skippedMissingCount = 0;
 		int lastSyncedLayer = -1;
+		long lastSyncTick = -99L;
 
 		@SuppressWarnings("unchecked")
 		ActiveBuildJob(
@@ -342,7 +346,7 @@ public final class HouseBuilderFeature {
 						.append(Text.literal(vol.isEmpty() ? "" : (" · " + vol)).formatted(Formatting.GRAY)),
 				true
 		);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 	}
 
 	public static void setScanPos2(ServerPlayerEntity player, BlockPos pos) {
@@ -358,7 +362,7 @@ public final class HouseBuilderFeature {
 						.append(Text.literal(vol.isEmpty() ? "" : (" · " + vol)).formatted(Formatting.GOLD)),
 				true
 		);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 	}
 
 	public static void setScanEntrance(ServerPlayerEntity player, BlockPos pos, Direction facing) {
@@ -373,7 +377,7 @@ public final class HouseBuilderFeature {
 								+ " (" + sc.entranceFacing.asString().toUpperCase(Locale.ROOT) + ")").formatted(Formatting.WHITE)),
 				true
 		);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 	}
 
 	private static String formatScanDims(ScanSession sc) {
@@ -422,7 +426,7 @@ public final class HouseBuilderFeature {
 						.append(Text.literal(" · " + rx + "x" + ry + "x" + rz + " · " + rot + "°").formatted(Formatting.GRAY)),
 				true
 		);
-		HardcoreNetworking.sendSyncState(player, "", true);
+		HardcoreNetworking.sendLightSyncState(player, "", true);
 	}
 
 	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
@@ -940,16 +944,18 @@ public final class HouseBuilderFeature {
 				continue;
 			}
 
+			job.exhaustedMinNeedThisTick.clear();
+
 			if (!job.foundationBuilt) {
 				executeFoundationPass(job, player);
 			}
 
 			int blockBudget = switch (job.speed) {
-				case 1 -> 240;
-				case 2 -> 480;
-				case 3 -> 900;
-				case 4 -> 1800;
-				default -> 3600;
+				case 1 -> 180;
+				case 2 -> 360;
+				case 3 -> 650;
+				case 4 -> 1100;
+				default -> 1800;
 			};
 			int layerDelayTicks = switch (job.speed) {
 				case 1 -> 2;
@@ -987,9 +993,11 @@ public final class HouseBuilderFeature {
 							: ("✦ Build Complete: " + job.entry.nameEn + "!");
 					HardcoreNetworking.sendSyncState(player, msg, job.placedCount > 0 || job.skippedMissingCount == 0);
 				}
-			} else if (finishedLayer && player != null && job.currentLayer != job.lastSyncedLayer) {
+			} else if (finishedLayer && player != null && job.currentLayer != job.lastSyncedLayer
+					&& server.getTicks() - job.lastSyncTick >= 4L) {
 				job.lastSyncedLayer = job.currentLayer;
-				HardcoreNetworking.sendSyncState(player, "", true);
+				job.lastSyncTick = server.getTicks();
+				HardcoreNetworking.sendLightSyncState(player, "", true);
 			}
 		}
 	}
@@ -1175,12 +1183,12 @@ public final class HouseBuilderFeature {
 	}
 
 	private static void executeCellOp(ActiveBuildJob job, ServerPlayerEntity player, CellOp op) {
-		BlockPos pos = BlockPos.fromLong(op.posLong());
-		if (!job.world.isInBuildLimit(pos)) {
+		BlockPos.Mutable mpos = job.mutablePos.set(op.posLong());
+		if (!job.world.isInBuildLimit(mpos)) {
 			return;
 		}
-		BlockState existing = job.world.getBlockState(pos);
-		if (isUnbreakableOrProtected(job.world, pos, existing)) {
+		BlockState existing = job.world.getBlockState(mpos);
+		if (isUnbreakableOrProtected(job.world, mpos, existing)) {
 			return;
 		}
 
@@ -1195,7 +1203,7 @@ public final class HouseBuilderFeature {
 		// Survival Inventory + Void Backpack + Nearby Chests material consumption
 		if (job.consumeInventory && op.stateId() > 0) {
 			if (isUpperOrHeadHalf(target)) {
-				long partnerLong = resolvePartnerPosLong(pos, target);
+				long partnerLong = resolvePartnerPosLong(mpos, target);
 				if (!job.paidLowerOrFootPositions.contains(partnerLong)) {
 					job.skippedMissingCount++;
 					return;
@@ -1216,6 +1224,7 @@ public final class HouseBuilderFeature {
 			}
 		}
 
+		BlockPos pos = mpos.toImmutable();
 		job.recordedPrevious.putIfAbsent(op.posLong(), existing);
 		job.world.setBlockState(pos, target, PLACE_FLAGS);
 		if (!target.isAir()) {
@@ -1248,6 +1257,11 @@ public final class HouseBuilderFeature {
 	}
 
 	private static boolean hasAvailableMaterial(ActiveBuildJob job, ServerPlayerEntity player, Item targetItem, int needed) {
+		Integer failedNeed = job.exhaustedMinNeedThisTick.get(targetItem);
+		if (failedNeed != null && needed >= failedNeed) {
+			return false;
+		}
+
 		int avail = countInPlayerInventory(player.getInventory(), targetItem);
 		if (avail >= needed) return true;
 
@@ -1267,11 +1281,18 @@ public final class HouseBuilderFeature {
 				}
 			}
 		}
+		job.exhaustedMinNeedThisTick.merge(targetItem, needed, Math::min);
 		return false;
 	}
 
 	private static boolean tryConsumeMaterialFromSources(ActiveBuildJob job, ServerPlayerEntity player, Item targetItem, int count) {
-		if (!hasAvailableMaterial(job, player, targetItem, count)) {
+		Integer failedNeed = job.exhaustedMinNeedThisTick.get(targetItem);
+		if (failedNeed != null && count >= failedNeed) {
+			return false;
+		}
+		// Only multi-item cells (e.g. double slabs, count == 2) require a pre-flight count check to stay atomic;
+		// single-item cells (99.5% of blocks) consume in a single pass without scanning inventories twice.
+		if (count > 1 && !hasAvailableMaterial(job, player, targetItem, count)) {
 			return false;
 		}
 
@@ -1320,7 +1341,12 @@ public final class HouseBuilderFeature {
 				}
 			}
 		}
-		return rem <= 0;
+
+		if (rem > 0) {
+			job.exhaustedMinNeedThisTick.merge(targetItem, count, Math::min);
+			return false;
+		}
+		return true;
 	}
 
 	private static int countInPlayerInventory(PlayerInventory inv, Item targetItem) {
