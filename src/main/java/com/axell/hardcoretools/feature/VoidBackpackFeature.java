@@ -163,12 +163,13 @@ public final class VoidBackpackFeature {
 				DefaultedList<ItemStack> slots = entry.getValue();
 				JsonArray arr = new JsonArray();
 				for (int i = 0; i < slots.size(); i++) {
+					final int slotIdx = i;
 					ItemStack s = slots.get(i);
 					if (s == null || s.isEmpty()) continue;
 					DataResult<JsonElement> encoded = ItemStack.OPTIONAL_CODEC.encodeStart(ops, s);
 					encoded.result().ifPresent(itemJson -> {
 						JsonObject slotObj = new JsonObject();
-						slotObj.addProperty("slot", i);
+						slotObj.addProperty("slot", slotIdx);
 						slotObj.add("item", itemJson);
 						arr.add(slotObj);
 					});
