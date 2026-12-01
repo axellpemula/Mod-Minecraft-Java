@@ -337,9 +337,9 @@ public final class HouseBuilderFeature {
 				SoundEvents.BLOCK_AMETHYST_BLOCK_STEP, SoundCategory.PLAYERS, 0.9F, 1.35F);
 		String vol = formatScanDims(sc);
 		player.sendMessage(
-				Text.literal("✦ Scanner Pos 1: ").formatted(Formatting.AQUA)
+				Text.literal("✦ Pos 1: ").formatted(Formatting.AQUA)
 						.append(Text.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()).formatted(Formatting.WHITE))
-						.append(Text.literal(vol.isEmpty() ? " · Right-Click Block for Pos 2" : (" · " + vol)).formatted(Formatting.GRAY)),
+						.append(Text.literal(vol.isEmpty() ? "" : (" · " + vol)).formatted(Formatting.GRAY)),
 				true
 		);
 		HardcoreNetworking.sendSyncState(player, "", true);
@@ -353,9 +353,9 @@ public final class HouseBuilderFeature {
 				SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.9F, 1.25F);
 		String vol = formatScanDims(sc);
 		player.sendMessage(
-				Text.literal("✦ Scanner Pos 2: ").formatted(Formatting.LIGHT_PURPLE)
+				Text.literal("✦ Pos 2: ").formatted(Formatting.LIGHT_PURPLE)
 						.append(Text.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()).formatted(Formatting.WHITE))
-						.append(Text.literal(vol.isEmpty() ? "" : (" · " + vol + " · Right-Click Air to Save")).formatted(Formatting.GOLD)),
+						.append(Text.literal(vol.isEmpty() ? "" : (" · " + vol)).formatted(Formatting.GOLD)),
 				true
 		);
 		HardcoreNetworking.sendSyncState(player, "", true);
@@ -368,7 +368,7 @@ public final class HouseBuilderFeature {
 		player.getEntityWorld().playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_AMETHYST_CLUSTER_PLACE, SoundCategory.PLAYERS, 0.9F, 1.3F);
 		player.sendMessage(
-				Text.literal("✦ Entrance Set: ").formatted(Formatting.GOLD)
+				Text.literal("✦ Entrance: ").formatted(Formatting.GOLD)
 						.append(Text.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()
 								+ " (" + sc.entranceFacing.asString().toUpperCase(Locale.ROOT) + ")").formatted(Formatting.WHITE)),
 				true
@@ -419,8 +419,7 @@ public final class HouseBuilderFeature {
 		player.sendMessage(
 				Text.literal("✦ Preview: ").formatted(Formatting.AQUA)
 						.append(Text.literal(sName).formatted(Formatting.WHITE))
-						.append(Text.literal(" (" + rx + "x" + ry + "x" + rz + " · " + rot + "°) ").formatted(Formatting.GRAY))
-						.append(Text.literal("Right-Click Air or Sneak+Use to Build").formatted(Formatting.GOLD)),
+						.append(Text.literal(" · " + rx + "x" + ry + "x" + rz + " · " + rot + "°").formatted(Formatting.GRAY)),
 				true
 		);
 		HardcoreNetworking.sendSyncState(player, "", true);
@@ -452,42 +451,38 @@ public final class HouseBuilderFeature {
 			case "builder_toggle_source" -> {
 				profile.builderConsumeInventory = !profile.builderConsumeInventory;
 				HardcoreStateManager.save(server);
-				yield profile.builderConsumeInventory
-						? "Block Source: Survival Inventory"
-						: "Block Source: Free & Infinite";
+				yield profile.builderConsumeInventory ? "Mode: Bag Blocks" : "Mode: Free Blocks";
 			}
 			case "builder_set_source" -> {
 				profile.builderConsumeInventory = getBool(obj, "inventory", false);
 				HardcoreStateManager.save(server);
-				yield profile.builderConsumeInventory
-						? "Block Source: Survival Inventory"
-						: "Block Source: Free & Infinite";
+				yield profile.builderConsumeInventory ? "Mode: Bag Blocks" : "Mode: Free Blocks";
 			}
 			case "builder_toggle_foundation" -> {
 				profile.builderAutoFoundation = !profile.builderAutoFoundation;
 				HardcoreStateManager.save(server);
-				yield "Auto-Foundation: " + (profile.builderAutoFoundation ? "ON" : "OFF");
+				yield "Foundation: " + (profile.builderAutoFoundation ? "ON" : "OFF");
 			}
 			case "builder_toggle_pull_containers" -> {
 				profile.builderPullContainers = !profile.builderPullContainers;
 				HardcoreStateManager.save(server);
-				yield "Pull from Backpack & Nearby Chests: " + (profile.builderPullContainers ? "ON" : "OFF");
+				yield "BP+Chests Pull: " + (profile.builderPullContainers ? "ON" : "OFF");
 			}
 			case "builder_set_speed" -> {
 				profile.builderSpeed = Math.max(1, Math.min(6, getInt(obj, "value", profile.builderSpeed)));
 				HardcoreStateManager.save(server);
 				String label = profile.builderSpeed >= 6 ? "Instant" : ("x" + profile.builderSpeed);
-				yield "Build Speed: " + label;
+				yield "Speed: " + label;
 			}
 			case "builder_toggle_particles" -> {
 				profile.builderParticles = !profile.builderParticles;
 				HardcoreStateManager.save(server);
-				yield "Build Particles: " + (profile.builderParticles ? "ON" : "OFF");
+				yield "Particles: " + (profile.builderParticles ? "ON" : "OFF");
 			}
 			case "builder_toggle_clear_air" -> {
 				profile.builderClearAir = !profile.builderClearAir;
 				HardcoreStateManager.save(server);
-				yield "Clear Interior Terrain: " + (profile.builderClearAir ? "ON" : "OFF");
+				yield "Clear Air: " + (profile.builderClearAir ? "ON" : "OFF");
 			}
 			case "builder_snap_here" -> {
 				Direction facing = player.getHorizontalFacing();
@@ -502,7 +497,7 @@ public final class HouseBuilderFeature {
 				HardcoreStateManager.save(server);
 				player.getEntityWorld().playSound(null, player.getBlockPos(),
 						SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.85F, 1.2F);
-				yield "Preview anchored in front of you (" + front.getX() + ", " + front.getY() + ", " + front.getZ() + ")";
+				yield "Preview: " + front.getX() + ", " + front.getY() + ", " + front.getZ();
 			}
 			case "builder_rotate" -> {
 				int step = getInt(obj, "delta", 90);
@@ -532,7 +527,7 @@ public final class HouseBuilderFeature {
 			}
 			case "builder_clear_preview" -> {
 				PREVIEWS.remove(player.getUuid());
-				yield "Cleared 3D Preview";
+				yield "Preview cleared";
 			}
 			case "builder_confirm_build" -> startBuild(player, profile);
 			case "builder_cancel_build" -> cancelActiveBuild(player);
@@ -541,19 +536,19 @@ public final class HouseBuilderFeature {
 			// Blueprint Scanner Actions
 			case "scanner_set_pos1_here" -> {
 				setScanPos1(player, player.getBlockPos());
-				yield "Pos 1 set to your position";
+				yield "Pos 1 set";
 			}
 			case "scanner_set_pos2_here" -> {
 				setScanPos2(player, player.getBlockPos());
-				yield "Pos 2 set to your position";
+				yield "Pos 2 set";
 			}
 			case "scanner_set_entrance_here" -> {
 				setScanEntrance(player, player.getBlockPos(), player.getHorizontalFacing());
-				yield "Entrance Marker set to your position";
+				yield "Entrance set";
 			}
 			case "scanner_clear" -> {
 				SCANS.remove(player.getUuid());
-				yield "Cleared Scanner selection";
+				yield "Selection cleared";
 			}
 			case "scanner_save_blueprint" -> saveScannedBlueprint(player, profile, getStr(obj, "name", ""));
 			case "scanner_delete_blueprint" -> deleteCustomBlueprint(player, profile, getStr(obj, "id", ""));
@@ -567,7 +562,7 @@ public final class HouseBuilderFeature {
 			if (inv.getStack(i).isOf(HardcoreItems.BUILDER_WAND)) {
 				player.getEntityWorld().playSound(null, player.getBlockPos(),
 						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.7F, 1.2F);
-				return "Builder Wand is already in your bag!";
+				return "Builder Wand ready";
 			}
 		}
 		ItemStack wand = new ItemStack(HardcoreItems.BUILDER_WAND);
@@ -576,7 +571,7 @@ public final class HouseBuilderFeature {
 		}
 		player.getEntityWorld().playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.9F, 1.25F);
-		return "Received Builder Wand! Right-Click ground to preview or Air to open Studio.";
+		return "Added Builder Wand";
 	}
 
 	public static String claimBlueprintScanner(ServerPlayerEntity player) {
@@ -585,7 +580,7 @@ public final class HouseBuilderFeature {
 			if (inv.getStack(i).isOf(HardcoreItems.BLUEPRINT_SCANNER)) {
 				player.getEntityWorld().playSound(null, player.getBlockPos(),
 						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.7F, 1.2F);
-				return "Blueprint Scanner is already in your bag!";
+				return "Scanner ready";
 			}
 		}
 		ItemStack scanner = new ItemStack(HardcoreItems.BLUEPRINT_SCANNER);
@@ -594,7 +589,7 @@ public final class HouseBuilderFeature {
 		}
 		player.getEntityWorld().playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_AMETHYST_CLUSTER_PLACE, SoundCategory.PLAYERS, 0.9F, 1.28F);
-		return "Received Blueprint Scanner! Left-Click Pos 1, Right-Click Pos 2, Right-Click Air to Save.";
+		return "Added Blueprint Scanner";
 	}
 
 	public static boolean hasBuilderWand(ServerPlayerEntity player) {
@@ -623,7 +618,7 @@ public final class HouseBuilderFeature {
 		ServerWorld world = player.getEntityWorld();
 		ScanSession sc = SCANS.get(player.getUuid());
 		if (sc == null || sc.pos1 == null || sc.pos2 == null || !sc.dimension.equals(world.getRegistryKey())) {
-			return "Need both Pos 1 and Pos 2 set in this dimension first!";
+			return "Need Pos 1 & Pos 2 first";
 		}
 
 		int minX = Math.min(sc.pos1.getX(), sc.pos2.getX());
@@ -822,17 +817,17 @@ public final class HouseBuilderFeature {
 
 		world.playSound(null, player.getBlockPos(),
 				SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.7F, 1.3F);
-		return "Saved Custom Blueprint: " + saved.nameEn + " (" + canSx + "x" + canSy + "x" + canSz + ", " + solidCount + " blocks)!";
+		return "Saved: " + saved.nameEn + " (" + canSx + "x" + canSy + "x" + canSz + ")";
 	}
 
 	private static String deleteCustomBlueprint(ServerPlayerEntity player, PlayerProfile profile, String id) {
 		if (id == null || id.isBlank() || !id.startsWith("custom_")) {
-			return "Only custom blueprints can be deleted.";
+			return "Only custom blueprints can be deleted";
 		}
 		StructureEntry old = HouseBuilderCatalog.getById(id);
 		String name = old != null ? old.nameEn : id;
 		if (!HouseBuilderCatalog.deleteCustomBlueprintFromDisk(id)) {
-			return "No custom blueprint found for " + id;
+			return "No blueprint found";
 		}
 		MinecraftServer server = player.getEntityWorld().getServer();
 		if (id.equals(profile.builderStructureId)) {
@@ -840,7 +835,7 @@ public final class HouseBuilderFeature {
 			HardcoreStateManager.save(server);
 		}
 		HardcoreNetworking.broadcastCustomBlueprints(server);
-		return "Deleted Custom Blueprint: " + name;
+		return "Deleted: " + name;
 	}
 
 	// ==================== CONSTRUCTION, AUTO-FOUNDATION & CONTAINER PULL ====================
@@ -895,12 +890,12 @@ public final class HouseBuilderFeature {
 			}
 			finalizeBuildJob(job, player);
 			if (job.placedCount == 0 && job.skippedMissingCount > 0) {
-				return "Need matching blocks in Bag/Backpack/Chests (0 placed) or switch to Free Mode!";
+				return "Need blocks in Bag/BP or use Free Mode";
 			}
 			if (job.skippedMissingCount > 0) {
-				return "Built " + job.placedCount + " blocks (" + job.skippedMissingCount + " missing skipped)";
+				return "Built " + job.placedCount + " blocks (" + job.skippedMissingCount + " missing)";
 			}
-			return "Built " + entry.nameEn + " (" + job.placedCount + " blocks)!";
+			return "Built " + entry.nameEn;
 		}
 
 		ACTIVE_JOBS.put(player.getUuid(), job);
@@ -911,7 +906,7 @@ public final class HouseBuilderFeature {
 	private static String cancelActiveBuild(ServerPlayerEntity player) {
 		ActiveBuildJob removed = ACTIVE_JOBS.remove(player.getUuid());
 		if (removed == null) {
-			return "No active construction right now.";
+			return "No active build";
 		}
 		if (removed.usedBackpackItems) {
 			HardcoreNetworking.sendVoidBackpackSync(player, false, "", true);
@@ -924,7 +919,7 @@ public final class HouseBuilderFeature {
 					removed.consumedItems
 			));
 		}
-		return "Stopped active construction (use Undo to restore terrain).";
+		return "Build stopped";
 	}
 
 	private static void onServerTick(MinecraftServer server) {

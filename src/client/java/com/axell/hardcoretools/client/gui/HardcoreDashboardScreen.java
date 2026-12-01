@@ -86,12 +86,12 @@ public class HardcoreDashboardScreen extends Screen {
 	);
 
 	private static final List<InfoEntry> INFO_ENTRIES = List.of(
-			new InfoEntry(icon("backpack"), "Void Backpack & Quick-Stack", "Storage", 0xFFA855F7,
-					"Tekan {KEY_BACKPACK} kapan saja untuk membuka 5 halaman penuh (270 slot) lengkap dengan pencarian instan, Sort otomatis, Quick-Stack ke peti sekitar, dan penampung overflow tambang.",
-					"Press {KEY_BACKPACK} anytime to open 5 full pages (270 slots) with live cross-page search, 1-click Sort, Quick-Stack to nearby chests, and automatic mining overflow collection."),
-			new InfoEntry(icon("builder"), "House Builder v2 & Blueprint Scanner", "Builder", 0xFF38E8B0,
-					"Gunakan Builder Wand & Blueprint Scanner untuk pratinjau 3D 308+ struktur, simpan bangunan kustom lintas-dunia, Auto-Foundation di tanah miring, serta tarik blok dari Void Backpack & peti sekitar.",
-					"Use the Builder Wand & Blueprint Scanner for 3D previews of 308+ structures, cross-world custom blueprint saving, Auto-Foundation on hills, and material pull from Void Backpack & nearby chests."),
+			new InfoEntry(icon("backpack"), "Void Backpack", "Storage", 0xFFA855F7,
+					"Tekan {KEY_BACKPACK} untuk membuka 270 slot (5 halaman), Sort, Quick-Stack peti, dan overflow tambang.",
+					"Press {KEY_BACKPACK} for 270 slots (5 pages), Sort, Quick-Stack to chests, and mining overflow."),
+			new InfoEntry(icon("builder"), "House Builder", "Builder", 0xFF38E8B0,
+					"Pratinjau 3D 308+ struktur, scan blueprint kustom, Auto-Foundation, dan tarik blok dari Backpack & peti.",
+					"3D preview for 308+ structures, custom blueprint scanner, Auto-Foundation, and Backpack/chest pull."),
 			new InfoEntry(icon("system_quest"), "System Quest & 3D Hologram", "Divine", 0xFF00E5FF,
 					"Buka jendela Hunter 3D dengan {KEY_SYSTEM}, ekstrak prajurit bayangan dengan {KEY_ARISE}, dan aktifkan Rune Skill dengan {KEY_SKILL}.",
 					"Open the 3D Hunter window with {KEY_SYSTEM}, extract Shadow Soldiers with {KEY_ARISE}, and cast Rune Skills with {KEY_SKILL}."),
@@ -114,8 +114,8 @@ public class HardcoreDashboardScreen extends Screen {
 					"Tekan {KEY_TIMESTOP} untuk membekukan waktu dunia sementara semua seranganmu menumpuk hingga waktu berjalan lagi.",
 					"Press {KEY_TIMESTOP} to freeze world time and stack attacks until time resumes."),
 			new InfoEntry(icon("veinminer"), "Vein Miner & Instant Smelt", "World & Ore", 0xFF38C9FF,
-					"Tambang satu urat bijih atau tebang pohon sekaligus, dilengkapi Auto-Collect serta Instant Smelt satu per satu tanpa durasi tunggu dengan konsumsi bahan bakar tetap seimbang seperti Vanilla.",
-					"Harvest connected ore veins or whole trees in one break, with Auto-Collect and one-by-one zero-duration Instant Smelt using balanced Vanilla fuel consumption."),
+					"Tambang bijih & pohon sekaligus dengan Auto-Collect dan Instant Smelt hemat bahan bakar.",
+					"Mine veins & trees at once with Auto-Collect and fuel-balanced Instant Smelt."),
 			new InfoEntry(icon("sneakgrow"), "Sneak Grow", "World & Ore", 0xFF23D17B,
 					"Jongkok di dekat tanaman atau bibit pohon untuk mempercepat pertumbuhannya secara instan.",
 					"Sneak near crops or saplings to rapidly accelerate growth."),
@@ -3747,62 +3747,60 @@ public class HardcoreDashboardScreen extends Screen {
 
 	// ==================== TAB 17: HOUSE BUILDER ====================
 	private int renderHouseBuilderTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "HOUSE BUILDER STUDIO");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "HOUSE BUILDER");
 		y += 18;
 
 		HouseBuilderCatalog.StructureEntry entry = HouseBuilderCatalog.getById(s.builderStructureId);
 		String curName = entry != null ? entry.nameEn : s.builderStructureId;
 		String curMeta = entry != null
-				? (entry.sizeX + "x" + entry.sizeY + "x" + entry.sizeZ + " · " + HouseBuilderCatalog.size() + " Structures Ready")
-				: (HouseBuilderCatalog.size() + " Structures Ready");
+				? (entry.sizeX + "x" + entry.sizeY + "x" + entry.sizeZ + " · " + HouseBuilderCatalog.size() + " Structures")
+				: (HouseBuilderCatalog.size() + " Structures");
 
 		int heroH = 44;
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, 0xFF38E8B0);
 		ItemStack wandStack = new ItemStack(HardcoreItems.BUILDER_WAND);
 		ctx.drawItem(wandStack, x + 10, y + 14);
-		ctx.drawTextWithShadow(textRenderer, trimToWidth("Selected: " + curName, w - 40), x + 34, y + 9, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawTextWithShadow(textRenderer, trimToWidth(curName, w - 40), x + 34, y + 9, CrimsonTheme.TEXT_PRIMARY);
 		ctx.drawTextWithShadow(textRenderer, trimToWidth(curMeta, w - 40), x + 34, y + 20, CrimsonTheme.TEXT_SECONDARY);
-		String srcSummary = s.builderConsumeInventory ? "Mode: Survival Inventory Blocks" : "Mode: Free & Infinite Blocks";
+		String srcSummary = s.builderConsumeInventory ? "Mode: Bag Blocks" : "Mode: Free Blocks";
 		ctx.drawTextWithShadow(textRenderer, srcSummary, x + 34, y + 31, s.builderConsumeInventory ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD);
 		y += heroH + 6;
 
 		int half = (w - 6) / 2;
-		drawActionBtn(ctx, x, y, half, 20, "Open Builder Studio", 0xFF19A96B, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, half, 20, "Builder Studio", 0xFF19A96B, clipTop, clipBot, mx, my, () -> {
 			s.builderInspectMode = false;
 			if (this.client != null) {
 				this.client.setScreen(new BuilderWandScreen());
 			}
 		});
-		String wandBtn = s.builderHasWand ? "Claim Extra Wand" : "Claim Builder Wand";
-		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 20, wandBtn, 0xFF1F7EA8, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 20, "+ Builder Wand", 0xFF1F7EA8, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_claim_wand", new JsonObject()));
 		y += 23;
 
-		drawActionBtn(ctx, x, y, half, 20, "Open Blueprint Scanner", 0xFF0E7490, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, half, 20, "Blueprint Scanner", 0xFF0E7490, clipTop, clipBot, mx, my, () -> {
 			if (this.client != null) {
 				this.client.setScreen(new BlueprintScannerScreen());
 			}
 		});
-		String scanBtn = s.builderHasScanner ? "Claim Extra Scanner" : "Claim Blueprint Scanner";
-		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 20, scanBtn, 0xFF6D28D9, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 20, "+ Scanner", 0xFF6D28D9, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_claim_scanner", new JsonObject()));
 		y += 26;
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "BUILDER V2 SETTINGS");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "OPTIONS");
 		y += 18;
-		y = drawToggleCard(ctx, x, y, w, "Consume Inventory Blocks",
+		y = drawToggleCard(ctx, x, y, w, "Use Bag Blocks",
 				s.builderConsumeInventory, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_toggle_source", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Auto-Foundation on Slopes",
+		y = drawToggleCard(ctx, x, y, w, "Auto-Foundation",
 				s.builderAutoFoundation, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_toggle_foundation", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Pull from Backpack & Nearby Chests",
+		y = drawToggleCard(ctx, x, y, w, "Pull Backpack & Chests",
 				s.builderPullContainers, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_toggle_pull_containers", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Construction Particles",
+		y = drawToggleCard(ctx, x, y, w, "Build Particles",
 				s.builderParticles, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_toggle_particles", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Clear Interior Air",
+		y = drawToggleCard(ctx, x, y, w, "Clear Air",
 				s.builderClearAir, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_toggle_clear_air", new JsonObject()));
 
@@ -3813,9 +3811,9 @@ public class HardcoreDashboardScreen extends Screen {
 				v -> sendIntAction("builder_set_speed", v));
 
 		y += 2;
-		drawActionBtn(ctx, x, y, half, 19, "Snap 3D Preview Here", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x, y, half, 19, "Snap Preview", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_snap_here", new JsonObject()));
-		String undoTxt = s.builderUndoCount > 0 ? ("Undo Build (" + s.builderUndoCount + ")") : "Undo Build";
+		String undoTxt = s.builderUndoCount > 0 ? ("Undo (" + s.builderUndoCount + ")") : "Undo";
 		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 19, undoTxt, 0xFF3A2029, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_undo", new JsonObject()));
 		return y + 24;
@@ -3823,7 +3821,7 @@ public class HardcoreDashboardScreen extends Screen {
 
 	// ==================== TAB 18: VOID BACKPACK ====================
 	private int renderVoidBackpackTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "DIMENSIONAL VOID BACKPACK");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "VOID BACKPACK");
 		y += 18;
 
 		String kBp = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.voidBackpackKey, "B");
@@ -3831,49 +3829,48 @@ public class HardcoreDashboardScreen extends Screen {
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, 0xFFA855F7);
 		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("backpack"), x + 9, y + 12,
 				0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
-		ctx.drawTextWithShadow(textRenderer, "Capacity: " + s.backpackUsed + " of 270 Slots Used",
+		ctx.drawTextWithShadow(textRenderer, s.backpackUsed + " / 270 Slots",
 				x + 35, y + 9, CrimsonTheme.TEXT_PRIMARY);
-		ctx.drawTextWithShadow(textRenderer, "5 Pages Ready · Shortcut [" + kBp + "] Anywhere",
+		ctx.drawTextWithShadow(textRenderer, "5 Pages · Key [" + kBp + "]",
 				x + 35, y + 20, CrimsonTheme.TEXT_SECONDARY);
-		ctx.drawTextWithShadow(textRenderer, s.backpackAutoOverflow
-				? "Mining Overflow: Active" : "Mining Overflow: Disabled",
+		ctx.drawTextWithShadow(textRenderer, s.backpackAutoOverflow ? "Overflow: ON" : "Overflow: OFF",
 				x + 35, y + 31, s.backpackAutoOverflow ? CrimsonTheme.EMERALD : CrimsonTheme.TEXT_MUTED);
 		y += heroH + 6;
 
 		int half = (w - 6) / 2;
-		drawActionBtn(ctx, x, y, half, 20, "Open Backpack [" + kBp + "]", 0xFF7E22CE, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x, y, half, 20, "Open [" + kBp + "]", 0xFF7E22CE, clipTop, clipBot, mx, my,
 				() -> sendAction("backpack_open", new JsonObject()));
-		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 20, "Quick-Stack Nearby Chests", 0xFF0F766E, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 20, "Quick-Stack", 0xFF0F766E, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("includeBackpack", true);
 			sendAction("backpack_quick_stack", o);
 		});
 		y += 24;
 
-		drawActionBtn(ctx, x, y, half, 19, "Sort Void Backpack", 0xFF334155, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x, y, half, 19, "Sort Backpack", 0xFF334155, clipTop, clipBot, mx, my,
 				() -> sendAction("backpack_sort", new JsonObject()));
-		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 19, "Sort Player Bag", 0xFF334155, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 19, "Sort Bag", 0xFF334155, clipTop, clipBot, mx, my,
 				() -> sendAction("backpack_sort_bag", new JsonObject()));
 		y += 23;
 
-		drawActionBtn(ctx, x, y, half, 19, "Deposit Matching Bag Items", 0xFF4C1D95, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x, y, half, 19, "Deposit Match", 0xFF4C1D95, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("page", s.backpackActivePage);
 			sendAction("backpack_deposit_matching", o);
 		});
-		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 19, "Deposit Entire Main Bag", 0xFF312E81, clipTop, clipBot, mx, my, () -> {
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 19, "Deposit Bag", 0xFF312E81, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("page", s.backpackActivePage);
 			sendAction("backpack_deposit_bag", o);
 		});
 		y += 25;
 
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "MINING & BUILDER SYNERGY");
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "OPTIONS");
 		y += 18;
-		y = drawToggleCard(ctx, x, y, w, "Auto-Overflow Vein Miner & Ore Plus+ Drops",
+		y = drawToggleCard(ctx, x, y, w, "Mining Overflow",
 				s.backpackAutoOverflow, clipTop, clipBot, mx, my,
 				() -> sendAction("backpack_toggle_overflow", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "Allow House Builder Material Pull",
+		y = drawToggleCard(ctx, x, y, w, "Builder Material Pull",
 				s.builderPullContainers, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_toggle_pull_containers", new JsonObject()));
 		return y + 10;

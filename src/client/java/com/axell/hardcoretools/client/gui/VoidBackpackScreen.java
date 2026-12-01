@@ -101,7 +101,7 @@ public class VoidBackpackScreen extends Screen {
 		this.searchInput.setMaxLength(64);
 		this.searchInput.setDrawsBackground(false);
 		this.searchInput.setEditableColor(0xFFFFFFFF);
-		this.searchInput.setPlaceholder(Text.literal(langIndonesian ? "Cari 270 slot..." : "Search all 270 slots...")
+		this.searchInput.setPlaceholder(Text.literal(langIndonesian ? "Cari..." : "Search...")
 				.formatted(Formatting.DARK_GRAY));
 		this.searchInput.setText(this.searchQuery);
 		this.searchInput.setChangedListener(val -> this.searchQuery = val == null ? "" : val);
@@ -134,9 +134,8 @@ public class VoidBackpackScreen extends Screen {
 					0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
 
 			String title = "VOID BACKPACK";
-			String sub = (langIndonesian ? "Terpakai: " : "Used: ")
-					+ s.backpackUsed + " of " + VoidBackpackFeature.TOTAL_SLOTS
-					+ (langIndonesian ? " Slot · 5 Halaman" : " Slots · 5 Pages");
+			String sub = s.backpackUsed + " / " + VoidBackpackFeature.TOTAL_SLOTS
+					+ (langIndonesian ? " · 5 Hal" : " · 5 Pages");
 			ctx.drawTextWithShadow(this.textRenderer, title, panelX + 33, panelY + 6, CrimsonTheme.TEXT_PRIMARY);
 			ctx.drawTextWithShadow(this.textRenderer, sub, panelX + 33, panelY + 17, CrimsonTheme.TEXT_MUTED);
 
@@ -154,7 +153,7 @@ public class VoidBackpackScreen extends Screen {
 			addLeftClick(langX, btnY, langW, 17, () -> {
 				langIndonesian = !langIndonesian;
 				if (this.searchInput != null) {
-					this.searchInput.setPlaceholder(Text.literal(langIndonesian ? "Cari 270 slot..." : "Search all 270 slots...")
+					this.searchInput.setPlaceholder(Text.literal(langIndonesian ? "Cari..." : "Search...")
 							.formatted(Formatting.DARK_GRAY));
 				}
 			});
@@ -305,8 +304,8 @@ public class VoidBackpackScreen extends Screen {
 		int hintY = curY + 6 * slotStep + 2;
 		if (hintY + 8 <= panelY + panelH - 2) {
 			String hint = langIndonesian
-					? "Klik Kiri: Ambil · Klik Kanan: Setengah"
-					: "Left-Click: Withdraw · Right-Click: Half";
+					? "Kiri: Ambil · Kanan: ½"
+					: "L-Click: Take · R-Click: ½";
 			ctx.getMatrices().pushMatrix();
 			float sc = 0.72F;
 			float hw = this.textRenderer.getWidth(hint) * sc;
@@ -324,8 +323,8 @@ public class VoidBackpackScreen extends Screen {
 
 		int half = (rw - 4) / 2;
 
-		// Row 1: [Sort Backpack] [Sort Bag]
-		String sortBp = langIndonesian ? "⇅ Rapi BP" : "⇅ Sort Backpack";
+		// Row 1: [Sort BP] [Sort Bag]
+		String sortBp = langIndonesian ? "⇅ Rapi BP" : "⇅ Sort BP";
 		String sortBag = langIndonesian ? "⇅ Rapi Tas" : "⇅ Sort Bag";
 		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, half, 16, sortBp, false,
 				inRect(mx, my, rx, curY, half, 16));
@@ -335,9 +334,9 @@ public class VoidBackpackScreen extends Screen {
 		addLeftClick(rx + half + 4, curY, rw - half - 4, 16, () -> sendAction("backpack_sort_bag", new JsonObject()));
 		curY += 18;
 
-		// Row 2: [Deposit Matching] [Deposit Bag]
-		String depMatch = langIndonesian ? "⬆ Cocok" : "⬆ Deposit Match";
-		String depAll = langIndonesian ? "⬆⬆ Simpan Tas" : "⬆⬆ Deposit Bag";
+		// Row 2: [Match] [Deposit Bag]
+		String depMatch = langIndonesian ? "⬆ Cocok" : "⬆ Match";
+		String depAll = langIndonesian ? "⬆ Simpan Tas" : "⬆ Deposit Bag";
 		CrimsonTheme.drawButton(ctx, this.textRenderer, rx, curY, half, 16, depMatch, 0xFF6D28D9,
 				inRect(mx, my, rx, curY, half, 16));
 		CrimsonTheme.drawButton(ctx, this.textRenderer, rx + half + 4, curY, rw - half - 4, 16, depAll, 0xFF4338CA,
@@ -354,11 +353,11 @@ public class VoidBackpackScreen extends Screen {
 		});
 		curY += 18;
 
-		// Row 3: [Quick-Stack Nearby Chests] [Overflow: ON]
-		int qsW = Math.round(rw * 0.58F);
+		// Row 3: [Quick-Stack] [Overflow: ON]
+		int qsW = Math.round(rw * 0.54F);
 		int ovW = rw - qsW - 4;
-		String qsLbl = langIndonesian ? "📦 Quick-Stack Peti" : "📦 Quick-Stack Chests";
-		String ovLbl = (langIndonesian ? "⛏ Overflow: " : "⛏ Overflow: ") + (s.backpackAutoOverflow ? "ON" : "OFF");
+		String qsLbl = "📦 Quick-Stack";
+		String ovLbl = "Overflow: " + (s.backpackAutoOverflow ? "ON" : "OFF");
 
 		CrimsonTheme.drawButton(ctx, this.textRenderer, rx, curY, qsW, 16, qsLbl, 0xFF0F766E,
 				inRect(mx, my, rx, curY, qsW, 16));
@@ -375,7 +374,7 @@ public class VoidBackpackScreen extends Screen {
 		curY += 20;
 
 		// Section Title: Player Inventory
-		String bagHeader = langIndonesian ? "TAS PEMAIN (KLIK UNTUK SIMPAN)" : "PLAYER BAG (CLICK TO DEPOSIT)";
+		String bagHeader = langIndonesian ? "TAS PEMAIN" : "PLAYER BAG";
 		ctx.getMatrices().pushMatrix();
 		ctx.getMatrices().translate(rx + 2, curY);
 		ctx.getMatrices().scale(0.74F, 0.74F);

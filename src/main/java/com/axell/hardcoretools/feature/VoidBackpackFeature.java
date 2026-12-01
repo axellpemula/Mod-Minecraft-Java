@@ -289,7 +289,7 @@ public final class VoidBackpackFeature {
 			case "backpack_toggle_overflow" -> {
 				profile.backpackAutoOverflow = !profile.backpackAutoOverflow;
 				HardcoreStateManager.save(server);
-				String msg = "Mining Overflow to Backpack: " + (profile.backpackAutoOverflow ? "ON" : "OFF");
+				String msg = "Overflow: " + (profile.backpackAutoOverflow ? "ON" : "OFF");
 				HardcoreNetworking.sendVoidBackpackSync(player, false, msg, true);
 				yield msg;
 			}
@@ -432,11 +432,9 @@ public final class VoidBackpackFeature {
 			player.playerScreenHandler.sendContentUpdates();
 			player.getEntityWorld().playSound(null, player.getBlockPos(),
 					SoundEvents.ITEM_BUNDLE_INSERT, SoundCategory.PLAYERS, 0.8F, 1.05F);
-			return matchingOnly
-					? ("Deposited " + totalMoved + " matching items into Void Backpack")
-					: ("Deposited " + totalMoved + " bag items into Void Backpack");
+			return "Deposited " + totalMoved + " items";
 		}
-		return matchingOnly ? "No matching bag items found" : "Main bag (slots 9-35) is already empty";
+		return matchingOnly ? "No matching items" : "Bag is empty";
 	}
 
 	public static synchronized void sortBackpack(MinecraftServer server, ServerPlayerEntity player) {
@@ -539,7 +537,7 @@ public final class VoidBackpackFeature {
 		ServerWorld world = player.getEntityWorld();
 		List<ContainerTarget> containers = findNearbyStorageContainers(world, player.getBlockPos(), QUICK_STACK_RADIUS);
 		if (containers.isEmpty()) {
-			return "No matching Chests, Barrels, or Shulker Boxes within " + QUICK_STACK_RADIUS + "m";
+			return "No matching chests nearby";
 		}
 
 		PlayerInventory inv = player.getInventory();
@@ -618,10 +616,9 @@ public final class VoidBackpackFeature {
 					SoundEvents.BLOCK_BARREL_CLOSE, SoundCategory.BLOCKS, 0.8F, 1.18F);
 			world.playSound(null, player.getBlockPos(),
 					SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.55F, 1.35F);
-			return "Quick-Stacked " + totalStacked + " items into " + touchedContainers
-					+ (touchedContainers == 1 ? " container!" : " containers!");
+			return "Quick-Stacked " + totalStacked + " items";
 		}
-		return "No matching items in nearby containers (" + QUICK_STACK_RADIUS + "m)";
+		return "No matching items nearby";
 	}
 
 	public record ContainerTarget(BlockPos pos, Inventory inventory, boolean isShulker) {

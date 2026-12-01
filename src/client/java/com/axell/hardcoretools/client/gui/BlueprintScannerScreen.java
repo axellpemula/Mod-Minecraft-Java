@@ -91,7 +91,7 @@ public class BlueprintScannerScreen extends Screen {
 		this.nameInput.setMaxLength(42);
 		this.nameInput.setDrawsBackground(false);
 		this.nameInput.setEditableColor(0xFFFFFFFF);
-		this.nameInput.setPlaceholder(Text.literal(langIndonesian ? "Nama struktur kustom..." : "Custom blueprint name...")
+		this.nameInput.setPlaceholder(Text.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...")
 				.formatted(Formatting.DARK_GRAY));
 		this.nameInput.setText(this.blueprintName);
 		this.nameInput.setChangedListener(val -> this.blueprintName = val == null ? "" : val);
@@ -128,14 +128,12 @@ public class BlueprintScannerScreen extends Screen {
 			CrimsonTheme.drawCircle(ctx, panelX + 18, panelY + 16, 10.5F, 0x342AE4FF);
 			ctx.drawItem(new ItemStack(HardcoreItems.BLUEPRINT_SCANNER), panelX + 10, panelY + 8);
 
-			String title = langIndonesian ? "PEMINDAI BLUEPRINT 3D" : "3D BLUEPRINT SCANNER";
-			String sub = langIndonesian
-					? "Simpan Bangunan Kustom Lintas-Dunia (Maks 64x64x64)"
-					: "Capture Cross-World Custom Structures (Max 64x64x64)";
+			String title = "BLUEPRINT SCANNER";
+			String sub = langIndonesian ? "Maks 64x64x64 · Lintas-Dunia" : "Max 64x64x64 · Cross-World";
 			ctx.drawTextWithShadow(this.textRenderer, title, panelX + 33, panelY + 7, CrimsonTheme.TEXT_PRIMARY);
 			ctx.drawTextWithShadow(this.textRenderer, sub, panelX + 33, panelY + 18, CrimsonTheme.TEXT_MUTED);
 
-			// Header Right Buttons: [Builder Studio] [EN/ID] [✕]
+			// Header Right Buttons: [Builder] [EN/ID] [✕]
 			int closeX = panelX + panelW - 24;
 			int btnY = panelY + 7;
 			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, closeX, btnY, 18, 18, "✕", false,
@@ -149,12 +147,12 @@ public class BlueprintScannerScreen extends Screen {
 			clickZones.add(new ClickZone(langX, btnY, langW, 18, () -> {
 				langIndonesian = !langIndonesian;
 				if (this.nameInput != null) {
-					this.nameInput.setPlaceholder(Text.literal(langIndonesian ? "Nama struktur kustom..." : "Custom blueprint name...")
+					this.nameInput.setPlaceholder(Text.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...")
 							.formatted(Formatting.DARK_GRAY));
 				}
 			}));
 
-			String studioLbl = langIndonesian ? "Studio Builder" : "Builder Studio";
+			String studioLbl = "Builder";
 			int studioW = this.textRenderer.getWidth(studioLbl) + 14;
 			int studioX = langX - 4 - studioW;
 			CrimsonTheme.drawButton(ctx, this.textRenderer, studioX, btnY, studioW, 18, studioLbl, 0xFF19A96B,
@@ -186,20 +184,20 @@ public class BlueprintScannerScreen extends Screen {
 		int curY = panelY + headerH + 6;
 
 		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, lx, curY, lw,
-				langIndonesian ? "TITIK SELEKSI 3D" : "3D SELECTION MARKERS");
+				langIndonesian ? "SELEKSI" : "SELECTION");
 		curY += 16;
 
 		// Pos 1 Card (Cyan)
 		String p1Val = s.builderScanHasPos1
 				? (s.builderScanX1 + ", " + s.builderScanY1 + ", " + s.builderScanZ1)
-				: (langIndonesian ? "Belum diatur (Klik Kiri Blok)" : "Unset (Left-Click Block)");
+				: (langIndonesian ? "Klik Kiri Blok" : "L-Click Block");
 		curY = drawMarkerRow(ctx, lx, curY, lw, "Pos 1", p1Val, 0xFF2AE4FF, s.builderScanHasPos1,
 				mx, my, () -> sendAction("scanner_set_pos1_here", new JsonObject()));
 
 		// Pos 2 Card (Violet)
 		String p2Val = s.builderScanHasPos2
 				? (s.builderScanX2 + ", " + s.builderScanY2 + ", " + s.builderScanZ2)
-				: (langIndonesian ? "Belum diatur (Klik Kanan Blok)" : "Unset (Right-Click Block)");
+				: (langIndonesian ? "Klik Kanan Blok" : "R-Click Block");
 		curY = drawMarkerRow(ctx, lx, curY, lw, "Pos 2", p2Val, 0xFFC068FF, s.builderScanHasPos2,
 				mx, my, () -> sendAction("scanner_set_pos2_here", new JsonObject()));
 
@@ -207,7 +205,7 @@ public class BlueprintScannerScreen extends Screen {
 		String entVal = s.builderScanHasEntrance
 				? (s.builderScanEx + ", " + s.builderScanEy + ", " + s.builderScanEz
 				+ " · " + s.builderScanFacing.toUpperCase(Locale.ROOT))
-				: (langIndonesian ? "Otomatis (Jongkok + Klik Kanan)" : "Auto Front (Sneak + Right-Click)");
+				: (langIndonesian ? "Otomatis (Jongkok+Kanan)" : "Auto (Sneak+R-Click)");
 		curY = drawMarkerRow(ctx, lx, curY, lw, langIndonesian ? "Pintu" : "Entrance", entVal, 0xFFFFCC40,
 				s.builderScanHasEntrance, mx, my,
 				() -> sendAction("scanner_set_entrance_here", new JsonObject()));
@@ -223,7 +221,7 @@ public class BlueprintScannerScreen extends Screen {
 
 		String volTxt = bothSet
 				? ((langIndonesian ? "Ukuran: " : "Size: ") + sx + "x" + sy + "x" + sz + (sizeOk ? "" : " (>64!)"))
-				: (langIndonesian ? "Pilih Pos 1 & Pos 2" : "Select Pos 1 & Pos 2");
+				: (langIndonesian ? "Pilih Pos 1 & 2" : "Set Pos 1 & 2");
 		int volCol = !bothSet ? CrimsonTheme.TEXT_MUTED : (sizeOk ? 0xFF23D17B : 0xFFFF5C77);
 
 		CrimsonTheme.drawRoundedRect(ctx, lx, curY, volW, 16, 4.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_CARD, 210));
@@ -252,7 +250,7 @@ public class BlueprintScannerScreen extends Screen {
 			this.nameInput.render(ctx, mx, my, delta);
 		}
 
-		String saveLbl = langIndonesian ? "💾 Simpan Blueprint Kustom" : "💾 Save Custom Blueprint";
+		String saveLbl = langIndonesian ? "💾 Simpan" : "💾 Save Blueprint";
 		int saveColor = sizeOk ? 0xFF0E9F6E : 0xFF2A3342;
 		CrimsonTheme.drawButton(ctx, this.textRenderer, lx, saveY, lw, 19, saveLbl, saveColor,
 				inRect(mx, my, lx, saveY, lw, 19));
@@ -298,7 +296,7 @@ public class BlueprintScannerScreen extends Screen {
 
 		List<StructureEntry> customs = HouseBuilderCatalog.getCustomEntries();
 		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, rx, topY, rw,
-				(langIndonesian ? "KOLEKSI KUSTOM · " : "CUSTOM BLUEPRINTS · ") + customs.size());
+				(langIndonesian ? "KUSTOM · " : "CUSTOM · ") + customs.size());
 
 		int listTop = topY + 16;
 		int listBot = panelY + panelH - 28;
@@ -314,12 +312,9 @@ public class BlueprintScannerScreen extends Screen {
 			int curY = listTop - (int) Math.round(this.listScroll);
 
 			if (customs.isEmpty()) {
-				String empty1 = langIndonesian ? "Belum ada blueprint kustom." : "No custom blueprints yet.";
-				String empty2 = langIndonesian ? "Tandai Pos 1 & Pos 2 lalu Simpan!" : "Mark Pos 1 & Pos 2 then Save!";
+				String empty1 = langIndonesian ? "Belum ada blueprint." : "No custom blueprints.";
 				ctx.drawTextWithShadow(this.textRenderer, empty1,
-						rx + (rw - this.textRenderer.getWidth(empty1)) / 2, listTop + 18, CrimsonTheme.TEXT_SECONDARY);
-				ctx.drawTextWithShadow(this.textRenderer, empty2,
-						rx + (rw - this.textRenderer.getWidth(empty2)) / 2, listTop + 31, CrimsonTheme.TEXT_MUTED);
+						rx + (rw - this.textRenderer.getWidth(empty1)) / 2, listTop + 22, CrimsonTheme.TEXT_MUTED);
 			}
 
 			for (StructureEntry e : customs) {
@@ -379,12 +374,8 @@ public class BlueprintScannerScreen extends Screen {
 		// Bottom Right: Claim Tools Row
 		int botY = panelY + panelH - 25;
 		int half = (rw - 4) / 2;
-		String getScanLbl = s.builderHasScanner
-				? (langIndonesian ? "📐 Punya Scanner" : "📐 Scanner Ready")
-				: (langIndonesian ? "📐 Ambil Scanner" : "📐 Get Scanner");
-		String getWandLbl = s.builderHasWand
-				? (langIndonesian ? "🪄 Buka Studio" : "🪄 Open Studio")
-				: (langIndonesian ? "🪄 Ambil Wand" : "🪄 Get Wand");
+		String getScanLbl = "📐 +Scanner";
+		String getWandLbl = s.builderHasWand ? "🪄 Builder" : "🪄 +Wand";
 
 		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, botY, half, 19, getScanLbl, !s.builderHasScanner,
 				inRect(mx, my, rx, botY, half, 19));
