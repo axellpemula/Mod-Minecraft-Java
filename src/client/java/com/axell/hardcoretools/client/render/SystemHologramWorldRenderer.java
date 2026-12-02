@@ -315,9 +315,13 @@ public final class SystemHologramWorldRenderer {
 			if (distSq > 32.0D * 32.0D) continue;
 
 			boolean inRange = distSq <= 10.5D * 10.5D;
-			int accent = inRange ? SystemQuestClientController.HOLO_VIOLET : SystemQuestClientController.HOLO_CYAN_SOFT;
+			int soulGrade = SystemQuestFeature.shadowGradeToTier(soul.grade);
+			int gradeCol = ShadowSoldierVisuals.getManaRingColor(soulGrade);
+			int accent = inRange ? gradeCol : SystemQuestClientController.HOLO_CYAN_SOFT;
 
-			// Spinning Abyssal Mana Ring right on the ground beneath the fallen corpse
+			// Abyssal Shadow Pool + Spinning Mana Ring right on the ground beneath the fallen corpse
+			renderShadowPoolDisc(matrices, queue, camPos, soul.x, soul.y + 0.025D, soul.z,
+					inRange ? 0.90F : 0.68F, gradeCol);
 			renderHorizontalManaRing(matrices, queue, camPos, soul.x, soul.y + 0.06D, soul.z,
 					inRange ? 0.85F : 0.65F, (float) (nowSec * 65.0D), accent, inRange ? 0.72F : 0.40F);
 
@@ -374,11 +378,64 @@ public final class SystemHologramWorldRenderer {
 			if (ent == null || !ent.isAlive() || ent.squaredDistanceTo(client.player) > 36.0D * 36.0D) {
 				continue;
 			}
+			int grade = Math.max(1, ShadowSoldierVisuals.resolveShadowGradeForEntity(ent));
+			int ringColor = ShadowSoldierVisuals.getManaRingColor(grade);
 			Vec3d pos = ent.getLerpedPos(lastTickDelta);
-			float radius = MathHelper.clamp(ent.getWidth() * 0.78F, 0.45F, 1.35F);
-			renderHorizontalManaRing(matrices, queue, camPos, pos.x, pos.y + 0.04D, pos.z,
-					radius, (float) (-nowSec * 52.0D + entId * 23.0D), SystemQuestClientController.HOLO_VIOLET, 0.58F);
+			float radius = MathHelper.clamp(ent.getWidth() * 0.82F, 0.48F, 1.45F);
+
+			// Dark Abyssal Shadow Pool on the floor beneath the Shadow Soldier
+			renderShadowPoolDisc(matrices, queue, camPos, pos.x, pos.y + 0.025D, pos.z, radius * 1.12F, ringColor);
+
+			// Grade-evolved Monarch Mana Ring (plus counter-rotating inner ring for Commander!)
+			renderHorizontalManaRing(matrices, queue, camPos, pos.x, pos.y + 0.045D, pos.z,
+					radius, (float) (-nowSec * 52.0D + entId * 23.0D), ringColor, 0.66F);
+			if (grade >= 4) {
+				renderHorizontalManaRing(matrices, queue, camPos, pos.x, pos.y + 0.052D, pos.z,
+						radius * 0.68F, (float) (nowSec * 78.0D + entId * 11.0D), 0xFFA855F7, 0.60F);
+			}
 		}
+	}
+
+	private static void renderShadowPoolDisc(
+			MatrixStack matrices,
+			OrderedRenderCommandQueue queue,
+			Vec3d camPos,
+			double wx,
+			double wy,
+			double wz,
+			float radius,
+			int edgeTint
+	) {
+		RenderLayer poolLayer = RenderLayers.entityTranslucent(HOLO_WHITE_TEX);
+		int centerCol = 0xC8090414;
+		int midCol = 0x8C140929;
+		int rimCol = (0x00 << 24) | (edgeTint & 0x00FFFFFF);
+
+		matrices.push();
+		matrices.translate(wx - camPos.x, wy - camPos.y, wz - camPos.z);
+
+		queue.getBatchingQueue(2).submitCustom(matrices, poolLayer, (entry, vc) -> {
+			float midR = radius * 0.62F;
+			for (int i = 0; i < MANA_RING_SEGS; i++) {
+				float c0 = MANA_RING_COS[i];
+				float s0 = MANA_RING_SIN[i];
+				float c1 = MANA_RING_COS[i + 1];
+				float s1 = MANA_RING_SIN[i + 1];
+
+				// Inner core quad (degenerate triangle fan via center point)
+				vc.vertex(entry, 0.0F, 0.0F, 0.0F).color(centerCol).texture(0.5F, 0.5F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.vertex(entry, c0 * midR, 0.0F, s0 * midR).color(midCol).texture(0.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.vertex(entry, c1 * midR, 0.0F, s1 * midR).color(midCol).texture(1.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.vertex(entry, 0.0F, 0.0F, 0.0F).color(centerCol).texture(0.5F, 0.5F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+
+				// Feathered outer shadow rim
+				vc.vertex(entry, c0 * midR, 0.0F, s0 * midR).color(midCol).texture(0.0F, 0.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.vertex(entry, c0 * radius, 0.0F, s0 * radius).color(rimCol).texture(0.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.vertex(entry, c1 * radius, 0.0F, s1 * radius).color(rimCol).texture(1.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.vertex(entry, c1 * midR, 0.0F, s1 * midR).color(midCol).texture(1.0F, 0.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+			}
+		});
+		matrices.pop();
 	}
 
 	private static void renderHorizontalManaRing(

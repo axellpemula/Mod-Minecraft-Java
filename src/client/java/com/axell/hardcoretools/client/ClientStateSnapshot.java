@@ -1,6 +1,7 @@
 package com.axell.hardcoretools.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -358,6 +359,7 @@ public class ClientStateSnapshot {
 		this.urgentSecsLeft = 0;
 		this.shadowArmy.clear();
 		this.activeShadowEntityIds.clear();
+		this.activeShadowEntityGrades.clear();
 		this.ariseSouls.clear();
 		this.unlockedTitles.clear();
 		this.unlockedRunes.clear();
@@ -423,6 +425,7 @@ public class ClientStateSnapshot {
 	public int maxShadows = 3;
 	public List<ShadowSoldierItem> shadowArmy = new ArrayList<>();
 	public Set<Integer> activeShadowEntityIds = new HashSet<>();
+	public Map<Integer, Integer> activeShadowEntityGrades = new HashMap<>();
 	public List<AriseSoulItem> ariseSouls = new ArrayList<>();
 	public String dailyTitle = "Preparation to Become Strong";
 	public int dailyTier = 0;
@@ -1093,6 +1096,18 @@ public class ClientStateSnapshot {
 						this.activeShadowEntityIds.add(el.getAsInt());
 					} catch (Exception ignored) {
 					}
+				}
+			}
+		}
+		if (s.has("shadowEntityGrades") && s.get("shadowEntityGrades").isJsonObject()) {
+			this.activeShadowEntityGrades.clear();
+			JsonObject gradesObj = s.getAsJsonObject("shadowEntityGrades");
+			for (Map.Entry<String, JsonElement> entry : gradesObj.entrySet()) {
+				try {
+					int eid = Integer.parseInt(entry.getKey());
+					int tier = Math.max(1, Math.min(4, entry.getValue().getAsInt()));
+					this.activeShadowEntityGrades.put(eid, tier);
+				} catch (Exception ignored) {
 				}
 			}
 		}

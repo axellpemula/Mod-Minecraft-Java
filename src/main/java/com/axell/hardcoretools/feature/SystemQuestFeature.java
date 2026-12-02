@@ -1105,7 +1105,7 @@ public final class SystemQuestFeature {
 		}
 
 		// Credit kill to attacking Shadow Soldier if a Shadow dealt the final blow
-		creditShadowKillIfApplicable(source, profile);
+		creditShadowKillIfApplicable(killer, source, profile);
 
 		RuntimeTracker tracker = TRACKERS.computeIfAbsent(killer.getUuid(), k -> new RuntimeTracker());
 		long nowTick = server.getTicks();
@@ -2345,8 +2345,14 @@ public final class SystemQuestFeature {
 			// Spawn the newly extracted Shadow Soldier right at the fallen corpse!
 			spawnShadowSoldierEntity(world, player, profile, tracker, entry, nearest.pos);
 
+			world.spawnParticles(ParticleTypes.LARGE_SMOKE, nearest.pos.x, nearest.pos.y + 0.35, nearest.pos.z,
+					22, 0.40, 0.35, 0.40, 0.03);
+			world.spawnParticles(ParticleTypes.REVERSE_PORTAL, nearest.pos.x, nearest.pos.y + 0.75, nearest.pos.z,
+					28, 0.35, 0.65, 0.35, 0.06);
+			world.spawnParticles(ParticleTypes.WITCH, nearest.pos.x, nearest.pos.y + 0.55, nearest.pos.z,
+					18, 0.38, 0.50, 0.38, 0.03);
 			world.spawnParticles(ParticleTypes.SCULK_SOUL, nearest.pos.x, nearest.pos.y + 0.8, nearest.pos.z,
-					18, 0.35, 0.55, 0.35, 0.04);
+					14, 0.35, 0.55, 0.35, 0.04);
 			playServerSound(world, player, "block.beacon.power_select", 0.95F, 0.72F);
 			playServerSound(world, player, "block.end_portal_frame.fill", 0.90F, 0.85F);
 
@@ -2587,16 +2593,7 @@ public final class SystemQuestFeature {
 		mob.addCommandTag(SHADOW_OWNER_PREFIX + owner.getUuid());
 		mob.addCommandTag(SHADOW_UID_PREFIX + entry.uid);
 
-		Formatting gradeColor = switch (entry.grade) {
-			case "Commander" -> Formatting.LIGHT_PURPLE;
-			case "Knight" -> Formatting.AQUA;
-			case "Elite" -> Formatting.BLUE;
-			default -> Formatting.DARK_AQUA;
-		};
-		mob.setCustomName(
-				Text.literal("« Shadow " + entry.name + " »")
-						.formatted(gradeColor, Formatting.BOLD)
-		);
+		mob.setCustomName(formatShadowCustomName(entry));
 		mob.setCustomNameVisible(false); // Shown cleanly when hovered, keeping screen uncluttered!
 
 		equipShadowWeaponIfEmpty(mob, entry.grade);
@@ -2605,10 +2602,35 @@ public final class SystemQuestFeature {
 
 		if (world.spawnEntity(mob)) {
 			tracker.activeShadowEntities.put(entry.uid, mob.getUuid());
-			world.spawnParticles(ParticleTypes.SCULK_SOUL, pos.x, pos.y + 0.4, pos.z, 8, 0.25, 0.25, 0.25, 0.02);
+			world.spawnParticles(ParticleTypes.LARGE_SMOKE, pos.x, pos.y + 0.25, pos.z, 12, 0.30, 0.25, 0.30, 0.02);
+			world.spawnParticles(ParticleTypes.REVERSE_PORTAL, pos.x, pos.y + 0.60, pos.z, 16, 0.28, 0.45, 0.28, 0.04);
+			world.spawnParticles(ParticleTypes.WITCH, pos.x, pos.y + 0.45, pos.z, 10, 0.28, 0.35, 0.28, 0.02);
 			return mob;
 		}
 		return null;
+	}
+
+	private static Text formatShadowCustomName(ShadowSoldierEntry entry) {
+		String grade = entry.grade == null ? "Normal" : entry.grade;
+		Formatting gradeColor = switch (grade) {
+			case "Commander" -> Formatting.LIGHT_PURPLE;
+			case "Knight" -> Formatting.DARK_PURPLE;
+			case "Elite" -> Formatting.BLUE;
+			default -> Formatting.DARK_AQUA;
+		};
+		String rankSuffix = "Normal".equals(grade) ? "" : (" [" + grade + "]");
+		return Text.literal("« Shadow " + entry.name + rankSuffix + " »")
+				.formatted(gradeColor, Formatting.BOLD);
+	}
+
+	public static int shadowGradeToTier(String grade) {
+		if (grade == null) return 1;
+		return switch (grade) {
+			case "Commander" -> 4;
+			case "Knight" -> 3;
+			case "Elite" -> 2;
+			default -> 1;
+		};
 	}
 
 	private static void equipShadowWeaponIfEmpty(MobEntity mob, String grade) {
@@ -2670,13 +2692,45 @@ public final class SystemQuestFeature {
 		}
 	}
 
-	private static void creditShadowKillIfApplicable(DamageSource source, PlayerProfile profile) {
+	private static void creditShadowKillIfApplicable(ServerPlayerEntity owner, DamageSource source, PlayerProfile profile) {
 		if (source == null || source.getAttacker() == null) return;
-		String suid = extractTagWithPrefix(source.getAttacker(), SHADOW_UID_PREFIX);
+		Entity attacker = source.getAttacker();
+		String suid = extractTagWithPrefix(attacker, SHADOW_UID_PREFIX);
 		if (suid == null) return;
 		for (ShadowSoldierEntry s : profile.shadowArmy) {
 			if (suid.equals(s.uid)) {
 				s.kills++;
+				String nextGrade = null;
+				if ("Normal".equals(s.grade) && s.kills >= 10) {
+					nextGrade = "Elite";
+				} else if ("Elite".equals(s.grade) && s.kills >= 25) {
+					nextGrade = "Knight";
+				} else if ("Knight".equals(s.grade) && s.kills >= 60) {
+					nextGrade = "Commander";
+				}
+				if (nextGrade != null) {
+					s.grade = nextGrade;
+					if (attacker instanceof MobEntity shadowMob && shadowMob.isAlive()) {
+						shadowMob.setCustomName(formatShadowCustomName(s));
+						equipShadowWeaponIfEmpty(shadowMob, s.grade);
+						applyShadowSoldierStats(shadowMob, profile, s);
+						shadowMob.setHealth(shadowMob.getMaxHealth());
+						if (shadowMob.getEntityWorld() instanceof ServerWorld sw) {
+							sw.spawnParticles(ParticleTypes.REVERSE_PORTAL, shadowMob.getX(), shadowMob.getY() + 0.9, shadowMob.getZ(),
+									30, 0.35, 0.65, 0.35, 0.08);
+							sw.spawnParticles(ParticleTypes.WITCH, shadowMob.getX(), shadowMob.getY() + 0.7, shadowMob.getZ(),
+									20, 0.35, 0.50, 0.35, 0.04);
+						}
+					}
+					if (owner != null) {
+						playServerSound(owner.getEntityWorld(), owner, "block.beacon.power_select", 0.9F, 1.15F);
+						sendLiveUpdate(owner, profile, "shadow_arise",
+								"[ « SHADOW EVOLUTION » ]",
+								"Shadow " + s.name + " -> [" + s.grade + "]",
+								"Slain: " + s.kills + " · Aura & Stats Evolved!",
+								ACCENT_MONARCH_VIOLET);
+					}
+				}
 				break;
 			}
 		}
@@ -3662,16 +3716,29 @@ public final class SystemQuestFeature {
 		s.add("shadows", shadowsArr);
 
 		JsonArray shadowEntIds = new JsonArray();
+		JsonObject shadowEntGrades = new JsonObject();
 		if (tracker != null && player != null && !tracker.activeShadowEntities.isEmpty()) {
 			ServerWorld pw = player.getEntityWorld();
-			for (UUID entUuid : tracker.activeShadowEntities.values()) {
-				Entity ent = pw.getEntity(entUuid);
+			for (Map.Entry<String, UUID> activeEntry : tracker.activeShadowEntities.entrySet()) {
+				Entity ent = pw.getEntity(activeEntry.getValue());
 				if (ent != null && ent.isAlive()) {
 					shadowEntIds.add(ent.getId());
+					int tier = 1;
+					if (p.shadowArmy != null) {
+						String targetUid = activeEntry.getKey();
+						for (ShadowSoldierEntry se : p.shadowArmy) {
+							if (targetUid.equals(se.uid)) {
+								tier = shadowGradeToTier(se.grade);
+								break;
+							}
+						}
+					}
+					shadowEntGrades.addProperty(String.valueOf(ent.getId()), tier);
 				}
 			}
 		}
 		s.add("shadowEntityIds", shadowEntIds);
+		s.add("shadowEntityGrades", shadowEntGrades);
 
 		JsonArray soulsArr = new JsonArray();
 		if (tracker != null && player != null && !tracker.ariseSouls.isEmpty()) {
