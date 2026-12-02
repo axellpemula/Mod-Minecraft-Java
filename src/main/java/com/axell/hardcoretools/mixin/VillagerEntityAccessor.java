@@ -17,4 +17,7 @@ public interface VillagerEntityAccessor {
 
 	@Invoker("prepareOffersFor")
 	void hardcoreTools$invokePrepareOffersFor(PlayerEntity player);
+
+	@Invoker("clearDailyRestockCount")
+	void hardcoreTools$invokeClearDailyRestockCount();
 }

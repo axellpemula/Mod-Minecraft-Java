@@ -212,7 +212,7 @@ public final class MerchantFeature {
 		}
 		restockMerchantOffers(target);
 		if (target instanceof VillagerEntity villager) {
-			villager.clearDailyRestockCount();
+			((VillagerEntityAccessor) villager).hardcoreTools$invokeClearDailyRestockCount();
 		}
 		syncIfCurrentlyOpen(player, target);
 		world.playSound(null, target.getX(), target.getY(), target.getZ(),
@@ -391,7 +391,7 @@ public final class MerchantFeature {
 		for (MerchantEntity me : merchants) {
 			restockMerchantOffers(me);
 			if (me instanceof VillagerEntity v) {
-				v.clearDailyRestockCount();
+				((VillagerEntityAccessor) v).hardcoreTools$invokeClearDailyRestockCount();
 			}
 		}
 		Merchant open = getOpenMerchant(player);
