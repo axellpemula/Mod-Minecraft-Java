@@ -371,7 +371,18 @@ public class VoidBackpackScreen extends Screen {
 		});
 		addLeftClick(rx + qsW + 4, curY, ovW, 16,
 				() -> sendAction("backpack_toggle_overflow", new JsonObject()));
-		curY += 20;
+		curY += 18;
+
+		// Row 4: [Refill: ON] [Junk: OFF]
+		String refLbl = (langIndonesian ? "Isi Ulang: " : "Refill: ") + (s.backpackAutoRefill ? "ON" : "OFF");
+		String jnkLbl = (langIndonesian ? "Filter Batu: " : "Junk Filter: ") + (s.backpackFilterJunk ? "ON" : "OFF");
+		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, half, 15, refLbl, s.backpackAutoRefill,
+				inRect(mx, my, rx, curY, half, 15));
+		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + half + 4, curY, rw - half - 4, 15, jnkLbl, s.backpackFilterJunk,
+				inRect(mx, my, rx + half + 4, curY, rw - half - 4, 15));
+		addLeftClick(rx, curY, half, 15, () -> sendAction("backpack_toggle_refill", new JsonObject()));
+		addLeftClick(rx + half + 4, curY, rw - half - 4, 15, () -> sendAction("backpack_toggle_junk", new JsonObject()));
+		curY += 18;
 
 		// Section Title: Player Inventory
 		String bagHeader = langIndonesian ? "TAS PEMAIN" : "PLAYER BAG";

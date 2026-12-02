@@ -204,9 +204,17 @@ public class PlayerProfile {
 	public boolean welcomed = false;
 	public WaypointEntry lastTeleportOrigin = null;
 	public List<WaypointEntry> waypoints = new ArrayList<>();
+	public boolean waypointBeacons = true;
+	public boolean autoDeathWaypoint = true;
 
 	// Void Backpack (5 Pages x 54 Slots = 270 Dimensional Slots)
 	public boolean backpackAutoOverflow = true;
+	public boolean backpackAutoRefill = true;
+	public boolean backpackFilterJunk = false;
+
+	// Merchant Decree (Villager Trade & Breeding Master)
+	public boolean merchantInfiniteRestock = false;
+	public boolean merchantDiscountAura = false;
 
 	// House Builder (Builder Wand, Blueprint Scanner & v2 Settings)
 	public String builderStructureId = "house_1";

@@ -5,7 +5,7 @@ Mod **Void Sovereign v1.7.5** (*oleh xVoid Axell*) untuk **Minecraft Java Editio
 ## Persyaratan
 - **Minecraft Java Edition**: `1.21.11`
 - **Java**: `JDK / JRE 21+`
-- **Fabric Loader**: `0.20.1+`
+- **Fabric Loader**: `0.17.3+` (kompatibel di `0.17.3`, `0.18.x`, `0.19.x`, `0.20.1+`)
 - **Fabric API**: `0.141.6+1.21.11` (atau versi Fabric API `1.21.11` apa pun)
 
 ## Cara Build `.jar`

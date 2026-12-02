@@ -13,6 +13,9 @@ import com.axell.hardcoretools.client.gui.SystemQuestScreen;
 import com.axell.hardcoretools.client.gui.VoidBackpackScreen;
 import com.axell.hardcoretools.client.mixin.ClientWorldPropertiesAccessor;
 import com.axell.hardcoretools.client.render.BuilderPreviewWorldRenderer;
+import com.axell.hardcoretools.client.render.ShadowSoldierFeatureRenderer;
+import com.axell.hardcoretools.client.render.ShadowSoldierVisuals;
+import com.axell.hardcoretools.client.render.WaypointWorldRenderer;
 import com.axell.hardcoretools.client.render.WheelOfAdaptationFeatureRenderer;
 import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.google.gson.JsonObject;
@@ -214,7 +217,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			context.client().execute(() -> {
 				ClientStateSnapshot.INSTANCE.applyBackpackSync(
 						payload.items(),
-						payload.autoOverflow(),
+						payload.flags(),
 						payload.toast(),
 						payload.toastOk()
 				);
@@ -253,6 +256,8 @@ public class HardcoreToolsClient implements ClientModInitializer {
 		LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, entityRenderer, registrationHelper, context) -> {
 			if (entityRenderer instanceof PlayerEntityRenderer<?> playerRenderer) {
 				registrationHelper.register(new WheelOfAdaptationFeatureRenderer(playerRenderer));
+			} else {
+				ShadowSoldierFeatureRenderer.registerFor(registrationHelper, entityRenderer);
 			}
 		});
 
@@ -269,6 +274,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 		HudElementRegistry.addLast(
 				Identifier.of(HardcoreToolsMod.MOD_ID, "overlay"),
 				(ctx, tickCounter) -> {
+					WaypointWorldRenderer.renderHud(ctx);
 					ReturnByDeathClientController.renderAct3HudOverlay(ctx, tickCounter);
 					TimeStopClientController.renderTimeStopHud(ctx, tickCounter);
 					CombatAimClientController.renderAimHud(ctx, tickCounter);
@@ -282,6 +288,7 @@ public class HardcoreToolsClient implements ClientModInitializer {
 			ReturnByDeathClientController.onClientTick(client);
 			TimeStopClientController.onClientTick(client);
 			SystemQuestClientController.onClientTick(client);
+			ShadowSoldierVisuals.tickClientShadowParticles(client);
 			if (ReturnByDeathClientController.isActive()) {
 				return;
 			}

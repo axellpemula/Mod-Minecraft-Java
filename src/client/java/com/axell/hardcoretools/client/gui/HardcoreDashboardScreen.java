@@ -14,6 +14,7 @@ import com.axell.hardcoretools.client.WheelClientController;
 import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.EnchantFeature;
 import com.axell.hardcoretools.feature.ItemUpgraderFeature;
+import com.axell.hardcoretools.feature.MerchantFeature;
 import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.UncraftFeature;
 import com.axell.hardcoretools.item.HardcoreItems;
@@ -82,10 +83,14 @@ public class HardcoreDashboardScreen extends Screen {
 			new TabDef("hc.java.tab.system", "System Quest", icon("system_quest")),
 			new TabDef("hc.java.tab.builder", "House Builder", icon("builder")),
 			new TabDef("hc.java.tab.backpack", "Void Backpack", icon("backpack")),
+			new TabDef("hc.java.tab.merchant", "Merchant", icon("merchant")),
 			new TabDef("hc.java.tab.info", "Info", icon("info"))
 	);
 
 	private static final List<InfoEntry> INFO_ENTRIES = List.of(
+			new InfoEntry(icon("merchant"), "Merchant Decree", "Village", 0xFF34D399,
+					"Reroll instan, diskon 1-Emerald, restock tanpa batas, snipe buku Mending, dan breeding instan pada Villager.",
+					"Instant trade reroll, 1-Emerald discounts, infinite restock, Mending book sniper, and instant breeding on Villagers."),
 			new InfoEntry(icon("backpack"), "Void Backpack", "Storage", 0xFFA855F7,
 					"Tekan {KEY_BACKPACK} untuk membuka 270 slot (5 halaman), Sort, Quick-Stack peti, dan overflow tambang.",
 					"Press {KEY_BACKPACK} for 270 slots (5 pages), Sort, Quick-Stack to chests, and mining overflow."),
@@ -340,7 +345,7 @@ public class HardcoreDashboardScreen extends Screen {
 					});
 				}
 			}
-			case 5, 6, 15, 19 -> {
+			case 5, 6, 15, 20 -> {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setPlaceholder(Text.translatable("hc.java.search").formatted(Formatting.DARK_GRAY));
 				this.primaryInput.setText(this.searchQuery);
@@ -773,7 +778,8 @@ public class HardcoreDashboardScreen extends Screen {
 			case 12 -> "NAVIGATION";
 			case 15 -> "DIVINE";
 			case 17 -> "BUILDER & BAG";
-			case 19 -> "INFO";
+			case 19 -> "VILLAGE";
+			case 20 -> "INFO";
 			default -> null;
 		};
 	}
@@ -896,7 +902,8 @@ public class HardcoreDashboardScreen extends Screen {
 			case 16 -> renderSystemQuestTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			case 17 -> renderHouseBuilderTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			case 18 -> renderVoidBackpackTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
-			case 19 -> renderInfoTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
+			case 19 -> renderMerchantTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
+			case 20 -> renderInfoTab(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 			default -> y;
 		};
 	}
@@ -3238,7 +3245,20 @@ public class HardcoreDashboardScreen extends Screen {
 			sendAction("waypoint_create", o);
 			this.primaryInput.setText("");
 		});
-		y += 32;
+		y += 30;
+
+		int wpHalf = (w - 6) / 2;
+		boolean hovBeacon = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, wpHalf, 17);
+		boolean hovDeath = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x + wpHalf + 6, y, w - wpHalf - 6, 17);
+		CrimsonTheme.drawSubtleButton(ctx, textRenderer, x, y, wpHalf, 17,
+				"3D Markers: " + (s.waypointBeacons ? "ON" : "OFF"), s.waypointBeacons, hovBeacon);
+		CrimsonTheme.drawSubtleButton(ctx, textRenderer, x + wpHalf + 6, y, w - wpHalf - 6, 17,
+				"Death Pin: " + (s.autoDeathWaypoint ? "ON" : "OFF"), s.autoDeathWaypoint, hovDeath);
+		addClippedClick(x, y, wpHalf, 17, clipTop, clipBot,
+				() -> sendAction("waypoint_toggle_beacons", new JsonObject()));
+		addClippedClick(x + wpHalf + 6, y, w - wpHalf - 6, 17, clipTop, clipBot,
+				() -> sendAction("waypoint_toggle_death_pin", new JsonObject()));
+		y += 23;
 
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "WAYPOINTS · " + s.waypoints.size());
 		y += 16;
@@ -3870,13 +3890,116 @@ public class HardcoreDashboardScreen extends Screen {
 		y = drawToggleCard(ctx, x, y, w, "Mining Overflow",
 				s.backpackAutoOverflow, clipTop, clipBot, mx, my,
 				() -> sendAction("backpack_toggle_overflow", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Hotbar Auto-Refill",
+				s.backpackAutoRefill, clipTop, clipBot, mx, my,
+				() -> sendAction("backpack_toggle_refill", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Mining Junk Filter",
+				s.backpackFilterJunk, clipTop, clipBot, mx, my,
+				() -> sendAction("backpack_toggle_junk", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Builder Material Pull",
 				s.builderPullContainers, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_toggle_pull_containers", new JsonObject()));
 		return y + 10;
 	}
 
-	// ==================== TAB 19: INFO, CREDITS & FEATURE GUIDE ====================
+	// ==================== TAB 19: MERCHANT DECREE (VILLAGER TRADE & BREEDING MASTER) ====================
+	private int renderMerchantTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "MERCHANT DECREE");
+		y += 18;
+
+		int heroH = 42;
+		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, CrimsonTheme.EMERALD);
+		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("merchant"), x + 9, y + 11,
+				0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
+		ctx.drawTextWithShadow(textRenderer, s.nearbyVillagers.size() + " Villagers Nearby (28m)",
+				x + 35, y + 8, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawTextWithShadow(textRenderer, "Side dock also active inside any Villager trade window",
+				x + 35, y + 21, CrimsonTheme.TEXT_SECONDARY);
+		y += heroH + 6;
+
+		int half = (w - 6) / 2;
+		drawActionBtn(ctx, x, y, half, 20, "Restock All", 0xFF0F766E, clipTop, clipBot, mx, my,
+				() -> sendAction("merchant_village_restock", new JsonObject()));
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 20, "1-Emerald All", 0xFF059669, clipTop, clipBot, mx, my,
+				() -> sendAction("merchant_village_discount", new JsonObject()));
+		y += 24;
+
+		drawActionBtn(ctx, x, y, half, 19, "Master Lv.5 All", 0xFFB45309, clipTop, clipBot, mx, my,
+				() -> sendAction("merchant_village_max_level", new JsonObject()));
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 19, "Instant Breed", 0xFFBE185D, clipTop, clipBot, mx, my,
+				() -> sendAction("merchant_village_breed", new JsonObject()));
+		y += 23;
+
+		int bookIdx = Math.floorMod(s.merchantBookIdx, MerchantTradeOverlay.BOOK_PRESETS.length);
+		MerchantTradeOverlay.BookPreset preset = MerchantTradeOverlay.BOOK_PRESETS[bookIdx];
+		drawActionBtn(ctx, x, y, half, 19, "Book: " + preset.shortLabel() + " ↻", 0xFF334155, clipTop, clipBot, mx, my,
+				() -> s.merchantBookIdx = Math.floorMod(s.merchantBookIdx + 1, MerchantTradeOverlay.BOOK_PRESETS.length));
+		drawActionBtn(ctx, x + half + 6, y, w - half - 6, 19, "Grow Babies", 0xFF475569, clipTop, clipBot, mx, my,
+				() -> sendAction("merchant_village_grow_babies", new JsonObject()));
+		y += 24;
+
+		int profIdx = Math.floorMod(s.merchantProfIdx, MerchantFeature.PROFESSIONS.length);
+		String selectedProf = MerchantFeature.PROFESSIONS[profIdx];
+		String selectedProfLabel = MerchantFeature.formatProfessionName(selectedProf);
+		drawActionBtn(ctx, x, y, w, 18, "Target Job: " + selectedProfLabel + " (Click to cycle)", 0xFF1E293B, clipTop, clipBot, mx, my,
+				() -> s.merchantProfIdx = Math.floorMod(s.merchantProfIdx + 1, MerchantFeature.PROFESSIONS.length));
+		y += 24;
+
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "VILLAGE AURAS");
+		y += 18;
+		y = drawToggleCard(ctx, x, y, w, "Infinite Restock Aura (20m)",
+				s.merchantInfiniteRestock, clipTop, clipBot, mx, my,
+				() -> sendAction("merchant_toggle_restock_aura", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "1-Emerald Discount Aura (20m)",
+				s.merchantDiscountAura, clipTop, clipBot, mx, my,
+				() -> sendAction("merchant_toggle_discount_aura", new JsonObject()));
+		y += 6;
+
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "NEARBY VILLAGERS · " + s.nearbyVillagers.size());
+		y += 16;
+		if (s.nearbyVillagers.isEmpty()) {
+			CrimsonTheme.drawCard(ctx, x, y, w, 24, false, CrimsonTheme.BORDER_SUBTLE);
+			ctx.drawTextWithShadow(textRenderer, "Stand near Villagers (28m) to inspect & customize",
+					x + 8, y + 8, CrimsonTheme.TEXT_MUTED);
+			return y + 30;
+		}
+
+		for (ClientStateSnapshot.NearbyVillagerItem vil : s.nearbyVillagers) {
+			boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, 28);
+			CrimsonTheme.drawCard(ctx, x, y, w, 28, hov, vil.baby ? CrimsonTheme.AMETHYST : CrimsonTheme.EMERALD);
+
+			String header = vil.baby
+					? ("Baby Villager · " + vil.dist + "m")
+					: (vil.profName + " Lv." + vil.level + " · " + vil.dist + "m");
+			ctx.drawTextWithShadow(textRenderer, trimToWidth(header, w - 134), x + 8, y + 5, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawTextWithShadow(textRenderer, trimToWidth(vil.trade, w - 134), x + 8, y + 16, CrimsonTheme.TEXT_SECONDARY);
+
+			if (!vil.baby) {
+				final int targetId = vil.id;
+				drawActionBtn(ctx, x + w - 124, y + 6, 38, 16, "Reroll", 0xFF6D28D9, clipTop, clipBot, mx, my, () -> {
+					JsonObject o = new JsonObject();
+					o.addProperty("entityId", targetId);
+					sendAction("merchant_reroll", o);
+				});
+				drawActionBtn(ctx, x + w - 83, y + 6, 40, 16, "Snipe", 0xFF2563EB, clipTop, clipBot, mx, my, () -> {
+					JsonObject o = new JsonObject();
+					o.addProperty("entityId", targetId);
+					o.addProperty("enchantId", preset.id());
+					sendAction("merchant_snipe_book", o);
+				});
+				drawActionBtn(ctx, x + w - 40, y + 6, 36, 16, "Job", 0xFF0F766E, clipTop, clipBot, mx, my, () -> {
+					JsonObject o = new JsonObject();
+					o.addProperty("entityId", targetId);
+					o.addProperty("profession", selectedProf);
+					sendAction("merchant_set_profession", o);
+				});
+			}
+			y += 31;
+		}
+		return y + 8;
+	}
+
+	// ==================== TAB 20: INFO, CREDITS & FEATURE GUIDE ====================
 	private int renderInfoTab(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		// 1. Hero Mod Version & Developer Credits Card
 		int heroH = 54;

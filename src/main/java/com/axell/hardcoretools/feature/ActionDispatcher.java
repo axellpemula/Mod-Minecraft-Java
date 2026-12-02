@@ -175,6 +175,14 @@ public final class ActionDispatcher {
 				TimeStopFeature.toggleTimeStopFromKeybind(player);
 				return;
 			}
+			case "radial_timestop" -> {
+				if (!profile.timeStopEnabled) {
+					profile.timeStopEnabled = true;
+					HardcoreStateManager.save(server);
+				}
+				TimeStopFeature.toggleTimeStopFromKeybind(player);
+				return;
+			}
 
 			// 2. Vein Miner & Tree Capitator
 			case "toggle_vein" -> {
@@ -680,6 +688,25 @@ public final class ActionDispatcher {
 				ok = TeleportFeature.deleteWaypoint(player, id);
 				toast = ok ? "Deleted Waypoint." : "Waypoint not found.";
 			}
+			case "waypoint_toggle_beacons" -> {
+				profile.waypointBeacons = !profile.waypointBeacons;
+				HardcoreStateManager.save(server);
+				toast = "3D Waypoints: " + (profile.waypointBeacons ? "ON" : "OFF");
+			}
+			case "waypoint_toggle_death_pin" -> {
+				profile.autoDeathWaypoint = !profile.autoDeathWaypoint;
+				HardcoreStateManager.save(server);
+				toast = "Auto Death Pin: " + (profile.autoDeathWaypoint ? "ON" : "OFF");
+			}
+			case "waypoint_quick_pin" -> {
+				WaypointEntry wp = TeleportFeature.createWaypoint(player, "Pin #" + (profile.waypoints.size() + 1), 0xFF38BDF8);
+				if (wp == null) {
+					ok = false;
+					toast = "Maximum 64 waypoints reached.";
+				} else {
+					toast = "Pinned '" + wp.name + "' (" + (int) wp.x + ", " + (int) wp.y + ", " + (int) wp.z + ")";
+				}
+			}
 
 			// 12. Quick Console & GameRules
 			case "console_gamerule" -> {
@@ -921,6 +948,8 @@ public final class ActionDispatcher {
 				return;
 			}
 			case "backpack_toggle_overflow",
+				 "backpack_toggle_refill",
+				 "backpack_toggle_junk",
 				 "backpack_deposit_matching",
 				 "backpack_deposit_bag",
 				 "backpack_sort",
@@ -928,6 +957,28 @@ public final class ActionDispatcher {
 				 "backpack_quick_stack" -> {
 				toast = VoidBackpackFeature.handleAction(player, profile, action, obj);
 				if (toast != null && (toast.startsWith("No matching") || toast.startsWith("Deposit at least") || toast.endsWith("empty"))) {
+					ok = false;
+				}
+			}
+
+			// Merchant Decree (Villager Trade & Breeding Master)
+			case "merchant_toggle_restock_aura",
+				 "merchant_toggle_discount_aura",
+				 "merchant_reroll",
+				 "merchant_restock",
+				 "merchant_discount",
+				 "merchant_max_level",
+				 "merchant_set_profession",
+				 "merchant_snipe_book",
+				 "merchant_village_restock",
+				 "merchant_village_discount",
+				 "merchant_village_max_level",
+				 "merchant_village_breed",
+				 "merchant_village_grow_babies" -> {
+				toast = MerchantFeature.handleAction(player, profile, action, obj);
+				if (toast != null && (toast.startsWith("No ") || toast.startsWith("Cannot ")
+						|| toast.startsWith("Need ") || toast.startsWith("Open ")
+						|| toast.startsWith("Unknown ") || toast.startsWith("Invalid "))) {
 					ok = false;
 				}
 			}

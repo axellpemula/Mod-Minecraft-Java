@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.hardcoretools.client.render.BuilderPreviewWorldRenderer;
 import com.axell.hardcoretools.client.render.SystemHologramWorldRenderer;
+import com.axell.hardcoretools.client.render.WaypointWorldRenderer;
 
 import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
@@ -23,6 +24,7 @@ public abstract class WorldRendererMixin {
 			CallbackInfo ci
 	) {
 		BuilderPreviewWorldRenderer.renderWorldPreview(matrices, renderStates, queue);
+		WaypointWorldRenderer.renderWorldBeacons(matrices, renderStates, queue);
 		SystemHologramWorldRenderer.renderWorldHolograms(matrices, renderStates, queue);
 	}
 }

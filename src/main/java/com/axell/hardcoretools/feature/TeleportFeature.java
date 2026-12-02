@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.axell.hardcoretools.state.PlayerProfile;
 import com.axell.hardcoretools.state.WaypointEntry;
 import com.mojang.datafixers.util.Pair;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -510,6 +512,59 @@ public final class TeleportFeature {
 			return false;
 		}
 		return isPassableSafe(lower) && isPassableSafe(upper);
+	}
+
+	public static void register() {
+		ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
+			if (entity instanceof ServerPlayerEntity player) {
+				recordDeathLocationAndWaypoint(player);
+			}
+		});
+	}
+
+	public static void recordDeathLocationAndWaypoint(ServerPlayerEntity player) {
+		MinecraftServer server = getServer(player);
+		if (server == null) return;
+		PlayerProfile profile = HardcoreStateManager.getProfile(player);
+		String dim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		double dx = Math.round(player.getX() * 10.0) / 10.0;
+		double dy = Math.round(player.getY() * 10.0) / 10.0;
+		double dz = Math.round(player.getZ() * 10.0) / 10.0;
+
+		profile.lastTeleportOrigin = new WaypointEntry(
+				"back",
+				"Death Site",
+				dim,
+				dx,
+				dy,
+				dz,
+				player.getYaw(),
+				player.getPitch(),
+				0xFFFF3B5C
+		);
+
+		if (profile.autoDeathWaypoint) {
+			profile.waypoints.removeIf(wp -> wp != null && "last_death".equals(wp.id));
+			if (profile.waypoints.size() >= 64) {
+				profile.waypoints.remove(profile.waypoints.size() - 1);
+			}
+			WaypointEntry deathPin = new WaypointEntry(
+					"last_death",
+					"☠ Last Death",
+					dim,
+					dx,
+					dy,
+					dz,
+					player.getYaw(),
+					player.getPitch(),
+					0xFFFF3B5C
+			);
+			profile.waypoints.add(0, deathPin);
+		}
+
+		profile.needsSanitize = true;
+		HardcoreStateManager.save(server);
+		HardcoreNetworking.sendSyncState(player, "", true);
 	}
 
 	public static WaypointEntry createWaypoint(ServerPlayerEntity player, String name, int color) {

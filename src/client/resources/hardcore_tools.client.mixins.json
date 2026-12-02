@@ -7,10 +7,15 @@
 		"CameraMixin",
 		"ClientFireRenderMixin",
 		"ClientWorldPropertiesAccessor",
+		"EyesFeatureRendererMixin",
+		"FeatureRendererMixin",
 		"GameRendererMixin",
 		"HandledScreenMixin",
 		"LightmapTextureManagerMixin",
+		"LivingEntityRendererMixin",
+		"LivingEntityRenderStateMixin",
 		"MinecraftClientAimMixin",
+		"ModelPartAccessor",
 		"WorldRendererMixin"
 	],
 	"injectors": {

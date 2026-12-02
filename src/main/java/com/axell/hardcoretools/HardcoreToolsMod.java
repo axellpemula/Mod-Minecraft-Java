@@ -6,10 +6,12 @@ import org.slf4j.LoggerFactory;
 import com.axell.hardcoretools.command.HardcoreCommands;
 import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.HouseBuilderFeature;
+import com.axell.hardcoretools.feature.MerchantFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.ReturnByDeathFeature;
 import com.axell.hardcoretools.feature.SneakGrowHandler;
 import com.axell.hardcoretools.feature.SystemQuestFeature;
+import com.axell.hardcoretools.feature.TeleportFeature;
 import com.axell.hardcoretools.feature.TimeStopFeature;
 import com.axell.hardcoretools.feature.VeinMinerHandler;
 import com.axell.hardcoretools.feature.VoidBackpackFeature;
@@ -45,8 +47,10 @@ public class HardcoreToolsMod implements ModInitializer {
 		ReturnByDeathFeature.register();
 		AdaptationFeature.register();
 		SystemQuestFeature.register();
+		TeleportFeature.register();
 		HouseBuilderFeature.register();
 		VoidBackpackFeature.register();
+		MerchantFeature.register();
 		VeinMinerHandler.register();
 		SneakGrowHandler.register();
 		WeaponDamageFeature.register();
@@ -80,6 +84,7 @@ public class HardcoreToolsMod implements ModInitializer {
 			AdaptationFeature.onPlayerDisconnect(player.getUuid());
 			SystemQuestFeature.onPlayerDisconnect(server, player.getUuid());
 			HouseBuilderFeature.onPlayerDisconnect(player.getUuid());
+			VoidBackpackFeature.onPlayerDisconnect(player.getUuid());
 		});
 
 		// Flush debounced state writes roughly every 5 seconds (20 ticks * 5).

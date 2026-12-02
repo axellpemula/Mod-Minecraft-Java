@@ -1,6 +1,7 @@
 package com.axell.hardcoretools.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,6 +89,16 @@ public class ClientStateSnapshot {
 		public double y;
 		public double z;
 		public int color = 0xFFDC1E36;
+	}
+
+	public static class NearbyVillagerItem {
+		public int id = -1;
+		public String prof = "none";
+		public String profName = "Unemployed";
+		public int level = 1;
+		public boolean baby = false;
+		public double dist = 0.0;
+		public String trade = "";
 	}
 
 	public static class AdaptationItem {
@@ -256,8 +267,21 @@ public class ClientStateSnapshot {
 	public List<ItemStack> backpackItems = new ArrayList<>();
 	public int backpackUsed = 0;
 	public boolean backpackAutoOverflow = true;
+	public boolean backpackAutoRefill = true;
+	public boolean backpackFilterJunk = false;
 	public int backpackActivePage = 0; // 0..4
 	public int backpackCategoryFilter = 0; // 0=All, 1=Gear, 2=Ores, 3=Blocks, 4=Food/Misc
+
+	// Waypoint 3D World Markers & Auto Death Pin
+	public boolean waypointBeacons = true;
+	public boolean autoDeathWaypoint = true;
+
+	// Merchant Decree Client State
+	public boolean merchantInfiniteRestock = false;
+	public boolean merchantDiscountAura = false;
+	public List<NearbyVillagerItem> nearbyVillagers = new ArrayList<>();
+	public int merchantBookIdx = 0;
+	public int merchantProfIdx = 0;
 
 	// House Builder Studio, Blueprint Scanner & 3D Preview State
 	public String builderStructureId = "house_1";
@@ -335,9 +359,11 @@ public class ClientStateSnapshot {
 		this.urgentSecsLeft = 0;
 		this.shadowArmy.clear();
 		this.activeShadowEntityIds.clear();
+		this.activeShadowEntityGrades.clear();
 		this.ariseSouls.clear();
 		this.unlockedTitles.clear();
 		this.unlockedRunes.clear();
+		this.nearbyVillagers.clear();
 		WheelClientController.clearAll();
 		UncraftFeature.updateClientRecipeCache(null);
 	}
@@ -399,6 +425,7 @@ public class ClientStateSnapshot {
 	public int maxShadows = 3;
 	public List<ShadowSoldierItem> shadowArmy = new ArrayList<>();
 	public Set<Integer> activeShadowEntityIds = new HashSet<>();
+	public Map<Integer, Integer> activeShadowEntityGrades = new HashMap<>();
 	public List<AriseSoulItem> ariseSouls = new ArrayList<>();
 	public String dailyTitle = "Preparation to Become Strong";
 	public int dailyTier = 0;
@@ -931,11 +958,48 @@ public class ClientStateSnapshot {
 				applyBuilderObject(r.getAsJsonObject("builder"));
 			}
 
+			if (r.has("waypointBeacons")) {
+				this.waypointBeacons = bool(r, "waypointBeacons", this.waypointBeacons);
+			}
+			if (r.has("autoDeathWaypoint")) {
+				this.autoDeathWaypoint = bool(r, "autoDeathWaypoint", this.autoDeathWaypoint);
+			}
+
 			if (r.has("backpackUsed")) {
 				this.backpackUsed = Math.max(0, numInt(r, "backpackUsed", this.backpackUsed));
 			}
 			if (r.has("backpackAutoOverflow")) {
 				this.backpackAutoOverflow = bool(r, "backpackAutoOverflow", this.backpackAutoOverflow);
+			}
+			if (r.has("backpackAutoRefill")) {
+				this.backpackAutoRefill = bool(r, "backpackAutoRefill", this.backpackAutoRefill);
+			}
+			if (r.has("backpackFilterJunk")) {
+				this.backpackFilterJunk = bool(r, "backpackFilterJunk", this.backpackFilterJunk);
+			}
+
+			if (r.has("merchantInfiniteRestock")) {
+				this.merchantInfiniteRestock = bool(r, "merchantInfiniteRestock", this.merchantInfiniteRestock);
+			}
+			if (r.has("merchantDiscountAura")) {
+				this.merchantDiscountAura = bool(r, "merchantDiscountAura", this.merchantDiscountAura);
+			}
+			if (r.has("nearbyVillagers") && r.get("nearbyVillagers").isJsonArray()) {
+				List<NearbyVillagerItem> nextVils = new ArrayList<>();
+				for (JsonElement el : r.getAsJsonArray("nearbyVillagers")) {
+					if (!el.isJsonObject()) continue;
+					JsonObject vo = el.getAsJsonObject();
+					NearbyVillagerItem vi = new NearbyVillagerItem();
+					vi.id = numInt(vo, "id", -1);
+					vi.prof = str(vo, "prof", "none");
+					vi.profName = str(vo, "profName", "Unemployed");
+					vi.level = Math.max(1, numInt(vo, "level", 1));
+					vi.baby = bool(vo, "baby", false);
+					vi.dist = numDouble(vo, "dist", 0.0);
+					vi.trade = str(vo, "trade", "");
+					nextVils.add(vi);
+				}
+				this.nearbyVillagers = nextVils;
 			}
 
 			MinecraftClient mc = MinecraftClient.getInstance();
@@ -1035,6 +1099,18 @@ public class ClientStateSnapshot {
 				}
 			}
 		}
+		if (s.has("shadowEntityGrades") && s.get("shadowEntityGrades").isJsonObject()) {
+			this.activeShadowEntityGrades.clear();
+			JsonObject gradesObj = s.getAsJsonObject("shadowEntityGrades");
+			for (Map.Entry<String, JsonElement> entry : gradesObj.entrySet()) {
+				try {
+					int eid = Integer.parseInt(entry.getKey());
+					int tier = Math.max(1, Math.min(4, entry.getValue().getAsInt()));
+					this.activeShadowEntityGrades.put(eid, tier);
+				} catch (Exception ignored) {
+				}
+			}
+		}
 
 		if (s.has("ariseSouls") && s.get("ariseSouls").isJsonArray()) {
 			this.ariseSouls.clear();
@@ -1103,9 +1179,11 @@ public class ClientStateSnapshot {
 		this.systemSyncTimestampMs = System.currentTimeMillis();
 	}
 
-	public synchronized void applyBackpackSync(List<ItemStack> items, boolean autoOverflow, String rawToast, boolean ok) {
+	public synchronized void applyBackpackSync(List<ItemStack> items, int flags, String rawToast, boolean ok) {
 		this.serverModSynced = true;
-		this.backpackAutoOverflow = autoOverflow;
+		this.backpackAutoOverflow = (flags & 1) != 0;
+		this.backpackAutoRefill = (flags & 2) != 0;
+		this.backpackFilterJunk = (flags & 4) != 0;
 		List<ItemStack> next = new ArrayList<>(270);
 		int used = 0;
 		if (items != null) {
