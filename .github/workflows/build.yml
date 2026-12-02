@@ -25,7 +25,8 @@ jobs:
       - name: build
         run: |
           set -o pipefail
-          (./gradlew build || (sleep 5 && ./gradlew build --refresh-dependencies --info)) 2>&1 | tee gradle.log || {
+          INIT_ARGS="--init-script gradle/maven-central-mirror.init.gradle"
+          (./gradlew $INIT_ARGS build || (sleep 5 && ./gradlew $INIT_ARGS build --refresh-dependencies --info)) 2>&1 | tee gradle.log || {
             grep -E "error:|FAILED|Exception|exception|Could not|> " gradle.log | tail -n 30 | while IFS= read -r line; do
               echo "::error::$line"
             done
