@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import com.axell.hardcoretools.HardcoreToolsMod;
+import com.axell.hardcoretools.client.mixin.ModelPartAccessor;
 
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.minecraft.client.model.ModelPart;
@@ -332,14 +333,11 @@ public class ShadowSoldierFeatureRenderer<S extends LivingEntityRenderState, M e
 		if (current == target) {
 			return true;
 		}
-		final boolean[] matched = {false};
-		current.forEachChild((name, child) -> {
-			if (!matched[0] && findChainByRef(child, target, pathOut)) {
-				matched[0] = true;
+		Map<String, ModelPart> children = ((ModelPartAccessor) (Object) current).hardcoreTools$getChildren();
+		for (ModelPart child : children.values()) {
+			if (findChainByRef(child, target, pathOut)) {
+				return true;
 			}
-		});
-		if (matched[0]) {
-			return true;
 		}
 		pathOut.remove(pathOut.size() - 1);
 		return false;
@@ -347,28 +345,19 @@ public class ShadowSoldierFeatureRenderer<S extends LivingEntityRenderState, M e
 
 	private static ModelPart findChainByName(ModelPart current, List<ModelPart> pathOut) {
 		pathOut.add(current);
-		final ModelPart[] directHit = new ModelPart[1];
-		current.forEachChild((name, child) -> {
-			if (directHit[0] == null && isHeadBoneName(name)) {
-				directHit[0] = child;
+		Map<String, ModelPart> children = ((ModelPartAccessor) (Object) current).hardcoreTools$getChildren();
+		for (Map.Entry<String, ModelPart> entry : children.entrySet()) {
+			if (isHeadBoneName(entry.getKey())) {
+				ModelPart hit = entry.getValue();
+				pathOut.add(hit);
+				return hit;
 			}
-		});
-		if (directHit[0] != null) {
-			pathOut.add(directHit[0]);
-			return directHit[0];
 		}
-
-		final ModelPart[] deepHit = new ModelPart[1];
-		current.forEachChild((name, child) -> {
-			if (deepHit[0] == null) {
-				ModelPart res = findChainByName(child, pathOut);
-				if (res != null) {
-					deepHit[0] = res;
-				}
+		for (ModelPart child : children.values()) {
+			ModelPart deep = findChainByName(child, pathOut);
+			if (deep != null) {
+				return deep;
 			}
-		});
-		if (deepHit[0] != null) {
-			return deepHit[0];
 		}
 		pathOut.remove(pathOut.size() - 1);
 		return null;

@@ -15,6 +15,7 @@
 		"LivingEntityRendererMixin",
 		"LivingEntityRenderStateMixin",
 		"MinecraftClientAimMixin",
+		"ModelPartAccessor",
 		"WorldRendererMixin"
 	],
 	"injectors": {
