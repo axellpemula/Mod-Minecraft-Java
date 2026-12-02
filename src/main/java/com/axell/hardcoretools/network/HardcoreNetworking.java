@@ -12,6 +12,7 @@ import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.CombatAimFeature;
 import com.axell.hardcoretools.feature.EnchantFeature;
 import com.axell.hardcoretools.feature.HouseBuilderFeature;
+import com.axell.hardcoretools.feature.MerchantFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.SystemQuestFeature;
 import com.axell.hardcoretools.feature.TimeStopFeature;
@@ -770,6 +771,13 @@ public final class HardcoreNetworking {
 		root.addProperty("backpackAutoOverflow", profile.backpackAutoOverflow);
 		root.addProperty("backpackAutoRefill", profile.backpackAutoRefill);
 		root.addProperty("backpackFilterJunk", profile.backpackFilterJunk);
+
+		// Merchant Decree (Villager Trade & Breeding Master)
+		root.addProperty("merchantInfiniteRestock", profile.merchantInfiniteRestock);
+		root.addProperty("merchantDiscountAura", profile.merchantDiscountAura);
+		if (includeHeavyCatalogs) {
+			root.add("nearbyVillagers", MerchantFeature.buildNearbyVillagersJson(player));
+		}
 
 		return GSON.toJson(root);
 	}

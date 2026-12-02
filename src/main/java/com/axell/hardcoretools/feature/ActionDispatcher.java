@@ -961,6 +961,28 @@ public final class ActionDispatcher {
 				}
 			}
 
+			// Merchant Decree (Villager Trade & Breeding Master)
+			case "merchant_toggle_restock_aura",
+				 "merchant_toggle_discount_aura",
+				 "merchant_reroll",
+				 "merchant_restock",
+				 "merchant_discount",
+				 "merchant_max_level",
+				 "merchant_set_profession",
+				 "merchant_snipe_book",
+				 "merchant_village_restock",
+				 "merchant_village_discount",
+				 "merchant_village_max_level",
+				 "merchant_village_breed",
+				 "merchant_village_grow_babies" -> {
+				toast = MerchantFeature.handleAction(player, profile, action, obj);
+				if (toast != null && (toast.startsWith("No ") || toast.startsWith("Cannot ")
+						|| toast.startsWith("Need ") || toast.startsWith("Open ")
+						|| toast.startsWith("Unknown ") || toast.startsWith("Invalid "))) {
+					ok = false;
+				}
+			}
+
 			// House Builder (Builder Wand, Blueprint Scanner & Studio)
 			case "builder_open_screen",
 				 "scanner_open_screen" -> {

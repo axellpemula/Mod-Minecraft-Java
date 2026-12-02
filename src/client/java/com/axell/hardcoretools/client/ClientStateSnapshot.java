@@ -90,6 +90,16 @@ public class ClientStateSnapshot {
 		public int color = 0xFFDC1E36;
 	}
 
+	public static class NearbyVillagerItem {
+		public int id = -1;
+		public String prof = "none";
+		public String profName = "Unemployed";
+		public int level = 1;
+		public boolean baby = false;
+		public double dist = 0.0;
+		public String trade = "";
+	}
+
 	public static class AdaptationItem {
 		public String key = "";
 		public String category = "mob";
@@ -265,6 +275,13 @@ public class ClientStateSnapshot {
 	public boolean waypointBeacons = true;
 	public boolean autoDeathWaypoint = true;
 
+	// Merchant Decree Client State
+	public boolean merchantInfiniteRestock = false;
+	public boolean merchantDiscountAura = false;
+	public List<NearbyVillagerItem> nearbyVillagers = new ArrayList<>();
+	public int merchantBookIdx = 0;
+	public int merchantProfIdx = 0;
+
 	// House Builder Studio, Blueprint Scanner & 3D Preview State
 	public String builderStructureId = "house_1";
 	public boolean builderConsumeInventory = false;
@@ -344,6 +361,7 @@ public class ClientStateSnapshot {
 		this.ariseSouls.clear();
 		this.unlockedTitles.clear();
 		this.unlockedRunes.clear();
+		this.nearbyVillagers.clear();
 		WheelClientController.clearAll();
 		UncraftFeature.updateClientRecipeCache(null);
 	}
@@ -955,6 +973,30 @@ public class ClientStateSnapshot {
 			}
 			if (r.has("backpackFilterJunk")) {
 				this.backpackFilterJunk = bool(r, "backpackFilterJunk", this.backpackFilterJunk);
+			}
+
+			if (r.has("merchantInfiniteRestock")) {
+				this.merchantInfiniteRestock = bool(r, "merchantInfiniteRestock", this.merchantInfiniteRestock);
+			}
+			if (r.has("merchantDiscountAura")) {
+				this.merchantDiscountAura = bool(r, "merchantDiscountAura", this.merchantDiscountAura);
+			}
+			if (r.has("nearbyVillagers") && r.get("nearbyVillagers").isJsonArray()) {
+				List<NearbyVillagerItem> nextVils = new ArrayList<>();
+				for (JsonElement el : r.getAsJsonArray("nearbyVillagers")) {
+					if (!el.isJsonObject()) continue;
+					JsonObject vo = el.getAsJsonObject();
+					NearbyVillagerItem vi = new NearbyVillagerItem();
+					vi.id = numInt(vo, "id", -1);
+					vi.prof = str(vo, "prof", "none");
+					vi.profName = str(vo, "profName", "Unemployed");
+					vi.level = Math.max(1, numInt(vo, "level", 1));
+					vi.baby = bool(vo, "baby", false);
+					vi.dist = numDouble(vo, "dist", 0.0);
+					vi.trade = str(vo, "trade", "");
+					nextVils.add(vi);
+				}
+				this.nearbyVillagers = nextVils;
 			}
 
 			MinecraftClient mc = MinecraftClient.getInstance();

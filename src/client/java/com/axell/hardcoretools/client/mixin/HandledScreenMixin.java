@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.axell.hardcoretools.client.gui.InventoryHeadSubSlotOverlay;
+import com.axell.hardcoretools.client.gui.MerchantTradeOverlay;
 
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
@@ -36,8 +37,18 @@ public abstract class HandledScreenMixin extends Screen {
 
 	@Inject(method = "renderMain", at = @At("TAIL"))
 	private void hardcoreTools$renderHeadSubSlot(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		HandledScreen<?> self = (HandledScreen<?>) (Object) this;
 		InventoryHeadSubSlotOverlay.renderAfterSlots(
-				(HandledScreen<?>) (Object) this,
+				self,
+				context,
+				this.textRenderer,
+				this.x,
+				this.y,
+				mouseX,
+				mouseY
+		);
+		MerchantTradeOverlay.renderAfterSlots(
+				self,
 				context,
 				this.textRenderer,
 				this.x,
@@ -62,9 +73,14 @@ public abstract class HandledScreenMixin extends Screen {
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void hardcoreTools$onHeadSubSlotMouseClick(Click click, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+		HandledScreen<?> self = (HandledScreen<?>) (Object) this;
+		if (MerchantTradeOverlay.handleMouseClicked(self, click, this.x, this.y)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		Slot hovered = this.getSlotAt(click.x(), click.y());
 		if (InventoryHeadSubSlotOverlay.handleMouseClicked(
-				(HandledScreen<?>) (Object) this,
+				self,
 				click,
 				this.x,
 				this.y,
@@ -82,7 +98,9 @@ public abstract class HandledScreenMixin extends Screen {
 			int top,
 			CallbackInfoReturnable<Boolean> cir
 	) {
-		if (InventoryHeadSubSlotOverlay.isPointOnSubSlotUi((HandledScreen<?>) (Object) this, mouseX, mouseY, left, top)) {
+		HandledScreen<?> self = (HandledScreen<?>) (Object) this;
+		if (InventoryHeadSubSlotOverlay.isPointOnSubSlotUi(self, mouseX, mouseY, left, top)
+				|| MerchantTradeOverlay.isPointOnMerchantUi(self, mouseX, mouseY, left, top)) {
 			cir.setReturnValue(false);
 		}
 	}

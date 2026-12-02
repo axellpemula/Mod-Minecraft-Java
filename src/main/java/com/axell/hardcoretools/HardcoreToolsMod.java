@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import com.axell.hardcoretools.command.HardcoreCommands;
 import com.axell.hardcoretools.feature.AdaptationFeature;
 import com.axell.hardcoretools.feature.HouseBuilderFeature;
+import com.axell.hardcoretools.feature.MerchantFeature;
 import com.axell.hardcoretools.feature.ProtectionHandler;
 import com.axell.hardcoretools.feature.ReturnByDeathFeature;
 import com.axell.hardcoretools.feature.SneakGrowHandler;
@@ -49,6 +50,7 @@ public class HardcoreToolsMod implements ModInitializer {
 		TeleportFeature.register();
 		HouseBuilderFeature.register();
 		VoidBackpackFeature.register();
+		MerchantFeature.register();
 		VeinMinerHandler.register();
 		SneakGrowHandler.register();
 		WeaponDamageFeature.register();
