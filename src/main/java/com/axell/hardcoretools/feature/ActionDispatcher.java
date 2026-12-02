@@ -175,6 +175,14 @@ public final class ActionDispatcher {
 				TimeStopFeature.toggleTimeStopFromKeybind(player);
 				return;
 			}
+			case "radial_timestop" -> {
+				if (!profile.timeStopEnabled) {
+					profile.timeStopEnabled = true;
+					HardcoreStateManager.save(server);
+				}
+				TimeStopFeature.toggleTimeStopFromKeybind(player);
+				return;
+			}
 
 			// 2. Vein Miner & Tree Capitator
 			case "toggle_vein" -> {
@@ -680,6 +688,25 @@ public final class ActionDispatcher {
 				ok = TeleportFeature.deleteWaypoint(player, id);
 				toast = ok ? "Deleted Waypoint." : "Waypoint not found.";
 			}
+			case "waypoint_toggle_beacons" -> {
+				profile.waypointBeacons = !profile.waypointBeacons;
+				HardcoreStateManager.save(server);
+				toast = "3D Waypoints: " + (profile.waypointBeacons ? "ON" : "OFF");
+			}
+			case "waypoint_toggle_death_pin" -> {
+				profile.autoDeathWaypoint = !profile.autoDeathWaypoint;
+				HardcoreStateManager.save(server);
+				toast = "Auto Death Pin: " + (profile.autoDeathWaypoint ? "ON" : "OFF");
+			}
+			case "waypoint_quick_pin" -> {
+				WaypointEntry wp = TeleportFeature.createWaypoint(player, "Pin #" + (profile.waypoints.size() + 1), 0xFF38BDF8);
+				if (wp == null) {
+					ok = false;
+					toast = "Maximum 64 waypoints reached.";
+				} else {
+					toast = "Pinned '" + wp.name + "' (" + (int) wp.x + ", " + (int) wp.y + ", " + (int) wp.z + ")";
+				}
+			}
 
 			// 12. Quick Console & GameRules
 			case "console_gamerule" -> {
@@ -921,6 +948,8 @@ public final class ActionDispatcher {
 				return;
 			}
 			case "backpack_toggle_overflow",
+				 "backpack_toggle_refill",
+				 "backpack_toggle_junk",
 				 "backpack_deposit_matching",
 				 "backpack_deposit_bag",
 				 "backpack_sort",

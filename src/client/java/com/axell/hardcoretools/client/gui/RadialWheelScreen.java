@@ -23,9 +23,12 @@ import net.minecraft.util.Identifier;
 
 public class RadialWheelScreen extends Screen {
 	private static final int SECTOR_COUNT = 8;
+	private static final int PAGE_COUNT = 2;
 	private static final float DEADZONE_R = 26.0F;
 	private static final float INNER_R = 36.0F;
 	private static final float OUTER_R = 98.0F;
+
+	private static int activePage = 0;
 
 	private final long openMs = System.currentTimeMillis();
 	private final float[] hoverAnim = new float[SECTOR_COUNT];
@@ -46,6 +49,75 @@ public class RadialWheelScreen extends Screen {
 	}
 
 	private SliceInfo getSliceInfo(int idx, ClientStateSnapshot s) {
+		if (activePage == 1) {
+			return switch (idx) {
+				case 0 -> new SliceInfo(
+						"Void Backpack",
+						s.backpackUsed + "/270",
+						"Open 270-slot dimensional storage",
+						icon("textures/gui/icons/backpack.png"),
+						s.backpackUsed > 0,
+						0xFFA855F7
+				);
+				case 1 -> new SliceInfo(
+						"Quick-Stack",
+						"CHESTS",
+						"Stack matching items into nearby chests",
+						icon("textures/gui/icons/backpack.png"),
+						false,
+						0xFF14B8A6
+				);
+				case 2 -> new SliceInfo(
+						"House Builder",
+						s.builderPreviewActive ? "PREVIEW" : "STUDIO",
+						"Open 3D Structure & Blueprint Studio",
+						icon("textures/gui/icons/builder.png"),
+						s.builderPreviewActive,
+						0xFF38BDF8
+				);
+				case 3 -> new SliceInfo(
+						"Teleport Back",
+						s.hasBackLocation ? "READY" : "NONE",
+						"Return to previous warp or death site",
+						icon("textures/gui/icons/back.png"),
+						s.hasBackLocation,
+						CrimsonTheme.GOLD
+				);
+				case 4 -> new SliceInfo(
+						"Time Stop",
+						s.timeStopActive ? "FROZEN" : (s.timeStopEnabled ? "READY" : "CAST"),
+						"Freeze or resume world time instantly",
+						icon("textures/gui/icons/timestop.png"),
+						s.timeStopActive,
+						CrimsonTheme.CYAN
+				);
+				case 5 -> new SliceInfo(
+						"3D Waypoints",
+						s.waypointBeacons ? ("ON · " + s.waypoints.size()) : "OFF",
+						"Toggle 3D world beacons & horizon pins",
+						icon("textures/gui/icons/waypoint.png"),
+						s.waypointBeacons,
+						CrimsonTheme.EMERALD
+				);
+				case 6 -> new SliceInfo(
+						"Auto-Refill",
+						s.backpackAutoRefill ? "ACTIVE" : "OFF",
+						"Auto-refill depleted hotbar stacks from BP",
+						icon("textures/gui/icons/upgrader.png"),
+						s.backpackAutoRefill,
+						CrimsonTheme.GOLD
+				);
+				default -> new SliceInfo(
+						"Pin Waypoint",
+						"HERE",
+						"Save quick 3D waypoint at your position",
+						icon("textures/gui/icons/teleport.png"),
+						false,
+						0xFF38BDF8
+				);
+			};
+		}
+
 		return switch (idx) {
 			case 0 -> new SliceInfo(
 					"Immortal Mode",
@@ -83,7 +155,7 @@ public class RadialWheelScreen extends Screen {
 			);
 			case 4 -> new SliceInfo(
 					"Open Dashboard",
-					"19 TABS",
+					"21 TABS",
 					"Open full Void Sovereign control center",
 					icon("textures/gui/emblem.png"),
 					false,
@@ -271,18 +343,39 @@ public class RadialWheelScreen extends Screen {
 			drawCentered(ctx, sel.hint(), (int) cx, cardY + 14, CrimsonTheme.TEXT_SECONDARY);
 		} else {
 			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(cx, cy - 6.0F);
-			ctx.getMatrices().scale(0.80F, 0.80F);
-			String t1 = "QUICK";
-			String t2 = "WHEEL";
+			ctx.getMatrices().translate(cx, cy - 10.0F);
+			ctx.getMatrices().scale(0.76F, 0.76F);
+			String t1 = activePage == 0 ? "CORE" : "UTILITY";
+			String t2 = (activePage + 1) + " / " + PAGE_COUNT;
 			ctx.drawTextWithShadow(this.textRenderer, t1, -this.textRenderer.getWidth(t1) / 2, 0, CrimsonTheme.CRIMSON_BRIGHT);
-			ctx.drawTextWithShadow(this.textRenderer, t2, -this.textRenderer.getWidth(t2) / 2, 10, CrimsonTheme.TEXT_SECONDARY);
+			ctx.drawTextWithShadow(this.textRenderer, t2, -this.textRenderer.getWidth(t2) / 2, 11, CrimsonTheme.TEXT_SECONDARY);
 			ctx.getMatrices().popMatrix();
 
 			int hintY = Math.min(this.height - 24, Math.round(cy + (OUTER_R + 18.0F) * scale));
 			String keyName = HardcoreToolsClient.getKeyLabel(HardcoreToolsClient.radialWheelKey, "R");
-			drawCentered(ctx, "Click slice to activate  ·  [" + keyName + "] or Right-Click: Close", (int) cx, hintY, CrimsonTheme.TEXT_MUTED);
+			drawCentered(ctx, "Scroll / Tab: Page " + (activePage + 1) + "/" + PAGE_COUNT + "  ·  [" + keyName + "] or R-Click: Close",
+					(int) cx, hintY, CrimsonTheme.TEXT_MUTED);
 		}
+	}
+
+	private void cyclePage() {
+		activePage = (activePage + 1) % PAGE_COUNT;
+		this.lastSoundSector = -1;
+		for (int i = 0; i < SECTOR_COUNT; i++) {
+			this.hoverAnim[i] = 0.0F;
+		}
+		if (this.client != null) {
+			this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.32F));
+		}
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+		if (verticalAmount != 0.0D || horizontalAmount != 0.0D) {
+			cyclePage();
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
 
 	@Override
@@ -294,7 +387,15 @@ public class RadialWheelScreen extends Screen {
 			this.close();
 			return true;
 		}
+		if (click.button() == 2) {
+			cyclePage();
+			return true;
+		}
 		if (click.button() == 0) {
+			if (this.hoveredSector < 0) {
+				cyclePage();
+				return true;
+			}
 			triggerAndClose(this.hoveredSector);
 			return true;
 		} else if (click.button() == 1) {
@@ -310,6 +411,18 @@ public class RadialWheelScreen extends Screen {
 		if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
 			this.actionExecuted = true;
 			this.close();
+			return true;
+		}
+		if (input.key() == GLFW.GLFW_KEY_TAB) {
+			cyclePage();
+			return true;
+		}
+		if (input.key() == GLFW.GLFW_KEY_1) {
+			if (activePage != 0) cyclePage();
+			return true;
+		}
+		if (input.key() == GLFW.GLFW_KEY_2) {
+			if (activePage != 1) cyclePage();
 			return true;
 		}
 		if (HardcoreToolsClient.getRadialWheelKey() != null
@@ -337,6 +450,46 @@ public class RadialWheelScreen extends Screen {
 
 		mc.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.15F));
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+
+		if (activePage == 1) {
+			switch (sector) {
+				case 0 -> {
+					mc.setScreen(null);
+					sendAction("backpack_open", new JsonObject());
+				}
+				case 1 -> {
+					JsonObject o = new JsonObject();
+					o.addProperty("includeBackpack", true);
+					sendAction("backpack_quick_stack", o);
+					mc.setScreen(null);
+				}
+				case 2 -> {
+					mc.setScreen(null);
+					sendAction("builder_open_screen", new JsonObject());
+				}
+				case 3 -> {
+					sendAction("tp_back", new JsonObject());
+					mc.setScreen(null);
+				}
+				case 4 -> {
+					sendAction("radial_timestop", new JsonObject());
+					mc.setScreen(null);
+				}
+				case 5 -> {
+					sendAction("waypoint_toggle_beacons", new JsonObject());
+					mc.setScreen(null);
+				}
+				case 6 -> {
+					sendAction("backpack_toggle_refill", new JsonObject());
+					mc.setScreen(null);
+				}
+				case 7 -> {
+					sendAction("waypoint_quick_pin", new JsonObject());
+					mc.setScreen(null);
+				}
+			}
+			return;
+		}
 
 		switch (sector) {
 			case 0 -> {

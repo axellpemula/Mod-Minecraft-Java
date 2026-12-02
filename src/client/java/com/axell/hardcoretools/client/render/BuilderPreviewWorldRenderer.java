@@ -42,6 +42,11 @@ public final class BuilderPreviewWorldRenderer {
 	private static final int FULLBRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
 	private static final int MAX_PREVIEW_CUBOIDS = 1200;
 
+	// Litematica-style uniform translucent light-blue hologram palette
+	private static final int HOLOGRAM_LIGHT_BLUE_RGB = 0xFF42C6FF;
+	private static final int HOLOGRAM_FACE_ALPHA = 84;
+	private static final int HOLOGRAM_BOUNDS_WIRE_ARGB = 0xCC5CE1FF;
+
 	private record Box3D(
 			float x0, float y0, float z0,
 			float x1, float y1, float z1,
@@ -319,10 +324,13 @@ public final class BuilderPreviewWorldRenderer {
 			solidIndices = solidIndices.subList(0, MAX_PREVIEW_CUBOIDS);
 		}
 
+		int cHoloTop = shadeArgb(HOLOGRAM_LIGHT_BLUE_RGB, HOLOGRAM_FACE_ALPHA, 1.06F);
+		int cHoloBot = shadeArgb(HOLOGRAM_LIGHT_BLUE_RGB, HOLOGRAM_FACE_ALPHA, 0.68F);
+		int cHoloNS = shadeArgb(HOLOGRAM_LIGHT_BLUE_RGB, HOLOGRAM_FACE_ALPHA, 0.90F);
+		int cHoloEW = shadeArgb(HOLOGRAM_LIGHT_BLUE_RGB, HOLOGRAM_FACE_ALPHA, 0.78F);
+
 		List<Box3D> ghosts = new ArrayList<>(solidIndices.size());
 		for (int idx : solidIndices) {
-			int sid = entry.stateIdAt(idx);
-			int baseArgb = HouseBuilderCatalog.getPreviewColor(sid);
 			int lx0 = entry.x0(idx), ly0 = entry.y0(idx), lz0 = entry.z0(idx);
 			int lx1 = entry.x1(idx), ly1 = entry.y1(idx), lz1 = entry.z1(idx);
 
@@ -338,18 +346,17 @@ public final class BuilderPreviewWorldRenderer {
 			float y1 = ly1 + 0.985F;
 			float z1 = Math.max(pz0, pz1) + 0.985F;
 
-			// Translucent holographic architectural tint with directional face shading
-			int alpha = Math.min(112, ((baseArgb >>> 24) & 0xFF) * 62 / 100);
+			// Uniform Litematica-style translucent light-blue hologram with directional face shading
 			ghosts.add(new Box3D(
 					x0, y0, z0, x1, y1, z1,
-					shadeArgb(baseArgb, alpha, 1.05F),
-					shadeArgb(baseArgb, alpha, 0.62F),
-					shadeArgb(baseArgb, alpha, 0.86F),
-					shadeArgb(baseArgb, alpha, 0.74F)
+					cHoloTop,
+					cHoloBot,
+					cHoloNS,
+					cHoloEW
 			));
 		}
 
-		List<Box3D> frame = buildWireframeBeams(rx, sy, rz, entry.markerY, 0xCC38E8B0);
+		List<Box3D> frame = buildWireframeBeams(rx, sy, rz, entry.markerY, HOLOGRAM_BOUNDS_WIRE_ARGB);
 
 		// Add Glowing Golden Entrance Marker & Directional Arrow at rotated marker!
 		int rmx = HouseBuilderCatalog.rotateLocalX(entry.markerX, entry.markerZ, rot, sx, sz);

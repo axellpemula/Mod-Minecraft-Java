@@ -174,7 +174,13 @@ public final class VeinMinerHandler {
 
 			int maxSize = Math.max(1, unitStack.getMaxCount());
 			if (autoCollect) {
-				boolean overflowToBp = HardcoreStateManager.getProfile(player).backpackAutoOverflow;
+				PlayerProfile profile = HardcoreStateManager.getProfile(player);
+				totalCount = VoidBackpackFeature.filterMiningDropCount(profile, player.getInventory(), unitStack, totalCount);
+				if (totalCount <= 0) {
+					entity.discard();
+					continue;
+				}
+				boolean overflowToBp = profile.backpackAutoOverflow;
 				int remaining = totalCount;
 				int leftover = 0;
 				while (remaining > 0) {
@@ -562,11 +568,18 @@ public final class VeinMinerHandler {
 		if (drops == null || drops.isEmpty()) {
 			return;
 		}
-		boolean overflowToBp = autoCollect && HardcoreStateManager.getProfile(player).backpackAutoOverflow;
+		PlayerProfile profile = HardcoreStateManager.getProfile(player);
+		boolean overflowToBp = autoCollect && profile.backpackAutoOverflow;
 		for (ItemStack drop : drops) {
 			if (drop.isEmpty()) continue;
 			ItemStack unitStack = drop.copyWithCount(1);
 			int remaining = drop.getCount();
+			if (autoCollect) {
+				remaining = VoidBackpackFeature.filterMiningDropCount(profile, player.getInventory(), unitStack, remaining);
+				if (remaining <= 0) {
+					continue;
+				}
+			}
 			int maxSize = Math.max(1, unitStack.getMaxCount());
 			while (remaining > 0) {
 				int batch = Math.min(maxSize, remaining);

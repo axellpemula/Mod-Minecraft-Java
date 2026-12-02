@@ -133,6 +133,10 @@ public final class SystemHologramWorldRenderer {
 		lastTickDelta = MathHelper.clamp(tickDelta, 0.0F, 1.0F);
 	}
 
+	public static float getLastRenderedFov() {
+		return lastRenderedFovDeg;
+	}
+
 	private static float computeFovScale(MinecraftClient client) {
 		double baseTan = Math.tan(Math.toRadians(35.0D)); // 70 deg baseline
 		double curTan = Math.tan(Math.toRadians(MathHelper.clamp(lastRenderedFovDeg, 50.0F, 125.0F) * 0.5D));

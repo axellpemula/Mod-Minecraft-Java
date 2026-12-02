@@ -256,8 +256,14 @@ public class ClientStateSnapshot {
 	public List<ItemStack> backpackItems = new ArrayList<>();
 	public int backpackUsed = 0;
 	public boolean backpackAutoOverflow = true;
+	public boolean backpackAutoRefill = true;
+	public boolean backpackFilterJunk = false;
 	public int backpackActivePage = 0; // 0..4
 	public int backpackCategoryFilter = 0; // 0=All, 1=Gear, 2=Ores, 3=Blocks, 4=Food/Misc
+
+	// Waypoint 3D World Markers & Auto Death Pin
+	public boolean waypointBeacons = true;
+	public boolean autoDeathWaypoint = true;
 
 	// House Builder Studio, Blueprint Scanner & 3D Preview State
 	public String builderStructureId = "house_1";
@@ -931,11 +937,24 @@ public class ClientStateSnapshot {
 				applyBuilderObject(r.getAsJsonObject("builder"));
 			}
 
+			if (r.has("waypointBeacons")) {
+				this.waypointBeacons = bool(r, "waypointBeacons", this.waypointBeacons);
+			}
+			if (r.has("autoDeathWaypoint")) {
+				this.autoDeathWaypoint = bool(r, "autoDeathWaypoint", this.autoDeathWaypoint);
+			}
+
 			if (r.has("backpackUsed")) {
 				this.backpackUsed = Math.max(0, numInt(r, "backpackUsed", this.backpackUsed));
 			}
 			if (r.has("backpackAutoOverflow")) {
 				this.backpackAutoOverflow = bool(r, "backpackAutoOverflow", this.backpackAutoOverflow);
+			}
+			if (r.has("backpackAutoRefill")) {
+				this.backpackAutoRefill = bool(r, "backpackAutoRefill", this.backpackAutoRefill);
+			}
+			if (r.has("backpackFilterJunk")) {
+				this.backpackFilterJunk = bool(r, "backpackFilterJunk", this.backpackFilterJunk);
 			}
 
 			MinecraftClient mc = MinecraftClient.getInstance();
@@ -1103,9 +1122,11 @@ public class ClientStateSnapshot {
 		this.systemSyncTimestampMs = System.currentTimeMillis();
 	}
 
-	public synchronized void applyBackpackSync(List<ItemStack> items, boolean autoOverflow, String rawToast, boolean ok) {
+	public synchronized void applyBackpackSync(List<ItemStack> items, int flags, String rawToast, boolean ok) {
 		this.serverModSynced = true;
-		this.backpackAutoOverflow = autoOverflow;
+		this.backpackAutoOverflow = (flags & 1) != 0;
+		this.backpackAutoRefill = (flags & 2) != 0;
+		this.backpackFilterJunk = (flags & 4) != 0;
 		List<ItemStack> next = new ArrayList<>(270);
 		int used = 0;
 		if (items != null) {

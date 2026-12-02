@@ -3238,7 +3238,20 @@ public class HardcoreDashboardScreen extends Screen {
 			sendAction("waypoint_create", o);
 			this.primaryInput.setText("");
 		});
-		y += 32;
+		y += 30;
+
+		int wpHalf = (w - 6) / 2;
+		boolean hovBeacon = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, wpHalf, 17);
+		boolean hovDeath = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x + wpHalf + 6, y, w - wpHalf - 6, 17);
+		CrimsonTheme.drawSubtleButton(ctx, textRenderer, x, y, wpHalf, 17,
+				"3D Markers: " + (s.waypointBeacons ? "ON" : "OFF"), s.waypointBeacons, hovBeacon);
+		CrimsonTheme.drawSubtleButton(ctx, textRenderer, x + wpHalf + 6, y, w - wpHalf - 6, 17,
+				"Death Pin: " + (s.autoDeathWaypoint ? "ON" : "OFF"), s.autoDeathWaypoint, hovDeath);
+		addClippedClick(x, y, wpHalf, 17, clipTop, clipBot,
+				() -> sendAction("waypoint_toggle_beacons", new JsonObject()));
+		addClippedClick(x + wpHalf + 6, y, w - wpHalf - 6, 17, clipTop, clipBot,
+				() -> sendAction("waypoint_toggle_death_pin", new JsonObject()));
+		y += 23;
 
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "WAYPOINTS · " + s.waypoints.size());
 		y += 16;
@@ -3870,6 +3883,12 @@ public class HardcoreDashboardScreen extends Screen {
 		y = drawToggleCard(ctx, x, y, w, "Mining Overflow",
 				s.backpackAutoOverflow, clipTop, clipBot, mx, my,
 				() -> sendAction("backpack_toggle_overflow", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Hotbar Auto-Refill",
+				s.backpackAutoRefill, clipTop, clipBot, mx, my,
+				() -> sendAction("backpack_toggle_refill", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Mining Junk Filter",
+				s.backpackFilterJunk, clipTop, clipBot, mx, my,
+				() -> sendAction("backpack_toggle_junk", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Builder Material Pull",
 				s.builderPullContainers, clipTop, clipBot, mx, my,
 				() -> sendAction("builder_toggle_pull_containers", new JsonObject()));

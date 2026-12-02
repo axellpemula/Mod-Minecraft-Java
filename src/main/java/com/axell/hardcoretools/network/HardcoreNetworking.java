@@ -115,7 +115,7 @@ public final class HardcoreNetworking {
 
 	public record VoidBackpackSyncS2CPayload(
 			List<ItemStack> items,
-			boolean autoOverflow,
+			int flags,
 			boolean openScreen,
 			String toast,
 			boolean toastOk
@@ -125,7 +125,7 @@ public final class HardcoreNetworking {
 		public static final PacketCodec<RegistryByteBuf, VoidBackpackSyncS2CPayload> CODEC =
 				PacketCodec.tuple(
 						ItemStack.OPTIONAL_LIST_PACKET_CODEC, VoidBackpackSyncS2CPayload::items,
-						PacketCodecs.BOOLEAN, VoidBackpackSyncS2CPayload::autoOverflow,
+						PacketCodecs.INTEGER, VoidBackpackSyncS2CPayload::flags,
 						PacketCodecs.BOOLEAN, VoidBackpackSyncS2CPayload::openScreen,
 						PacketCodecs.string(1024), VoidBackpackSyncS2CPayload::toast,
 						PacketCodecs.BOOLEAN, VoidBackpackSyncS2CPayload::toastOk,
@@ -284,9 +284,12 @@ public final class HardcoreNetworking {
 		if (server == null) return;
 		PlayerProfile profile = HardcoreStateManager.getProfile(player);
 		List<ItemStack> items = VoidBackpackFeature.snapshotSlotsForSync(server, player.getUuid());
+		int flags = (profile.backpackAutoOverflow ? 1 : 0)
+				| (profile.backpackAutoRefill ? 2 : 0)
+				| (profile.backpackFilterJunk ? 4 : 0);
 		ServerPlayNetworking.send(player, new VoidBackpackSyncS2CPayload(
 				items,
-				profile.backpackAutoOverflow,
+				flags,
 				openScreen,
 				toast == null ? "" : toast,
 				toastOk
@@ -758,9 +761,15 @@ public final class HardcoreNetworking {
 		// House Builder (Builder Wand & Blueprint Studio)
 		root.add("builder", HouseBuilderFeature.buildBuilderJson(player, profile));
 
+		// Waypoint settings
+		root.addProperty("waypointBeacons", profile.waypointBeacons);
+		root.addProperty("autoDeathWaypoint", profile.autoDeathWaypoint);
+
 		// Void Backpack summary
 		root.addProperty("backpackUsed", VoidBackpackFeature.getUsedSlotCount(server, player.getUuid()));
 		root.addProperty("backpackAutoOverflow", profile.backpackAutoOverflow);
+		root.addProperty("backpackAutoRefill", profile.backpackAutoRefill);
+		root.addProperty("backpackFilterJunk", profile.backpackFilterJunk);
 
 		return GSON.toJson(root);
 	}

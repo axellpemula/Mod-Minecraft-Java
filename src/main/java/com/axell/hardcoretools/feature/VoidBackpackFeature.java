@@ -34,6 +34,7 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.component.DataComponentTypes;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.inventory.LootableInventory;
@@ -49,10 +50,13 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 
 public final class VoidBackpackFeature {
 	public static final int PAGES = 5;
@@ -68,6 +72,35 @@ public final class VoidBackpackFeature {
 		int ticksSinceChange = 0;
 	}
 
+	private static final Set<Item> MINING_JUNK_ITEMS = Set.of(
+			Items.COBBLESTONE,
+			Items.COBBLED_DEEPSLATE,
+			Items.STONE,
+			Items.DEEPSLATE,
+			Items.ANDESITE,
+			Items.DIORITE,
+			Items.GRANITE,
+			Items.TUFF,
+			Items.NETHERRACK,
+			Items.BLACKSTONE,
+			Items.BASALT,
+			Items.DIRT,
+			Items.COARSE_DIRT,
+			Items.GRAVEL,
+			Items.SAND,
+			Items.RED_SAND,
+			Items.CALCITE
+	);
+
+	private static final class HotbarWatchState {
+		final ItemStack[] prevTemplates = new ItemStack[10];
+		final int[] prevCounts = new int[10];
+		final int[] prevInvTotals = new int[10];
+		boolean initialized = false;
+	}
+
+	private static final Map<UUID, HotbarWatchState> HOTBAR_WATCH = new HashMap<>();
+
 	private static MinecraftServer cachedServer = null;
 	private static WorldBackpacks cachedData = null;
 	private static long changeSeq = 0L;
@@ -81,6 +114,9 @@ public final class VoidBackpackFeature {
 
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			if (server.getTicks() % 2 == 0) {
+				tickHotbarAutoRefill(server);
+			}
 			if (cachedServer == server && cachedData != null && cachedData.dirty) {
 				cachedData.ticksSinceChange++;
 				if (cachedData.ticksSinceChange >= 80) {
@@ -90,7 +126,14 @@ public final class VoidBackpackFeature {
 		});
 	}
 
+	public static void onPlayerDisconnect(UUID uuid) {
+		if (uuid != null) {
+			HOTBAR_WATCH.remove(uuid);
+		}
+	}
+
 	public static synchronized void onServerStopping(MinecraftServer server) {
+		HOTBAR_WATCH.clear();
 		if (cachedServer == server && cachedData != null && cachedData.dirty) {
 			saveNow(server);
 		}
@@ -290,6 +333,20 @@ public final class VoidBackpackFeature {
 				profile.backpackAutoOverflow = !profile.backpackAutoOverflow;
 				HardcoreStateManager.save(server);
 				String msg = "Overflow: " + (profile.backpackAutoOverflow ? "ON" : "OFF");
+				HardcoreNetworking.sendVoidBackpackSync(player, false, msg, true);
+				yield msg;
+			}
+			case "backpack_toggle_refill" -> {
+				profile.backpackAutoRefill = !profile.backpackAutoRefill;
+				HardcoreStateManager.save(server);
+				String msg = "Auto-Refill: " + (profile.backpackAutoRefill ? "ON" : "OFF");
+				HardcoreNetworking.sendVoidBackpackSync(player, false, msg, true);
+				yield msg;
+			}
+			case "backpack_toggle_junk" -> {
+				profile.backpackFilterJunk = !profile.backpackFilterJunk;
+				HardcoreStateManager.save(server);
+				String msg = "Junk Filter: " + (profile.backpackFilterJunk ? "ON" : "OFF");
 				HardcoreNetworking.sendVoidBackpackSync(player, false, msg, true);
 				yield msg;
 			}
@@ -752,6 +809,171 @@ public final class VoidBackpackFeature {
 			markDirty(server);
 		}
 		return taken;
+	}
+
+	// ==================== HOTBAR AUTO-REFILL & MINING JUNK FILTER ====================
+
+	public static boolean isMiningJunkItem(Item item) {
+		return item != null && MINING_JUNK_ITEMS.contains(item);
+	}
+
+	/**
+	 * When Mining Junk Filter is ON, keeps up to 1 stack (64) of common filler blocks in the
+	 * player's inventory for emergency bridging/pillaring and auto-voids excess drops beyond 64.
+	 */
+	public static int filterMiningDropCount(PlayerProfile profile, PlayerInventory inv, ItemStack unitStack, int incomingCount) {
+		if (profile == null || !profile.backpackFilterJunk || incomingCount <= 0 || unitStack == null || unitStack.isEmpty()) {
+			return incomingCount;
+		}
+		Item item = unitStack.getItem();
+		if (!MINING_JUNK_ITEMS.contains(item) || unitStack.contains(DataComponentTypes.CUSTOM_NAME)) {
+			return incomingCount;
+		}
+		int have = 0;
+		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
+			if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
+			ItemStack s = inv.getStack(i);
+			if (!s.isEmpty() && s.isOf(item)) {
+				have += s.getCount();
+				if (have >= 64) {
+					return 0;
+				}
+			}
+		}
+		return Math.min(incomingCount, 64 - have);
+	}
+
+	private static void tickHotbarAutoRefill(MinecraftServer server) {
+		List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+		if (players.isEmpty()) {
+			return;
+		}
+		for (int p = 0, pn = players.size(); p < pn; p++) {
+			ServerPlayerEntity player = players.get(p);
+			UUID uuid = player.getUuid();
+			if (!player.isAlive() || player.isSpectator()) {
+				HOTBAR_WATCH.remove(uuid);
+				continue;
+			}
+			PlayerProfile profile = HardcoreStateManager.getProfile(player);
+			if (!profile.backpackAutoRefill) {
+				HOTBAR_WATCH.remove(uuid);
+				continue;
+			}
+
+			HotbarWatchState watch = HOTBAR_WATCH.computeIfAbsent(uuid, k -> new HotbarWatchState());
+			PlayerInventory inv = player.getInventory();
+			boolean canRefillNow = watch.initialized
+					&& player.currentScreenHandler == player.playerScreenHandler
+					&& player.playerScreenHandler.getCursorStack().isEmpty();
+
+			boolean didRefill = false;
+			String refilledSummary = "";
+
+			for (int idx = 0; idx < 10; idx++) {
+				int invSlot = (idx < 9) ? idx : PlayerInventory.OFF_HAND_SLOT;
+				ItemStack cur = inv.getStack(invSlot);
+
+				if (canRefillNow && cur.isEmpty() && watch.prevCounts[idx] > 0) {
+					ItemStack tmpl = watch.prevTemplates[idx];
+					if (tmpl != null && !tmpl.isEmpty() && tmpl.getMaxCount() > 1) {
+						int nowTotal = countMatchingInBag(inv, tmpl);
+						if (nowTotal < watch.prevInvTotals[idx] && !wasJustDroppedByPlayer(player, tmpl.getItem())) {
+							ItemStack pulled = pullMatchingStackFromBackpack(server, uuid, tmpl, tmpl.getMaxCount());
+							if (!pulled.isEmpty()) {
+								inv.setStack(invSlot, pulled);
+								cur = pulled;
+								didRefill = true;
+								refilledSummary = "+" + pulled.getCount() + " " + pulled.getName().getString();
+							}
+						}
+					}
+				}
+
+				if (cur.isEmpty()) {
+					watch.prevTemplates[idx] = ItemStack.EMPTY;
+					watch.prevCounts[idx] = 0;
+					watch.prevInvTotals[idx] = 0;
+				} else {
+					ItemStack prevTmpl = watch.prevTemplates[idx];
+					if (prevTmpl == null || prevTmpl.isEmpty() || !ItemStack.areItemsAndComponentsEqual(prevTmpl, cur)) {
+						prevTmpl = cur.copyWithCount(1);
+						watch.prevTemplates[idx] = prevTmpl;
+					}
+					watch.prevCounts[idx] = cur.getCount();
+					watch.prevInvTotals[idx] = cur.getMaxCount() > 1 ? countMatchingInBag(inv, prevTmpl) : cur.getCount();
+				}
+			}
+
+			watch.initialized = true;
+			if (didRefill) {
+				player.playerScreenHandler.sendContentUpdates();
+				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.35F, 1.35F);
+				player.sendMessage(Text.literal("✦ Auto-Refill: " + refilledSummary + " · Void Backpack")
+						.formatted(Formatting.AQUA), true);
+				HardcoreNetworking.sendVoidBackpackSync(player, false, "", true);
+				HardcoreNetworking.sendLightSyncState(player, "", true);
+			}
+		}
+	}
+
+	private static int countMatchingInBag(PlayerInventory inv, ItemStack template) {
+		int total = 0;
+		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
+			if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
+			ItemStack s = inv.getStack(i);
+			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, template)) {
+				total += s.getCount();
+			}
+		}
+		return total;
+	}
+
+	private static boolean wasJustDroppedByPlayer(ServerPlayerEntity player, Item item) {
+		ServerWorld world = player.getEntityWorld();
+		Box box = new Box(player.getEyePos(), player.getEyePos()).expand(2.8D);
+		List<ItemEntity> nearby = world.getEntitiesByClass(
+				ItemEntity.class,
+				box,
+				e -> !e.isRemoved() && e.cannotPickup() && e.getItemAge() <= 5 && e.getStack().isOf(item)
+		);
+		return !nearby.isEmpty();
+	}
+
+	private static synchronized ItemStack pullMatchingStackFromBackpack(
+			MinecraftServer server,
+			UUID uuid,
+			ItemStack template,
+			int maxToTake
+	) {
+		if (server == null || template == null || template.isEmpty() || maxToTake <= 0) {
+			return ItemStack.EMPTY;
+		}
+		DefaultedList<ItemStack> slots = getPlayerSlots(server, uuid);
+		ItemStack result = ItemStack.EMPTY;
+		int rem = maxToTake;
+		for (int i = 0; i < TOTAL_SLOTS && rem > 0; i++) {
+			ItemStack s = slots.get(i);
+			if (s.isEmpty() || !ItemStack.areItemsAndComponentsEqual(s, template)) {
+				continue;
+			}
+			int take = Math.min(rem, s.getCount());
+			if (result.isEmpty()) {
+				result = s.copyWithCount(take);
+			} else {
+				result.increment(take);
+			}
+			s.decrement(take);
+			if (s.isEmpty()) {
+				slots.set(i, ItemStack.EMPTY);
+			}
+			rem -= take;
+		}
+		if (!result.isEmpty()) {
+			markDirty(server);
+		}
+		return result;
 	}
 
 	private static int getInt(JsonObject o, String k, int def) {
