@@ -144,7 +144,7 @@ public final class ActionDispatcher {
 					ReturnByDeathFeature.captureImmediateBaseline(player);
 				}
 				HardcoreStateManager.save(server);
-				toast = "⏪ Return by Death: " + (profile.returnByDeath ? ("ON (-" + profile.returnByDeathSeconds + "s)") : "OFF");
+				toast = "Return by Death: " + (profile.returnByDeath ? "ON" : "OFF");
 			}
 			case "set_rbd_seconds" -> {
 				profile.returnByDeathSeconds = getInt(obj, "value", profile.returnByDeathSeconds);
@@ -160,7 +160,7 @@ public final class ActionDispatcher {
 				}
 				HardcoreStateManager.save(server);
 				toast = profile.returnByDeathCooldown == 0
-						? "Rewind Cooldown: None (Always Ready)"
+						? "Rewind Cooldown: None"
 						: ("Rewind Cooldown: " + profile.returnByDeathCooldown + "s");
 			}
 			case "toggle_timestop_enabled" -> {
@@ -169,7 +169,7 @@ public final class ActionDispatcher {
 				if (!profile.timeStopEnabled && TimeStopFeature.isTimeStopped(server)) {
 					TimeStopFeature.resumeTimeStop(server, player, true);
 				}
-				toast = "⏸ Time Stop: " + (profile.timeStopEnabled ? "ON (Use Keybind in-game)" : "OFF");
+				toast = "Time Stop: " + (profile.timeStopEnabled ? "ON" : "OFF");
 			}
 			case "trigger_timestop" -> {
 				TimeStopFeature.toggleTimeStopFromKeybind(player);
@@ -228,7 +228,7 @@ public final class ActionDispatcher {
 			case "toggle_sneak_instant" -> {
 				profile.sneakGrowInstant = !profile.sneakGrowInstant;
 				HardcoreStateManager.save(server);
-				toast = "Sneak Grow Mode: " + (profile.sneakGrowInstant ? "Instant Mature" : "Stage-by-Stage");
+				toast = "Sneak Grow Mode: " + (profile.sneakGrowInstant ? "Instant" : "Stage");
 			}
 			case "toggle_sneak_particles" -> {
 				profile.sneakGrowParticles = !profile.sneakGrowParticles;
@@ -275,7 +275,7 @@ public final class ActionDispatcher {
 					worldData.oreToggles.put(k, enable);
 				}
 				HardcoreStateManager.save(server);
-				toast = enable ? "All 12 Ores Enabled" : "All 12 Ores Disabled";
+				toast = enable ? "All Ores Enabled" : "All Ores Disabled";
 			}
 
 			// 5. Weapon Studio & Enchantments
@@ -283,13 +283,13 @@ public final class ActionDispatcher {
 				worldData.weaponStudioEnabled = !worldData.weaponStudioEnabled;
 				HardcoreStateManager.save(server);
 				WeaponDamageFeature.syncAllOnlineInventories(server);
-				toast = "⚔ Live Weapon Damage: " + (worldData.weaponStudioEnabled ? "ENABLED" : "PAUSED (Vanilla)");
+				toast = "Live Weapon Damage: " + (worldData.weaponStudioEnabled ? "ENABLED" : "PAUSED");
 			}
 			case "set_global_weapon_mult" -> {
 				double mult = Math.max(0.0, Math.min(10000.0, Math.round(getDouble(obj, "value", 1.0) * 100.0) / 100.0));
 				worldData.globalWeaponMultiplier = mult;
 				HardcoreStateManager.save(server);
-				toast = String.format(Locale.US, "⚔ Global Weapon Multiplier: %.2fx", mult);
+				toast = String.format(Locale.US, "Global Weapon Multiplier: %.2fx", mult);
 			}
 			case "select_weapon_slot" -> {
 				profile.selectedWeaponSlot = getInt(obj, "slot", -1);
@@ -369,45 +369,45 @@ public final class ActionDispatcher {
 			case "toggle_aimbot" -> {
 				profile.aimbotEnabled = !profile.aimbotEnabled;
 				HardcoreStateManager.save(server);
-				toast = "🎯 Aimbot (Camera Lock): " + (profile.aimbotEnabled ? "ON" : "OFF");
+				toast = "🎯 Aimbot: " + (profile.aimbotEnabled ? "ON" : "OFF");
 			}
 			case "toggle_aim_silent" -> {
 				profile.aimSilentEnabled = !profile.aimSilentEnabled;
 				HardcoreStateManager.save(server);
-				toast = "🎯 Aim Silent (FOV Hit): " + (profile.aimSilentEnabled ? "ON" : "OFF");
+				toast = "🎯 Aim Silent: " + (profile.aimSilentEnabled ? "ON" : "OFF");
 			}
 			case "toggle_aim_fov_circle" -> {
 				profile.aimShowFovCircle = !profile.aimShowFovCircle;
 				HardcoreStateManager.save(server);
-				toast = "🎯 HUD FOV Circle: " + (profile.aimShowFovCircle ? "SHOWN" : "HIDDEN");
+				toast = "HUD FOV Circle: " + (profile.aimShowFovCircle ? "SHOWN" : "HIDDEN");
 			}
 			case "toggle_aim_visible" -> {
 				profile.aimVisibleOnly = !profile.aimVisibleOnly;
 				HardcoreStateManager.save(server);
-				toast = "👁 Visible Target Only: " + (profile.aimVisibleOnly ? "ON (Line-of-Sight)" : "OFF (Ignore Walls)");
+				toast = "Visible Target Only: " + (profile.aimVisibleOnly ? "ON" : "OFF");
 			}
 			case "toggle_aim_weapon_only" -> {
 				profile.aimWeaponOnly = !profile.aimWeaponOnly;
 				HardcoreStateManager.save(server);
-				toast = "⚔ Hold Weapon Only: " + (profile.aimWeaponOnly ? "ON" : "OFF");
+				toast = "Hold Weapon Only: " + (profile.aimWeaponOnly ? "ON" : "OFF");
 			}
 			case "set_aim_fov" -> {
 				profile.aimFovDegrees = getInt(obj, "value", profile.aimFovDegrees);
 				profile.sanitize();
 				HardcoreStateManager.save(server);
-				toast = "🎯 FOV Circle Radius: " + profile.aimFovDegrees + "°";
+				toast = "FOV Circle Radius: " + profile.aimFovDegrees + "°";
 			}
 			case "set_aim_speed" -> {
 				profile.aimSmoothSpeed = getInt(obj, "value", profile.aimSmoothSpeed);
 				profile.sanitize();
 				HardcoreStateManager.save(server);
-				toast = "🎯 Aimbot Lock Speed: " + profile.aimSmoothSpeed + "%";
+				toast = "Aimbot Lock Speed: " + profile.aimSmoothSpeed + "%";
 			}
 			case "set_aim_reach" -> {
 				profile.aimMaxReach = getInt(obj, "value", profile.aimMaxReach);
 				profile.sanitize();
 				HardcoreStateManager.save(server);
-				toast = "🎯 Melee Aim Reach: " + profile.aimMaxReach + " blocks";
+				toast = "Melee Aim Reach: " + profile.aimMaxReach + " blocks";
 			}
 			case "toggle_aim_protect" -> {
 				String key = getStr(obj, "key", "");
@@ -450,7 +450,7 @@ public final class ActionDispatcher {
 						toast = "⚔ Allowed Target: " + mobName;
 					} else {
 						profile.aimExcludedMobs.add(norm);
-						toast = "🛡 Protected (Jangan Kena): " + mobName;
+						toast = "🛡 Protected: " + mobName;
 					}
 					HardcoreStateManager.save(server);
 				}
@@ -848,23 +848,23 @@ public final class ActionDispatcher {
 					case AdaptationFeature.MODE_ATTACK -> "Attack";
 					default -> "Balance";
 				};
-				toast = "☼ Wheel Mode: " + modeName;
+				toast = "Wheel Mode: " + modeName;
 			}
 			case "wheel_set_max_slots" -> {
 				profile.adaptationMaxSlots = getInt(obj, "value", profile.adaptationMaxSlots);
 				profile.sanitize();
 				HardcoreStateManager.save(server);
-				toast = "☼ Max Adaptation Slots: " + profile.adaptationMaxSlots;
+				toast = "Max Adaptation Slots: " + profile.adaptationMaxSlots;
 			}
 			case "wheel_toggle_keep_death" -> {
 				profile.wheelKeepOnDeath = !profile.wheelKeepOnDeath;
 				HardcoreStateManager.save(server);
-				toast = "☼ Keep Wheel on Death: " + (profile.wheelKeepOnDeath ? "ON" : "OFF");
+				toast = "Keep Wheel on Death: " + (profile.wheelKeepOnDeath ? "ON" : "OFF");
 			}
 			case "wheel_toggle_undying" -> {
 				profile.wheelUndyingEnabled = !profile.wheelUndyingEnabled;
 				HardcoreStateManager.save(server);
-				toast = "☼ Divine Undying Spin: " + (profile.wheelUndyingEnabled ? "ON" : "OFF");
+				toast = "Divine Undying Spin: " + (profile.wheelUndyingEnabled ? "ON" : "OFF");
 			}
 			case "wheel_toggle_lock" -> {
 				String key = getStr(obj, "key", "");
@@ -897,7 +897,7 @@ public final class ActionDispatcher {
 					profile.adaptations.removeIf(a -> key.equals(a.key));
 				}
 				HardcoreStateManager.save(server);
-				toast = "☼ Forgot adaptation.";
+				toast = "Forgot adaptation.";
 			}
 			case "wheel_clear_unlocked" -> {
 				int before = profile.adaptations.size() + profile.attackAdaptations.size();
@@ -905,7 +905,7 @@ public final class ActionDispatcher {
 				profile.attackAdaptations.removeIf(a -> !a.locked);
 				int removed = before - (profile.adaptations.size() + profile.attackAdaptations.size());
 				HardcoreStateManager.save(server);
-				toast = "☼ Cleared " + removed + " unlocked adaptations.";
+				toast = "Cleared " + removed + " unlocked adaptations.";
 			}
 
 			// Hunter System Quest ("THE SYSTEM")
@@ -1066,7 +1066,7 @@ public final class ActionDispatcher {
 					persistWorldProperties(server);
 				}
 				broadcastWorldHardcoreSync(server);
-				return "☠ GameMode: HARDCORE! (Hardcore Hearts Active)";
+				return "✦ GameMode: Hardcore";
 			}
 			case "spectator" -> {
 				player.changeGameMode(GameMode.SPECTATOR);
