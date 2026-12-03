@@ -407,7 +407,7 @@ public final class BuilderPreviewWorldRenderer {
 			int bucket = (int) ((d * (float) (DEPTH_BUCKETS - 1)) / 2600.0F);
 			if (bucket < 0) bucket = 0;
 			if (bucket >= DEPTH_BUCKETS) bucket = DEPTH_BUCKETS - 1;
-			if (bucket >= bucketNext.length) {
+			if (q >= bucketNext.length) {
 				int[] bigger = new int[Math.max(bucketNext.length * 2, n + 16)];
 				System.arraycopy(bucketNext, 0, bigger, 0, bucketNext.length);
 				bucketNext = bigger;
