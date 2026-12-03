@@ -51,6 +51,10 @@ public class WaypointNameScreen extends Screen {
 		}
 	}
 
+	private void addClickZone(int x, int y, int w, int h, Runnable action) {
+		this.clickZones.add(new ClickZone(x, y, w, h, action));
+	}
+
 	@Override
 	protected void init() {
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
