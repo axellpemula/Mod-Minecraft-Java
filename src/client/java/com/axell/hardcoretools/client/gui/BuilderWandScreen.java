@@ -11,6 +11,7 @@ import com.axell.hardcoretools.builder.HouseBuilderCatalog;
 import com.axell.hardcoretools.builder.HouseBuilderCatalog.StructureEntry;
 import com.axell.hardcoretools.client.ClientStateSnapshot;
 import com.axell.hardcoretools.client.render.BuilderPreviewWorldRenderer;
+import com.axell.hardcoretools.client.render.StructureModelMeshBuilder;
 import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.google.gson.JsonObject;
 
@@ -61,16 +62,12 @@ public class BuilderWandScreen extends Screen {
 		}
 	}
 
-	private record MiniVoxel(float x, float y, float z, int topCol, int leftCol, int rightCol) {
-	}
-
-	private record ProjectedVoxel(float depth, int sx, int sy, int szPx, int topCol, int sideCol) {
-	}
-
-	// Cached isometric mini-model for the selected structure
-	private static String cachedMiniId = "";
-	private static List<MiniVoxel> cachedMiniVoxels = List.of();
-	private static float cachedMiniSpan = 16.0F;
+	// Cached real-textured 3D house showcase mesh for the UI turntable
+	private static String cachedShowcaseId = "";
+	private static int cachedShowcaseRot = -1;
+	private static StructureModelMeshBuilder.TexturedMesh cachedShowcaseMesh = null;
+	private static float cachedShowcaseSpan = 16.0F;
+	private static Identifier cachedShowcaseAtlas = null;
 
 	private int panelX, panelY, panelW, panelH;
 	private final int headerH = 32;
@@ -487,10 +484,10 @@ public class BuilderWandScreen extends Screen {
 		CrimsonTheme.drawRoundedGradient(ctx, rx, curY, rw, viewH, 5.5F, 0xEE081018, 0xEE0E1A26);
 		CrimsonTheme.drawRoundedOutline(ctx, rx, curY, rw, viewH, 5.5F, 0.6F, 0x7738E8B0);
 
-		renderIsometricMiniature(ctx, entry, rx, curY, rw, viewH);
+		int rot = s.builderPreviewActive ? s.builderPreviewRot : s.builderRotation;
+		renderIsometricMiniature(ctx, entry, rot, rx, curY, rw, viewH);
 
 		// Overlay Title & Size Pill on Turntable
-		int rot = s.builderPreviewActive ? s.builderPreviewRot : s.builderRotation;
 		int rotSx = HouseBuilderCatalog.rotatedSizeX(entry, rot);
 		int rotSz = HouseBuilderCatalog.rotatedSizeZ(entry, rot);
 
@@ -855,15 +852,15 @@ public class BuilderWandScreen extends Screen {
 		return x + w + 3;
 	}
 
-	// ==================== LIVE ISOMETRIC 3D VOXEL TURNTABLE ====================
+	// ==================== LIVE ISOMETRIC 3D REAL-TEXTURED HOUSE TURNTABLE ====================
 
-	private void renderIsometricMiniature(DrawContext ctx, StructureEntry entry, int vx, int vy, int vw, int vh) {
+	private void renderIsometricMiniature(DrawContext ctx, StructureEntry entry, int rot, int vx, int vy, int vw, int vh) {
 		if (vw <= 4 || vh <= 4) {
 			return;
 		}
-		ensureMiniModel(entry);
-		List<MiniVoxel> voxels = cachedMiniVoxels;
-		if (voxels.isEmpty()) {
+		ensureShowcaseMesh(entry, rot);
+		StructureModelMeshBuilder.TexturedMesh mesh = cachedShowcaseMesh;
+		if (mesh == null || mesh.quadCount() <= 0) {
 			return;
 		}
 
@@ -872,110 +869,90 @@ public class BuilderWandScreen extends Screen {
 		// Subtle blueprint floor ellipse glow
 		CrimsonTheme.drawCircle(ctx, vx + vw * 0.52F, vy + vh * 0.72F, Math.min(vw, vh) * 0.30F, 0x1A38E8B0);
 
+		float sx = mesh.sizeX(), sy = mesh.sizeY(), sz = mesh.sizeZ();
+		float midX = sx * 0.5F, midY = sy * 0.5F, midZ = sz * 0.5F;
+		float footprintW = (sx + sz) * 0.866F;
+		float footprintH = (sx + sz) * 0.44F + sy * 0.90F;
+		float scale = Math.min((vw * 0.90F) / Math.max(1.0F, footprintW),
+				(vh * 0.92F) / Math.max(1.0F, footprintH));
+
 		float cos = MathHelper.cos(this.turntableYaw);
 		float sin = MathHelper.sin(this.turntableYaw);
-		float scale = Math.min((vw * 0.56F) / cachedMiniSpan, (vh * 0.68F) / cachedMiniSpan);
-		int pxSize = Math.max(2, Math.round(scale * 0.92F));
-
 		float centerX = vx + vw * 0.52F;
 		float centerY = vy + vh * 0.62F;
 
-		List<ProjectedVoxel> projected = new ArrayList<>(voxels.size());
-		for (MiniVoxel mv : voxels) {
-			float rx = mv.x * cos - mv.z * sin;
-			float rz = mv.x * sin + mv.z * cos;
-			float isoX = (rx - rz) * 0.866F * scale;
-			float isoY = ((rx + rz) * 0.44F - mv.y * 0.90F) * scale;
-			float depth = (rx + rz) + mv.y * 0.65F;
-			projected.add(new ProjectedVoxel(
-					depth,
-					Math.round(centerX + isoX) - pxSize / 2,
-					Math.round(centerY + isoY) - pxSize / 2,
-					pxSize,
-					mv.topCol,
-					(rx + rz >= 0) ? mv.rightCol : mv.leftCol
-			));
+		int n = mesh.quadCount();
+		float[] psx = new float[n * 4];
+		float[] psy = new float[n * 4];
+		float[] depth = new float[n];
+		float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+
+		float[] xyz = mesh.xyz();
+		for (int q = 0; q < n; q++) {
+			int a = q * 12;
+			float sumRxRz = 0.0F;
+			for (int k = 0; k < 4; k++) {
+				float lx = xyz[a + k * 3] - midX;
+				float ly = xyz[a + k * 3 + 1] - midY;
+				float lz = xyz[a + k * 3 + 2] - midZ;
+				float rx = lx * cos - lz * sin;
+				float rz = lx * sin + lz * cos;
+				float sxp = centerX + (rx - rz) * 0.866F * scale;
+				float syp = centerY + ((rx + rz) * 0.44F - ly * 0.90F) * scale;
+				psx[q * 4 + k] = sxp;
+				psy[q * 4 + k] = syp;
+				sumRxRz += rx + rz;
+				if (sxp < minX) minX = sxp;
+				if (sxp > maxX) maxX = sxp;
+				if (syp < minY) minY = syp;
+				if (syp > maxY) maxY = syp;
+			}
+			// Average center depth for back-to-front painter sorting
+			depth[q] = (sumRxRz * 0.25F) + ((xyz[a + 1] + xyz[a + 7]) * 0.5F - midY) * 0.65F;
 		}
 
-		projected.sort((a, b) -> Float.compare(a.depth, b.depth));
-		for (ProjectedVoxel pv : projected) {
-			int s = pv.szPx;
-			int half = Math.max(1, s / 2);
-			ctx.fill(pv.sx, pv.sy + half, pv.sx + s, pv.sy + s + 1, pv.sideCol);
-			ctx.fill(pv.sx, pv.sy, pv.sx + s, pv.sy + half, pv.topCol);
-		}
+		// Back-to-front painter's algorithm
+		Integer[] order = new Integer[n];
+		for (int i = 0; i < n; i++) order[i] = i;
+		java.util.Arrays.sort(order, (a, b) -> Float.compare(depth[a], depth[b]));
+
+		var textureSetup = GuiVectorRenderer.getTextureSetup(this.client, mesh.atlasId());
+		float[] uv = mesh.uv();
+		int[] colors = mesh.studioColors();
+
+		GuiVectorRenderer.submitQuads(ctx, GuiVectorRenderer.GUI_TEXTURED_NO_CULL, textureSetup,
+				minX - 1.0F, minY - 1.0F, maxX + 1.0F, maxY + 1.0F,
+				(vc, pose) -> {
+					for (int idx = 0; idx < n; idx++) {
+						int q = order[idx];
+						int a = q * 4;
+						int col = colors[q];
+						vc.vertex(pose, psx[a], psy[a]).texture(uv[q * 8], uv[q * 8 + 1]).color(col);
+						vc.vertex(pose, psx[a + 1], psy[a + 1]).texture(uv[q * 8 + 2], uv[q * 8 + 3]).color(col);
+						vc.vertex(pose, psx[a + 2], psy[a + 2]).texture(uv[q * 8 + 4], uv[q * 8 + 5]).color(col);
+						vc.vertex(pose, psx[a + 3], psy[a + 3]).texture(uv[q * 8 + 6], uv[q * 8 + 7]).color(col);
+					}
+				});
 
 		ctx.disableScissor();
 	}
 
-	private static void ensureMiniModel(StructureEntry entry) {
-		if (entry.id.equals(cachedMiniId)) {
+	private void ensureShowcaseMesh(StructureEntry entry, int rot) {
+		String key = entry.id + "@" + rot;
+		if (key.equals(cachedShowcaseId)) {
+			return;
+		}
+		if (this.client == null) {
 			return;
 		}
 
-		int maxGrid = 18;
-		int maxDim = Math.max(1, Math.max(entry.sizeX, Math.max(entry.sizeY, entry.sizeZ)));
-		int step = Math.max(1, (maxDim + maxGrid - 1) / maxGrid);
-		int gx = Math.max(1, (entry.sizeX + step - 1) / step);
-		int gy = Math.max(1, (entry.sizeY + step - 1) / step);
-		int gz = Math.max(1, (entry.sizeZ + step - 1) / step);
-
-		int[][][] grid = new int[gx][gy][gz];
-		int count = entry.cuboidCount();
-		for (int i = 0; i < count; i++) {
-			int sid = entry.stateIdAt(i);
-			if (sid <= 0) continue;
-			int col = HouseBuilderCatalog.getPreviewColor(sid);
-			if (col == 0) continue;
-			int x0 = entry.x0(i) / step, x1 = Math.min(gx - 1, entry.x1(i) / step);
-			int y0 = entry.y0(i) / step, y1 = Math.min(gy - 1, entry.y1(i) / step);
-			int z0 = entry.z0(i) / step, z1 = Math.min(gz - 1, entry.z1(i) / step);
-			for (int x = x0; x <= x1; x++) {
-				for (int y = y0; y <= y1; y++) {
-					for (int z = z0; z <= z1; z++) {
-						grid[x][y][z] = col;
-					}
-				}
-			}
-		}
-
-		float midX = (gx - 1) * 0.5F;
-		float midY = (gy - 1) * 0.35F;
-		float midZ = (gz - 1) * 0.5F;
-		List<MiniVoxel> surface = new ArrayList<>(512);
-
-		for (int x = 0; x < gx; x++) {
-			for (int y = 0; y < gy; y++) {
-				for (int z = 0; z < gz; z++) {
-					int c = grid[x][y][z];
-					if (c == 0) continue;
-					// Keep only exposed surface voxels for ultra-fast rendering!
-					boolean exposed = (x == 0 || x == gx - 1 || y == 0 || y == gy - 1 || z == 0 || z == gz - 1)
-							|| grid[x - 1][y][z] == 0 || grid[x + 1][y][z] == 0
-							|| grid[x][y - 1][z] == 0 || grid[x][y + 1][z] == 0
-							|| grid[x][y][z - 1] == 0 || grid[x][y][z + 1] == 0;
-					if (exposed) {
-						surface.add(new MiniVoxel(
-								x - midX, y - midY, z - midZ,
-								tintOpaque(c, 1.08F),
-								tintOpaque(c, 0.78F),
-								tintOpaque(c, 0.64F)
-						));
-					}
-				}
-			}
-		}
-
-		cachedMiniSpan = Math.max(8.0F, Math.max(gx, Math.max(gy, gz)) * 1.35F);
-		cachedMiniVoxels = surface;
-		cachedMiniId = entry.id;
-	}
-
-	private static int tintOpaque(int argb, float mult) {
-		int r = MathHelper.clamp(Math.round(((argb >>> 16) & 0xFF) * mult), 0, 255);
-		int g = MathHelper.clamp(Math.round(((argb >>> 8) & 0xFF) * mult), 0, 255);
-		int b = MathHelper.clamp(Math.round((argb & 0xFF) * mult), 0, 255);
-		return 0xFF000000 | (r << 16) | (g << 8) | b;
+		StructureModelMeshBuilder.TexturedMesh mesh =
+				StructureModelMeshBuilder.compile(this.client, entry, rot, true);
+		cachedShowcaseMesh = mesh;
+		cachedShowcaseAtlas = mesh.atlasId();
+		cachedShowcaseSpan = Math.max(1.0F, Math.max(mesh.sizeX(), Math.max(mesh.sizeY(), mesh.sizeZ())));
+		cachedShowcaseRot = rot;
+		cachedShowcaseId = key;
 	}
 
 	// ==================== TOAST NOTIFICATION ====================
