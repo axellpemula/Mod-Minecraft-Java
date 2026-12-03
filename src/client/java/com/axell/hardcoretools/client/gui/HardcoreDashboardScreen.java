@@ -3239,11 +3239,10 @@ public class HardcoreDashboardScreen extends Screen {
 			swX += 16;
 		}
 		drawActionBtn(ctx, x + w - 74, y + 4, 70, 18, "+ Save", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
-			JsonObject o = new JsonObject();
-			o.addProperty("name", this.primaryInput.getText().trim());
-			o.addProperty("color", s.selectedWaypointColor);
-			sendAction("waypoint_create", o);
-			this.primaryInput.setText("");
+			if (this.client != null) {
+				// Open the dedicated waypoint-name prompt so players can type a custom name & pick a color
+				this.client.setScreen(new WaypointNameScreen(this));
+			}
 		});
 		y += 30;
 
