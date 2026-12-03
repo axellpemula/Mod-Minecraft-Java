@@ -5,12 +5,14 @@ import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.DepthTestFunction;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.ScreenRect;
 import net.minecraft.client.gui.render.state.SimpleGuiElementRenderState;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexFormats;
+import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.texture.TextureSetup;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
@@ -49,6 +51,18 @@ public final class GuiVectorRenderer {
 					.build()
 	);
 
+	/** Textured opaque/translucent GUI quads (real block atlas sampling) with culling disabled. */
+	public static final RenderPipeline GUI_TEXTURED_NO_CULL = RenderPipelines.register(
+			RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET)
+					.withLocation(Identifier.of(HardcoreToolsMod.MOD_ID, "pipeline/gui_textured_no_cull"))
+					.withVertexFormat(VertexFormats.POSITION_TEXTURE_COLOR, VertexFormat.DrawMode.QUADS)
+					.withBlend(BlendFunction.TRANSLUCENT)
+					.withCull(false)
+					.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+					.withDepthWrite(false)
+					.build()
+	);
+
 	public static final RenderPipeline CHRONO_GRAYSCALE = RenderPipelines.register(
 			RenderPipeline.builder(RenderPipelines.POSITION_TEX_COLOR_SNIPPET)
 					.withLocation(Identifier.of(HardcoreToolsMod.MOD_ID, "pipeline/chrono_grayscale"))
@@ -81,6 +95,22 @@ public final class GuiVectorRenderer {
 	/** Ensures static pipeline fields are registered during client startup. */
 	public static void init() {
 		// Triggers class static initializer.
+	}
+
+	/** Resolves a {@link TextureSetup} for a texture atlas (e.g. the Minecraft Block Atlas). */
+	public static TextureSetup getTextureSetup(MinecraftClient client, Identifier atlasId) {
+		if (client == null || atlasId == null) {
+			return TextureSetup.empty();
+		}
+		try {
+			AbstractTexture texture = client.getTextureManager().getTexture(atlasId);
+			if (texture != null) {
+				return TextureSetup.of(texture.getGlTextureView(), texture.getSampler());
+			}
+		} catch (Throwable ignored) {
+			// Fall back to empty setup if the texture isn't loaded yet.
+		}
+		return TextureSetup.empty();
 	}
 
 	public static void submitQuads(DrawContext ctx, boolean additive,

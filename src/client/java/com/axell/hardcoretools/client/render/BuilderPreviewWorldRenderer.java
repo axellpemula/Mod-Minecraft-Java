@@ -20,7 +20,6 @@ import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
-import net.minecraft.client.render.command.RenderCommandQueue;
 import net.minecraft.client.render.state.CameraRenderState;
 import net.minecraft.client.render.state.WorldRenderState;
 import net.minecraft.client.util.math.MatrixStack;
@@ -40,12 +39,11 @@ public final class BuilderPreviewWorldRenderer {
 	private static final Identifier HOLO_WHITE_TEX =
 			Identifier.of(HardcoreToolsMod.MOD_ID, "textures/gui/holo_white.png");
 	private static final int FULLBRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
-	private static final int MAX_PREVIEW_CUBOIDS = 1200;
+	private static final int GHOST_BLOCK_LIGHT = LightmapTextureManager.pack(12, 14);
 
-	// Litematica-style uniform translucent light-blue hologram palette
-	private static final int HOLOGRAM_LIGHT_BLUE_RGB = 0xFF42C6FF;
-	private static final int HOLOGRAM_FACE_ALPHA = 84;
-	private static final int HOLOGRAM_BOUNDS_WIRE_ARGB = 0xCC5CE1FF;
+	// Litematica-style semi-transparent ghost block + sky-blue contour wireframe palette
+	private static final int HOLOGRAM_BLOCK_LINE_ARGB = 0xBF3CC8FF;
+	private static final int HOLOGRAM_BOUNDS_WIRE_ARGB = 0x8A4CE0FF;
 
 	private record Box3D(
 			float x0, float y0, float z0,
@@ -55,8 +53,15 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	private static String cachedMeshKey = "";
-	private static List<Box3D> cachedGhostBoxes = List.of();
+	private static StructureModelMeshBuilder.TexturedMesh cachedTexturedMesh = null;
 	private static List<Box3D> cachedFrameBeams = List.of();
+
+	// Zero-allocation 256-bucket back-to-front depth sorter for translucent ghost quads
+	private static final int DEPTH_BUCKETS = 256;
+	private static final int[] BUCKET_HEAD = new int[DEPTH_BUCKETS];
+	private static final int[] BUCKET_TAIL = new int[DEPTH_BUCKETS];
+	private static int[] bucketNext = new int[8192];
+	private static float[] distScratch = new float[8192];
 
 	private static String cachedScanKey = "";
 	private static int cachedScanBaseX, cachedScanBaseY, cachedScanBaseZ;
@@ -142,29 +147,63 @@ public final class BuilderPreviewWorldRenderer {
 		}
 
 		int rot = HouseBuilderCatalog.normalizeRotation(snap.builderPreviewRot);
-		ensureCachedMesh(entry, rot);
+		ensureCachedMesh(client, entry, rot);
+
+		StructureModelMeshBuilder.TexturedMesh mesh = cachedTexturedMesh;
+		if (mesh == null) {
+			return;
+		}
 
 		BlockPos minWorld = HouseBuilderCatalog.computeWorldMinCorner(entry, origin, rot);
 		float tx = (float) (minWorld.getX() - camPos.x);
 		float ty = (float) (minWorld.getY() - camPos.y);
 		float tz = (float) (minWorld.getZ() - camPos.z);
 
-		List<Box3D> ghostCopy = cachedGhostBoxes;
+		float camLocalX = (float) (camPos.x - minWorld.getX());
+		float camLocalY = (float) (camPos.y - minWorld.getY());
+		float camLocalZ = (float) (camPos.z - minWorld.getZ());
+
 		List<Box3D> frameCopy = cachedFrameBeams;
-		RenderLayer layer = RenderLayers.entityTranslucentEmissive(HOLO_WHITE_TEX);
-		RenderCommandQueue bq = queue.getBatchingQueue(2);
+		RenderLayer ghostLayer = RenderLayers.entityTranslucent(mesh.atlasId());
+		RenderLayer wireLayer = RenderLayers.entityTranslucent(HOLO_WHITE_TEX);
 
 		matrices.push();
 		matrices.translate(tx, ty, tz);
-		bq.submitCustom(matrices, layer, (matEntry, vc) -> {
-			for (Box3D b : ghostCopy) {
-				emitShadedBox(matEntry, vc, b, pulse);
-			}
+		if (mesh.quadCount() > 0) {
+			queue.getBatchingQueue(2).submitCustom(matrices, ghostLayer, (matEntry, vc) ->
+					emitSortedGhostMesh(matEntry, vc, mesh, camLocalX, camLocalY, camLocalZ));
+		}
+		if (frameCopy.isEmpty() && mesh.contourCount() == 0) {
+			matrices.pop();
+			return;
+		}
+		queue.getBatchingQueue(3).submitCustom(matrices, wireLayer, (matEntry, vc) -> {
+			// Crisp translucent sky-blue Litematica state-contour lines framing every silhouette/material edge!
+			emitContourBeams(matEntry, vc, mesh, HOLOGRAM_BLOCK_LINE_ARGB, GHOST_BLOCK_LIGHT);
 			for (Box3D f : frameCopy) {
-				emitShadedBox(matEntry, vc, f, 1.0F);
+				emitShadedBoxLit(matEntry, vc, f, 1.0F, GHOST_BLOCK_LIGHT);
 			}
 		});
 		matrices.pop();
+	}
+
+	private static void emitContourBeams(
+			MatrixStack.Entry entry,
+			VertexConsumer vc,
+			StructureModelMeshBuilder.TexturedMesh mesh,
+			int argb,
+			int light
+	) {
+		float[] beams = mesh.contourBeams();
+		int count = mesh.contourCount();
+		for (int i = 0; i < count; i++) {
+			int o = i * 6;
+			float x0 = beams[o], y0 = beams[o + 1], z0 = beams[o + 2];
+			float x1 = beams[o + 3], y1 = beams[o + 4], z1 = beams[o + 5];
+			emitShadedBoxLit(entry, vc,
+					makeFlatColoredBox(x0, y0, z0, x1, y1, z1, argb),
+					1.0F, light);
+		}
 	}
 
 	private static void renderScannerSelectionBox(
@@ -298,67 +337,24 @@ public final class BuilderPreviewWorldRenderer {
 		matrices.pop();
 	}
 
-	private static void ensureCachedMesh(StructureEntry entry, int rot) {
+	private static void ensureCachedMesh(MinecraftClient client, StructureEntry entry, int rot) {
 		String key = entry.id + "@" + rot;
 		if (key.equals(cachedMeshKey)) {
 			return;
 		}
 
-		int sx = entry.sizeX;
 		int sy = entry.sizeY;
-		int sz = entry.sizeZ;
-		int rx = HouseBuilderCatalog.rotatedSizeX(entry, rot);
-		int rz = HouseBuilderCatalog.rotatedSizeZ(entry, rot);
+		int rx = Math.max(1, HouseBuilderCatalog.rotatedSizeX(entry, rot));
+		int rz = Math.max(1, HouseBuilderCatalog.rotatedSizeZ(entry, rot));
 
-		// Collect solid cuboids; if huge, prioritize larger structural volumes first
-		int totalCuboids = entry.cuboidCount();
-		List<Integer> solidIndices = new ArrayList<>(Math.min(totalCuboids, 2048));
-		for (int i = 0; i < totalCuboids; i++) {
-			int sid = entry.stateIdAt(i);
-			if (sid > 0 && HouseBuilderCatalog.getPreviewColor(sid) != 0) {
-				solidIndices.add(i);
-			}
-		}
-		if (solidIndices.size() > MAX_PREVIEW_CUBOIDS) {
-			solidIndices.sort((a, b) -> Integer.compare(cuboidVolume(entry, b), cuboidVolume(entry, a)));
-			solidIndices = solidIndices.subList(0, MAX_PREVIEW_CUBOIDS);
-		}
-
-		int cHoloTop = shadeArgb(HOLOGRAM_LIGHT_BLUE_RGB, HOLOGRAM_FACE_ALPHA, 1.06F);
-		int cHoloBot = shadeArgb(HOLOGRAM_LIGHT_BLUE_RGB, HOLOGRAM_FACE_ALPHA, 0.68F);
-		int cHoloNS = shadeArgb(HOLOGRAM_LIGHT_BLUE_RGB, HOLOGRAM_FACE_ALPHA, 0.90F);
-		int cHoloEW = shadeArgb(HOLOGRAM_LIGHT_BLUE_RGB, HOLOGRAM_FACE_ALPHA, 0.78F);
-
-		List<Box3D> ghosts = new ArrayList<>(solidIndices.size());
-		for (int idx : solidIndices) {
-			int lx0 = entry.x0(idx), ly0 = entry.y0(idx), lz0 = entry.z0(idx);
-			int lx1 = entry.x1(idx), ly1 = entry.y1(idx), lz1 = entry.z1(idx);
-
-			int px0 = HouseBuilderCatalog.rotateLocalX(lx0, lz0, rot, sx, sz);
-			int pz0 = HouseBuilderCatalog.rotateLocalZ(lx0, lz0, rot, sx, sz);
-			int px1 = HouseBuilderCatalog.rotateLocalX(lx1, lz1, rot, sx, sz);
-			int pz1 = HouseBuilderCatalog.rotateLocalZ(lx1, lz1, rot, sx, sz);
-
-			float x0 = Math.min(px0, px1) + 0.015F;
-			float y0 = ly0 + 0.015F;
-			float z0 = Math.min(pz0, pz1) + 0.015F;
-			float x1 = Math.max(px0, px1) + 0.985F;
-			float y1 = ly1 + 0.985F;
-			float z1 = Math.max(pz0, pz1) + 0.985F;
-
-			// Uniform Litematica-style translucent light-blue hologram with directional face shading
-			ghosts.add(new Box3D(
-					x0, y0, z0, x1, y1, z1,
-					cHoloTop,
-					cHoloBot,
-					cHoloNS,
-					cHoloEW
-			));
-		}
+		// Compile semi-transparent real-textured ghost blocks + sky-blue contour wireframes!
+		cachedTexturedMesh = StructureModelMeshBuilder.compile(client, entry, rot, false);
 
 		List<Box3D> frame = buildWireframeBeams(rx, sy, rz, entry.markerY, HOLOGRAM_BOUNDS_WIRE_ARGB);
 
 		// Add Glowing Golden Entrance Marker & Directional Arrow at rotated marker!
+		int sx = entry.sizeX;
+		int sz = entry.sizeZ;
 		int rmx = HouseBuilderCatalog.rotateLocalX(entry.markerX, entry.markerZ, rot, sx, sz);
 		int rmz = HouseBuilderCatalog.rotateLocalZ(entry.markerX, entry.markerZ, rot, sx, sz);
 		float my = entry.markerY + 0.04F;
@@ -374,9 +370,159 @@ public final class BuilderPreviewWorldRenderer {
 		float az1 = Math.max(rmz + 0.5F, rmz + 0.5F + dirZ * 1.6F) + 0.10F;
 		frame.add(makeFlatColoredBox(ax0, my + 0.02F, az0, ax1, my + 0.12F, az1, 0xEEFFE875));
 
-		cachedGhostBoxes = ghosts;
 		cachedFrameBeams = frame;
 		cachedMeshKey = key;
+	}
+
+	/**
+	 * Emits all Litematica-style translucent ghost-block quads sorted back-to-front
+	 * (relative to the camera) into a single entity-translucent batch.
+	 */
+	private static void emitSortedGhostMesh(
+			MatrixStack.Entry entry,
+			VertexConsumer vc,
+			StructureModelMeshBuilder.TexturedMesh mesh,
+			float camX, float camY, float camZ
+	) {
+		int n = mesh.quadCount();
+		float[] xyz = mesh.xyz();
+		float[] norms = mesh.normals();
+		int[] colors = mesh.ghostColors();
+		float[] dist = distScratch;
+		if (dist.length < n) {
+			dist = new float[n];
+			distScratch = dist;
+		}
+
+		// Compute center distances and populate per-bucket linked lists
+		java.util.Arrays.fill(BUCKET_HEAD, -1);
+		for (int q = 0; q < n; q++) {
+			int cx = q * 12;
+			float dx = (xyz[cx] + xyz[cx + 6]) - camX;
+			float dy = (xyz[cx + 1] + xyz[cx + 7]) - camY;
+			float dz = (xyz[cx + 2] + xyz[cx + 8]) - camZ;
+			float d = MathHelper.clamp(MathHelper.sqrt(dx * dx + dy * dy + dz * dz) * 0.5F, 0.0F, 2600.0F);
+			dist[q] = d;
+
+			int bucket = (int) ((d * (float) (DEPTH_BUCKETS - 1)) / 2600.0F);
+			if (bucket < 0) bucket = 0;
+			if (bucket >= DEPTH_BUCKETS) bucket = DEPTH_BUCKETS - 1;
+			if (bucket >= bucketNext.length) {
+				int[] bigger = new int[Math.max(bucketNext.length * 2, n + 16)];
+				System.arraycopy(bucketNext, 0, bigger, 0, bucketNext.length);
+				bucketNext = bigger;
+			}
+			int prevTail = BUCKET_TAIL[bucket];
+			if (prevTail < 0) {
+				BUCKET_HEAD[bucket] = q;
+			} else {
+				bucketNext[prevTail] = q;
+			}
+			bucketNext[q] = -1;
+			BUCKET_TAIL[bucket] = q;
+		}
+
+		// Emit far-to-near
+		float[] uvs = mesh.uv();
+		for (int bucket = DEPTH_BUCKETS - 1; bucket >= 0; bucket--) {
+			int q = BUCKET_HEAD[bucket];
+			while (q >= 0) {
+				int xyzBase = q * 12;
+				int uvBase = q * 8;
+				int color = colors[q];
+				float nx = norms[q * 3];
+				float ny = norms[q * 3 + 1];
+				float nz = norms[q * 3 + 2];
+
+				vc.vertex(entry, xyz[xyzBase], xyz[xyzBase + 1], xyz[xyzBase + 2]).color(color)
+						.texture(uvs[uvBase], uvs[uvBase + 1])
+						.overlay(OverlayTexture.DEFAULT_UV)
+						.light(GHOST_BLOCK_LIGHT)
+						.normal(entry, nx, ny, nz);
+				vc.vertex(entry, xyz[xyzBase + 3], xyz[xyzBase + 4], xyz[xyzBase + 5]).color(color)
+						.texture(uvs[uvBase + 2], uvs[uvBase + 3])
+						.overlay(OverlayTexture.DEFAULT_UV)
+						.light(GHOST_BLOCK_LIGHT)
+						.normal(entry, nx, ny, nz);
+				vc.vertex(entry, xyz[xyzBase + 6], xyz[xyzBase + 7], xyz[xyzBase + 8]).color(color)
+						.texture(uvs[uvBase + 4], uvs[uvBase + 5])
+						.overlay(OverlayTexture.DEFAULT_UV)
+						.light(GHOST_BLOCK_LIGHT)
+						.normal(entry, nx, ny, nz);
+				vc.vertex(entry, xyz[xyzBase + 9], xyz[xyzBase + 10], xyz[xyzBase + 11]).color(color)
+						.texture(uvs[uvBase + 6], uvs[uvBase + 7])
+						.overlay(OverlayTexture.DEFAULT_UV)
+						.light(GHOST_BLOCK_LIGHT)
+						.normal(entry, nx, ny, nz);
+
+				q = bucketNext[q];
+			}
+		}
+	}
+
+	private static void emitShadedBoxLit(
+			MatrixStack.Entry entry,
+			VertexConsumer vc,
+			Box3D b,
+			float alphaMult,
+			int light
+	) {
+		int cTop = alphaMult == 1.0F ? b.cTop : scaleAlpha(b.cTop, alphaMult);
+		int cBot = alphaMult == 1.0F ? b.cBottom : scaleAlpha(b.cBottom, alphaMult);
+		int cNS = alphaMult == 1.0F ? b.cNorthSouth : scaleAlpha(b.cNorthSouth, alphaMult);
+		int cEW = alphaMult == 1.0F ? b.cEastWest : scaleAlpha(b.cEastWest, alphaMult);
+
+		// Top (+Y)
+		vtxLit(entry, vc, b.x0, b.y1, b.z0, cTop, 0, 1, 0, light);
+		vtxLit(entry, vc, b.x0, b.y1, b.z1, cTop, 0, 1, 0, light);
+		vtxLit(entry, vc, b.x1, b.y1, b.z1, cTop, 0, 1, 0, light);
+		vtxLit(entry, vc, b.x1, b.y1, b.z0, cTop, 0, 1, 0, light);
+
+		// Bottom (-Y)
+		vtxLit(entry, vc, b.x0, b.y0, b.z1, cBot, 0, -1, 0, light);
+		vtxLit(entry, vc, b.x0, b.y0, b.z0, cBot, 0, -1, 0, light);
+		vtxLit(entry, vc, b.x1, b.y0, b.z0, cBot, 0, -1, 0, light);
+		vtxLit(entry, vc, b.x1, b.y0, b.z1, cBot, 0, -1, 0, light);
+
+		// South (+Z)
+		vtxLit(entry, vc, b.x0, b.y1, b.z1, cNS, 0, 0, 1, light);
+		vtxLit(entry, vc, b.x0, b.y0, b.z1, cNS, 0, 0, 1, light);
+		vtxLit(entry, vc, b.x1, b.y0, b.z1, cNS, 0, 0, 1, light);
+		vtxLit(entry, vc, b.x1, b.y1, b.z1, cNS, 0, 0, 1, light);
+
+		// North (-Z)
+		vtxLit(entry, vc, b.x1, b.y1, b.z0, cNS, 0, 0, -1, light);
+		vtxLit(entry, vc, b.x1, b.y0, b.z0, cNS, 0, 0, -1, light);
+		vtxLit(entry, vc, b.x0, b.y0, b.z0, cNS, 0, 0, -1, light);
+		vtxLit(entry, vc, b.x0, b.y1, b.z0, cNS, 0, 0, -1, light);
+
+		// East (+X)
+		vtxLit(entry, vc, b.x1, b.y1, b.z1, cEW, 1, 0, 0, light);
+		vtxLit(entry, vc, b.x1, b.y0, b.z1, cEW, 1, 0, 0, light);
+		vtxLit(entry, vc, b.x1, b.y0, b.z0, cEW, 1, 0, 0, light);
+		vtxLit(entry, vc, b.x1, b.y1, b.z0, cEW, 1, 0, 0, light);
+
+		// West (-X)
+		vtxLit(entry, vc, b.x0, b.y1, b.z0, cEW, -1, 0, 0, light);
+		vtxLit(entry, vc, b.x0, b.y0, b.z0, cEW, -1, 0, 0, light);
+		vtxLit(entry, vc, b.x0, b.y0, b.z1, cEW, -1, 0, 0, light);
+		vtxLit(entry, vc, b.x0, b.y1, b.z1, cEW, -1, 0, 0, light);
+	}
+
+	private static void vtxLit(
+			MatrixStack.Entry entry,
+			VertexConsumer vc,
+			float x, float y, float z,
+			int argb,
+			float nx, float ny, float nz,
+			int light
+	) {
+		vc.vertex(entry, x, y, z)
+				.color(argb)
+				.texture(0.5F, 0.5F)
+				.overlay(OverlayTexture.DEFAULT_UV)
+				.light(light)
+				.normal(entry, nx, ny, nz);
 	}
 
 	private static List<Box3D> buildWireframeBeams(int rx, int ry, int rz, int groundLocalY, int edgeColor) {
@@ -409,19 +555,8 @@ public final class BuilderPreviewWorldRenderer {
 		return out;
 	}
 
-	private static int cuboidVolume(StructureEntry e, int i) {
-		return (e.x1(i) - e.x0(i) + 1) * (e.y1(i) - e.y0(i) + 1) * (e.z1(i) - e.z0(i) + 1);
-	}
-
 	private static Box3D makeFlatColoredBox(float x0, float y0, float z0, float x1, float y1, float z1, int argb) {
 		return new Box3D(x0, y0, z0, x1, y1, z1, argb, argb, argb, argb);
-	}
-
-	private static int shadeArgb(int baseArgb, int alpha, float brightness) {
-		int r = MathHelper.clamp(Math.round(((baseArgb >>> 16) & 0xFF) * brightness), 0, 255);
-		int g = MathHelper.clamp(Math.round(((baseArgb >>> 8) & 0xFF) * brightness), 0, 255);
-		int b = MathHelper.clamp(Math.round((baseArgb & 0xFF) * brightness), 0, 255);
-		return ((alpha & 0xFF) << 24) | (r << 16) | (g << 8) | b;
 	}
 
 	private static int scaleAlpha(int argb, float mult) {
