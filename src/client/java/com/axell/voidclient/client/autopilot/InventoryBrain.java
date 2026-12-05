@@ -215,7 +215,8 @@ final class InventoryBrain {
 	/**
 	 * Ensures the item at {@code invIndex} is on the hotbar and selected. Items in the main
 	 * inventory are swapped into {@code preferredHotbar} using the same packet a number-key
-	 * swap in the inventory screen sends.
+	 * swap in the inventory screen sends; the hotbar slot is then chosen by pressing the real
+	 * hotbar key, so the selection becomes active on the next tick.
 	 */
 	static void selectSlot(MinecraftClient client, int invIndex, int preferredHotbar) {
 		ClientPlayerEntity p = client.player;
@@ -228,7 +229,11 @@ final class InventoryBrain {
 					SlotActionType.SWAP, p);
 		}
 		if (inv.getSelectedSlot() != hotbar) {
-			inv.setSelectedSlot(hotbar);
+			if (client.currentScreen == null) {
+				Hands.tapHotbar(client, hotbar); // press the real 1-9 key (applied next tick)
+			} else {
+				inv.setSelectedSlot(hotbar); // keys aren't processed while a menu is open
+			}
 		}
 	}
 

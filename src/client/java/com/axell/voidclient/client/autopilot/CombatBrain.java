@@ -18,7 +18,7 @@ import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.mob.PillagerEntity;
 import net.minecraft.entity.mob.WitchEntity;
 import net.minecraft.entity.mob.ZombifiedPiglinEntity;
-import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
@@ -35,8 +35,12 @@ import net.minecraft.util.math.Vec3d;
  *       until it is out of blast range.</li>
  *   <li><b>Ranged mobs</b>: zig-zag approach to dodge arrows.</li>
  *   <li><b>Flee</b>: below the HP threshold (or when fighting is disabled) it runs along the
- *       safest open direction away from danger, never into lava or off cliffs.</li>
+ *       safest open direction away from danger, never into lava or off cliffs. The chosen
+ *       direction is kept (hysteresis) so the camera doesn't whip around.</li>
+ *   <li><b>Build to survive</b>: seals a tunnel behind itself, shields itself from a hissing
+ *       creeper it can't outrun, or pillars up and waits to heal when cornered.</li>
  * </ul>
+ * Every hit is a real left click, made only when the crosshair is actually on the mob.
  */
 final class CombatBrain {
 	enum Mode { NONE, FIGHT, FLEE }
@@ -54,6 +58,13 @@ final class CombatBrain {
 	private boolean critJump;
 	private double nearestDist = Double.MAX_VALUE;
 	private String status = "";
+	private int targetLock;
+	private double fleeDirX, fleeDirZ;
+	private int fleeDirAge;
+	private int stuckTicks;
+	private boolean perched;
+	private int perchTicks;
+	private int buildCooldown;
 
 	Mode mode() {
 		return mode;
@@ -72,6 +83,12 @@ final class CombatBrain {
 		fleeTicks = 0;
 		critJump = false;
 		nearestDist = Double.MAX_VALUE;
+		targetLock = 0;
+		fleeDirAge = 0;
+		stuckTicks = 0;
+		perched = false;
+		perchTicks = 0;
+		buildCooldown = 0;
 	}
 
 	/** No hostile mob close enough to interrupt eating / inventory work. */
@@ -95,7 +112,7 @@ final class CombatBrain {
 		List<LivingEntity> out = new ArrayList<>();
 		for (LivingEntity e : client.world.getEntitiesByClass(LivingEntity.class, box, e -> isThreat(e, p))) {
 			double d = p.distanceTo(e);
-			if (d < 5.0 || p.canSee(e)) {
+			if (d < 2.5 || p.canSee(e)) { // walled-off mobs stop counting
 				out.add(e);
 			}
 		}
@@ -107,7 +124,7 @@ final class CombatBrain {
 	/**
 	 * @return true when combat (fight or flee) controls the player this tick.
 	 */
-	boolean tick(MinecraftClient client, WorldModel w, Motor motor, boolean fightEnabled, int fleeHp) {
+	boolean tick(MinecraftClient client, WorldModel w, Motor motor, BlockSkills blocks, boolean fightEnabled, int fleeHp) {
 		ClientPlayerEntity p = client.player;
 		List<LivingEntity> threats = scan(client, p);
 		nearestDist = Double.MAX_VALUE;
@@ -115,6 +132,28 @@ final class CombatBrain {
 
 		if (p.hurtTime > 0) alertTicks = 80;
 		else if (alertTicks > 0) alertTicks--;
+		if (fleeDirAge > 0) fleeDirAge--;
+		if (buildCooldown > 0) buildCooldown--;
+
+		// --- a build started earlier (pillar / barrier) is finished first
+		if (blocks.pillarForCombat()) {
+			int r = blocks.tickPillar(client, w, p, motor);
+			status = blocks.status();
+			if (r == BlockSkills.DONE) {
+				perched = true;
+				perchTicks = 0;
+			} else if (r == BlockSkills.FAIL) {
+				buildCooldown = 200;
+			}
+			return true;
+		}
+		if (blocks.busyBuilding()) {
+			int r = blocks.tickBarrier(client, p, motor);
+			status = blocks.status();
+			if (r == BlockSkills.RUN) return true;
+			buildCooldown = r == BlockSkills.DONE ? 160 : 100;
+		}
+		if (perched && tickPerch(client, motor, p, threats, fleeHp)) return true;
 
 		double engage = alertTicks > 0 ? 16.0 : 9.0;
 		List<LivingEntity> relevant = new ArrayList<>();
@@ -136,6 +175,7 @@ final class CombatBrain {
 			target = null;
 			calmTicks = 0;
 			fleeTicks = 0;
+			stuckTicks = 0;
 			return false;
 		}
 		calmTicks = 0;
@@ -145,36 +185,125 @@ final class CombatBrain {
 		if (mode == Mode.FLEE && !recovered) lowHp = true;
 
 		boolean cornered = mode == Mode.FLEE && fleeTicks > 160 && nearestDist < 2.5;
+		boolean canBuild = buildCooldown == 0 && !p.getAbilities().creativeMode && p.isOnGround()
+				&& !p.isTouchingWater() && BlockSkills.countBlocks(p.getInventory()) >= 2;
+		// cornered at low HP: tower up out of melee reach and wait to heal
+		if (lowHp && canBuild && (cornered || (stuckTicks > 10 && nearestDist < 3.0))) {
+			blocks.startPillar(2, true);
+			blocks.tickPillar(client, w, p, motor);
+			status = blocks.status();
+			mode = Mode.FLEE;
+			return true;
+		}
 		if ((lowHp || !fightEnabled) && !cornered) {
 			if (mode != Mode.FLEE) fleeTicks = 0;
 			mode = Mode.FLEE;
 			fleeTicks++;
+			// running down a tunnel? wall it off behind us
+			if (canBuild && trySeal(client, w, motor, blocks, p, relevant)) {
+				status = blocks.status();
+				return true;
+			}
 			flee(w, motor, p, relevant);
 			status = lowHp ? "Fleeing · low HP" : "Avoiding mobs";
 			return true;
 		}
 
 		mode = Mode.FIGHT;
-		fight(client, w, motor, p, relevant);
+		fight(client, w, motor, blocks, p, relevant, canBuild);
+		return true;
+	}
+
+	/** Block the 1-wide tunnel between us and the mobs chasing us (feet + head block). */
+	private boolean trySeal(MinecraftClient client, WorldModel w, Motor motor, BlockSkills blocks, ClientPlayerEntity p,
+			List<LivingEntity> relevant) {
+		LivingEntity near = null;
+		double nd = Double.MAX_VALUE;
+		for (LivingEntity e : relevant) {
+			double d = p.distanceTo(e);
+			if (d < nd) {
+				nd = d;
+				near = e;
+			}
+		}
+		if (near == null || nd < 3.0 || nd > 7.0) return false;
+		double tx = near.getX() - p.getX(), tz = near.getZ() - p.getZ();
+		double tl = Math.sqrt(tx * tx + tz * tz);
+		if (tl < 1.0E-3) return false;
+		for (LivingEntity e : relevant) { // everyone must be on that side of us
+			double ex = e.getX() - p.getX(), ez = e.getZ() - p.getZ();
+			double el = Math.sqrt(ex * ex + ez * ez);
+			if (el > 1.0E-3 && (ex * tx + ez * tz) / (el * tl) < 0.55) return false;
+		}
+		List<BlockPos> cells = BlockSkills.barrierToward(w, p, tx, tz, false);
+		if (cells.isEmpty() || cellsOccupied(client, cells)) return false;
+		blocks.queueBarrier(cells);
+		blocks.tickBarrier(client, p, motor);
+		return true;
+	}
+
+	private static boolean cellsOccupied(MinecraftClient client, List<BlockPos> cells) {
+		for (BlockPos c : cells) {
+			if (!client.world.getOtherEntities(null, new Box(c), e -> e instanceof LivingEntity).isEmpty()) return true;
+		}
+		return false;
+	}
+
+	/** Standing on our pillar: don't move, hit whatever reaches up, come down once healed. */
+	private boolean tickPerch(MinecraftClient client, Motor motor, ClientPlayerEntity p, List<LivingEntity> threats, int fleeHp) {
+		perchTicks++;
+		boolean recovered = p.getHealth() >= Math.min(p.getMaxHealth(), fleeHp + 6);
+		LivingEntity near = null;
+		double nd = Double.MAX_VALUE;
+		for (LivingEntity e : threats) {
+			double d = p.distanceTo(e);
+			if (d < nd) {
+				nd = d;
+				near = e;
+			}
+		}
+		if (perchTicks > 900 || (recovered && perchTicks > 40) || (nd > 7.0 && perchTicks > 60) || p.isTouchingWater()) {
+			perched = false;
+			return false;
+		}
+		status = "On a pillar · healing";
+		if (near != null) {
+			target = near;
+			motor.lookAt(p, new Vec3d(near.getX(), near.getY() + near.getHeight() * 0.7, near.getZ()), 22.0F);
+			double reach = Math.max(2.5, p.getEntityInteractionRange() - 0.25);
+			if (eyeToBox(p, near.getBoundingBox()) <= reach && p.getAttackCooldownProgress(0.5F) >= 0.92F) {
+				strike(client, p);
+			}
+		}
 		return true;
 	}
 
 	// ------------------------------------------------------------------ fight
 
-	private void fight(MinecraftClient client, WorldModel w, Motor motor, ClientPlayerEntity p, List<LivingEntity> relevant) {
-		// target choice: hissing creeper > closest
+	private void fight(MinecraftClient client, WorldModel w, Motor motor, BlockSkills blocks, ClientPlayerEntity p,
+			List<LivingEntity> relevant, boolean canBuild) {
+		// target choice: hissing creeper > closest — but stay on the current target for a while so
+		// the camera doesn't flick back and forth between two mobs
 		LivingEntity best = null;
 		double bestScore = Double.MAX_VALUE;
 		for (LivingEntity e : relevant) {
 			double d = p.distanceTo(e);
 			double score = d;
-			if (e instanceof CreeperEntity) score -= 2.0;
-			if (e == target) score -= 1.0; // stick to the current target
+			if (e instanceof CreeperEntity c) score -= c.getFuseSpeed() > 0 ? 6.0 : 2.0;
+			if (e == target) score -= 2.5;
 			if (score < bestScore) {
 				bestScore = score;
 				best = e;
 			}
 		}
+		boolean keep = target != null && target.isAlive() && relevant.contains(target) && targetLock < 30
+				&& !(best instanceof CreeperEntity bc && bc.getFuseSpeed() > 0);
+		if (keep && best != target) {
+			best = target;
+		}
+		if (best != target) targetLock = 0;
+		else targetLock++;
+		if (targetLock >= 30 && best == target) targetLock = 0; // re-evaluate periodically
 		target = best;
 		if (target == null) return;
 
@@ -184,7 +313,7 @@ final class CombatBrain {
 		}
 
 		Vec3d aimPoint = new Vec3d(target.getX(), target.getY() + target.getHeight() * 0.6, target.getZ());
-		motor.lookAt(p, aimPoint, 38.0F);
+		motor.lookAt(p, aimPoint, 24.0F);
 
 		double dist = p.distanceTo(target);
 		double reach = Math.max(2.5, p.getEntityInteractionRange() - 0.25);
@@ -202,12 +331,22 @@ final class CombatBrain {
 		}
 		double toTx = target.getX() - p.getX(), toTz = target.getZ() - p.getZ();
 
-		boolean aimed = motor.aimError(p) < 30.0F;
-		boolean canHit = eyeDist <= reach && aimed;
+		// aim first, click only when the crosshair is really on the mob
+		boolean canHit = eyeDist <= reach && Hands.lookingAt(p, target);
 
 		if (target instanceof CreeperEntity creeper) {
 			boolean hissing = creeper.getFuseSpeed() > 0 || creeper.getLerpedFuseTime(0.0F) > 0.15F;
 			if (hissing) {
+				// can't outrun it (stuck / dead end)? put blocks between us and the blast
+				if (canBuild && stuckTicks > 3 && dist < 4.5) {
+					List<BlockPos> cells = BlockSkills.barrierToward(w, p, toTx, toTz, true);
+					if (!cells.isEmpty() && !cellsOccupied(client, cells)) {
+						blocks.queueBarrier(cells);
+						blocks.tickBarrier(client, p, motor);
+						status = "Creeper! Blocking";
+						return;
+					}
+				}
 				status = "Creeper! Running";
 				runAway(w, motor, p, ax, az, true);
 				return;
@@ -288,10 +427,11 @@ final class CombatBrain {
 		status = (crowd >= 2 ? "Kiting " + crowd + " mobs" : "Fighting " + target.getName().getString());
 	}
 
-	private void strike(MinecraftClient client, ClientPlayerEntity p) {
-		if (client.interactionManager == null || target == null || !target.isAlive()) return;
-		client.interactionManager.attackEntity(p, target);
-		p.swingHand(Hand.MAIN_HAND);
+	/** One real left click — only when the crosshair is on the target (vanilla does the hit + swing). */
+	private boolean strike(MinecraftClient client, ClientPlayerEntity p) {
+		if (target == null || !target.isAlive() || !Hands.lookingAt(p, target)) return false;
+		Hands.tapAttack(client);
+		return true;
 	}
 
 	LivingEntity target() {
@@ -321,8 +461,10 @@ final class CombatBrain {
 		}
 		ax /= len;
 		az /= len;
+		boolean hasPrev = fleeDirAge > 0;
 		double bestScore = -Double.MAX_VALUE;
 		double bx = ax, bz = az;
+		int bestOpen = -1;
 		for (int i = 0; i < 16; i++) {
 			double ang = i * (Math.PI * 2.0 / 16.0);
 			double dx = Math.cos(ang), dz = Math.sin(ang);
@@ -330,13 +472,21 @@ final class CombatBrain {
 			int open = openness(w, p, dx, dz);
 			if (open < 0) continue; // lava / cliff
 			score += open * 0.35;
+			// hysteresis: prefer to keep running the way we already run (no camera whiplash)
+			if (hasPrev) score += (dx * fleeDirX + dz * fleeDirZ) * 0.65;
 			if (score > bestScore) {
 				bestScore = score;
 				bx = dx;
 				bz = dz;
+				bestOpen = open;
 			}
 		}
-		motor.look(Motor.yawTo(bx, bz), 5.0F, 30.0F);
+		fleeDirX = bx;
+		fleeDirZ = bz;
+		fleeDirAge = 25;
+		if (bestOpen <= 0) stuckTicks++;
+		else stuckTicks = 0;
+		motor.look(Motor.yawTo(bx, bz), 5.0F, 22.0F);
 		if (motor.yawError(p) < 50.0F) {
 			motor.forward = true;
 			motor.sprint = sprint;

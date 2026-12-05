@@ -50,6 +50,24 @@ Buka dashboard → tab **Vein & Tree** → bagian **Auto Pilot**.
   Obor juga dibuat sendiri dari coal + stick. Table dan furnace diambil lagi setelah dipakai.
   Semua dilakukan lewat menu asli dengan kursor yang terlihat bergerak. Tekan **Esc** untuk menginterupsi.
   Bawa beberapa **log/planks** — di bawah tanah tidak ada kayu.
+- **Input asli:** semua aksi lewat keybind sungguhan — WASD/jump ditahan, klik kiri ditahan untuk menambang,
+  klik kiri sekali untuk memukul (hanya saat crosshair benar-benar di mob), klik kanan untuk pasang blok/obor/ember,
+  tombol 1–9 untuk ganti slot, **E** untuk buka inventory. Klik mouse kamu sendiri diabaikan selama AI bermain.
+- **Kamera manusiawi:** gerak kamera punya akselerasi & pengereman (maks ±180°/detik), tidak berputar-putar,
+  tidak gonta-ganti target, dan diam saat sudah pas.
+- **Skill blok (otomatis, tanpa toggle baru):** memakai blok sampah (cobble, dirt, netherrack, deepslate…).
+  - Jembatan: jongkok di tepi lalu pasang blok untuk menyeberangi lubang/lava di rute.
+  - Naik dengan blok: kalau terjebak di lubang atau ada dinding 2+ blok yang tidak bisa/tidak aman digali,
+    AI lompat sambil pasang blok di bawah kaki (*towering*) lalu naik ke atas. Kalau sudah mencoba naik tapi tetap
+    nyangkut, AI otomatis menumpuk 1 blok lalu mencari rute ulang.
+  - Ore tinggi di dinding/atap gua: AI menumpuk blok sampai bisa menjangkau ore, menambangnya, lalu turun lagi
+    dengan menggali pillar-nya sendiri (hanya kalau di bawahnya ada lantai aman). Drop yang jatuh ke bawah dipungut.
+  - Kabur di terowongan: menutup lorong di belakangnya (2 blok) supaya mob tidak bisa mengejar.
+  - Creeper mendesis & tidak bisa kabur: pasang blok penghalang ke arah creeper.
+  - Terpojok saat HP rendah: *pillar up* 2 blok, menunggu HP pulih, lalu turun lagi.
+  - Satu stack blok bangunan selalu disimpan (tidak ikut dibuang sebagai sampah).
+- **MLG water bucket:** kalau jatuh dari ketinggian berbahaya dan punya ember air, AI menunduk, memasang air tepat
+  sebelum mendarat, lalu mengambil airnya lagi. (Tidak di Nether.)
 
 ## Migrasi dari Void Sovereign / Hardcore Tools
 Sejak v2.0.0 mod ID berubah dari `hardcore_tools` menjadi `void_client`. World lama tetap aman:
