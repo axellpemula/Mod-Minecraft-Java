@@ -2,6 +2,7 @@ package com.axell.voidclient.client.gui.dashboard;
 
 import java.util.List;
 import java.util.Locale;
+import com.axell.voidclient.VoidMod;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
@@ -115,7 +116,7 @@ final class InfoTab extends DashboardTab {
 				0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
 		int verW = textRenderer.width(MOD_VERSION) + 10;
 		if (infoX + titleW + verW + 76 < x + w) {
-			CrimsonTheme.drawBadge(ctx, textRenderer, infoX + titleW + verW + 10, y + 5, "MC 1.21.11 · Fabric",
+			CrimsonTheme.drawBadge(ctx, textRenderer, infoX + titleW + verW + 10, y + 5, "MC " + VoidMod.MC_VERSION + " · Fabric",
 					CrimsonTheme.BG_INPUT, CrimsonTheme.BORDER_SUBTLE, CrimsonTheme.TEXT_SECONDARY);
 		}
 

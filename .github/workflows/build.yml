@@ -51,8 +51,19 @@ jobs:
             '{name: "compile-errors", head_sha: $sha, status: "completed", conclusion: "failure",
               output: {title: "Compiler errors", summary: "Full javac output", text: $text}}' \
             | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
+      - name: publish build warnings (check run "build-warnings")
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -iE "warning:|\[mixin\]|cannot find target|refmap" gradle.log | sort -u | head -c 60000 > warnings.txt || true
+          [ -s warnings.txt ] || echo "no warnings" > warnings.txt
+          jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --rawfile text warnings.txt \
+            '{name: "build-warnings", head_sha: $sha, status: "completed", conclusion: "neutral",
+              output: {title: "Build warnings", summary: "javac / mixin warnings", text: $text}}' \
+            | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
       - name: capture build artifacts
         uses: actions/upload-artifact@v7
         with:
           name: Artifacts
-          path: build/libs/
+          path: versions/*/build/libs/

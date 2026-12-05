@@ -32,6 +32,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 public class VoidMod implements ModInitializer {
 	public static final String MOD_ID = "void_client";
+	/** Minecraft version this jar was built for (filled in per version by Stonecutter). */
+	public static final String MC_VERSION = /*$ mc_version*/ "1.21.11";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	@Override
@@ -108,6 +110,6 @@ public class VoidMod implements ModInitializer {
 			HouseBuilderFeature.clearAll();
 		});
 
-		LOGGER.info("Void Client v2.0.0 initialized for Minecraft 1.21.11");
+		LOGGER.info("Void Client v2.0.0 initialized for Minecraft " + MC_VERSION);
 	}
 }
