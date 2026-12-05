@@ -545,7 +545,8 @@ public final class AutoPilotController {
 		BlockPos goal = exploring ? exploreGoalPos : (target != null ? target.pos() : null);
 		if (goal != null) motor.lookAt(p, Vec3d.ofCenter(goal), 6.0F);
 		status = exploring ? "Exploring · planning" : ("Planning route → " + targetLabel());
-		if (!finder.step(2500)) return;
+		// ~3 ms of planning per tick: long searches take a few more ticks instead of dropping frames
+		if (!finder.step(8000, 3_000_000L)) return;
 
 		path = finder.buildPath(true);
 		boolean complete = finder.foundGoal();

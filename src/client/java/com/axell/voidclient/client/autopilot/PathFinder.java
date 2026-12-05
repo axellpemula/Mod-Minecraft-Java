@@ -55,6 +55,7 @@ final class PathFinder {
 	}
 
 	private final WorldModel w;
+	private final PlanCache cache;
 	private final BlockPos start;
 	private final BlockPos ore;
 	private final int maxRange;
@@ -70,6 +71,7 @@ final class PathFinder {
 
 	PathFinder(WorldModel w, BlockPos start, BlockPos ore, int maxRange, int maxNodes, Set<Long> avoid) {
 		this.w = w;
+		this.cache = new PlanCache(w);
 		this.start = start;
 		this.ore = ore;
 		this.maxRange = maxRange;
@@ -103,8 +105,18 @@ final class PathFinder {
 
 	/** Runs up to {@code budget} node expansions. Returns true when the search has ended. */
 	boolean step(int budget) {
+		return step(budget, Long.MAX_VALUE);
+	}
+
+	/**
+	 * Runs node expansions until {@code budget} expansions or {@code nanos} of time are used up
+	 * (whichever comes first), so planning never eats a whole frame. Returns true when done.
+	 */
+	boolean step(int budget, long nanos) {
 		if (finished) return true;
+		long deadline = nanos == Long.MAX_VALUE ? Long.MAX_VALUE : System.nanoTime() + nanos;
 		for (int i = 0; i < budget; i++) {
+			if ((i & 31) == 31 && System.nanoTime() > deadline) return false;
 			Node cur = open.poll();
 			if (cur == null) {
 				finished = true;
@@ -159,7 +171,7 @@ final class PathFinder {
 		if (ox == x && oz == z && oy == y + 2) return true;
 		if (ox == x && oz == z && oy == y - 1) {
 			// mining the block we stand on: only if we would land safely one block lower
-			return w.isStandable(x, y - 2, z) && !w.nearLava(x, y - 1, z);
+			return stand(x, y - 2, z) && !cache.nearLava(x, y - 1, z);
 		}
 		return false;
 	}
@@ -198,7 +210,7 @@ final class PathFinder {
 		if (Math.abs(x - start.getX()) > maxRange || Math.abs(z - start.getZ()) > maxRange
 				|| Math.abs(y - start.getY()) > maxRange) return;
 		if (!w.inWorld(y) || !w.inWorld(y + 1)) return;
-		if (avoid.contains(BlockPos.asLong(x, y, z))) return;
+		if (!avoid.isEmpty() && avoid.contains(BlockPos.asLong(x, y, z))) return;
 		Node n = node(x, y, z);
 		if (n.closed) return;
 		double g = from.g + cost;
@@ -216,21 +228,38 @@ final class PathFinder {
 	}
 
 	private double cell(int x, int y, int z) {
-		if (avoid.contains(BlockPos.asLong(x, y, z))) return WorldModel.INF;
-		return w.clearCost(x, y, z);
+		if (!avoid.isEmpty() && avoid.contains(BlockPos.asLong(x, y, z))) return WorldModel.INF;
+		return cache.clearCost(x, y, z);
+	}
+
+	// cached world questions (one world read per block per search)
+	private boolean pass(int x, int y, int z) {
+		return cache.is(x, y, z, PlanCache.PASS);
+	}
+
+	private boolean stand(int x, int y, int z) {
+		return cache.is(x, y, z, PlanCache.STAND);
+	}
+
+	private boolean lava(int x, int y, int z) {
+		return cache.is(x, y, z, PlanCache.LAVA);
+	}
+
+	private boolean water(int x, int y, int z) {
+		return cache.is(x, y, z, PlanCache.WATER);
 	}
 
 	/** Our floor is real, or a block the plan already placed (bridge / pillar). */
 	private boolean hasFloor(Node n) {
-		return n.type == MoveType.BRIDGE || n.type == MoveType.PILLAR || w.isStandable(n.x, n.y - 1, n.z);
+		return n.type == MoveType.BRIDGE || n.type == MoveType.PILLAR || stand(n.x, n.y - 1, n.z);
 	}
 
 	private void expand(Node n) {
 		int x = n.x, y = n.y, z = n.z;
 
 		// --- DIG_DOWN: mine the block we stand on, only when we land on a real floor one block lower
-		if (n.type != MoveType.PILLAR && !w.isPassable(x, y - 1, z) && w.isStandable(x, y - 2, z)
-				&& !w.isLava(x, y - 2, z) && !w.isLava(x, y - 3, z) && !w.nearLava(x, y - 1, z) && w.inWorld(y - 1)) {
+		if (n.type != MoveType.PILLAR && !pass(x, y - 1, z) && stand(x, y - 2, z)
+				&& !lava(x, y - 2, z) && !lava(x, y - 3, z) && !cache.nearLava(x, y - 1, z) && w.inWorld(y - 1)) {
 			double c = cell(x, y - 1, z);
 			if (c < WorldModel.INF) {
 				relax(n, x, y - 1, z, WALK_COST + c, MoveType.DIG_DOWN, 0, 0);
@@ -239,7 +268,7 @@ final class PathFinder {
 
 		// --- PILLAR: jump and place a block under our feet → one block higher, same column
 		if (bridgeBudget > 0 && n.bridges < bridgeBudget && n.type != MoveType.FALL && hasFloor(n)
-				&& !w.isWater(x, y, z) && w.inWorld(y + 2) && !w.isLava(x, y + 2, z) && !w.isLava(x, y + 3, z)) {
+				&& !water(x, y, z) && w.inWorld(y + 2) && !lava(x, y + 2, z) && !lava(x, y + 3, z)) {
 			double head = cell(x, y + 2, z);
 			if (head < WorldModel.INF) {
 				relax(n, x, y + 1, z, JUMP_COST + PILLAR_COST + head, MoveType.PILLAR, 0, 0);
@@ -250,10 +279,10 @@ final class PathFinder {
 			double lavaPen = 0.0;
 
 			// --- ASCEND: jump onto the block in front (it must stay as our new floor)
-			if (w.isStandable(cx, y, cz)) {
+			if (stand(cx, y, cz)) {
 				double c = cell(x, y + 2, z) + cell(cx, y + 1, cz) + cell(cx, y + 2, cz);
 				if (c < WorldModel.INF) {
-					if (w.nearLava(cx, y + 1, cz)) lavaPen = LAVA_NEAR_PENALTY;
+					if (cache.nearLava(cx, y + 1, cz)) lavaPen = LAVA_NEAR_PENALTY;
 					relax(n, cx, y + 1, cz, WALK_COST + JUMP_COST + c + lavaPen, MoveType.ASCEND, d[0], d[1]);
 				}
 			}
@@ -266,8 +295,8 @@ final class PathFinder {
 			double body = upper + lower;
 
 			// --- WALK: same level
-			if (w.isStandable(cx, y - 1, cz)) {
-				lavaPen = w.nearLava(cx, y, cz) ? LAVA_NEAR_PENALTY : 0.0;
+			if (stand(cx, y - 1, cz)) {
+				lavaPen = cache.nearLava(cx, y, cz) ? LAVA_NEAR_PENALTY : 0.0;
 				relax(n, cx, y, cz, WALK_COST + body + lavaPen, MoveType.WALK, d[0], d[1]);
 				continue;
 			}
@@ -275,31 +304,31 @@ final class PathFinder {
 			// --- BRIDGE: place a floor block over a gap / lava and walk onto it
 			if (bridgeBudget > 0 && n.bridges < bridgeBudget && n.type != MoveType.FALL
 					&& hasFloor(n)
-					&& w.isBridgeable(cx, y - 1, cz) && !w.isLava(cx, y, cz) && !w.isLava(cx, y + 1, cz)) {
-				double pen = w.isLava(cx, y - 1, cz) ? 10.0 : 0.0;
-				if (w.nearLava(cx, y, cz)) pen += LAVA_NEAR_PENALTY * 0.5;
+					&& cache.is(cx, y - 1, cz, PlanCache.BRIDGE) && !lava(cx, y, cz) && !lava(cx, y + 1, cz)) {
+				double pen = lava(cx, y - 1, cz) ? 10.0 : 0.0;
+				if (cache.nearLava(cx, y, cz)) pen += LAVA_NEAR_PENALTY * 0.5;
 				relax(n, cx, y, cz, WALK_COST + BRIDGE_COST + body + pen, MoveType.BRIDGE, d[0], d[1]);
 			}
 
 			// --- DESCEND one block (dig the step if needed => staircase down)
-			if (w.isStandable(cx, y - 2, cz)) {
+			if (stand(cx, y - 2, cz)) {
 				double c = cell(cx, y - 1, cz);
 				if (c < WorldModel.INF) {
-					lavaPen = w.nearLava(cx, y - 1, cz) ? LAVA_NEAR_PENALTY : 0.0;
+					lavaPen = cache.nearLava(cx, y - 1, cz) ? LAVA_NEAR_PENALTY : 0.0;
 					relax(n, cx, y - 1, cz, WALK_COST + 1.5 + body + c + lavaPen, MoveType.DESCEND, d[0], d[1]);
 				}
 				continue;
 			}
 
 			// --- FALL 2..3 blocks through open air (never dig a shaft)
-			if (!w.isPassable(cx, y - 1, cz)) continue;
+			if (!pass(cx, y - 1, cz)) continue;
 			for (int k = 2; k <= 3; k++) {
 				int fy = y - k;
-				if (!w.isPassable(cx, fy, cz)) break;
-				if (w.isLava(cx, fy, cz) || w.isLava(cx, fy - 1, cz)) break;
-				boolean landWater = w.isWater(cx, fy, cz);
-				if (w.isStandable(cx, fy - 1, cz) || landWater) {
-					lavaPen = w.nearLava(cx, fy, cz) ? LAVA_NEAR_PENALTY : 0.0;
+				if (!pass(cx, fy, cz)) break;
+				if (lava(cx, fy, cz) || lava(cx, fy - 1, cz)) break;
+				boolean landWater = water(cx, fy, cz);
+				if (stand(cx, fy - 1, cz) || landWater) {
+					lavaPen = cache.nearLava(cx, fy, cz) ? LAVA_NEAR_PENALTY : 0.0;
 					relax(n, cx, fy, cz, WALK_COST + k * 2.0 + body + lavaPen, MoveType.FALL, d[0], d[1]);
 					break;
 				}
