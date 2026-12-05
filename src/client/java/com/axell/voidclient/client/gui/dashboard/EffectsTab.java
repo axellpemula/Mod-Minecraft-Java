@@ -1,13 +1,12 @@
 package com.axell.voidclient.client.gui.dashboard;
 
 import java.util.List;
-
+import net.minecraft.client.gui.GuiGraphics;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.feature.EnchantFeature;
 import com.axell.voidclient.client.gui.*;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.NamedEntry;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -38,7 +37,7 @@ final class EffectsTab extends DashboardTab {
 
 	// ==================== TAB 9: POTION EFFECTS ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		y = drawToggleCard(ctx, x, y, w, "Fullbright",
 				s.fullbright, clipTop, clipBot, mx, my, () -> {
 					s.fullbright = !s.fullbright;

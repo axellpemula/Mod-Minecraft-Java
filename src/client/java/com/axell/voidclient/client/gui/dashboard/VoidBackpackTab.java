@@ -4,9 +4,8 @@ import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -18,20 +17,20 @@ final class VoidBackpackTab extends DashboardTab {
 
 	// ==================== TAB 18: VOID BACKPACK ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "VOID BACKPACK");
 		y += 18;
 
 		String kBp = VoidModClient.getKeyLabel(VoidModClient.voidBackpackKey, "B");
 		int heroH = 44;
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, 0xFFA855F7);
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("backpack"), x + 9, y + 12,
+		ctx.blit(RenderPipelines.GUI_TEXTURED, icon("backpack"), x + 9, y + 12,
 				0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
-		ctx.drawTextWithShadow(textRenderer, s.backpackUsed + " / 270 Slots",
+		ctx.drawString(textRenderer, s.backpackUsed + " / 270 Slots",
 				x + 35, y + 9, CrimsonTheme.TEXT_PRIMARY);
-		ctx.drawTextWithShadow(textRenderer, "5 Pages · Key [" + kBp + "]",
+		ctx.drawString(textRenderer, "5 Pages · Key [" + kBp + "]",
 				x + 35, y + 20, CrimsonTheme.TEXT_SECONDARY);
-		ctx.drawTextWithShadow(textRenderer, s.backpackAutoOverflow ? "Overflow: ON" : "Overflow: OFF",
+		ctx.drawString(textRenderer, s.backpackAutoOverflow ? "Overflow: ON" : "Overflow: OFF",
 				x + 35, y + 31, s.backpackAutoOverflow ? CrimsonTheme.EMERALD : CrimsonTheme.TEXT_MUTED);
 		y += heroH + 6;
 

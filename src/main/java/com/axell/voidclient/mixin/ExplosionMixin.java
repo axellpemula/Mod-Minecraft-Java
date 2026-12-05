@@ -4,7 +4,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ServerExplosion;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -16,23 +22,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.axell.voidclient.feature.AdaptationFeature;
 import com.axell.voidclient.feature.ReturnByDeathFeature;
 
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.explosion.ExplosionImpl;
-
 /**
  * 1. Captures every block targeted by a server explosion right before destruction runs for Return by Death.
  * 2. Strips explosion blast velocity & client knockback packets for players Adapted to explosions/attacker!
  */
-@Mixin(ExplosionImpl.class)
+@Mixin(ServerExplosion.class)
 public abstract class ExplosionMixin {
 	@Shadow
 	@Final
-	private ServerWorld world;
+	private ServerLevel level;
 
 	@Shadow
 	@Final
@@ -40,48 +38,48 @@ public abstract class ExplosionMixin {
 
 	@Shadow
 	@Final
-	private Map<PlayerEntity, Vec3d> knockbackByPlayer;
+	private Map<Player, Vec3> hitPlayers;
 
 	@Unique
-	private Map<ServerPlayerEntity, Vec3d> void$savedAdaptedVelocities;
+	private Map<ServerPlayer, Vec3> void$savedAdaptedVelocities;
 
-	@Inject(method = "destroyBlocks", at = @At("HEAD"))
+	@Inject(method = "interactWithBlocks", at = @At("HEAD"))
 	private void void$captureExplodedBlocks(List<BlockPos> positions, CallbackInfo ci) {
-		if (positions == null || positions.isEmpty() || this.world == null) {
+		if (positions == null || positions.isEmpty() || this.level == null) {
 			return;
 		}
-		ReturnByDeathFeature.recordExplosionBlocks(this.world, new ArrayList<>(positions));
+		ReturnByDeathFeature.recordExplosionBlocks(this.level, new ArrayList<>(positions));
 	}
 
-	@Inject(method = "damageEntities", at = @At("HEAD"))
+	@Inject(method = "hurtEntities", at = @At("HEAD"))
 	private void void$snapshotExplosionProtectedPlayers(CallbackInfo ci) {
-		if (this.world == null) {
+		if (this.level == null) {
 			return;
 		}
-		Map<ServerPlayerEntity, Vec3d> saved = null;
-		for (ServerPlayerEntity player : this.world.getPlayers()) {
+		Map<ServerPlayer, Vec3> saved = null;
+		for (ServerPlayer player : this.level.players()) {
 			if (AdaptationFeature.shouldSuppressExplosionKnockback(player, this.damageSource)) {
 				if (saved == null) {
 					saved = new HashMap<>();
 				}
-				saved.put(player, player.getVelocity());
+				saved.put(player, player.getDeltaMovement());
 			}
 		}
 		this.void$savedAdaptedVelocities = saved;
 	}
 
-	@Inject(method = "damageEntities", at = @At("TAIL"))
+	@Inject(method = "hurtEntities", at = @At("TAIL"))
 	private void void$clearAdaptedExplosionKnockback(CallbackInfo ci) {
-		Map<ServerPlayerEntity, Vec3d> saved = this.void$savedAdaptedVelocities;
+		Map<ServerPlayer, Vec3> saved = this.void$savedAdaptedVelocities;
 		this.void$savedAdaptedVelocities = null;
 		if (saved == null || saved.isEmpty()) {
 			return;
 		}
-		for (Map.Entry<ServerPlayerEntity, Vec3d> entry : saved.entrySet()) {
-			ServerPlayerEntity player = entry.getKey();
-			player.setVelocity(entry.getValue());
-			if (this.knockbackByPlayer != null) {
-				this.knockbackByPlayer.remove(player);
+		for (Map.Entry<ServerPlayer, Vec3> entry : saved.entrySet()) {
+			ServerPlayer player = entry.getKey();
+			player.setDeltaMovement(entry.getValue());
+			if (this.hitPlayers != null) {
+				this.hitPlayers.remove(player);
 			}
 		}
 	}

@@ -2,24 +2,22 @@ package com.axell.voidclient.client;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
 import com.axell.voidclient.client.gui.SystemQuestScreen;
 import com.axell.voidclient.client.mixin.CameraAccessor;
 import com.axell.voidclient.feature.SystemQuestFeature;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
 
 public final class SystemQuestClientController {
 	// Classic Manhwa Cyan-Blue Hologram Palette
@@ -99,7 +97,7 @@ public final class SystemQuestClientController {
 		suddenAwakeningGraceTicks = 0;
 	}
 
-	public static void notifyWindowOpened(MinecraftClient client) {
+	public static void notifyWindowOpened(Minecraft client) {
 		long now = System.currentTimeMillis();
 		if (!windowOpen) {
 			windowOpen = true;
@@ -108,8 +106,8 @@ public final class SystemQuestClientController {
 		orbitYaw = 0.0F;
 		orbitPitch = 0.0F;
 		if (client != null && client.player != null) {
-			windowAnchorYaw = client.player.getYaw();
-			windowAnchorPitch = MathHelper.clamp(client.player.getPitch() * 0.45F, -14.0F, 14.0F);
+			windowAnchorYaw = client.player.getYRot();
+			windowAnchorPitch = Mth.clamp(client.player.getXRot() * 0.45F, -14.0F, 14.0F);
 			windowAnchorInitialized = true;
 		}
 	}
@@ -123,19 +121,19 @@ public final class SystemQuestClientController {
 		orbitPitch = 0.0F;
 	}
 
-	public static void recenterWindowToPlayer(MinecraftClient client) {
+	public static void recenterWindowToPlayer(Minecraft client) {
 		orbitYaw = 0.0F;
 		orbitPitch = 0.0F;
 		if (client != null && client.player != null) {
-			windowAnchorYaw = client.player.getYaw();
-			windowAnchorPitch = MathHelper.clamp(client.player.getPitch() * 0.45F, -14.0F, 14.0F);
+			windowAnchorYaw = client.player.getYRot();
+			windowAnchorPitch = Mth.clamp(client.player.getXRot() * 0.45F, -14.0F, 14.0F);
 			windowAnchorInitialized = true;
 		}
 	}
 
 	public static void addCameraOrbit(float deltaYaw, float deltaPitch) {
-		orbitYaw = MathHelper.wrapDegrees(orbitYaw + deltaYaw);
-		orbitPitch = MathHelper.clamp(orbitPitch + deltaPitch, -65.0F, 65.0F);
+		orbitYaw = Mth.wrapDegrees(orbitYaw + deltaYaw);
+		orbitPitch = Mth.clamp(orbitPitch + deltaPitch, -65.0F, 65.0F);
 	}
 
 	public static void applyCameraOrbit(Camera camera, boolean thirdPerson, float tickProgress) {
@@ -146,21 +144,21 @@ public final class SystemQuestClientController {
 			return;
 		}
 		CameraAccessor acc = (CameraAccessor) camera;
-		MinecraftClient client = MinecraftClient.getInstance();
+		Minecraft client = Minecraft.getInstance();
 		if (!thirdPerson) {
 			acc.void$setRotation(
-					camera.getYaw() + orbitYaw,
-					MathHelper.clamp(camera.getPitch() + orbitPitch, -85.0F, 85.0F)
+					camera.yRot() + orbitYaw,
+					Mth.clamp(camera.xRot() + orbitPitch, -85.0F, 85.0F)
 			);
 		} else if (client != null && client.player != null) {
-			Vec3d eyePos = client.player.getCameraPosVec(tickProgress);
+			Vec3 eyePos = client.player.getEyePosition(tickProgress);
 			double rad = Math.toRadians(windowAnchorYaw);
-			Vec3d forward = new Vec3d(-Math.sin(rad), 0.0D, Math.cos(rad));
-			Vec3d midPivot = eyePos.add(forward.multiply(0.48D));
+			Vec3 forward = new Vec3(-Math.sin(rad), 0.0D, Math.cos(rad));
+			Vec3 midPivot = eyePos.add(forward.scale(0.48D));
 			acc.void$setPos(midPivot);
 			acc.void$setRotation(
-					camera.getYaw() + orbitYaw,
-					MathHelper.clamp(camera.getPitch() + orbitPitch, -75.0F, 75.0F)
+					camera.yRot() + orbitYaw,
+					Mth.clamp(camera.xRot() + orbitPitch, -75.0F, 75.0F)
 			);
 			acc.void$moveBy(-acc.void$clipToSpace(2.65F), 0.0F, 0.0F);
 		}
@@ -204,7 +202,7 @@ public final class SystemQuestClientController {
 	}
 
 	public static void setActiveTab(int tab) {
-		activeTab = MathHelper.clamp(tab, 0, 4);
+		activeTab = Mth.clamp(tab, 0, 4);
 		questScrollRow = 0;
 		shadowScrollRow = 0;
 		titleScrollRow = 0;
@@ -216,7 +214,7 @@ public final class SystemQuestClientController {
 	}
 
 	public static void setSkillsSubTab(int sub) {
-		skillsSubTab = MathHelper.clamp(sub, 0, 1);
+		skillsSubTab = Mth.clamp(sub, 0, 1);
 		titleScrollRow = 0;
 	}
 
@@ -316,12 +314,12 @@ public final class SystemQuestClientController {
 		};
 	}
 
-	public static void onClientTick(MinecraftClient client) {
+	public static void onClientTick(Minecraft client) {
 		if (!ClientStateSnapshot.INSTANCE.systemMasterEnabled) {
 			BANNER_QUEUE.clear();
 			activeBanner = null;
 			pendingSuddenAwakening = false;
-			if (client != null && client.currentScreen instanceof SystemQuestScreen) {
+			if (client != null && client.screen instanceof SystemQuestScreen) {
 				client.setScreen(null);
 			}
 			return;
@@ -340,18 +338,18 @@ public final class SystemQuestClientController {
 		if (pendingSuddenAwakening && client != null && client.player != null) {
 			if (ClientStateSnapshot.INSTANCE.systemAwakened) {
 				pendingSuddenAwakening = false;
-			} else if (client.currentScreen == null && !ReturnByDeathClientController.isActive()) {
+			} else if (client.screen == null && !ReturnByDeathClientController.isActive()) {
 				if (suddenAwakeningGraceTicks > 0) {
 					suddenAwakeningGraceTicks--;
 				} else {
 					pendingSuddenAwakening = false;
-					SoundEvent beaconEv = Registries.SOUND_EVENT.get(Identifier.ofVanilla("block.beacon.activate"));
-					SoundEvent chimeEv = Registries.SOUND_EVENT.get(Identifier.ofVanilla("block.amethyst_block.chime"));
+					SoundEvent beaconEv = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("block.beacon.activate"));
+					SoundEvent chimeEv = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("block.amethyst_block.chime"));
 					if (beaconEv != null) {
-						client.getSoundManager().play(PositionedSoundInstance.ui(beaconEv, 1.42F, 0.75F));
+						client.getSoundManager().play(SimpleSoundInstance.forUI(beaconEv, 1.42F, 0.75F));
 					}
 					if (chimeEv != null) {
-						client.getSoundManager().play(PositionedSoundInstance.ui(chimeEv, 1.28F, 0.95F));
+						client.getSoundManager().play(SimpleSoundInstance.forUI(chimeEv, 1.28F, 0.95F));
 					}
 					client.setScreen(new SystemQuestScreen());
 				}
@@ -362,19 +360,19 @@ public final class SystemQuestClientController {
 		}
 	}
 
-	private static void playBannerOpenChime(MinecraftClient client, String kind) {
+	private static void playBannerOpenChime(Minecraft client, String kind) {
 		if (client.getSoundManager() == null) return;
 		String soundId = ("urgent".equals(kind) || "penalty".equals(kind))
 				? "block.note_block.pling"
 				: "block.amethyst_block.chime";
 		float pitch = ("urgent".equals(kind) || "penalty".equals(kind)) ? 0.72F : 1.35F;
-		SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.ofVanilla(soundId));
+		SoundEvent ev = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace(soundId));
 		if (ev != null) {
-			client.getSoundManager().play(PositionedSoundInstance.ui(ev, pitch, 0.90F));
+			client.getSoundManager().play(SimpleSoundInstance.forUI(ev, pitch, 0.90F));
 		}
 	}
 
-	public static void renderHud(DrawContext ctx, RenderTickCounter tickCounter) {
+	public static void renderHud(GuiGraphics ctx, DeltaTracker tickCounter) {
 		// All System Quest holograms (Notification Popups, [J] Window & Optional Pin Badge)
 		// now render as true 3D World-Space floating holograms in front of the local character
 		// via SystemHologramWorldRenderer (client-only, visible only to the Player).
@@ -405,7 +403,7 @@ public final class SystemQuestClientController {
 	// =========================================================================
 
 	public static void drawHologramWindow(
-			DrawContext ctx,
+			GuiGraphics ctx,
 			float x,
 			float y,
 			float w,
@@ -462,7 +460,7 @@ public final class SystemQuestClientController {
 		drawCornerBrackets(ctx, ix, iy, iw, ih, Math.min(10, Math.min(iw, ih) / 3), withAlpha(0xFFE0FFFF, alpha));
 	}
 
-	public static void drawCornerBrackets(DrawContext ctx, int x, int y, int w, int h, int len, int color) {
+	public static void drawCornerBrackets(GuiGraphics ctx, int x, int y, int w, int h, int len, int color) {
 		if (len < 2) return;
 		// Top-left
 		ctx.fill(x - 1, y - 1, x + len, y + 1, color);
@@ -478,7 +476,7 @@ public final class SystemQuestClientController {
 		ctx.fill(x + w - 1, y + h - len, x + w + 1, y + h + 1, color);
 	}
 
-	public static void drawHologramCard(DrawContext ctx, int x, int y, int w, int h, int accentColor, boolean hovered) {
+	public static void drawHologramCard(GuiGraphics ctx, int x, int y, int w, int h, int accentColor, boolean hovered) {
 		ctx.fill(x, y, x + w, y + h, hovered ? HOLO_BG_CARD_HOVER : HOLO_BG_CARD);
 		int bCol = withAlpha(accentColor, hovered ? 0.85F : 0.42F);
 		ctx.fill(x, y, x + w, y + 1, bCol);
@@ -488,8 +486,8 @@ public final class SystemQuestClientController {
 	}
 
 	public static void drawHologramButton(
-			DrawContext ctx,
-			TextRenderer tr,
+			GuiGraphics ctx,
+			Font tr,
 			int x,
 			int y,
 			int w,
@@ -509,12 +507,12 @@ public final class SystemQuestClientController {
 		ctx.fill(x, y, x + 1, y + h, border);
 		ctx.fill(x + w - 1, y, x + w, y + h, border);
 
-		String safeLabel = tr.trimToWidth(label == null ? "" : label, Math.max(8, w - 8));
-		ctx.drawCenteredTextWithShadow(tr, safeLabel, x + w / 2, y + (h - 8) / 2, textCol);
+		String safeLabel = tr.plainSubstrByWidth(label == null ? "" : label, Math.max(8, w - 8));
+		ctx.drawCenteredString(tr, safeLabel, x + w / 2, y + (h - 8) / 2, textCol);
 	}
 
-	public static void drawHologramBar(DrawContext ctx, int x, int y, int w, int h, float progress, int accentColor) {
-		float clamped = MathHelper.clamp(progress, 0.0F, 1.0F);
+	public static void drawHologramBar(GuiGraphics ctx, int x, int y, int w, int h, float progress, int accentColor) {
+		float clamped = Mth.clamp(progress, 0.0F, 1.0F);
 		ctx.fill(x, y, x + w, y + h, 0xCC040B16);
 		ctx.fill(x, y, x + w, y + 1, withAlpha(accentColor, 0.32F));
 		ctx.fill(x, y + h - 1, x + w, y + h, withAlpha(accentColor, 0.22F));
@@ -529,7 +527,7 @@ public final class SystemQuestClientController {
 	public static int withAlpha(int argb, float alphaMult) {
 		int baseA = (argb >>> 24) & 0xFF;
 		if (baseA == 0) baseA = 255;
-		int outA = MathHelper.clamp(Math.round(baseA * alphaMult), 0, 255);
+		int outA = Mth.clamp(Math.round(baseA * alphaMult), 0, 255);
 		return (outA << 24) | (argb & 0x00FFFFFF);
 	}
 }

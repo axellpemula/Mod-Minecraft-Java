@@ -2,16 +2,14 @@ package com.axell.voidclient.client.gui.dashboard;
 
 import java.util.List;
 import java.util.Locale;
-
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.gui.*;
-
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -103,19 +101,19 @@ final class InfoTab extends DashboardTab {
 
 	// ==================== TAB 20: INFO, CREDITS & FEATURE GUIDE ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		// 1. Hero Mod Version & Developer Credits Card
 		int heroH = 54;
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, CrimsonTheme.GOLD);
 		CrimsonTheme.drawCircle(ctx, x + 22.0F, y + 27.0F, 15.5F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 42));
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, EMBLEM_TEX, x + 9, y + 14, 0.0F, 0.0F, 26, 26, 64, 64, 64, 64);
+		ctx.blit(RenderPipelines.GUI_TEXTURED, EMBLEM_TEX, x + 9, y + 14, 0.0F, 0.0F, 26, 26, 64, 64, 64, 64);
 
 		int infoX = x + 42;
-		ctx.drawTextWithShadow(textRenderer, "VOID CLIENT", infoX, y + 7, CrimsonTheme.TEXT_PRIMARY);
-		int titleW = textRenderer.getWidth("VOID CLIENT");
+		ctx.drawString(textRenderer, "VOID CLIENT", infoX, y + 7, CrimsonTheme.TEXT_PRIMARY);
+		int titleW = textRenderer.width("VOID CLIENT");
 		CrimsonTheme.drawBadge(ctx, textRenderer, infoX + titleW + 6, y + 5, MOD_VERSION,
 				0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
-		int verW = textRenderer.getWidth(MOD_VERSION) + 10;
+		int verW = textRenderer.width(MOD_VERSION) + 10;
 		if (infoX + titleW + verW + 76 < x + w) {
 			CrimsonTheme.drawBadge(ctx, textRenderer, infoX + titleW + verW + 10, y + 5, "MC 1.21.11 · Fabric",
 					CrimsonTheme.BG_INPUT, CrimsonTheme.BORDER_SUBTLE, CrimsonTheme.TEXT_SECONDARY);
@@ -135,9 +133,9 @@ final class InfoTab extends DashboardTab {
 		addClippedClick(enX, langY, langBtnW, langBtnH, clipTop, clipBot, () -> infoLangIndonesian = false);
 
 		String devLabel = (infoLangIndonesian ? "Developer: " : "Developer: ") + DEVELOPER_NAME;
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(devLabel, w - 50), infoX, y + 22, CrimsonTheme.GOLD);
+		ctx.drawString(textRenderer, trimToWidth(devLabel, w - 50), infoX, y + 22, CrimsonTheme.GOLD);
 		String repoLine = "GitHub: axellpemula/Mod-Minecraft-Java  ·  MIT License";
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(repoLine, w - 50), infoX, y + 35, CrimsonTheme.TEXT_MUTED);
+		ctx.drawString(textRenderer, trimToWidth(repoLine, w - 50), infoX, y + 35, CrimsonTheme.TEXT_MUTED);
 		y += heroH + 6;
 
 		// 2. Live Keybinds Reference Grid (Reflects actual player-configured Controls!)
@@ -187,22 +185,22 @@ final class InfoTab extends DashboardTab {
 				continue;
 			}
 
-			List<OrderedText> wrapped = textRenderer.wrapLines(Text.literal(desc), descMaxW);
+			List<FormattedCharSequence> wrapped = textRenderer.split(Component.literal(desc), descMaxW);
 			int cardH = 24 + wrapped.size() * 10 + 5;
 			boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, cardH);
 			CrimsonTheme.drawCard(ctx, x, y, w, cardH, hov, entry.accentColor());
 
 			// Feature Icon + Title + Category Badge
-			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, entry.icon(), x + 8, y + 5, 0.0F, 0.0F, 14, 14, 64, 64, 64, 64);
-			int catW = textRenderer.getWidth(entry.category()) + 10;
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(entry.title(), w - catW - 34), x + 26, y + 8, CrimsonTheme.TEXT_PRIMARY);
+			ctx.blit(RenderPipelines.GUI_TEXTURED, entry.icon(), x + 8, y + 5, 0.0F, 0.0F, 14, 14, 64, 64, 64, 64);
+			int catW = textRenderer.width(entry.category()) + 10;
+			ctx.drawString(textRenderer, trimToWidth(entry.title(), w - catW - 34), x + 26, y + 8, CrimsonTheme.TEXT_PRIMARY);
 			CrimsonTheme.drawBadge(ctx, textRenderer, x + w - catW - 6, y + 5, entry.category(),
 					CrimsonTheme.withAlpha(entry.accentColor(), 42), entry.accentColor(), entry.accentColor());
 
 			// Wrapped Feature Description Lines
 			int lineY = y + 23;
-			for (OrderedText line : wrapped) {
-				ctx.drawTextWithShadow(textRenderer, line, x + 9, lineY, CrimsonTheme.TEXT_SECONDARY);
+			for (FormattedCharSequence line : wrapped) {
+				ctx.drawString(textRenderer, line, x + 9, lineY, CrimsonTheme.TEXT_SECONDARY);
 				lineY += 10;
 			}
 			y += cardH + 4;
@@ -210,11 +208,11 @@ final class InfoTab extends DashboardTab {
 		return y;
 	}
 
-	private void drawKeybindInfoChip(DrawContext ctx, int x, int y, int w, String keyBadge, String label) {
+	private void drawKeybindInfoChip(GuiGraphics ctx, int x, int y, int w, String keyBadge, String label) {
 		CrimsonTheme.drawCard(ctx, x, y, w, 20, false, CrimsonTheme.CRIMSON_DARK);
-		int kw = textRenderer.getWidth(keyBadge) + 8;
+		int kw = textRenderer.width(keyBadge) + 8;
 		CrimsonTheme.drawBadge(ctx, textRenderer, x + 6, y + 3, keyBadge,
 				0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(label, w - kw - 14), x + kw + 10, y + 6, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawString(textRenderer, trimToWidth(label, w - kw - 14), x + kw + 10, y + 6, CrimsonTheme.TEXT_PRIMARY);
 	}
 }

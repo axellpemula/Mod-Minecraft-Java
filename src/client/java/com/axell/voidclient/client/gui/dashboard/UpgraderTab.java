@@ -3,23 +3,22 @@ package com.axell.voidclient.client.gui.dashboard;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.*;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.ClickZone;
 import com.axell.voidclient.feature.ItemUpgraderFeature;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -31,8 +30,8 @@ final class UpgraderTab extends DashboardTab {
 
 	// ==================== TAB 7: ITEM UPGRADER (ARCANE ALTAR GACHA) ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		var clientPlayer = MinecraftClient.getInstance().player;
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		var clientPlayer = Minecraft.getInstance().player;
 		List<ItemUpgraderFeature.BagOfferSlot> bagOffers = clientPlayer == null
 				? List.of()
 				: ItemUpgraderFeature.collectPlayerOffers(clientPlayer.getInventory());
@@ -41,8 +40,8 @@ final class UpgraderTab extends DashboardTab {
 		ItemUpgraderFeature.BagOfferSlot activeOffer = resolveActiveOffer(bagOffers, s);
 
 		Identifier targetIdent = Identifier.tryParse(s.upgraderTargetId);
-		Item targetItem = (targetIdent != null && Registries.ITEM.containsId(targetIdent))
-				? Registries.ITEM.get(targetIdent)
+		Item targetItem = (targetIdent != null && BuiltInRegistries.ITEM.containsKey(targetIdent))
+				? BuiltInRegistries.ITEM.getValue(targetIdent)
 				: Items.NETHERITE_INGOT;
 		if (!ItemUpgraderFeature.isAllowedTarget(targetItem)) {
 			targetItem = Items.NETHERITE_INGOT;
@@ -66,7 +65,7 @@ final class UpgraderTab extends DashboardTab {
 		boolean softPityActive = !fullPityReady && s.upgraderPity >= ItemUpgraderFeature.SOFT_PITY_THRESHOLD;
 		int failXp = activeOffer == null ? 0 : ItemUpgraderFeature.calculateFailXp(offerSample, s.upgraderAmount);
 		boolean hasEnchantsToInherit = activeOffer != null && activeOffer.enchantCount() > 0
-				&& (targetPreview.isDamageable() || targetPreview.isEnchantable() || targetPreview.isOf(Items.ENCHANTED_BOOK));
+				&& (targetPreview.isDamageableItem() || targetPreview.isEnchantable() || targetPreview.is(Items.ENCHANTED_BOOK));
 
 		long now = System.currentTimeMillis();
 		boolean spinning = now < s.upgraderSpinEndMs;
@@ -86,8 +85,8 @@ final class UpgraderTab extends DashboardTab {
 		drawModernSlotBox(ctx, leftBoxX, boxY, 28, 28, activeOffer != null, false, CrimsonTheme.GOLD);
 		if (!offerSample.isEmpty()) {
 			ItemStack displayIn = offerSample.copyWithCount(Math.min(99, s.upgraderAmount));
-			ctx.drawItem(displayIn, leftBoxX + 6, boxY + 6);
-			ctx.drawStackOverlay(textRenderer, displayIn, leftBoxX + 6, boxY + 6);
+			ctx.renderItem(displayIn, leftBoxX + 6, boxY + 6);
+			ctx.renderItemDecorations(textRenderer, displayIn, leftBoxX + 6, boxY + 6);
 			if (inClip(mx, my, clipTop, clipBot) && inRect(mx, my, leftBoxX, boxY, 28, 28)) {
 				dash.hoveredTooltipStack = offerSample;
 			}
@@ -96,7 +95,7 @@ final class UpgraderTab extends DashboardTab {
 		// Right Pedestal: Target Reward Item
 		int rightBoxX = x + w - 36;
 		drawModernSlotBox(ctx, rightBoxX, boxY, 28, 28, true, false, fullPityReady ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD);
-		ctx.drawItem(targetPreview, rightBoxX + 6, boxY + 6);
+		ctx.renderItem(targetPreview, rightBoxX + 6, boxY + 6);
 		if (inClip(mx, my, clipTop, clipBot) && inRect(mx, my, rightBoxX, boxY, 28, 28)) {
 			dash.hoveredTooltipStack = targetPreview;
 		}
@@ -106,20 +105,20 @@ final class UpgraderTab extends DashboardTab {
 		int midW = rightBoxX - midX - 6;
 		int chanceColor = fullPityReady ? CrimsonTheme.GOLD
 				: (liveChance >= 70.0 ? CrimsonTheme.EMERALD : (liveChance >= 30.0 ? CrimsonTheme.GOLD : CrimsonTheme.CRIMSON_BRIGHT));
-		String inLabel = activeOffer == null ? "Empty Bag" : (s.upgraderAmount + "x " + offerSample.getName().getString());
-		String matchupLine = inLabel + "  ➔  " + targetPreview.getName().getString();
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(matchupLine, midW), midX, y + 6, CrimsonTheme.TEXT_PRIMARY);
+		String inLabel = activeOffer == null ? "Empty Bag" : (s.upgraderAmount + "x " + offerSample.getHoverName().getString());
+		String matchupLine = inLabel + "  ➔  " + targetPreview.getHoverName().getString();
+		ctx.drawString(textRenderer, trimToWidth(matchupLine, midW), midX, y + 6, CrimsonTheme.TEXT_PRIMARY);
 
 		int pulseAlpha = 155 + (int) (100 * (0.5 + 0.5 * Math.sin(now * 0.006)));
 		drawRuneDiamond(ctx, midX + 3, y + 20, 3,
 				withAlpha(fullPityReady ? CrimsonTheme.GOLD : CrimsonTheme.AMETHYST, pulseAlpha), CrimsonTheme.GOLD);
 		String chanceHeadline = fullPityReady ? "☀ Win Rate: 100%" : ("Win Rate: " + liveChance + "%");
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(chanceHeadline, midW - 10), midX + 10, y + 16, chanceColor);
+		ctx.drawString(textRenderer, trimToWidth(chanceHeadline, midW - 10), midX + 10, y + 16, chanceColor);
 
 		String bonusLine = hasEnchantsToInherit
 				? "✦ Keeps Enchantments"
 				: ("Fail: +" + failXp + " XP · +" + estPityGain + "% Pity");
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(bonusLine, midW), midX, y + 26,
+		ctx.drawString(textRenderer, trimToWidth(bonusLine, midW), midX, y + 26,
 				hasEnchantsToInherit ? CrimsonTheme.EMERALD : CrimsonTheme.TEXT_SECONDARY);
 
 		if (hasLastRecap) {
@@ -134,7 +133,7 @@ final class UpgraderTab extends DashboardTab {
 			int footerColor = s.upgraderWon
 					? (s.upgraderPityTriggered ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD)
 					: CrimsonTheme.CRIMSON_BRIGHT;
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(footerTxt, pillW - 10), pillX + 5, pillY + 3, footerColor);
+			ctx.drawString(textRenderer, trimToWidth(footerTxt, pillW - 10), pillX + 5, pillY + 3, footerColor);
 		}
 		y += cardH + 5;
 
@@ -146,7 +145,7 @@ final class UpgraderTab extends DashboardTab {
 		String pityLeftLabel = fullPityReady
 				? "☀ PITY READY · 100%"
 				: (softPityActive ? ("🔥 SOFT PITY · " + s.upgraderPity + "%") : ("✦ PITY · " + s.upgraderPity + "%"));
-		ctx.drawTextWithShadow(textRenderer, pityLeftLabel, x + 8, y + 5,
+		ctx.drawString(textRenderer, pityLeftLabel, x + 8, y + 5,
 				fullPityReady ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_PRIMARY);
 
 		String pityRightTag;
@@ -161,9 +160,9 @@ final class UpgraderTab extends DashboardTab {
 			pityRightTag = "";
 			pityRightCol = CrimsonTheme.TEXT_MUTED;
 		}
-		int prw = textRenderer.getWidth(pityRightTag);
-		if (!pityRightTag.isEmpty() && x + w - prw - 8 > x + textRenderer.getWidth(pityLeftLabel) + 14) {
-			ctx.drawTextWithShadow(textRenderer, pityRightTag, x + w - prw - 8, y + 5, pityRightCol);
+		int prw = textRenderer.width(pityRightTag);
+		if (!pityRightTag.isEmpty() && x + w - prw - 8 > x + textRenderer.width(pityLeftLabel) + 14) {
+			ctx.drawString(textRenderer, pityRightTag, x + w - prw - 8, y + 5, pityRightCol);
 		}
 
 		drawArcanePityBar(ctx, x + 8, y + 17, w - 16, 8, s.upgraderPity, now);
@@ -219,7 +218,7 @@ final class UpgraderTab extends DashboardTab {
 		int cols = Math.max(1, (w + gap) / (cell + gap));
 
 		if (bagOffers.isEmpty()) {
-			ctx.drawTextWithShadow(textRenderer, "Inventory empty.", x + 4, y + 4, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, "Inventory empty.", x + 4, y + 4, CrimsonTheme.TEXT_MUTED);
 			y += 18;
 		} else {
 			int col = 0;
@@ -232,10 +231,10 @@ final class UpgraderTab extends DashboardTab {
 				drawModernSlotBox(ctx, gx, gy, cell, cell, sel, hov, CrimsonTheme.GOLD);
 
 				ItemStack iconStack = bo.sample().copyWithCount(Math.min(99, bo.totalCount()));
-				ctx.drawItem(iconStack, gx + 3, gy + 3);
+				ctx.renderItem(iconStack, gx + 3, gy + 3);
 				if (bo.totalCount() > 1) {
 					String cntStr = bo.totalCount() > 99 ? "99+" : String.valueOf(bo.totalCount());
-					ctx.drawTextWithShadow(textRenderer, cntStr, gx + cell - textRenderer.getWidth(cntStr) - 1, gy + cell - 9, 0xFFFFFFFF);
+					ctx.drawString(textRenderer, cntStr, gx + cell - textRenderer.width(cntStr) - 1, gy + cell - 9, 0xFFFFFFFF);
 				}
 				if (bo.enchantCount() > 0) {
 					CrimsonTheme.drawCircle(ctx, gx + cell - 3.5F, gy + 3.5F, 1.7F, CrimsonTheme.EMERALD);
@@ -245,7 +244,7 @@ final class UpgraderTab extends DashboardTab {
 				}
 				addClippedClick(gx, gy, cell, cell, clipTop, clipBot, () -> {
 					s.upgraderSelectedSlot = bo.slot();
-					s.upgraderLastSacrificeItemId = Registries.ITEM.getId(bo.sample().getItem()).toString();
+					s.upgraderLastSacrificeItemId = BuiltInRegistries.ITEM.getKey(bo.sample().getItem()).toString();
 					s.upgraderAmount = Math.min(s.upgraderAmount, Math.max(1, bo.totalCount()));
 				});
 
@@ -272,7 +271,7 @@ final class UpgraderTab extends DashboardTab {
 
 		int col = 0;
 		for (Item item : targetCatalog) {
-			Identifier id = Registries.ITEM.getId(item);
+			Identifier id = BuiltInRegistries.ITEM.getKey(item);
 			String idStr = id.toString();
 			int gx = x + col * (cell + gap);
 			int gy = y;
@@ -282,7 +281,7 @@ final class UpgraderTab extends DashboardTab {
 			drawModernSlotBox(ctx, gx, gy, cell, cell, sel, hov, CrimsonTheme.EMERALD);
 
 			ItemStack st = new ItemStack(item, 1);
-			ctx.drawItem(st, gx + 3, gy + 3);
+			ctx.renderItem(st, gx + 3, gy + 3);
 			if (hov) {
 				dash.hoveredTooltipStack = st;
 			}
@@ -307,8 +306,8 @@ final class UpgraderTab extends DashboardTab {
 		if (query.isEmpty()) {
 			for (String idStr : ItemUpgraderFeature.FEATURED_TARGETS) {
 				Identifier id = Identifier.tryParse(idStr);
-				if (id != null && Registries.ITEM.containsId(id)) {
-					Item it = Registries.ITEM.get(id);
+				if (id != null && BuiltInRegistries.ITEM.containsKey(id)) {
+					Item it = BuiltInRegistries.ITEM.getValue(id);
 					if (ItemUpgraderFeature.isAllowedTarget(it)) {
 						list.add(it);
 					}
@@ -317,9 +316,9 @@ final class UpgraderTab extends DashboardTab {
 			return list;
 		}
 
-		for (Item item : Registries.ITEM) {
+		for (Item item : BuiltInRegistries.ITEM) {
 			if (!ItemUpgraderFeature.isAllowedTarget(item)) continue;
-			Identifier id = Registries.ITEM.getId(item);
+			Identifier id = BuiltInRegistries.ITEM.getKey(item);
 			String name = item.getName().getString().toLowerCase(Locale.ROOT);
 			if (id.getPath().contains(query) || name.contains(query)) {
 				list.add(item);
@@ -340,7 +339,7 @@ final class UpgraderTab extends DashboardTab {
 		}
 		if (s.upgraderLastSacrificeItemId != null && !s.upgraderLastSacrificeItemId.isEmpty()) {
 			for (ItemUpgraderFeature.BagOfferSlot bo : bagOffers) {
-				String idStr = Registries.ITEM.getId(bo.sample().getItem()).toString();
+				String idStr = BuiltInRegistries.ITEM.getKey(bo.sample().getItem()).toString();
 				if (idStr.equals(s.upgraderLastSacrificeItemId)) {
 					s.upgraderSelectedSlot = bo.slot();
 					return bo;
@@ -361,12 +360,12 @@ final class UpgraderTab extends DashboardTab {
 		}
 		for (ItemUpgraderFeature.BagOfferSlot bo : bagOffers) {
 			if (bo.slot() == s.upgraderSelectedSlot
-					&& Registries.ITEM.getId(bo.sample().getItem()).toString().equals(s.upgraderLastSacrificeItemId)) {
+					&& BuiltInRegistries.ITEM.getKey(bo.sample().getItem()).toString().equals(s.upgraderLastSacrificeItemId)) {
 				return bo;
 			}
 		}
 		for (ItemUpgraderFeature.BagOfferSlot bo : bagOffers) {
-			if (Registries.ITEM.getId(bo.sample().getItem()).toString().equals(s.upgraderLastSacrificeItemId)) {
+			if (BuiltInRegistries.ITEM.getKey(bo.sample().getItem()).toString().equals(s.upgraderLastSacrificeItemId)) {
 				return bo;
 			}
 		}
@@ -397,14 +396,14 @@ final class UpgraderTab extends DashboardTab {
 		s.upgraderSelectedSlot = chosenOffer.slot();
 		s.upgraderAmount = useAmt;
 		s.upgraderSacrificedAmount = useAmt;
-		s.upgraderLastSacrificeItemId = Registries.ITEM.getId(sample.getItem()).toString();
-		s.upgraderSacrificeName = sample.getName().getString();
+		s.upgraderLastSacrificeItemId = BuiltInRegistries.ITEM.getKey(sample.getItem()).toString();
+		s.upgraderSacrificeName = sample.getHoverName().getString();
 		s.upgraderSacrificeStack = sample.copyWithCount(1);
 		s.upgraderRewardStack = ItemStack.EMPTY;
 		s.upgraderStartedWithFullPity = fullPityPull;
 		s.upgraderChance = ItemUpgraderFeature.calculateEffectiveWinChance(sample, useAmt, targetItem, s.upgraderPity);
 		s.upgraderResultTargetId = s.upgraderTargetId;
-		s.upgraderTargetName = new ItemStack(targetItem, 1).getName().getString();
+		s.upgraderTargetName = new ItemStack(targetItem, 1).getHoverName().getString();
 
 		s.upgraderModalOpen = true;
 		s.upgraderSkipRequested = false;
@@ -415,11 +414,11 @@ final class UpgraderTab extends DashboardTab {
 		s.upgraderRevealStartMs = 0L;
 		s.upgraderLastTickBucket = -1;
 
-		var sm = MinecraftClient.getInstance().getSoundManager();
-		sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, fullPityPull ? 0.95F : 0.76F));
-		sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, fullPityPull ? 1.05F : 0.68F));
+		var sm = Minecraft.getInstance().getSoundManager();
+		sm.play(SimpleSoundInstance.forUI(SoundEvents.ENCHANTMENT_TABLE_USE, fullPityPull ? 0.95F : 0.76F));
+		sm.play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, fullPityPull ? 1.05F : 0.68F));
 		if (fullPityPull) {
-			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_BEACON_ACTIVATE, 1.15F));
+			sm.play(SimpleSoundInstance.forUI(SoundEvents.BEACON_ACTIVATE, 1.15F));
 		}
 
 		JsonObject o = new JsonObject();
@@ -447,7 +446,7 @@ final class UpgraderTab extends DashboardTab {
 		if (s.upgraderHasResult) {
 			s.upgraderSpinEndMs = now;
 		}
-		MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.38F));
+		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.38F));
 	}
 
 	private static void processRitualRevealIfReady(ClientStateSnapshot s, long now) {
@@ -471,8 +470,8 @@ final class UpgraderTab extends DashboardTab {
 		}
 
 		Identifier resId = Identifier.tryParse(s.upgraderResultTargetId);
-		Item rewardItem = (resId != null && Registries.ITEM.containsId(resId))
-				? Registries.ITEM.get(resId)
+		Item rewardItem = (resId != null && BuiltInRegistries.ITEM.containsKey(resId))
+				? BuiltInRegistries.ITEM.getValue(resId)
 				: Items.NETHERITE_INGOT;
 		s.upgraderRewardStack = ItemUpgraderFeature.createRewardPreview(
 				s.upgraderSacrificeStack,
@@ -481,13 +480,13 @@ final class UpgraderTab extends DashboardTab {
 				s.bypassEnchantConflicts
 		);
 
-		var sm = MinecraftClient.getInstance().getSoundManager();
+		var sm = Minecraft.getInstance().getSoundManager();
 		if (s.upgraderWon) {
-			sm.play(PositionedSoundInstance.ui(SoundEvents.ENTITY_PLAYER_LEVELUP, 1.12F));
-			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_CLUSTER_BREAK, 1.25F));
-			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, 1.18F));
+			sm.play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1.12F));
+			sm.play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_CLUSTER_BREAK, 1.25F));
+			sm.play(SimpleSoundInstance.forUI(SoundEvents.ENCHANTMENT_TABLE_USE, 1.18F));
 			if (s.upgraderPityTriggered) {
-				sm.play(PositionedSoundInstance.ui(SoundEvents.ITEM_TOTEM_USE, 1.15F));
+				sm.play(SimpleSoundInstance.forUI(SoundEvents.TOTEM_USE, 1.15F));
 			}
 			String enchTag = s.upgraderInheritedEnchants > 0 ? (" · +" + s.upgraderInheritedEnchants + " Enchants") : "";
 			String pityTag = s.upgraderPityTriggered ? " · 100% Pity" : "";
@@ -495,11 +494,11 @@ final class UpgraderTab extends DashboardTab {
 			s.toastOk = true;
 			s.toastExpireMs = now + 4200L;
 		} else {
-			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_GLASS_BREAK, 0.82F));
-			sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_RESPAWN_ANCHOR_DEPLETE, 1.12F));
-			sm.play(PositionedSoundInstance.ui(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 0.95F));
+			sm.play(SimpleSoundInstance.forUI(SoundEvents.GLASS_BREAK, 0.82F));
+			sm.play(SimpleSoundInstance.forUI(SoundEvents.RESPAWN_ANCHOR_DEPLETE, 1.12F));
+			sm.play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.95F));
 			if (s.upgraderPityAfter >= ItemUpgraderFeature.MAX_PITY) {
-				sm.play(PositionedSoundInstance.ui(SoundEvents.BLOCK_BEACON_POWER_SELECT, 1.22F));
+				sm.play(SimpleSoundInstance.forUI(SoundEvents.BEACON_POWER_SELECT, 1.22F));
 			}
 			s.toastText = "✖ Failed · +" + s.upgraderXpRefund + " XP · Pity " + s.upgraderPityAfter + "%";
 			s.toastOk = false;
@@ -535,7 +534,7 @@ final class UpgraderTab extends DashboardTab {
 		return roll < Math.round(visualRate * 10000.0);
 	}
 
-	void renderRitualGachaModal(DrawContext ctx, ClientStateSnapshot s, int mx, int my) {
+	void renderRitualGachaModal(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my) {
 		long now = System.currentTimeMillis();
 		long elapsedMs = Math.max(0L, now - s.upgraderSpinStartMs);
 		boolean spinning = now < s.upgraderSpinEndMs || !s.upgraderHasResult;
@@ -566,8 +565,8 @@ final class UpgraderTab extends DashboardTab {
 		// Resolve Target Preview Stack for Roulette Cards
 		Identifier resTargetId = Identifier.tryParse(
 				(s.upgraderResultTargetId != null && !s.upgraderResultTargetId.isEmpty()) ? s.upgraderResultTargetId : s.upgraderTargetId);
-		Item targetItemObj = (resTargetId != null && Registries.ITEM.containsId(resTargetId))
-				? Registries.ITEM.get(resTargetId)
+		Item targetItemObj = (resTargetId != null && BuiltInRegistries.ITEM.containsKey(resTargetId))
+				? BuiltInRegistries.ITEM.getValue(resTargetId)
 				: Items.NETHERITE_INGOT;
 		ItemStack targetCardStack = ItemUpgraderFeature.createRewardPreview(
 				s.upgraderSacrificeStack,
@@ -649,16 +648,16 @@ final class UpgraderTab extends DashboardTab {
 			if (needleCardIdx != s.upgraderLastTickBucket && needleCardIdx >= 2 && needleCardIdx <= landIndex) {
 				s.upgraderLastTickBucket = needleCardIdx;
 				boolean winPassing = isGachaWinSlot(needleCardIdx, landIndex, spinSeed, s);
-				var sm = MinecraftClient.getInstance().getSoundManager();
+				var sm = Minecraft.getInstance().getSoundManager();
 				float tickPitch = 0.92F + (float) (chargeT * 0.52F);
-				SoundEvent clickEv = Registries.SOUND_EVENT.get(Identifier.ofVanilla("ui.button.click"));
+				SoundEvent clickEv = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("ui.button.click"));
 				if (clickEv != null) {
-					sm.play(PositionedSoundInstance.ui(clickEv, tickPitch, 0.26F));
+					sm.play(SimpleSoundInstance.forUI(clickEv, tickPitch, 0.26F));
 				}
 				if (winPassing) {
-					SoundEvent chimeEv = Registries.SOUND_EVENT.get(Identifier.ofVanilla("block.amethyst_block.chime"));
+					SoundEvent chimeEv = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace("block.amethyst_block.chime"));
 					if (chimeEv != null) {
-						sm.play(PositionedSoundInstance.ui(chimeEv, 1.05F + (float) (chargeT * 0.35F), 0.22F));
+						sm.play(SimpleSoundInstance.forUI(chimeEv, 1.05F + (float) (chargeT * 0.35F), 0.22F));
 					}
 				}
 			}
@@ -708,10 +707,10 @@ final class UpgraderTab extends DashboardTab {
 				int tagCol = winCard ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_MUTED;
 				GuiCompat.push(ctx);
 				float tagScale = 0.66F;
-				float tw = this.textRenderer.getWidth(tag) * tagScale;
+				float tw = this.textRenderer.width(tag) * tagScale;
 				GuiCompat.translate(ctx, cardCx - tw * 0.5F, cy0 + cardH - 11.0F);
 				GuiCompat.scale(ctx, tagScale, tagScale);
-				ctx.drawTextWithShadow(this.textRenderer, tag, 0, 0, tagCol);
+				ctx.drawString(this.textRenderer, tag, 0, 0, tagCol);
 				GuiCompat.pop(ctx);
 			}
 
@@ -856,23 +855,23 @@ final class UpgraderTab extends DashboardTab {
 					? "☀ Pity: 100% READY"
 					: String.format(Locale.ROOT, "✦ Pity: %.1f%%", displayPity);
 			String pityRight = maxPityNow ? "Guaranteed" : ("Streak " + s.upgraderFailStreak);
-			ctx.drawTextWithShadow(this.textRenderer, pityLeft, viewX, pityLblY,
+			ctx.drawString(this.textRenderer, pityLeft, viewX, pityLblY,
 					maxPityNow ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY);
-			ctx.drawTextWithShadow(this.textRenderer, pityRight,
-					viewX + viewW - this.textRenderer.getWidth(pityRight), pityLblY,
+			ctx.drawString(this.textRenderer, pityRight,
+					viewX + viewW - this.textRenderer.width(pityRight), pityLblY,
 					maxPityNow ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_MUTED);
 
 			drawArcanePityBar(ctx, viewX, pityLblY + 11, viewW, 7, displayPity, now);
 
 			// Action Buttons
-			var clientPlayer = MinecraftClient.getInstance().player;
+			var clientPlayer = Minecraft.getInstance().player;
 			List<ItemUpgraderFeature.BagOfferSlot> liveOffers = clientPlayer == null
 					? List.of()
 					: ItemUpgraderFeature.collectPlayerOffers(clientPlayer.getInventory());
 			ItemUpgraderFeature.BagOfferSlot rerollOffer = findMatchingRerollOffer(liveOffers, s);
 
 			Identifier tIdent = Identifier.tryParse(s.upgraderTargetId);
-			Item tItem = (tIdent != null && Registries.ITEM.containsId(tIdent)) ? Registries.ITEM.get(tIdent) : Items.NETHERITE_INGOT;
+			Item tItem = (tIdent != null && BuiltInRegistries.ITEM.containsKey(tIdent)) ? BuiltInRegistries.ITEM.getValue(tIdent) : Items.NETHERITE_INGOT;
 			boolean canRerollSameItem = rerollOffer != null
 					&& rerollOffer.totalCount() > 0
 					&& (rerollOffer.sample().getItem() != tItem || rerollOffer.enchantCount() > 0);
@@ -915,7 +914,7 @@ final class UpgraderTab extends DashboardTab {
 		}
 	}
 
-	private static void drawArcanePityBar(DrawContext ctx, int x, int y, int w, int h, double pityPct, long now) {
+	private static void drawArcanePityBar(GuiGraphics ctx, int x, int y, int w, int h, double pityPct, long now) {
 		double clamped = Math.max(0.0, Math.min(100.0, pityPct));
 		boolean full = clamped >= 100.0;
 		boolean soft = !full && clamped >= ItemUpgraderFeature.SOFT_PITY_THRESHOLD;
@@ -973,14 +972,14 @@ final class UpgraderTab extends DashboardTab {
 		return -(Math.cos(Math.PI * c) - 1.0) / 2.0;
 	}
 
-	private static void drawSmoothRadialGlow(DrawContext ctx, float cx, float cy, float radius, int centerColor, int edgeColor) {
+	private static void drawSmoothRadialGlow(GuiGraphics ctx, float cx, float cy, float radius, int centerColor, int edgeColor) {
 		if (radius <= 0.4F || ((centerColor >>> 24) & 0xFF) == 0) {
 			return;
 		}
 		GuiVectorRenderer.drawRadialDisc(ctx, true, cx, cy, radius, 48, centerColor, edgeColor);
 	}
 
-	private static void drawSmoothGlowRing(DrawContext ctx, float cx, float cy, float radius, float coreHalfW, float featherW, int color) {
+	private static void drawSmoothGlowRing(GuiGraphics ctx, float cx, float cy, float radius, float coreHalfW, float featherW, int color) {
 		int baseAlpha = (color >>> 24) & 0xFF;
 		if (radius <= 0.8F || baseAlpha <= 0) {
 			return;
@@ -1009,11 +1008,11 @@ final class UpgraderTab extends DashboardTab {
 		return (Math.max(0, Math.min(255, alpha)) << 24) | (r << 16) | (g << 8) | b;
 	}
 
-	private void drawCenteredText(DrawContext ctx, String text, int centerX, int y, int color) {
-		ctx.drawTextWithShadow(this.textRenderer, text, centerX - this.textRenderer.getWidth(text) / 2, y, color);
+	private void drawCenteredText(GuiGraphics ctx, String text, int centerX, int y, int color) {
+		ctx.drawString(this.textRenderer, text, centerX - this.textRenderer.width(text) / 2, y, color);
 	}
 
-	private static void drawRuneDiamond(DrawContext ctx, int cx, int cy, int radius, int coreColor, int glowColor) {
+	private static void drawRuneDiamond(GuiGraphics ctx, int cx, int cy, int radius, int coreColor, int glowColor) {
 		ctx.fill(cx - radius, cy, cx + radius + 1, cy + 1, glowColor);
 		ctx.fill(cx, cy - radius, cx + 1, cy + radius + 1, glowColor);
 		if (radius >= 2) {
@@ -1023,7 +1022,7 @@ final class UpgraderTab extends DashboardTab {
 		}
 	}
 
-	private static void drawScaledItemCentered(DrawContext ctx, ItemStack stack, float cx, float cy, float scale, float tiltDeg) {
+	private static void drawScaledItemCentered(GuiGraphics ctx, ItemStack stack, float cx, float cy, float scale, float tiltDeg) {
 		if (stack == null || stack.isEmpty() || scale <= 0.04F) {
 			return;
 		}
@@ -1033,7 +1032,7 @@ final class UpgraderTab extends DashboardTab {
 			GuiCompat.rotate(ctx, (float) Math.toRadians(tiltDeg));
 		}
 		GuiCompat.scale(ctx, scale, scale);
-		ctx.drawItem(stack, -8, -8);
+		ctx.renderItem(stack, -8, -8);
 		GuiCompat.pop(ctx);
 	}
 }

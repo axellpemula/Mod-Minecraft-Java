@@ -6,14 +6,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.axell.voidclient.client.CombatAimClientController;
+import net.minecraft.client.Minecraft;
 
-import net.minecraft.client.MinecraftClient;
-
-@Mixin(MinecraftClient.class)
+@Mixin(Minecraft.class)
 public abstract class MinecraftClientAimMixin {
-	@Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
 	private void void$handleSilentAimAttack(CallbackInfoReturnable<Boolean> cir) {
-		MinecraftClient self = (MinecraftClient) (Object) this;
+		Minecraft self = (Minecraft) (Object) this;
 		Boolean handled = CombatAimClientController.handleClientDoAttack(self);
 		if (handled != null) {
 			cir.setReturnValue(handled);

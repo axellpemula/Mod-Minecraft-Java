@@ -3,8 +3,7 @@ package com.axell.voidclient.client.gui.dashboard;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -16,7 +15,7 @@ final class SneakGrowTab extends DashboardTab {
 
 	// ==================== TAB 2: SNEAK GROW ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "SNEAK GROW");
 		y += 18;
 		y = drawToggleCard(ctx, x, y, w, "Sneak Grow",

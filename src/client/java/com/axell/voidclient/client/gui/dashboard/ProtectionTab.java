@@ -4,8 +4,7 @@ import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -17,7 +16,7 @@ final class ProtectionTab extends DashboardTab {
 
 	// ==================== TAB 0: PROTECTION ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "SURVIVAL SHIELD & VISION");
 		y += 18;
 		y = drawToggleCard(ctx, x, y, w, "Immortal",

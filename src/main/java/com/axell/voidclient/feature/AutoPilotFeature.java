@@ -7,7 +7,7 @@ import com.axell.voidclient.state.VoidStateManager;
 import com.google.gson.JsonObject;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Server side of Auto Pilot: only stores the player's settings. The actual AI runs on the
@@ -21,7 +21,7 @@ public final class AutoPilotFeature {
 		return action != null && action.startsWith("ap_");
 	}
 
-	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
+	public static String handleAction(ServerPlayer player, PlayerProfile profile, String action, JsonObject obj) {
 		MinecraftServer server = McCompat.server(player);
 		String toast = "";
 		switch (action) {

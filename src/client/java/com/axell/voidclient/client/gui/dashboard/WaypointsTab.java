@@ -3,8 +3,7 @@ package com.axell.voidclient.client.gui.dashboard;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -20,11 +19,11 @@ final class WaypointsTab extends DashboardTab {
 
 	// ==================== TAB 10: WAYPOINTS ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		y = drawBackLocationCard(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 
 		CrimsonTheme.drawCard(ctx, x, y, w, 26, false, s.selectedWaypointColor);
-		ctx.drawTextWithShadow(textRenderer, "Color:", x + 7, y + 9, CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(textRenderer, "Color:", x + 7, y + 9, CrimsonTheme.TEXT_SECONDARY);
 		int swX = x + 42;
 		for (int color : WAYPOINT_COLORS) {
 			boolean selCol = (s.selectedWaypointColor == color);
@@ -60,9 +59,9 @@ final class WaypointsTab extends DashboardTab {
 		for (ClientStateSnapshot.WaypointItem wp : s.waypoints) {
 			boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, 24);
 			CrimsonTheme.drawCard(ctx, x, y, w, 24, hov, wp.color);
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(wp.name, w - 98), x + 8, y + 4, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawString(textRenderer, trimToWidth(wp.name, w - 98), x + 8, y + 4, CrimsonTheme.TEXT_PRIMARY);
 			String sub = wp.dimension.replace("minecraft:", "") + " · " + (int) wp.x + ", " + (int) wp.y + ", " + (int) wp.z;
-			ctx.drawTextWithShadow(textRenderer, sub, x + 8, y + 14, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, sub, x + 8, y + 14, CrimsonTheme.TEXT_MUTED);
 
 			drawActionBtn(ctx, x + w - 22, y + 4, 18, 16, "✕", 0xFF5A1D28, clipTop, clipBot, mx, my, () -> {
 				JsonObject o = new JsonObject();

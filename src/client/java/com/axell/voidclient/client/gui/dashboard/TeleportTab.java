@@ -3,12 +3,11 @@ package com.axell.voidclient.client.gui.dashboard;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-
+import net.minecraft.client.gui.GuiGraphics;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.*;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.NamedEntry;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -69,7 +68,7 @@ final class TeleportTab extends DashboardTab {
 
 	// ==================== TAB 9: TELEPORT & LOCATOR ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		y = drawBackLocationCard(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 
 		String[] subLabels = {"Biomes", "Structures", "Players", "Coords"};
@@ -121,7 +120,7 @@ final class TeleportTab extends DashboardTab {
 				if (!q.isEmpty() && !pName.toLowerCase(Locale.ROOT).contains(q)) continue;
 				boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, 20);
 				CrimsonTheme.drawCard(ctx, x, y, w, 20, hov, CrimsonTheme.CYAN);
-				ctx.drawTextWithShadow(textRenderer, pName, x + 8, y + 6, CrimsonTheme.TEXT_PRIMARY);
+				ctx.drawString(textRenderer, pName, x + 8, y + 6, CrimsonTheme.TEXT_PRIMARY);
 				drawActionBtn(ctx, x + w - 58, y + 2, 54, 16, "Teleport", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 					JsonObject o = new JsonObject();
 					o.addProperty("target", pName);
@@ -147,7 +146,7 @@ final class TeleportTab extends DashboardTab {
 			}
 			y += 24;
 			drawActionBtn(ctx, x, y, w, 22, "Teleport to X Y Z", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
-				String[] parts = dash.primaryInput.getText().trim().split("[\\s,]+");
+				String[] parts = dash.primaryInput.getValue().trim().split("[\\s,]+");
 				if (parts.length < 3) {
 					s.toastText = "Enter X Y Z coordinates.";
 					s.toastOk = false;

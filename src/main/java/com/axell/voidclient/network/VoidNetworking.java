@@ -30,88 +30,88 @@ import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.tag.TagKey;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.GameMode;
-import net.minecraft.world.rule.GameRules;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.gamerules.GameRules;
 
 public final class VoidNetworking {
 	private static final Gson GSON = new Gson();
-	private static final TagKey<Enchantment> CURSE_TAG = TagKey.of(RegistryKeys.ENCHANTMENT, Identifier.ofVanilla("curse"));
+	private static final TagKey<Enchantment> CURSE_TAG = TagKey.create(Registries.ENCHANTMENT, Identifier.withDefaultNamespace("curse"));
 
-	public record SyncStateS2CPayload(String json) implements CustomPayload {
-		public static final CustomPayload.Id<SyncStateS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "sync_state"));
-		public static final PacketCodec<RegistryByteBuf, SyncStateS2CPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.string(262144), SyncStateS2CPayload::json, SyncStateS2CPayload::new);
+	public record SyncStateS2CPayload(String json) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<SyncStateS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "sync_state"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SyncStateS2CPayload> CODEC =
+				StreamCodec.composite(ByteBufCodecs.stringUtf8(262144), SyncStateS2CPayload::json, SyncStateS2CPayload::new);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
 
-	public record OpenScreenS2CPayload(String json) implements CustomPayload {
-		public static final CustomPayload.Id<OpenScreenS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "open_screen"));
-		public static final PacketCodec<RegistryByteBuf, OpenScreenS2CPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.string(262144), OpenScreenS2CPayload::json, OpenScreenS2CPayload::new);
+	public record OpenScreenS2CPayload(String json) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<OpenScreenS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "open_screen"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, OpenScreenS2CPayload> CODEC =
+				StreamCodec.composite(ByteBufCodecs.stringUtf8(262144), OpenScreenS2CPayload::json, OpenScreenS2CPayload::new);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
 
-	public record OpenBuilderScreenS2CPayload(String json) implements CustomPayload {
-		public static final CustomPayload.Id<OpenBuilderScreenS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "open_builder_screen"));
-		public static final PacketCodec<RegistryByteBuf, OpenBuilderScreenS2CPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.string(262144), OpenBuilderScreenS2CPayload::json, OpenBuilderScreenS2CPayload::new);
+	public record OpenBuilderScreenS2CPayload(String json) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<OpenBuilderScreenS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "open_builder_screen"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, OpenBuilderScreenS2CPayload> CODEC =
+				StreamCodec.composite(ByteBufCodecs.stringUtf8(262144), OpenBuilderScreenS2CPayload::json, OpenBuilderScreenS2CPayload::new);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
 
-	public record OpenScannerScreenS2CPayload(String json) implements CustomPayload {
-		public static final CustomPayload.Id<OpenScannerScreenS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "open_scanner_screen"));
-		public static final PacketCodec<RegistryByteBuf, OpenScannerScreenS2CPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.string(262144), OpenScannerScreenS2CPayload::json, OpenScannerScreenS2CPayload::new);
+	public record OpenScannerScreenS2CPayload(String json) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<OpenScannerScreenS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "open_scanner_screen"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, OpenScannerScreenS2CPayload> CODEC =
+				StreamCodec.composite(ByteBufCodecs.stringUtf8(262144), OpenScannerScreenS2CPayload::json, OpenScannerScreenS2CPayload::new);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
 
-	public record CustomBlueprintsSyncS2CPayload(String json) implements CustomPayload {
-		public static final CustomPayload.Id<CustomBlueprintsSyncS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "custom_blueprints_sync"));
-		public static final PacketCodec<RegistryByteBuf, CustomBlueprintsSyncS2CPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.string(1048576), CustomBlueprintsSyncS2CPayload::json, CustomBlueprintsSyncS2CPayload::new);
+	public record CustomBlueprintsSyncS2CPayload(String json) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<CustomBlueprintsSyncS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "custom_blueprints_sync"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, CustomBlueprintsSyncS2CPayload> CODEC =
+				StreamCodec.composite(ByteBufCodecs.stringUtf8(1048576), CustomBlueprintsSyncS2CPayload::json, CustomBlueprintsSyncS2CPayload::new);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
@@ -122,45 +122,45 @@ public final class VoidNetworking {
 			boolean openScreen,
 			String toast,
 			boolean toastOk
-	) implements CustomPayload {
-		public static final CustomPayload.Id<VoidBackpackSyncS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "void_backpack_sync"));
-		public static final PacketCodec<RegistryByteBuf, VoidBackpackSyncS2CPayload> CODEC =
-				PacketCodec.tuple(
-						ItemStack.OPTIONAL_LIST_PACKET_CODEC, VoidBackpackSyncS2CPayload::items,
-						PacketCodecs.INTEGER, VoidBackpackSyncS2CPayload::flags,
-						PacketCodecs.BOOLEAN, VoidBackpackSyncS2CPayload::openScreen,
-						PacketCodecs.string(1024), VoidBackpackSyncS2CPayload::toast,
-						PacketCodecs.BOOLEAN, VoidBackpackSyncS2CPayload::toastOk,
+	) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<VoidBackpackSyncS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "void_backpack_sync"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, VoidBackpackSyncS2CPayload> CODEC =
+				StreamCodec.composite(
+						ItemStack.OPTIONAL_LIST_STREAM_CODEC, VoidBackpackSyncS2CPayload::items,
+						ByteBufCodecs.INT, VoidBackpackSyncS2CPayload::flags,
+						ByteBufCodecs.BOOL, VoidBackpackSyncS2CPayload::openScreen,
+						ByteBufCodecs.stringUtf8(1024), VoidBackpackSyncS2CPayload::toast,
+						ByteBufCodecs.BOOL, VoidBackpackSyncS2CPayload::toastOk,
 						VoidBackpackSyncS2CPayload::new
 				);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
 
-	public record RewindEventS2CPayload(String json) implements CustomPayload {
-		public static final CustomPayload.Id<RewindEventS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "rewind_event"));
-		public static final PacketCodec<RegistryByteBuf, RewindEventS2CPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.string(262144), RewindEventS2CPayload::json, RewindEventS2CPayload::new);
+	public record RewindEventS2CPayload(String json) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<RewindEventS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "rewind_event"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, RewindEventS2CPayload> CODEC =
+				StreamCodec.composite(ByteBufCodecs.stringUtf8(262144), RewindEventS2CPayload::json, RewindEventS2CPayload::new);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
 
-	public record TimeStopEventS2CPayload(String json) implements CustomPayload {
-		public static final CustomPayload.Id<TimeStopEventS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "timestop_event"));
-		public static final PacketCodec<RegistryByteBuf, TimeStopEventS2CPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.string(16384), TimeStopEventS2CPayload::json, TimeStopEventS2CPayload::new);
+	public record TimeStopEventS2CPayload(String json) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<TimeStopEventS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "timestop_event"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, TimeStopEventS2CPayload> CODEC =
+				StreamCodec.composite(ByteBufCodecs.stringUtf8(16384), TimeStopEventS2CPayload::json, TimeStopEventS2CPayload::new);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
@@ -171,49 +171,49 @@ public final class VoidNetworking {
 			int mode,
 			int totalSteps,
 			int animKind
-	) implements CustomPayload {
-		public static final CustomPayload.Id<WheelSyncS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "wheel_sync"));
-		public static final PacketCodec<RegistryByteBuf, WheelSyncS2CPayload> CODEC =
-				PacketCodec.tuple(
-						PacketCodecs.INTEGER, WheelSyncS2CPayload::entityId,
-						PacketCodecs.BOOLEAN, WheelSyncS2CPayload::equipped,
-						PacketCodecs.INTEGER, WheelSyncS2CPayload::mode,
-						PacketCodecs.INTEGER, WheelSyncS2CPayload::totalSteps,
-						PacketCodecs.INTEGER, WheelSyncS2CPayload::animKind,
+	) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<WheelSyncS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "wheel_sync"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, WheelSyncS2CPayload> CODEC =
+				StreamCodec.composite(
+						ByteBufCodecs.INT, WheelSyncS2CPayload::entityId,
+						ByteBufCodecs.BOOL, WheelSyncS2CPayload::equipped,
+						ByteBufCodecs.INT, WheelSyncS2CPayload::mode,
+						ByteBufCodecs.INT, WheelSyncS2CPayload::totalSteps,
+						ByteBufCodecs.INT, WheelSyncS2CPayload::animKind,
 						WheelSyncS2CPayload::new
 				);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
 
-	public record SystemEventS2CPayload(String json) implements CustomPayload {
-		public static final CustomPayload.Id<SystemEventS2CPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "system_event"));
-		public static final PacketCodec<RegistryByteBuf, SystemEventS2CPayload> CODEC =
-				PacketCodec.tuple(PacketCodecs.string(32768), SystemEventS2CPayload::json, SystemEventS2CPayload::new);
+	public record SystemEventS2CPayload(String json) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<SystemEventS2CPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_event"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SystemEventS2CPayload> CODEC =
+				StreamCodec.composite(ByteBufCodecs.stringUtf8(32768), SystemEventS2CPayload::json, SystemEventS2CPayload::new);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
 
-	public record ActionC2SPayload(String action, String payloadJson) implements CustomPayload {
-		public static final CustomPayload.Id<ActionC2SPayload> ID =
-				new CustomPayload.Id<>(Identifier.of(VoidMod.MOD_ID, "action"));
-		public static final PacketCodec<RegistryByteBuf, ActionC2SPayload> CODEC =
-				PacketCodec.tuple(
-						PacketCodecs.string(128), ActionC2SPayload::action,
-						PacketCodecs.string(65536), ActionC2SPayload::payloadJson,
+	public record ActionC2SPayload(String action, String payloadJson) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<ActionC2SPayload> ID =
+				new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "action"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, ActionC2SPayload> CODEC =
+				StreamCodec.composite(
+						ByteBufCodecs.stringUtf8(128), ActionC2SPayload::action,
+						ByteBufCodecs.stringUtf8(65536), ActionC2SPayload::payloadJson,
 						ActionC2SPayload::new
 				);
 
 		@Override
-		public CustomPayload.Id<? extends CustomPayload> getId() {
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
 			return ID;
 		}
 	}
@@ -237,7 +237,7 @@ public final class VoidNetworking {
 
 	public static void registerServerReceivers() {
 		ServerPlayNetworking.registerGlobalReceiver(ActionC2SPayload.ID, (payload, context) -> {
-			ServerPlayerEntity player = context.player();
+			ServerPlayer player = context.player();
 			MinecraftServer server = McCompat.server(player);
 			if (server == null) return;
 			server.execute(() -> {
@@ -253,22 +253,22 @@ public final class VoidNetworking {
 		});
 	}
 
-	public static void sendOpenScreen(ServerPlayerEntity player) {
+	public static void sendOpenScreen(ServerPlayer player) {
 		String json = buildSnapshotJson(player, "", true);
 		ServerPlayNetworking.send(player, new OpenScreenS2CPayload(json));
 	}
 
-	public static void sendOpenBuilderScreen(ServerPlayerEntity player) {
+	public static void sendOpenBuilderScreen(ServerPlayer player) {
 		String json = buildSnapshotJson(player, "", true);
 		ServerPlayNetworking.send(player, new OpenBuilderScreenS2CPayload(json));
 	}
 
-	public static void sendOpenScannerScreen(ServerPlayerEntity player) {
+	public static void sendOpenScannerScreen(ServerPlayer player) {
 		String json = buildSnapshotJson(player, "", true);
 		ServerPlayNetworking.send(player, new OpenScannerScreenS2CPayload(json));
 	}
 
-	public static void sendCustomBlueprintsSync(ServerPlayerEntity player) {
+	public static void sendCustomBlueprintsSync(ServerPlayer player) {
 		String json = HouseBuilderCatalog.exportCustomBlueprintsJson();
 		ServerPlayNetworking.send(player, new CustomBlueprintsSyncS2CPayload(json));
 	}
@@ -277,16 +277,16 @@ public final class VoidNetworking {
 		if (server == null) return;
 		String json = HouseBuilderCatalog.exportCustomBlueprintsJson();
 		CustomBlueprintsSyncS2CPayload pkt = new CustomBlueprintsSyncS2CPayload(json);
-		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			ServerPlayNetworking.send(p, pkt);
 		}
 	}
 
-	public static void sendVoidBackpackSync(ServerPlayerEntity player, boolean openScreen, String toast, boolean toastOk) {
+	public static void sendVoidBackpackSync(ServerPlayer player, boolean openScreen, String toast, boolean toastOk) {
 		MinecraftServer server = McCompat.server(player);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
-		List<ItemStack> items = VoidBackpackFeature.snapshotSlotsForSync(server, player.getUuid());
+		List<ItemStack> items = VoidBackpackFeature.snapshotSlotsForSync(server, player.getUUID());
 		int flags = (profile.backpackAutoOverflow ? 1 : 0)
 				| (profile.backpackAutoRefill ? 2 : 0)
 				| (profile.backpackFilterJunk ? 4 : 0);
@@ -300,7 +300,7 @@ public final class VoidNetworking {
 	}
 
 	private record CachedEnchantMeta(
-			net.minecraft.registry.entry.RegistryEntry.Reference<Enchantment> entry,
+			net.minecraft.core.Holder.Reference<Enchantment> entry,
 			String id,
 			String name,
 			int maxLevel,
@@ -315,14 +315,14 @@ public final class VoidNetworking {
 		if (cachedEnchantRegistry == enchReg && !cachedEnchantMetaList.isEmpty()) {
 			return cachedEnchantMetaList;
 		}
-		List<CachedEnchantMeta> built = enchReg.streamEntries()
-				.sorted(Comparator.comparing(e -> e.registryKey().getValue().getPath()))
+		List<CachedEnchantMeta> built = enchReg.listElements()
+				.sorted(Comparator.comparing(e -> e.key().identifier().getPath()))
 				.map(entry -> new CachedEnchantMeta(
 						entry,
-						entry.registryKey().getValue().toString(),
-						stripRomanSuffix(Enchantment.getName(entry, 1).getString(), entry.value().getMaxLevel()),
+						entry.key().identifier().toString(),
+						stripRomanSuffix(Enchantment.getFullname(entry, 1).getString(), entry.value().getMaxLevel()),
 						entry.value().getMaxLevel(),
-						entry.isIn(CURSE_TAG)
+						entry.is(CURSE_TAG)
 				))
 				.toList();
 		cachedEnchantMetaList = built;
@@ -330,7 +330,7 @@ public final class VoidNetworking {
 		return built;
 	}
 
-	public static void sendSyncState(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
+	public static void sendSyncState(ServerPlayer player, String toastMessage, boolean toastSuccess) {
 		String json = buildSnapshotJson(player, toastMessage, toastSuccess, true);
 		ServerPlayNetworking.send(player, new SyncStateS2CPayload(json));
 	}
@@ -341,20 +341,20 @@ public final class VoidNetworking {
 	 * uncraftRecipes, bagWeapons, gearSlots, waypoints, gamerules, onlinePlayers) while
 	 * keeping all live gameplay, HUD, Wheel, System, Builder, and Void Backpack state fresh.
 	 */
-	public static void sendLightSyncState(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
+	public static void sendLightSyncState(ServerPlayer player, String toastMessage, boolean toastSuccess) {
 		String json = buildSnapshotJson(player, toastMessage, toastSuccess, false);
 		ServerPlayNetworking.send(player, new SyncStateS2CPayload(json));
 	}
 
-	public static void sendRewindEvent(ServerPlayerEntity player, String rewindJson) {
+	public static void sendRewindEvent(ServerPlayer player, String rewindJson) {
 		ServerPlayNetworking.send(player, new RewindEventS2CPayload(rewindJson));
 	}
 
-	public static void sendSystemEvent(ServerPlayerEntity player, String systemJson) {
+	public static void sendSystemEvent(ServerPlayer player, String systemJson) {
 		ServerPlayNetworking.send(player, new SystemEventS2CPayload(systemJson));
 	}
 
-	public static void sendTimeStopEvent(ServerPlayerEntity player, boolean active, String event, int hits, float damage) {
+	public static void sendTimeStopEvent(ServerPlayer player, boolean active, String event, int hits, float damage) {
 		sendTimeStopEvent(player, active, event, hits, damage, -1);
 	}
 
@@ -362,7 +362,7 @@ public final class VoidNetworking {
 	 * @param casterEntityId network entity id of the player performing the Time Stop / Resume gesture
 	 *                       (drives the cinematic camera + finger-snap pose on clients), or -1 if none.
 	 */
-	public static void sendTimeStopEvent(ServerPlayerEntity player, boolean active, String event, int hits, float damage, int casterEntityId) {
+	public static void sendTimeStopEvent(ServerPlayer player, boolean active, String event, int hits, float damage, int casterEntityId) {
 		JsonObject o = new JsonObject();
 		o.addProperty("active", active);
 		o.addProperty("event", event == null ? "" : event);
@@ -373,7 +373,7 @@ public final class VoidNetworking {
 	}
 
 	public static void sendWheelStateTo(
-			ServerPlayerEntity receiver,
+			ServerPlayer receiver,
 			int entityId,
 			boolean equipped,
 			int mode,
@@ -392,16 +392,16 @@ public final class VoidNetworking {
 			int animKind
 	) {
 		WheelSyncS2CPayload pkt = new WheelSyncS2CPayload(entityId, equipped, mode, totalSteps, animKind);
-		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			ServerPlayNetworking.send(p, pkt);
 		}
 	}
 
-	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess) {
+	public static String buildSnapshotJson(ServerPlayer player, String toastMessage, boolean toastSuccess) {
 		return buildSnapshotJson(player, toastMessage, toastSuccess, true);
 	}
 
-	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess, boolean includeHeavyCatalogs) {
+	public static String buildSnapshotJson(ServerPlayer player, String toastMessage, boolean toastSuccess, boolean includeHeavyCatalogs) {
 		MinecraftServer server = McCompat.server(player);
 		VoidStateManager.WorldData worldData = VoidStateManager.get(server);
 		PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -419,13 +419,13 @@ public final class VoidNetworking {
 		root.addProperty("xpTotal", player.totalExperience);
 		root.addProperty("health", player.getHealth());
 		root.addProperty("maxHealth", player.getMaxHealth());
-		root.addProperty("dimension", McCompat.world(player).getRegistryKey().getValue().toString());
+		root.addProperty("dimension", McCompat.world(player).dimension().identifier().toString());
 		root.addProperty("posX", Math.round(player.getX() * 10.0) / 10.0);
 		root.addProperty("posY", Math.round(player.getY() * 10.0) / 10.0);
 		root.addProperty("posZ", Math.round(player.getZ() * 10.0) / 10.0);
 
-		boolean worldHardcore = server.getSaveProperties().isHardcore();
-		GameMode gm = player.interactionManager.getGameMode();
+		boolean worldHardcore = server.getWorldData().isHardcore();
+		GameType gm = player.gameMode.getGameModeForPlayer();
 		String activeMode = switch (gm) {
 			case CREATIVE -> "creative";
 			case ADVENTURE -> "adventure";
@@ -444,7 +444,7 @@ public final class VoidNetworking {
 		root.addProperty("panicHpThreshold", profile.panicHpThreshold);
 		root.addProperty("returnByDeath", profile.returnByDeath);
 		root.addProperty("returnByDeathCooldown", profile.returnByDeathCooldown);
-		long remCdTicks = Math.max(0L, profile.returnByDeathReadyTick - server.getTicks());
+		long remCdTicks = Math.max(0L, profile.returnByDeathReadyTick - server.getTickCount());
 		root.addProperty("returnByDeathCooldownLeft", (int) Math.ceil(remCdTicks / 20.0));
 		root.addProperty("timeStopEnabled", profile.timeStopEnabled);
 		root.addProperty("timeStopActive", TimeStopFeature.isTimeStopped(server));
@@ -567,37 +567,37 @@ public final class VoidNetworking {
 				JsonObject go = new JsonObject();
 				go.addProperty("slot", ge.slot());
 				go.addProperty("tag", ge.tag());
-				go.addProperty("name", ge.stack().getName().getString());
+				go.addProperty("name", ge.stack().getHoverName().getString());
 				go.addProperty("enchantCount", ge.enchantCount());
 				gearArr.add(go);
 			}
 			root.add("gearSlots", gearArr);
 
-			ItemStack held = player.getMainHandStack();
+			ItemStack held = player.getMainHandItem();
 			JsonObject heldObj = new JsonObject();
 			heldObj.addProperty("empty", held.isEmpty());
 			if (!held.isEmpty()) {
-				heldObj.addProperty("id", Registries.ITEM.getId(held.getItem()).toString());
-				heldObj.addProperty("name", held.getName().getString());
-				heldObj.addProperty("damage", held.getDamage());
+				heldObj.addProperty("id", BuiltInRegistries.ITEM.getKey(held.getItem()).toString());
+				heldObj.addProperty("name", held.getHoverName().getString());
+				heldObj.addProperty("damage", held.getDamageValue());
 				heldObj.addProperty("maxDamage", held.getMaxDamage());
-				heldObj.addProperty("damageable", held.isDamageable());
+				heldObj.addProperty("damageable", held.isDamageableItem());
 			}
 			root.add("held", heldObj);
 
 			// Registry catalog of all Enchantments + current level on SELECTED target item
-			Registry<Enchantment> enchReg = server.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
-			ItemEnchantmentsComponent targetEnchants = targetStack.isEmpty()
-					? ItemEnchantmentsComponent.DEFAULT
-					: (targetStack.isOf(Items.ENCHANTED_BOOK)
-							? targetStack.getOrDefault(DataComponentTypes.STORED_ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT)
-							: EnchantmentHelper.getEnchantments(targetStack));
+			Registry<Enchantment> enchReg = server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+			ItemEnchantments targetEnchants = targetStack.isEmpty()
+					? ItemEnchantments.EMPTY
+					: (targetStack.is(Items.ENCHANTED_BOOK)
+							? targetStack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY)
+							: EnchantmentHelper.getEnchantmentsForCrafting(targetStack));
 
 			JsonArray enchCatalog = new JsonArray();
 			for (CachedEnchantMeta meta : getSortedEnchantMeta(enchReg)) {
 				JsonObject eo = new JsonObject();
 				int curLv = targetStack.isEmpty() ? 0 : targetEnchants.getLevel(meta.entry());
-				boolean fitsHeld = !targetStack.isEmpty() && (targetStack.isOf(Items.ENCHANTED_BOOK) || meta.entry().value().isAcceptableItem(targetStack));
+				boolean fitsHeld = !targetStack.isEmpty() && (targetStack.is(Items.ENCHANTED_BOOK) || meta.entry().value().canEnchant(targetStack));
 				eo.addProperty("id", meta.id());
 				eo.addProperty("name", meta.name());
 				eo.addProperty("maxLevel", meta.maxLevel());
@@ -611,11 +611,11 @@ public final class VoidNetworking {
 
 			// Repair summary + Synced Uncraft recipe breakdowns for all items currently in player's inventory
 			int damagedCount = 0;
-			PlayerInventory inv = player.getInventory();
+			Inventory inv = player.getInventory();
 			Set<Item> seenUncraftItems = new HashSet<>();
 			JsonObject uncraftRecipesObj = new JsonObject();
-			for (int slot = 0; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
-				ItemStack s = inv.getStack(slot);
+			for (int slot = 0; slot <= Inventory.SLOT_OFFHAND; slot++) {
+				ItemStack s = inv.getItem(slot);
 				if (s.isEmpty()) continue;
 				if (s.isDamaged()) {
 					damagedCount++;
@@ -630,12 +630,12 @@ public final class VoidNetworking {
 						for (ItemStack ing : rb.ingredientsPerBatch()) {
 							if (ing.isEmpty()) continue;
 							JsonObject io = new JsonObject();
-							io.addProperty("id", Registries.ITEM.getId(ing.getItem()).toString());
+							io.addProperty("id", BuiltInRegistries.ITEM.getKey(ing.getItem()).toString());
 							io.addProperty("count", ing.getCount());
 							ingArr.add(io);
 						}
 						rbo.add("ing", ingArr);
-						uncraftRecipesObj.add(Registries.ITEM.getId(item).toString(), rbo);
+						uncraftRecipesObj.add(BuiltInRegistries.ITEM.getKey(item).toString(), rbo);
 					}
 				}
 			}
@@ -644,7 +644,7 @@ public final class VoidNetworking {
 
 			// Online Players
 			JsonArray playersArr = new JsonArray();
-			for (ServerPlayerEntity online : server.getPlayerManager().getPlayerList()) {
+			for (ServerPlayer online : server.getPlayerList().getPlayers()) {
 				playersArr.add(online.getName().getString());
 			}
 			root.add("onlinePlayers", playersArr);
@@ -700,14 +700,14 @@ public final class VoidNetworking {
 			root.add("waypoints", wpArr);
 
 			// GameRules
-			GameRules gr = server.getOverworld().getGameRules();
+			GameRules gr = server.overworld().getGameRules();
 			JsonObject rulesObj = new JsonObject();
-			rulesObj.addProperty("keepInventory", Boolean.TRUE.equals(gr.getValue(GameRules.KEEP_INVENTORY)));
-			rulesObj.addProperty("mobGriefing", Boolean.TRUE.equals(gr.getValue(GameRules.DO_MOB_GRIEFING)));
-			rulesObj.addProperty("daylightCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_TIME)));
-			rulesObj.addProperty("weatherCycle", Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_WEATHER)));
-			rulesObj.addProperty("immediateRespawn", Boolean.TRUE.equals(gr.getValue(GameRules.DO_IMMEDIATE_RESPAWN)));
-			rulesObj.addProperty("pvp", Boolean.TRUE.equals(gr.getValue(GameRules.PVP)));
+			rulesObj.addProperty("keepInventory", Boolean.TRUE.equals(gr.get(GameRules.KEEP_INVENTORY)));
+			rulesObj.addProperty("mobGriefing", Boolean.TRUE.equals(gr.get(GameRules.MOB_GRIEFING)));
+			rulesObj.addProperty("daylightCycle", Boolean.TRUE.equals(gr.get(GameRules.ADVANCE_TIME)));
+			rulesObj.addProperty("weatherCycle", Boolean.TRUE.equals(gr.get(GameRules.ADVANCE_WEATHER)));
+			rulesObj.addProperty("immediateRespawn", Boolean.TRUE.equals(gr.get(GameRules.IMMEDIATE_RESPAWN)));
+			rulesObj.addProperty("pvp", Boolean.TRUE.equals(gr.get(GameRules.PVP)));
 			root.add("gamerules", rulesObj);
 		}
 
@@ -717,7 +717,7 @@ public final class VoidNetworking {
 		root.addProperty("adaptationMaxSlots", profile.adaptationMaxSlots);
 		root.addProperty("wheelKeepOnDeath", profile.wheelKeepOnDeath);
 		root.addProperty("wheelUndyingEnabled", profile.wheelUndyingEnabled);
-		long undyingLeftTicks = Math.max(0L, profile.wheelUndyingReadyTick - server.getTicks());
+		long undyingLeftTicks = Math.max(0L, profile.wheelUndyingReadyTick - server.getTickCount());
 		root.addProperty("wheelUndyingCooldownLeft", (int) Math.ceil(undyingLeftTicks / 20.0));
 		root.addProperty("totalWheelSteps", profile.totalWheelSteps);
 
@@ -742,8 +742,8 @@ public final class VoidNetworking {
 			ao.addProperty("adapted", ae.adapted);
 			ao.addProperty("evolved", ae.evolved);
 			ao.addProperty("locked", ae.locked);
-			ao.addProperty("active", AdaptationFeature.isEntryActivelyAnalysing(player.getUuid(), ae.key));
-			ao.addProperty("spinning", AdaptationFeature.isEntrySpinning(player.getUuid(), ae.key));
+			ao.addProperty("active", AdaptationFeature.isEntryActivelyAnalysing(player.getUUID(), ae.key));
+			ao.addProperty("spinning", AdaptationFeature.isEntrySpinning(player.getUUID(), ae.key));
 			adaptArr.add(ao);
 		}
 		root.add("adaptations", adaptArr);
@@ -773,7 +773,7 @@ public final class VoidNetworking {
 		root.addProperty("autoDeathWaypoint", profile.autoDeathWaypoint);
 
 		// Void Backpack summary
-		root.addProperty("backpackUsed", VoidBackpackFeature.getUsedSlotCount(server, player.getUuid()));
+		root.addProperty("backpackUsed", VoidBackpackFeature.getUsedSlotCount(server, player.getUUID()));
 		root.addProperty("backpackAutoOverflow", profile.backpackAutoOverflow);
 		root.addProperty("backpackAutoRefill", profile.backpackAutoRefill);
 		root.addProperty("backpackFilterJunk", profile.backpackFilterJunk);

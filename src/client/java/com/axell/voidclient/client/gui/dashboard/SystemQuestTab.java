@@ -5,12 +5,12 @@ import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.SystemQuestClientController;
 import com.axell.voidclient.feature.SystemQuestFeature;
 import com.axell.voidclient.client.gui.*;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.ClickZone;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -22,7 +22,7 @@ final class SystemQuestTab extends DashboardTab {
 
 	// ==================== TAB 16: HUNTER SYSTEM QUEST ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		String sysKey = VoidModClient.getKeyLabel(VoidModClient.systemQuestKey, "J");
 		String ariseKey = VoidModClient.getKeyLabel(VoidModClient.shadowAriseKey, "Z");
 		String skillKey = VoidModClient.getKeyLabel(VoidModClient.hunterSkillKey, "X");
@@ -35,10 +35,10 @@ final class SystemQuestTab extends DashboardTab {
 				? SystemQuestClientController.HOLO_CYAN_NEON
 				: SystemQuestClientController.HOLO_TEXT_MUTED;
 		SystemQuestClientController.drawHologramCard(ctx, x, y, w, heroH, heroAccent, false);
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("system_quest"), x + 8, y + 12, 0.0F, 0.0F, 34, 34, 64, 64, 64, 64);
+		ctx.blit(RenderPipelines.GUI_TEXTURED, icon("system_quest"), x + 8, y + 12, 0.0F, 0.0F, 34, 34, 64, 64, 64, 64);
 
 		int tx = x + 48;
-		ctx.drawTextWithShadow(this.textRenderer,
+		ctx.drawString(this.textRenderer,
 				s.systemMasterEnabled
 						? ("[ ! ] SYSTEM · " + rankCode + " · Lv." + s.systemLevel)
 						: "[ SYSTEM OFF ]",
@@ -51,8 +51,8 @@ final class SystemQuestTab extends DashboardTab {
 		} else {
 			line2 = "Dormant — Awakens automatically during play.";
 		}
-		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(line2, w - 56), tx, y + 22, SystemQuestClientController.HOLO_TEXT_WHITE);
-		ctx.drawTextWithShadow(this.textRenderer,
+		ctx.drawString(this.textRenderer, trimToWidth(line2, w - 56), tx, y + 22, SystemQuestClientController.HOLO_TEXT_WHITE);
+		ctx.drawString(this.textRenderer,
 				"Keys: [" + sysKey + "] System  ·  [" + ariseKey + "] Arise  ·  [" + skillKey + "] Skill",
 				tx, y + 37, SystemQuestClientController.HOLO_TEXT_MUTED);
 		y += heroH + 8;
@@ -80,7 +80,7 @@ final class SystemQuestTab extends DashboardTab {
 			if (fh > 0) {
 				dash.clickZones.add(new ClickZone(x, fy, w, fh, () -> {
 					if (this.client != null) {
-						this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.32F));
+						this.client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.32F));
 						this.client.setScreen(new SystemQuestScreen());
 					}
 				}));

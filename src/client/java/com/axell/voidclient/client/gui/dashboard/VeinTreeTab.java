@@ -4,8 +4,7 @@ import com.axell.voidclient.autopilot.AutoPilotOre;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -17,7 +16,7 @@ final class VeinTreeTab extends DashboardTab {
 
 	// ==================== TAB 1: VEIN MINER & TREE ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "VEIN MINER & TREE");
 		y += 18;
 		y = drawToggleCard(ctx, x, y, w, "Vein Miner",
@@ -40,7 +39,7 @@ final class VeinTreeTab extends DashboardTab {
 	}
 
 	// ---- Auto Pilot (AI miner) — lives in the Vein & Tree tab
-	private int renderAutoPilotSection(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	private int renderAutoPilotSection(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y + 4, w, s.autoPilot ? "AUTO PILOT · RUNNING" : "AUTO PILOT");
 		y += 22;
 		y = drawToggleCard(ctx, x, y, w, "Auto Pilot",
@@ -58,7 +57,7 @@ final class VeinTreeTab extends DashboardTab {
 				boolean star = on && ore.in(s.apPriorityMask);
 				boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, cx, y, half, 20);
 				CrimsonTheme.drawCard(ctx, cx, y, half, 20, hov, star ? CrimsonTheme.GOLD : (on ? CrimsonTheme.CRIMSON : 0));
-				ctx.drawTextWithShadow(textRenderer, (star ? "★ " : "") + ore.label, cx + 7, y + 6,
+				ctx.drawString(textRenderer, (star ? "★ " : "") + ore.label, cx + 7, y + 6,
 						star ? CrimsonTheme.GOLD : (on ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_MUTED));
 				CrimsonTheme.drawPillSwitch(ctx, cx + half - 34, y + 3, on, hov);
 				addClippedClick(cx, y, half, 20, clipTop, clipBot, () -> {

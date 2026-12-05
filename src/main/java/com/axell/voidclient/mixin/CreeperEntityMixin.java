@@ -6,13 +6,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.voidclient.feature.ReturnByDeathFeature;
+import net.minecraft.world.entity.monster.Creeper;
 
-import net.minecraft.entity.mob.CreeperEntity;
-
-@Mixin(CreeperEntity.class)
+@Mixin(Creeper.class)
 public abstract class CreeperEntityMixin {
-	@Inject(method = "explode", at = @At("HEAD"))
+	@Inject(method = "explodeCreeper", at = @At("HEAD"))
 	private void void$captureCreeperBeforeExplosion(CallbackInfo ci) {
-		ReturnByDeathFeature.recordCreeperPreExplosion((CreeperEntity) (Object) this);
+		ReturnByDeathFeature.recordCreeperPreExplosion((Creeper) (Object) this);
 	}
 }

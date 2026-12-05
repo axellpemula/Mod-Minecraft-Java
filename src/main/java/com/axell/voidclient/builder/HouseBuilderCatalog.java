@@ -28,73 +28,72 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.loader.api.FabricLoader;
-
-import net.minecraft.block.AttachedStemBlock;
-import net.minecraft.block.BambooShootBlock;
-import net.minecraft.block.BannerBlock;
-import net.minecraft.block.BedBlock;
-import net.minecraft.block.BellBlock;
-import net.minecraft.block.BigDripleafStemBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.ButtonBlock;
-import net.minecraft.block.CandleBlock;
-import net.minecraft.block.CarpetBlock;
-import net.minecraft.block.CaveVinesBodyBlock;
-import net.minecraft.block.CaveVinesHeadBlock;
-import net.minecraft.block.CocoaBlock;
-import net.minecraft.block.ComparatorBlock;
-import net.minecraft.block.DirtPathBlock;
-import net.minecraft.block.DoorBlock;
-import net.minecraft.block.FarmlandBlock;
-import net.minecraft.block.FenceBlock;
-import net.minecraft.block.FlowerPotBlock;
-import net.minecraft.block.HangingSignBlock;
-import net.minecraft.block.KelpBlock;
-import net.minecraft.block.KelpPlantBlock;
-import net.minecraft.block.LadderBlock;
-import net.minecraft.block.LanternBlock;
-import net.minecraft.block.LavaCauldronBlock;
-import net.minecraft.block.LeveledCauldronBlock;
-import net.minecraft.block.LeverBlock;
-import net.minecraft.block.PaneBlock;
-import net.minecraft.block.PlantBlock;
-import net.minecraft.block.PointedDripstoneBlock;
-import net.minecraft.block.PressurePlateBlock;
-import net.minecraft.block.RedstoneWireBlock;
-import net.minecraft.block.RepeaterBlock;
-import net.minecraft.block.SeaPickleBlock;
-import net.minecraft.block.SignBlock;
-import net.minecraft.block.SlabBlock;
-import net.minecraft.block.StairsBlock;
-import net.minecraft.block.StemBlock;
-import net.minecraft.block.SugarCaneBlock;
-import net.minecraft.block.SweetBerryBushBlock;
-import net.minecraft.block.TorchBlock;
-import net.minecraft.block.TripwireBlock;
-import net.minecraft.block.TripwireHookBlock;
-import net.minecraft.block.VineBlock;
-import net.minecraft.block.WallBannerBlock;
-import net.minecraft.block.WallBlock;
-import net.minecraft.block.WallHangingSignBlock;
-import net.minecraft.block.WallSignBlock;
-import net.minecraft.block.WallTorchBlock;
-import net.minecraft.block.WeepingVinesBlock;
-import net.minecraft.block.WeepingVinesPlantBlock;
-import net.minecraft.block.enums.BedPart;
-import net.minecraft.block.enums.DoubleBlockHalf;
-import net.minecraft.block.enums.SlabType;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.Properties;
-import net.minecraft.state.property.Property;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.AttachedStemBlock;
+import net.minecraft.world.level.block.BambooSaplingBlock;
+import net.minecraft.world.level.block.BannerBlock;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.BellBlock;
+import net.minecraft.world.level.block.BigDripleafStemBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.CarpetBlock;
+import net.minecraft.world.level.block.CaveVinesBlock;
+import net.minecraft.world.level.block.CaveVinesPlantBlock;
+import net.minecraft.world.level.block.CeilingHangingSignBlock;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.ComparatorBlock;
+import net.minecraft.world.level.block.DirtPathBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.KelpBlock;
+import net.minecraft.world.level.block.KelpPlantBlock;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.LavaCauldronBlock;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.PressurePlateBlock;
+import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RepeaterBlock;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.SeaPickleBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.StemBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.TorchBlock;
+import net.minecraft.world.level.block.TripWireBlock;
+import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.VegetationBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.WallBannerBlock;
+import net.minecraft.world.level.block.WallBlock;
+import net.minecraft.world.level.block.WallHangingSignBlock;
+import net.minecraft.world.level.block.WallSignBlock;
+import net.minecraft.world.level.block.WallTorchBlock;
+import net.minecraft.world.level.block.WeepingVinesBlock;
+import net.minecraft.world.level.block.WeepingVinesPlantBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.block.state.properties.SlabType;
 
 /**
  * Shared client/server blueprint catalog for all 308 structures ported from
@@ -328,15 +327,15 @@ public final class HouseBuilderCatalog {
 					//   90  -> (z, sizeX - 1 - x) => N->W->S->E = COUNTERCLOCKWISE_90
 					//   180 -> (sizeX - 1 - x, sizeZ - 1 - z)  = CLOCKWISE_180
 					//   270 -> (sizeZ - 1 - z, x) => N->E->S->W = CLOCKWISE_90
-					rotTable[1][i] = base.rotate(BlockRotation.COUNTERCLOCKWISE_90);
-					rotTable[2][i] = base.rotate(BlockRotation.CLOCKWISE_180);
-					rotTable[3][i] = base.rotate(BlockRotation.CLOCKWISE_90);
+					rotTable[1][i] = base.rotate(Rotation.COUNTERCLOCKWISE_90);
+					rotTable[2][i] = base.rotate(Rotation.CLOCKWISE_180);
+					rotTable[3][i] = base.rotate(Rotation.CLOCKWISE_90);
 
 					Block block = base.getBlock();
 					deferred[i] = classifyDeferred(base, block);
-					connect[i] = (block instanceof StairsBlock)
+					connect[i] = (block instanceof StairBlock)
 							|| (block instanceof FenceBlock)
-							|| (block instanceof PaneBlock)
+							|| (block instanceof IronBarsBlock)
 							|| (block instanceof WallBlock);
 					reqItems[i] = resolveSurvivalItem(base, block);
 					reqMult[i] = (byte) resolveSurvivalItemCount(base, block, reqItems[i]);
@@ -416,15 +415,15 @@ public final class HouseBuilderCatalog {
 
 	private static BlockState parseBlockState(String spec) {
 		if (spec == null || spec.isEmpty() || "air".equals(spec)) {
-			return Blocks.AIR.getDefaultState();
+			return Blocks.AIR.defaultBlockState();
 		}
 		int bracket = spec.indexOf('[');
 		String blockPath = bracket >= 0 ? spec.substring(0, bracket) : spec;
-		Identifier id = blockPath.indexOf(':') >= 0 ? Identifier.of(blockPath) : Identifier.ofVanilla(blockPath);
-		Block block = Registries.BLOCK.get(id);
-		BlockState state = block.getDefaultState();
+		Identifier id = blockPath.indexOf(':') >= 0 ? Identifier.parse(blockPath) : Identifier.withDefaultNamespace(blockPath);
+		Block block = BuiltInRegistries.BLOCK.getValue(id);
+		BlockState state = block.defaultBlockState();
 		if (bracket >= 0 && spec.endsWith("]")) {
-			StateManager<Block, BlockState> manager = block.getStateManager();
+			StateDefinition<Block, BlockState> manager = block.getStateDefinition();
 			String propsPart = spec.substring(bracket + 1, spec.length() - 1);
 			if (!propsPart.isEmpty()) {
 				String[] pairs = propsPart.split(",");
@@ -444,8 +443,8 @@ public final class HouseBuilderCatalog {
 	}
 
 	private static <T extends Comparable<T>> BlockState applyProperty(BlockState state, Property<T> prop, String valStr) {
-		Optional<T> parsed = prop.parse(valStr);
-		return parsed.map(v -> state.with(prop, v)).orElse(state);
+		Optional<T> parsed = prop.getValue(valStr);
+		return parsed.map(v -> state.setValue(prop, v)).orElse(state);
 	}
 
 	private static boolean classifyDeferred(BlockState state, Block block) {
@@ -455,14 +454,14 @@ public final class HouseBuilderCatalog {
 				|| (block instanceof TorchBlock)
 				|| (block instanceof WallTorchBlock)
 				|| (block instanceof LanternBlock)
-				|| (block instanceof SignBlock)
+				|| (block instanceof StandingSignBlock)
 				|| (block instanceof WallSignBlock)
-				|| (block instanceof HangingSignBlock)
+				|| (block instanceof CeilingHangingSignBlock)
 				|| (block instanceof WallHangingSignBlock)
 				|| (block instanceof BannerBlock)
 				|| (block instanceof WallBannerBlock)
 				|| (block instanceof CarpetBlock)
-				|| (block instanceof PlantBlock)
+				|| (block instanceof VegetationBlock)
 				|| (block instanceof ButtonBlock)
 				|| (block instanceof LeverBlock)
 				|| (block instanceof PressurePlateBlock)
@@ -477,13 +476,13 @@ public final class HouseBuilderCatalog {
 				|| (block instanceof KelpPlantBlock)
 				|| (block instanceof WeepingVinesBlock)
 				|| (block instanceof WeepingVinesPlantBlock)
-				|| (block instanceof CaveVinesHeadBlock)
-				|| (block instanceof CaveVinesBodyBlock)
+				|| (block instanceof CaveVinesBlock)
+				|| (block instanceof CaveVinesPlantBlock)
 				|| (block instanceof RepeaterBlock)
 				|| (block instanceof ComparatorBlock)
-				|| (block instanceof RedstoneWireBlock)
-				|| (block instanceof TripwireBlock)
-				|| (block instanceof TripwireHookBlock);
+				|| (block instanceof RedStoneWireBlock)
+				|| (block instanceof TripWireBlock)
+				|| (block instanceof TripWireHookBlock);
 	}
 
 	private static Item resolveSurvivalItem(BlockState state, Block block) {
@@ -491,16 +490,16 @@ public final class HouseBuilderCatalog {
 				|| block == Blocks.SOUL_FIRE || block == Blocks.BUBBLE_COLUMN) {
 			return Items.AIR;
 		}
-		if (block instanceof FarmlandBlock || block instanceof DirtPathBlock) {
+		if (block instanceof FarmBlock || block instanceof DirtPathBlock) {
 			return Items.DIRT;
 		}
-		if (block instanceof LeveledCauldronBlock || block instanceof LavaCauldronBlock) {
+		if (block instanceof LayeredCauldronBlock || block instanceof LavaCauldronBlock) {
 			return Items.CAULDRON;
 		}
 		if (block instanceof FlowerPotBlock && block != Blocks.FLOWER_POT) {
 			return Items.FLOWER_POT;
 		}
-		if (block instanceof CaveVinesBodyBlock || block instanceof CaveVinesHeadBlock) {
+		if (block instanceof CaveVinesPlantBlock || block instanceof CaveVinesBlock) {
 			return Items.GLOW_BERRIES;
 		}
 		if (block instanceof KelpPlantBlock) {
@@ -512,7 +511,7 @@ public final class HouseBuilderCatalog {
 		if (block instanceof BigDripleafStemBlock) {
 			return Items.BIG_DRIPLEAF;
 		}
-		if (block instanceof BambooShootBlock) {
+		if (block instanceof BambooSaplingBlock) {
 			return Items.BAMBOO;
 		}
 		if (block instanceof CocoaBlock) {
@@ -521,10 +520,10 @@ public final class HouseBuilderCatalog {
 		if (block instanceof SweetBerryBushBlock) {
 			return Items.SWEET_BERRIES;
 		}
-		if (block instanceof TripwireBlock) {
+		if (block instanceof TripWireBlock) {
 			return Items.STRING;
 		}
-		if (block instanceof RedstoneWireBlock) {
+		if (block instanceof RedStoneWireBlock) {
 			return Items.REDSTONE;
 		}
 		if (block instanceof StemBlock || block instanceof AttachedStemBlock) {
@@ -538,23 +537,23 @@ public final class HouseBuilderCatalog {
 		if (resolvedItem == null || resolvedItem == Items.AIR) {
 			return 0;
 		}
-		if (state.contains(Properties.DOUBLE_BLOCK_HALF)
-				&& state.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
+		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+				&& state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
 			return 0;
 		}
-		if (state.contains(Properties.BED_PART)
-				&& state.get(Properties.BED_PART) == BedPart.HEAD) {
+		if (state.hasProperty(BlockStateProperties.BED_PART)
+				&& state.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD) {
 			return 0;
 		}
-		if (block instanceof SlabBlock && state.contains(Properties.SLAB_TYPE)
-				&& state.get(Properties.SLAB_TYPE) == SlabType.DOUBLE) {
+		if (block instanceof SlabBlock && state.hasProperty(BlockStateProperties.SLAB_TYPE)
+				&& state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE) {
 			return 2;
 		}
-		if (block instanceof CandleBlock && state.contains(Properties.CANDLES)) {
-			return state.get(Properties.CANDLES);
+		if (block instanceof CandleBlock && state.hasProperty(BlockStateProperties.CANDLES)) {
+			return state.getValue(BlockStateProperties.CANDLES);
 		}
-		if (block instanceof SeaPickleBlock && state.contains(Properties.PICKLES)) {
-			return state.get(Properties.PICKLES);
+		if (block instanceof SeaPickleBlock && state.hasProperty(BlockStateProperties.PICKLES)) {
+			return state.getValue(BlockStateProperties.PICKLES);
 		}
 		return 1;
 	}
@@ -619,7 +618,7 @@ public final class HouseBuilderCatalog {
 	public static BlockState getRotatedState(int stateId, int rotDeg) {
 		ensureLoaded();
 		if (stateId <= 0 || stateId >= rotatedStates[0].length) {
-			return Blocks.AIR.getDefaultState();
+			return Blocks.AIR.defaultBlockState();
 		}
 		int rIdx = rotationIndex(rotDeg);
 		return rotatedStates[rIdx][stateId];
@@ -695,17 +694,17 @@ public final class HouseBuilderCatalog {
 			rotatedStates[r] = Arrays.copyOf(rotatedStates[r], newId + 1);
 		}
 		rotatedStates[0][newId] = base;
-		rotatedStates[1][newId] = base.rotate(BlockRotation.COUNTERCLOCKWISE_90);
-		rotatedStates[2][newId] = base.rotate(BlockRotation.CLOCKWISE_180);
-		rotatedStates[3][newId] = base.rotate(BlockRotation.CLOCKWISE_90);
+		rotatedStates[1][newId] = base.rotate(Rotation.COUNTERCLOCKWISE_90);
+		rotatedStates[2][newId] = base.rotate(Rotation.CLOCKWISE_180);
+		rotatedStates[3][newId] = base.rotate(Rotation.CLOCKWISE_90);
 
 		stateDeferred = Arrays.copyOf(stateDeferred, newId + 1);
 		stateDeferred[newId] = classifyDeferred(base, block);
 
 		stateNeedsConnect = Arrays.copyOf(stateNeedsConnect, newId + 1);
-		stateNeedsConnect[newId] = (block instanceof StairsBlock)
+		stateNeedsConnect[newId] = (block instanceof StairBlock)
 				|| (block instanceof FenceBlock)
-				|| (block instanceof PaneBlock)
+				|| (block instanceof IronBarsBlock)
 				|| (block instanceof WallBlock);
 
 		stateRequiredItem = Arrays.copyOf(stateRequiredItem, newId + 1);
@@ -726,9 +725,9 @@ public final class HouseBuilderCatalog {
 		if (state == null || state.isAir()) {
 			return "air";
 		}
-		Identifier blockId = Registries.BLOCK.getId(state.getBlock());
+		Identifier blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock());
 		String base = "minecraft".equals(blockId.getNamespace()) ? blockId.getPath() : blockId.toString();
-		if (state.equals(state.getBlock().getDefaultState()) || state.getEntries().isEmpty()) {
+		if (state.equals(state.getBlock().defaultBlockState()) || state.getValues().isEmpty()) {
 			return base;
 		}
 		List<Property<?>> props = new ArrayList<>(state.getProperties());
@@ -745,7 +744,7 @@ public final class HouseBuilderCatalog {
 	}
 
 	private static <T extends Comparable<T>> String formatPropertyValue(BlockState state, Property<T> prop) {
-		return prop.name(state.get(prop));
+		return prop.getName(state.getValue(prop));
 	}
 
 	private static void loadLocalCustomBlueprintsInternal() {

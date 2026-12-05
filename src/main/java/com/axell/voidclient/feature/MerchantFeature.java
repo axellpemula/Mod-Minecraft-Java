@@ -18,36 +18,36 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.passive.MerchantEntity;
-import net.minecraft.entity.passive.PassiveEntity;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.screen.MerchantScreenHandler;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Box;
-import net.minecraft.village.Merchant;
-import net.minecraft.village.TradeOffer;
-import net.minecraft.village.TradeOfferList;
-import net.minecraft.village.TradedItem;
-import net.minecraft.village.VillagerData;
-import net.minecraft.village.VillagerGossipType;
-import net.minecraft.village.VillagerGossips;
-import net.minecraft.village.VillagerProfession;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.AgeableMob;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.gossip.GossipContainer;
+import net.minecraft.world.entity.ai.gossip.GossipType;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerData;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.Merchant;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.phys.AABB;
 
 public final class MerchantFeature {
 	private static final double VILLAGE_RADIUS = 28.0D;
@@ -74,19 +74,19 @@ public final class MerchantFeature {
 
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
-			if (server.getTicks() % 20 == 0) {
+			if (server.getTickCount() % 20 == 0) {
 				tickVillageAuras(server);
 			}
 		});
 	}
 
 	private static void tickVillageAuras(MinecraftServer server) {
-		List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+		List<ServerPlayer> players = server.getPlayerList().getPlayers();
 		if (players.isEmpty()) {
 			return;
 		}
 		for (int i = 0, n = players.size(); i < n; i++) {
-			ServerPlayerEntity player = players.get(i);
+			ServerPlayer player = players.get(i);
 			if (!player.isAlive() || player.isSpectator()) {
 				continue;
 			}
@@ -94,9 +94,9 @@ public final class MerchantFeature {
 			if (!profile.merchantInfiniteRestock && !profile.merchantDiscountAura) {
 				continue;
 			}
-			ServerWorld world = McCompat.world(player);
-			Box box = player.getBoundingBox().expand(AURA_RADIUS);
-			List<MerchantEntity> merchants = world.getEntitiesByClass(MerchantEntity.class, box, Entity::isAlive);
+			ServerLevel world = McCompat.world(player);
+			AABB box = player.getBoundingBox().inflate(AURA_RADIUS);
+			List<AbstractVillager> merchants = world.getEntitiesOfClass(AbstractVillager.class, box, Entity::isAlive);
 			if (merchants.isEmpty()) {
 				continue;
 			}
@@ -104,30 +104,30 @@ public final class MerchantFeature {
 			boolean refreshOpenWindow = false;
 
 			for (int m = 0, mn = merchants.size(); m < mn; m++) {
-				MerchantEntity me = merchants.get(m);
+				AbstractVillager me = merchants.get(m);
 				boolean changed = false;
 				if (profile.merchantInfiniteRestock) {
 					changed |= restockMerchantOffers(me);
 				}
-				if (profile.merchantDiscountAura && me instanceof VillagerEntity villager) {
+				if (profile.merchantDiscountAura && me instanceof Villager villager) {
 					changed |= applyOneEmeraldDiscount(villager, player);
 				}
 				if (changed && me == openMerchant) {
 					refreshOpenWindow = true;
 				}
 			}
-			if (refreshOpenWindow && player.currentScreenHandler instanceof MerchantScreenHandler msh) {
+			if (refreshOpenWindow && player.containerMenu instanceof MerchantMenu msh) {
 				syncOpenMerchantScreen(player, msh, openMerchant);
 			}
 		}
 	}
 
-	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
+	public static String handleAction(ServerPlayer player, PlayerProfile profile, String action, JsonObject obj) {
 		MinecraftServer server = McCompat.server(player);
 		if (server == null) {
 			return "";
 		}
-		ServerWorld world = McCompat.world(player);
+		ServerLevel world = McCompat.world(player);
 
 		return switch (action) {
 			case "merchant_toggle_restock_aura" -> {
@@ -169,20 +169,20 @@ public final class MerchantFeature {
 
 	// ==================== SINGLE TARGET / OPEN SCREEN ACTIONS ====================
 
-	private static String rerollTargetMerchant(ServerWorld world, ServerPlayerEntity player, PlayerProfile profile, int entityId) {
-		MerchantEntity target = resolveTargetMerchant(world, player, entityId);
+	private static String rerollTargetMerchant(ServerLevel world, ServerPlayer player, PlayerProfile profile, int entityId) {
+		AbstractVillager target = resolveTargetMerchant(world, player, entityId);
 		if (target == null) {
 			return "No Villager or Trader selected";
 		}
 
-		if (target instanceof VillagerEntity villager) {
+		if (target instanceof Villager villager) {
 			if (villager.isBaby()) {
 				return "Cannot reroll a baby Villager";
 			}
 			VillagerData data = villager.getVillagerData();
 			String profPath = getProfessionPath(data);
 			if ("none".equals(profPath) || "nitwit".equals(profPath)) {
-				RegistryEntry<VillagerProfession> lib = resolveProfessionEntry("librarian");
+				Holder<VillagerProfession> lib = resolveProfessionEntry("librarian");
 				if (lib != null) {
 					data = data.withProfession(lib);
 					villager.setVillagerData(data);
@@ -201,46 +201,46 @@ public final class MerchantFeature {
 
 		syncIfCurrentlyOpen(player, target);
 		playVillagerChime(world, target, 1.18F);
-		world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, target.getX(), target.getY() + 1.2D, target.getZ(),
+		world.sendParticles(ParticleTypes.HAPPY_VILLAGER, target.getX(), target.getY() + 1.2D, target.getZ(),
 				6, 0.28D, 0.35D, 0.28D, 0.02D);
 		return "Rerolled trades: " + describeTopTrade(target);
 	}
 
-	private static String restockTargetMerchant(ServerWorld world, ServerPlayerEntity player, int entityId) {
-		MerchantEntity target = resolveTargetMerchant(world, player, entityId);
+	private static String restockTargetMerchant(ServerLevel world, ServerPlayer player, int entityId) {
+		AbstractVillager target = resolveTargetMerchant(world, player, entityId);
 		if (target == null) {
 			return "No Villager or Trader selected";
 		}
 		restockMerchantOffers(target);
-		if (target instanceof VillagerEntity villager) {
+		if (target instanceof Villager villager) {
 			((VillagerEntityAccessor) villager).void$invokeClearDailyRestockCount();
 		}
 		syncIfCurrentlyOpen(player, target);
 		world.playSound(null, target.getX(), target.getY(), target.getZ(),
-				SoundEvents.ENTITY_VILLAGER_WORK_LIBRARIAN, SoundCategory.NEUTRAL, 0.8F, 1.15F);
+				SoundEvents.VILLAGER_WORK_LIBRARIAN, SoundSource.NEUTRAL, 0.8F, 1.15F);
 		return "Restocked all trades";
 	}
 
-	private static String discountTargetMerchant(ServerWorld world, ServerPlayerEntity player, int entityId) {
-		MerchantEntity target = resolveTargetMerchant(world, player, entityId);
+	private static String discountTargetMerchant(ServerLevel world, ServerPlayer player, int entityId) {
+		AbstractVillager target = resolveTargetMerchant(world, player, entityId);
 		if (target == null) {
 			return "No Villager or Trader selected";
 		}
-		if (target instanceof VillagerEntity villager) {
+		if (target instanceof Villager villager) {
 			applyOneEmeraldDiscount(villager, player);
 		} else {
 			forceOffersToOneEmerald(target.getOffers());
 		}
 		syncIfCurrentlyOpen(player, target);
 		playVillagerChime(world, target, 1.30F);
-		world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, target.getX(), target.getY() + 1.25D, target.getZ(),
+		world.sendParticles(ParticleTypes.HAPPY_VILLAGER, target.getX(), target.getY() + 1.25D, target.getZ(),
 				8, 0.32D, 0.38D, 0.32D, 0.02D);
 		return "Applied 1-Emerald Decree";
 	}
 
-	private static String maxLevelTargetVillager(ServerWorld world, ServerPlayerEntity player, PlayerProfile profile, int entityId) {
-		MerchantEntity target = resolveTargetMerchant(world, player, entityId);
-		if (!(target instanceof VillagerEntity villager)) {
+	private static String maxLevelTargetVillager(ServerLevel world, ServerPlayer player, PlayerProfile profile, int entityId) {
+		AbstractVillager target = resolveTargetMerchant(world, player, entityId);
+		if (!(target instanceof Villager villager)) {
 			return "No Villager selected";
 		}
 		if (villager.isBaby()) {
@@ -249,7 +249,7 @@ public final class MerchantFeature {
 		VillagerData data = villager.getVillagerData();
 		String profPath = getProfessionPath(data);
 		if ("none".equals(profPath) || "nitwit".equals(profPath)) {
-			RegistryEntry<VillagerProfession> lib = resolveProfessionEntry("librarian");
+			Holder<VillagerProfession> lib = resolveProfessionEntry("librarian");
 			if (lib != null) {
 				data = data.withProfession(lib);
 				villager.setVillagerData(data);
@@ -263,20 +263,20 @@ public final class MerchantFeature {
 		}
 		syncIfCurrentlyOpen(player, villager);
 		playVillagerChime(world, villager, 1.25F);
-		world.spawnParticles(ParticleTypes.TOTEM_OF_UNDYING, villager.getX(), villager.getY() + 1.2D, villager.getZ(),
+		world.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, villager.getX(), villager.getY() + 1.2D, villager.getZ(),
 				12, 0.32D, 0.45D, 0.32D, 0.08D);
 		return "Promoted " + formatProfessionName(getProfessionPath(villager.getVillagerData())) + " to Master (Lv.5)";
 	}
 
 	private static String setTargetVillagerProfession(
-			ServerWorld world,
-			ServerPlayerEntity player,
+			ServerLevel world,
+			ServerPlayer player,
 			PlayerProfile profile,
 			int entityId,
 			String rawProfession
 	) {
-		MerchantEntity target = resolveTargetMerchant(world, player, entityId);
-		if (!(target instanceof VillagerEntity villager)) {
+		AbstractVillager target = resolveTargetMerchant(world, player, entityId);
+		if (!(target instanceof Villager villager)) {
 			return "No Villager selected";
 		}
 		if (villager.isBaby()) {
@@ -286,7 +286,7 @@ public final class MerchantFeature {
 		if (cleanProf.startsWith("minecraft:")) {
 			cleanProf = cleanProf.substring("minecraft:".length());
 		}
-		RegistryEntry<VillagerProfession> profEntry = resolveProfessionEntry(cleanProf);
+		Holder<VillagerProfession> profEntry = resolveProfessionEntry(cleanProf);
 		if (profEntry == null) {
 			return "Unknown profession: " + cleanProf;
 		}
@@ -304,14 +304,14 @@ public final class MerchantFeature {
 	}
 
 	private static String snipeEnchantedBook(
-			ServerWorld world,
-			ServerPlayerEntity player,
+			ServerLevel world,
+			ServerPlayer player,
 			PlayerProfile profile,
 			int entityId,
 			String enchantIdStr
 	) {
-		MerchantEntity target = resolveTargetMerchant(world, player, entityId);
-		if (!(target instanceof VillagerEntity villager)) {
+		AbstractVillager target = resolveTargetMerchant(world, player, entityId);
+		if (!(target instanceof Villager villager)) {
 			return "Open or stand near a Villager first";
 		}
 		if (villager.isBaby()) {
@@ -322,14 +322,14 @@ public final class MerchantFeature {
 			return "Invalid enchantment ID";
 		}
 		MinecraftServer server = world.getServer();
-		Registry<Enchantment> enchReg = server.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
-		RegistryEntry.Reference<Enchantment> targetEnch = enchReg.getEntry(enchId).orElse(null);
+		Registry<Enchantment> enchReg = server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+		Holder.Reference<Enchantment> targetEnch = enchReg.get(enchId).orElse(null);
 		if (targetEnch == null) {
 			return "Unknown enchantment";
 		}
 
 		int targetLv = targetEnch.value().getMaxLevel();
-		RegistryEntry<VillagerProfession> libEntry = resolveProfessionEntry("librarian");
+		Holder<VillagerProfession> libEntry = resolveProfessionEntry("librarian");
 		if (libEntry != null) {
 			villager.setVillagerData(villager.getVillagerData().withProfession(libEntry));
 		}
@@ -347,20 +347,20 @@ public final class MerchantFeature {
 		if (!matched) {
 			rebuildVillagerOffers(world, villager, savedLevel);
 			ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);
-			ItemEnchantmentsComponent.Builder builder = new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
+			ItemEnchantments.Mutable builder = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
 			builder.set(targetEnch, targetLv);
-			book.set(DataComponentTypes.STORED_ENCHANTMENTS, builder.build());
+			book.set(DataComponents.STORED_ENCHANTMENTS, builder.toImmutable());
 
 			int baseEmeralds = Math.min(64, 5 + targetLv * 6);
-			TradeOffer guaranteed = new TradeOffer(
-					new TradedItem(Items.EMERALD, baseEmeralds),
-					Optional.of(new TradedItem(Items.BOOK, 1)),
+			MerchantOffer guaranteed = new MerchantOffer(
+					new ItemCost(Items.EMERALD, baseEmeralds),
+					Optional.of(new ItemCost(Items.BOOK, 1)),
 					book,
 					12,
 					5,
 					0.2F
 			);
-			TradeOfferList offers = villager.getOffers();
+			MerchantOffers offers = villager.getOffers();
 			if (offers.isEmpty()) {
 				offers.add(guaranteed);
 			} else {
@@ -371,77 +371,77 @@ public final class MerchantFeature {
 		applyOneEmeraldDiscount(villager, player);
 		syncIfCurrentlyOpen(player, villager);
 		playVillagerChime(world, villager, 1.34F);
-		world.spawnParticles(ParticleTypes.ENCHANT, villager.getX(), villager.getY() + 1.4D, villager.getZ(),
+		world.sendParticles(ParticleTypes.ENCHANT, villager.getX(), villager.getY() + 1.4D, villager.getZ(),
 				22, 0.35D, 0.45D, 0.35D, 0.35D);
 
-		String enchName = Enchantment.getName(targetEnch, targetLv).getString();
+		String enchName = Enchantment.getFullname(targetEnch, targetLv).getString();
 		return "Sniped " + enchName + " · 1 Emerald!";
 	}
 
 	// ==================== VILLAGE-WIDE ACTIONS ====================
 
-	private static String villageRestockAll(ServerWorld world, ServerPlayerEntity player) {
-		List<MerchantEntity> merchants = world.getEntitiesByClass(
-				MerchantEntity.class,
-				player.getBoundingBox().expand(VILLAGE_RADIUS),
+	private static String villageRestockAll(ServerLevel world, ServerPlayer player) {
+		List<AbstractVillager> merchants = world.getEntitiesOfClass(
+				AbstractVillager.class,
+				player.getBoundingBox().inflate(VILLAGE_RADIUS),
 				Entity::isAlive
 		);
 		if (merchants.isEmpty()) {
 			return "No Villagers found within 28m";
 		}
-		for (MerchantEntity me : merchants) {
+		for (AbstractVillager me : merchants) {
 			restockMerchantOffers(me);
-			if (me instanceof VillagerEntity v) {
+			if (me instanceof Villager v) {
 				((VillagerEntityAccessor) v).void$invokeClearDailyRestockCount();
 			}
 		}
 		Merchant open = getOpenMerchant(player);
-		if (open instanceof MerchantEntity me) {
+		if (open instanceof AbstractVillager me) {
 			syncIfCurrentlyOpen(player, me);
 		}
 		world.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.BLOCK_BELL_USE, SoundCategory.PLAYERS, 0.75F, 1.25F);
+				SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 0.75F, 1.25F);
 		return "Restocked " + merchants.size() + " Villagers";
 	}
 
-	private static String villageDiscountAll(ServerWorld world, ServerPlayerEntity player) {
-		List<MerchantEntity> merchants = world.getEntitiesByClass(
-				MerchantEntity.class,
-				player.getBoundingBox().expand(VILLAGE_RADIUS),
+	private static String villageDiscountAll(ServerLevel world, ServerPlayer player) {
+		List<AbstractVillager> merchants = world.getEntitiesOfClass(
+				AbstractVillager.class,
+				player.getBoundingBox().inflate(VILLAGE_RADIUS),
 				Entity::isAlive
 		);
 		if (merchants.isEmpty()) {
 			return "No Villagers found within 28m";
 		}
-		for (MerchantEntity me : merchants) {
-			if (me instanceof VillagerEntity v) {
+		for (AbstractVillager me : merchants) {
+			if (me instanceof Villager v) {
 				applyOneEmeraldDiscount(v, player);
 			} else {
 				forceOffersToOneEmerald(me.getOffers());
 			}
-			world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, me.getX(), me.getY() + 1.2D, me.getZ(),
+			world.sendParticles(ParticleTypes.HAPPY_VILLAGER, me.getX(), me.getY() + 1.2D, me.getZ(),
 					4, 0.25D, 0.3D, 0.25D, 0.02D);
 		}
 		Merchant open = getOpenMerchant(player);
-		if (open instanceof MerchantEntity me) {
+		if (open instanceof AbstractVillager me) {
 			syncIfCurrentlyOpen(player, me);
 		}
 		world.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.45F, 1.35F);
+				SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.45F, 1.35F);
 		return "1-Emerald Decree applied to " + merchants.size() + " Villagers";
 	}
 
-	private static String villageMaxLevelAll(ServerWorld world, ServerPlayerEntity player, PlayerProfile profile) {
-		List<VillagerEntity> villagers = world.getEntitiesByClass(
-				VillagerEntity.class,
-				player.getBoundingBox().expand(VILLAGE_RADIUS),
+	private static String villageMaxLevelAll(ServerLevel world, ServerPlayer player, PlayerProfile profile) {
+		List<Villager> villagers = world.getEntitiesOfClass(
+				Villager.class,
+				player.getBoundingBox().inflate(VILLAGE_RADIUS),
 				v -> v.isAlive() && !v.isBaby()
 		);
 		if (villagers.isEmpty()) {
 			return "No adult Villagers found within 28m";
 		}
 		int promoted = 0;
-		for (VillagerEntity v : villagers) {
+		for (Villager v : villagers) {
 			String prof = getProfessionPath(v.getVillagerData());
 			if ("none".equals(prof) || "nitwit".equals(prof)) {
 				continue;
@@ -456,93 +456,93 @@ public final class MerchantFeature {
 			return "No employed Villagers found within 28m";
 		}
 		Merchant open = getOpenMerchant(player);
-		if (open instanceof MerchantEntity me) {
+		if (open instanceof AbstractVillager me) {
 			syncIfCurrentlyOpen(player, me);
 		}
 		world.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.75F, 1.2F);
+				SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.75F, 1.2F);
 		return "Promoted " + promoted + " Villagers to Master (Lv.5)";
 	}
 
-	private static String villageInstantBreed(ServerWorld world, ServerPlayerEntity player) {
-		List<VillagerEntity> adults = world.getEntitiesByClass(
-				VillagerEntity.class,
-				player.getBoundingBox().expand(VILLAGE_RADIUS),
+	private static String villageInstantBreed(ServerLevel world, ServerPlayer player) {
+		List<Villager> adults = world.getEntitiesOfClass(
+				Villager.class,
+				player.getBoundingBox().inflate(VILLAGE_RADIUS),
 				v -> v.isAlive() && !v.isBaby()
 		);
 		if (adults.size() < 2) {
 			return "Need at least 2 adult Villagers within 28m";
 		}
-		adults.sort(Comparator.comparingDouble(player::squaredDistanceTo));
-		for (VillagerEntity v : adults) {
+		adults.sort(Comparator.comparingDouble(player::distanceToSqr));
+		for (Villager v : adults) {
 			v.setHealth(v.getMaxHealth());
-			v.setBreedingAge(0);
+			v.setAge(0);
 			((VillagerEntityAccessor) v).void$setFoodLevel(24);
-			world.spawnParticles(ParticleTypes.HEART, v.getX(), v.getY() + 1.45D, v.getZ(),
+			world.sendParticles(ParticleTypes.HEART, v.getX(), v.getY() + 1.45D, v.getZ(),
 					4, 0.25D, 0.25D, 0.25D, 0.02D);
 		}
 
 		int babiesSpawned = 0;
 		int maxPairs = Math.min(4, adults.size() / 2);
 		for (int p = 0; p < maxPairs; p++) {
-			VillagerEntity a = adults.get(p * 2);
-			VillagerEntity b = adults.get(p * 2 + 1);
-			VillagerEntity baby = a.createChild(world, b);
+			Villager a = adults.get(p * 2);
+			Villager b = adults.get(p * 2 + 1);
+			Villager baby = a.getBreedOffspring(world, b);
 			if (baby != null) {
-				baby.setBreedingAge(PassiveEntity.BABY_AGE);
+				baby.setAge(AgeableMob.BABY_START_AGE);
 				double mx = (a.getX() + b.getX()) * 0.5D;
 				double my = Math.max(a.getY(), b.getY());
 				double mz = (a.getZ() + b.getZ()) * 0.5D;
-				baby.refreshPositionAndAngles(mx, my, mz, world.random.nextFloat() * 360.0F, 0.0F);
-				if (world.spawnEntity(baby)) {
+				baby.snapTo(mx, my, mz, world.random.nextFloat() * 360.0F, 0.0F);
+				if (world.addFreshEntity(baby)) {
 					babiesSpawned++;
-					world.spawnParticles(ParticleTypes.HEART, mx, my + 0.9D, mz,
+					world.sendParticles(ParticleTypes.HEART, mx, my + 0.9D, mz,
 							7, 0.28D, 0.28D, 0.28D, 0.03D);
 				}
 			}
 		}
 
 		world.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.ENTITY_VILLAGER_CELEBRATE, SoundCategory.NEUTRAL, 0.85F, 1.15F);
+				SoundEvents.VILLAGER_CELEBRATE, SoundSource.NEUTRAL, 0.85F, 1.15F);
 		return "Spawned " + babiesSpawned + " baby Villager" + (babiesSpawned == 1 ? "" : "s") + "!";
 	}
 
-	private static String villageGrowBabies(ServerWorld world, ServerPlayerEntity player) {
-		List<VillagerEntity> babies = world.getEntitiesByClass(
-				VillagerEntity.class,
-				player.getBoundingBox().expand(VILLAGE_RADIUS),
+	private static String villageGrowBabies(ServerLevel world, ServerPlayer player) {
+		List<Villager> babies = world.getEntitiesOfClass(
+				Villager.class,
+				player.getBoundingBox().inflate(VILLAGE_RADIUS),
 				v -> v.isAlive() && v.isBaby()
 		);
 		if (babies.isEmpty()) {
 			return "No baby Villagers found within 28m";
 		}
-		for (VillagerEntity b : babies) {
-			b.setBreedingAge(0);
-			world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, b.getX(), b.getY() + 1.1D, b.getZ(),
+		for (Villager b : babies) {
+			b.setAge(0);
+			world.sendParticles(ParticleTypes.HAPPY_VILLAGER, b.getX(), b.getY() + 1.1D, b.getZ(),
 					6, 0.25D, 0.3D, 0.25D, 0.02D);
 		}
 		world.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.75F, 1.2F);
+				SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.75F, 1.2F);
 		return "Grew " + babies.size() + " baby Villager" + (babies.size() == 1 ? "" : "s") + " into adults";
 	}
 
 	// ==================== SNAPSHOT JSON BUILDER ====================
 
-	public static JsonArray buildNearbyVillagersJson(ServerPlayerEntity player) {
+	public static JsonArray buildNearbyVillagersJson(ServerPlayer player) {
 		JsonArray arr = new JsonArray();
-		ServerWorld world = McCompat.world(player);
-		List<VillagerEntity> list = world.getEntitiesByClass(
-				VillagerEntity.class,
-				player.getBoundingBox().expand(VILLAGE_RADIUS),
+		ServerLevel world = McCompat.world(player);
+		List<Villager> list = world.getEntitiesOfClass(
+				Villager.class,
+				player.getBoundingBox().inflate(VILLAGE_RADIUS),
 				Entity::isAlive
 		);
 		if (list.isEmpty()) {
 			return arr;
 		}
-		list.sort(Comparator.comparingDouble(player::squaredDistanceTo));
+		list.sort(Comparator.comparingDouble(player::distanceToSqr));
 		int cap = Math.min(16, list.size());
 		for (int i = 0; i < cap; i++) {
-			VillagerEntity v = list.get(i);
+			Villager v = list.get(i);
 			VillagerData d = v.getVillagerData();
 			String profId = getProfessionPath(d);
 			JsonObject vo = new JsonObject();
@@ -551,7 +551,7 @@ public final class MerchantFeature {
 			vo.addProperty("profName", v.isBaby() ? "Baby Villager" : formatProfessionName(profId));
 			vo.addProperty("level", d.level());
 			vo.addProperty("baby", v.isBaby());
-			vo.addProperty("dist", Math.round(Math.sqrt(player.squaredDistanceTo(v)) * 10.0D) / 10.0D);
+			vo.addProperty("dist", Math.round(Math.sqrt(player.distanceToSqr(v)) * 10.0D) / 10.0D);
 			vo.addProperty("trade", v.isBaby() ? "Growing" : describeTopTrade(v));
 			arr.add(vo);
 		}
@@ -560,41 +560,41 @@ public final class MerchantFeature {
 
 	// ==================== CORE VILLAGER HELPERS ====================
 
-	private static Merchant getOpenMerchant(ServerPlayerEntity player) {
-		if (player.currentScreenHandler instanceof MerchantScreenHandler msh) {
+	private static Merchant getOpenMerchant(ServerPlayer player) {
+		if (player.containerMenu instanceof MerchantMenu msh) {
 			return ((MerchantScreenHandlerAccessor) msh).void$getMerchant();
 		}
 		return null;
 	}
 
-	private static MerchantEntity resolveTargetMerchant(ServerWorld world, ServerPlayerEntity player, int entityId) {
+	private static AbstractVillager resolveTargetMerchant(ServerLevel world, ServerPlayer player, int entityId) {
 		if (entityId >= 0) {
-			Entity e = world.getEntityById(entityId);
-			if (e instanceof MerchantEntity me && me.isAlive() && player.squaredDistanceTo(me) <= 40.0D * 40.0D) {
+			Entity e = world.getEntity(entityId);
+			if (e instanceof AbstractVillager me && me.isAlive() && player.distanceToSqr(me) <= 40.0D * 40.0D) {
 				return me;
 			}
 		}
 		Merchant open = getOpenMerchant(player);
-		if (open instanceof MerchantEntity me && me.isAlive()) {
+		if (open instanceof AbstractVillager me && me.isAlive()) {
 			return me;
 		}
-		List<MerchantEntity> nearby = world.getEntitiesByClass(
-				MerchantEntity.class,
-				player.getBoundingBox().expand(12.0D),
+		List<AbstractVillager> nearby = world.getEntitiesOfClass(
+				AbstractVillager.class,
+				player.getBoundingBox().inflate(12.0D),
 				Entity::isAlive
 		);
 		if (nearby.isEmpty()) {
 			return null;
 		}
-		nearby.sort(Comparator.comparingDouble(player::squaredDistanceTo));
+		nearby.sort(Comparator.comparingDouble(player::distanceToSqr));
 		return nearby.get(0);
 	}
 
-	private static void rebuildVillagerOffers(ServerWorld world, VillagerEntity villager, int targetLevel) {
+	private static void rebuildVillagerOffers(ServerLevel world, Villager villager, int targetLevel) {
 		int clamped = Math.max(1, Math.min(5, targetLevel));
 		villager.getOffers().clear();
 		villager.setVillagerData(villager.getVillagerData().withLevel(1));
-		villager.setExperience(0);
+		villager.setVillagerXp(0);
 		((MerchantEntityAccessor) villager).void$invokeFillRecipes(world);
 
 		for (int lv = 2; lv <= clamped; lv++) {
@@ -602,11 +602,11 @@ public final class MerchantFeature {
 			((MerchantEntityAccessor) villager).void$invokeFillRecipes(world);
 		}
 		if (clamped > 1) {
-			villager.setExperience(VillagerData.getLowerLevelExperience(clamped));
+			villager.setVillagerXp(VillagerData.getMinXpPerLevel(clamped));
 		}
 	}
 
-	private static void promoteVillagerToMaster(ServerWorld world, VillagerEntity villager) {
+	private static void promoteVillagerToMaster(ServerLevel world, Villager villager) {
 		VillagerData cur = villager.getVillagerData();
 		int curLv = Math.max(1, cur.level());
 		if (villager.getOffers().isEmpty()) {
@@ -617,15 +617,15 @@ public final class MerchantFeature {
 			((MerchantEntityAccessor) villager).void$invokeFillRecipes(world);
 		}
 		villager.setVillagerData(villager.getVillagerData().withLevel(5));
-		villager.setExperience(VillagerData.getLowerLevelExperience(5));
+		villager.setVillagerXp(VillagerData.getMinXpPerLevel(5));
 	}
 
-	private static boolean restockMerchantOffers(MerchantEntity merchant) {
-		TradeOfferList offers = merchant.getOffers();
+	private static boolean restockMerchantOffers(AbstractVillager merchant) {
+		MerchantOffers offers = merchant.getOffers();
 		boolean changed = false;
 		for (int i = 0, n = offers.size(); i < n; i++) {
-			TradeOffer offer = offers.get(i);
-			if (offer.getUses() > 0 || offer.getDemandBonus() > 0) {
+			MerchantOffer offer = offers.get(i);
+			if (offer.getUses() > 0 || offer.getDemand() > 0) {
 				offer.resetUses();
 				((TradeOfferAccessor) offer).void$setDemandBonus(0);
 				changed = true;
@@ -634,30 +634,30 @@ public final class MerchantFeature {
 		return changed;
 	}
 
-	private static boolean applyOneEmeraldDiscount(VillagerEntity villager, ServerPlayerEntity player) {
-		UUID uuid = player.getUuid();
-		VillagerGossips gossips = villager.getGossip();
-		for (VillagerGossipType gt : VillagerGossipType.values()) {
-			if (gt.multiplier < 0) {
+	private static boolean applyOneEmeraldDiscount(Villager villager, ServerPlayer player) {
+		UUID uuid = player.getUUID();
+		GossipContainer gossips = villager.getGossips();
+		for (GossipType gt : GossipType.values()) {
+			if (gt.weight < 0) {
 				gossips.remove(uuid, gt);
 			} else if ("major_positive".equals(gt.id) || "minor_positive".equals(gt.id)) {
-				gossips.startGossip(uuid, gt, 100);
+				gossips.add(uuid, gt, 100);
 			}
 		}
 		((VillagerEntityAccessor) villager).void$invokePrepareOffersFor(player);
 		return forceOffersToOneEmerald(villager.getOffers());
 	}
 
-	private static boolean forceOffersToOneEmerald(TradeOfferList offers) {
+	private static boolean forceOffersToOneEmerald(MerchantOffers offers) {
 		boolean changed = false;
 		for (int i = 0, n = offers.size(); i < n; i++) {
-			TradeOffer offer = offers.get(i);
+			MerchantOffer offer = offers.get(i);
 			((TradeOfferAccessor) offer).void$setDemandBonus(0);
-			ItemStack orig = offer.getOriginalFirstBuyItem();
+			ItemStack orig = offer.getBaseCostA();
 			if (!orig.isEmpty() && orig.getCount() > 1) {
 				int targetSpecial = -(orig.getCount() - 1);
-				if (offer.getSpecialPrice() != targetSpecial) {
-					offer.setSpecialPrice(targetSpecial);
+				if (offer.getSpecialPriceDiff() != targetSpecial) {
+					offer.setSpecialPriceDiff(targetSpecial);
 					changed = true;
 				}
 			}
@@ -665,13 +665,13 @@ public final class MerchantFeature {
 		return changed;
 	}
 
-	private static boolean hasBookOffer(TradeOfferList offers, RegistryEntry<Enchantment> targetEnch, int minLv) {
+	private static boolean hasBookOffer(MerchantOffers offers, Holder<Enchantment> targetEnch, int minLv) {
 		for (int i = 0, n = offers.size(); i < n; i++) {
-			ItemStack sell = offers.get(i).getSellItem();
-			if (sell.isOf(Items.ENCHANTED_BOOK)) {
-				ItemEnchantmentsComponent comp = sell.getOrDefault(
-						DataComponentTypes.STORED_ENCHANTMENTS,
-						ItemEnchantmentsComponent.DEFAULT
+			ItemStack sell = offers.get(i).getResult();
+			if (sell.is(Items.ENCHANTED_BOOK)) {
+				ItemEnchantments comp = sell.getOrDefault(
+						DataComponents.STORED_ENCHANTMENTS,
+						ItemEnchantments.EMPTY
 				);
 				if (comp.getLevel(targetEnch) >= minLv) {
 					return true;
@@ -681,8 +681,8 @@ public final class MerchantFeature {
 		return false;
 	}
 
-	private static void syncIfCurrentlyOpen(ServerPlayerEntity player, MerchantEntity target) {
-		if (player.currentScreenHandler instanceof MerchantScreenHandler msh) {
+	private static void syncIfCurrentlyOpen(ServerPlayer player, AbstractVillager target) {
+		if (player.containerMenu instanceof MerchantMenu msh) {
 			Merchant open = ((MerchantScreenHandlerAccessor) msh).void$getMerchant();
 			if (open == target) {
 				syncOpenMerchantScreen(player, msh, open);
@@ -690,30 +690,30 @@ public final class MerchantFeature {
 		}
 	}
 
-	private static void syncOpenMerchantScreen(ServerPlayerEntity player, MerchantScreenHandler msh, Merchant merchant) {
-		TradeOfferList offers = merchant.getOffers();
+	private static void syncOpenMerchantScreen(ServerPlayer player, MerchantMenu msh, Merchant merchant) {
+		MerchantOffers offers = merchant.getOffers();
 		msh.setOffers(offers);
 		int level = 1;
-		if (merchant instanceof VillagerEntity v) {
+		if (merchant instanceof Villager v) {
 			level = v.getVillagerData().level();
 		}
-		player.sendTradeOffers(
-				msh.syncId,
+		player.sendMerchantOffers(
+				msh.containerId,
 				offers,
 				level,
-				merchant.getExperience(),
-				merchant.isLeveledMerchant(),
-				merchant.canRefreshTrades()
+				merchant.getVillagerXp(),
+				merchant.showProgressBar(),
+				merchant.canRestock()
 		);
 	}
 
 	private static String getProfessionPath(VillagerData data) {
-		Identifier id = Registries.VILLAGER_PROFESSION.getId(data.profession().value());
+		Identifier id = BuiltInRegistries.VILLAGER_PROFESSION.getKey(data.profession().value());
 		return id == null ? "none" : id.getPath();
 	}
 
-	private static RegistryEntry<VillagerProfession> resolveProfessionEntry(String path) {
-		return Registries.VILLAGER_PROFESSION.getEntry(Identifier.ofVanilla(path)).orElse(null);
+	private static Holder<VillagerProfession> resolveProfessionEntry(String path) {
+		return BuiltInRegistries.VILLAGER_PROFESSION.get(Identifier.withDefaultNamespace(path)).orElse(null);
 	}
 
 	public static String formatProfessionName(String path) {
@@ -730,34 +730,34 @@ public final class MerchantFeature {
 		return sb.toString();
 	}
 
-	private static String describeTopTrade(MerchantEntity me) {
-		TradeOfferList offers = me.getOffers();
+	private static String describeTopTrade(AbstractVillager me) {
+		MerchantOffers offers = me.getOffers();
 		if (offers.isEmpty()) {
 			return "No trades";
 		}
 		// Prefer showing an Enchanted Book trade if the villager has one
 		for (int i = 0, n = offers.size(); i < n; i++) {
-			TradeOffer o = offers.get(i);
-			ItemStack sell = o.getSellItem();
-			if (sell.isOf(Items.ENCHANTED_BOOK)) {
-				ItemEnchantmentsComponent comp = sell.getOrDefault(
-						DataComponentTypes.STORED_ENCHANTMENTS,
-						ItemEnchantmentsComponent.DEFAULT
+			MerchantOffer o = offers.get(i);
+			ItemStack sell = o.getResult();
+			if (sell.is(Items.ENCHANTED_BOOK)) {
+				ItemEnchantments comp = sell.getOrDefault(
+						DataComponents.STORED_ENCHANTMENTS,
+						ItemEnchantments.EMPTY
 				);
-				for (RegistryEntry<Enchantment> entry : comp.getEnchantments()) {
+				for (Holder<Enchantment> entry : comp.keySet()) {
 					int lv = comp.getLevel(entry);
-					int price = o.getDisplayedFirstBuyItem().getCount();
-					return Enchantment.getName(entry, lv).getString() + " (" + price + "💎)";
+					int price = o.getCostA().getCount();
+					return Enchantment.getFullname(entry, lv).getString() + " (" + price + "💎)";
 				}
 			}
 		}
-		TradeOffer first = offers.get(0);
-		return first.getSellItem().getName().getString() + " (" + first.getDisplayedFirstBuyItem().getCount() + ")";
+		MerchantOffer first = offers.get(0);
+		return first.getResult().getHoverName().getString() + " (" + first.getCostA().getCount() + ")";
 	}
 
-	private static void playVillagerChime(ServerWorld world, Entity target, float pitch) {
+	private static void playVillagerChime(ServerLevel world, Entity target, float pitch) {
 		world.playSound(null, target.getX(), target.getY(), target.getZ(),
-				SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.85F, pitch);
+				SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, pitch);
 	}
 
 	private static int getInt(JsonObject o, String key, int def) {

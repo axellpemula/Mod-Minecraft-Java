@@ -26,52 +26,52 @@ import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.PlantBlock;
-import net.minecraft.block.SnowBlock;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.enums.BedPart;
-import net.minecraft.block.enums.DoubleBlockHalf;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.state.property.Properties;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.world.World;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.VegetationBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 public final class HouseBuilderFeature {
 	private static final int MAX_UNDO_HISTORY = 3;
 	private static final int MAX_SCAN_AXIS = 64;
 	private static final int MAX_FOUNDATION_DEPTH = 12;
 	private static final int CONTAINER_PULL_RADIUS = 16;
-	private static final int PLACE_FLAGS = Block.NOTIFY_LISTENERS | Block.FORCE_STATE | Block.SKIP_DROPS;
+	private static final int PLACE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
 
 	public static final class PreviewSession {
-		public RegistryKey<World> dimension;
+		public ResourceKey<Level> dimension;
 		public BlockPos anchor;
 		public int rotation;
 
-		PreviewSession(RegistryKey<World> dimension, BlockPos anchor, int rotation) {
+		PreviewSession(ResourceKey<Level> dimension, BlockPos anchor, int rotation) {
 			this.dimension = dimension;
 			this.anchor = anchor;
 			this.rotation = HouseBuilderCatalog.normalizeRotation(rotation);
@@ -79,13 +79,13 @@ public final class HouseBuilderFeature {
 	}
 
 	public static final class ScanSession {
-		public RegistryKey<World> dimension;
+		public ResourceKey<Level> dimension;
 		public BlockPos pos1;
 		public BlockPos pos2;
 		public BlockPos entrance;
 		public Direction entranceFacing = Direction.NORTH;
 
-		ScanSession(RegistryKey<World> dimension) {
+		ScanSession(ResourceKey<Level> dimension) {
 			this.dimension = dimension;
 		}
 	}
@@ -97,13 +97,13 @@ public final class HouseBuilderFeature {
 	}
 
 	private static final class UndoSnapshot {
-		final RegistryKey<World> dimension;
+		final ResourceKey<Level> dimension;
 		final String structureName;
 		final LinkedHashMap<Long, BlockState> previousStates;
 		final Map<Item, Integer> consumedItems;
 
 		UndoSnapshot(
-				RegistryKey<World> dimension,
+				ResourceKey<Level> dimension,
 				String structureName,
 				LinkedHashMap<Long, BlockState> previousStates,
 				Map<Item, Integer> consumedItems
@@ -117,7 +117,7 @@ public final class HouseBuilderFeature {
 
 	private static final class ActiveBuildJob {
 		final UUID playerUuid;
-		final ServerWorld world;
+		final ServerLevel world;
 		final StructureEntry entry;
 		final BlockPos origin;
 		final int rotation;
@@ -138,7 +138,7 @@ public final class HouseBuilderFeature {
 		final Set<Long> paidLowerOrFootPositions = new HashSet<>();
 		/** Per-tick cache of depleted items (item -> minimum count that failed this tick) to avoid O(cells * slots) rescans. */
 		final Map<Item, Integer> exhaustedMinNeedThisTick = new HashMap<>();
-		final BlockPos.Mutable mutablePos = new BlockPos.Mutable();
+		final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
 
 		List<VoidBackpackFeature.ContainerTarget> cachedContainers = null;
 		boolean foundationBuilt = false;
@@ -156,7 +156,7 @@ public final class HouseBuilderFeature {
 		@SuppressWarnings("unchecked")
 		ActiveBuildJob(
 				UUID playerUuid,
-				ServerWorld world,
+				ServerLevel world,
 				StructureEntry entry,
 				BlockPos origin,
 				int rotation,
@@ -262,15 +262,15 @@ public final class HouseBuilderFeature {
 			// Ensure LOWER halves & FOOT beds always execute before UPPER halves & HEAD beds!
 			deferredOps.sort(Comparator.comparingInt(op -> {
 				BlockState st = HouseBuilderCatalog.getRotatedState(op.stateId(), rotation);
-				if (st.contains(Properties.DOUBLE_BLOCK_HALF)
-						&& st.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
+				if (st.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+						&& st.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
 					return 1;
 				}
-				if (st.contains(Properties.BED_PART)
-						&& st.get(Properties.BED_PART) == BedPart.HEAD) {
+				if (st.hasProperty(BlockStateProperties.BED_PART)
+						&& st.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD) {
 					return 1;
 				}
-				return BlockPos.unpackLongY(op.posLong()) < -1000 ? -1 : 0;
+				return BlockPos.getY(op.posLong()) < -1000 ? -1 : 0;
 			}));
 		}
 	}
@@ -288,21 +288,21 @@ public final class HouseBuilderFeature {
 
 		// Blueprint Scanner Left-Click Block -> Set Pos 1 cleanly without breaking blocks!
 		AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
-			ItemStack held = player.getStackInHand(hand);
-			if (!held.isOf(VoidItems.BLUEPRINT_SCANNER)) {
-				return ActionResult.PASS;
+			ItemStack held = player.getItemInHand(hand);
+			if (!held.is(VoidItems.BLUEPRINT_SCANNER)) {
+				return InteractionResult.PASS;
 			}
 			if (McCompat.isClient(world)) {
-				return ActionResult.SUCCESS;
+				return InteractionResult.SUCCESS;
 			}
-			if (player instanceof ServerPlayerEntity serverPlayer) {
+			if (player instanceof ServerPlayer serverPlayer) {
 				if (!VoidStateManager.canUseTools(serverPlayer)) {
 					VoidNetworking.sendSyncState(serverPlayer, "Permission denied on this server.", false);
-					return ActionResult.FAIL;
+					return InteractionResult.FAIL;
 				}
 				setScanPos1(serverPlayer, pos);
 			}
-			return ActionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		});
 	}
 
@@ -322,60 +322,60 @@ public final class HouseBuilderFeature {
 		return PREVIEWS.get(uuid);
 	}
 
-	private static ScanSession getOrCreateScan(ServerPlayerEntity player) {
-		RegistryKey<World> dim = McCompat.world(player).getRegistryKey();
-		ScanSession cur = SCANS.get(player.getUuid());
+	private static ScanSession getOrCreateScan(ServerPlayer player) {
+		ResourceKey<Level> dim = McCompat.world(player).dimension();
+		ScanSession cur = SCANS.get(player.getUUID());
 		if (cur == null || !cur.dimension.equals(dim)) {
 			cur = new ScanSession(dim);
-			SCANS.put(player.getUuid(), cur);
+			SCANS.put(player.getUUID(), cur);
 		}
 		return cur;
 	}
 
-	public static void setScanPos1(ServerPlayerEntity player, BlockPos pos) {
+	public static void setScanPos1(ServerPlayer player, BlockPos pos) {
 		ScanSession sc = getOrCreateScan(player);
-		sc.pos1 = pos.toImmutable();
+		sc.pos1 = pos.immutable();
 		if (sc.entranceFacing == null) {
-			sc.entranceFacing = player.getHorizontalFacing();
+			sc.entranceFacing = player.getDirection();
 		}
-		McCompat.world(player).playSound(null, player.getBlockPos(),
-				SoundEvents.BLOCK_AMETHYST_BLOCK_STEP, SoundCategory.PLAYERS, 0.9F, 1.35F);
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.AMETHYST_BLOCK_STEP, SoundSource.PLAYERS, 0.9F, 1.35F);
 		String vol = formatScanDims(sc);
-		player.sendMessage(
-				Text.literal("✦ Pos 1: ").formatted(Formatting.AQUA)
-						.append(Text.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()).formatted(Formatting.WHITE))
-						.append(Text.literal(vol.isEmpty() ? "" : (" · " + vol)).formatted(Formatting.GRAY)),
+		player.displayClientMessage(
+				Component.literal("✦ Pos 1: ").withStyle(ChatFormatting.AQUA)
+						.append(Component.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()).withStyle(ChatFormatting.WHITE))
+						.append(Component.literal(vol.isEmpty() ? "" : (" · " + vol)).withStyle(ChatFormatting.GRAY)),
 				true
 		);
 		VoidNetworking.sendLightSyncState(player, "", true);
 	}
 
-	public static void setScanPos2(ServerPlayerEntity player, BlockPos pos) {
+	public static void setScanPos2(ServerPlayer player, BlockPos pos) {
 		ScanSession sc = getOrCreateScan(player);
-		sc.pos2 = pos.toImmutable();
-		sc.entranceFacing = player.getHorizontalFacing();
-		McCompat.world(player).playSound(null, player.getBlockPos(),
-				SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.9F, 1.25F);
+		sc.pos2 = pos.immutable();
+		sc.entranceFacing = player.getDirection();
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9F, 1.25F);
 		String vol = formatScanDims(sc);
-		player.sendMessage(
-				Text.literal("✦ Pos 2: ").formatted(Formatting.LIGHT_PURPLE)
-						.append(Text.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()).formatted(Formatting.WHITE))
-						.append(Text.literal(vol.isEmpty() ? "" : (" · " + vol)).formatted(Formatting.GOLD)),
+		player.displayClientMessage(
+				Component.literal("✦ Pos 2: ").withStyle(ChatFormatting.LIGHT_PURPLE)
+						.append(Component.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()).withStyle(ChatFormatting.WHITE))
+						.append(Component.literal(vol.isEmpty() ? "" : (" · " + vol)).withStyle(ChatFormatting.GOLD)),
 				true
 		);
 		VoidNetworking.sendLightSyncState(player, "", true);
 	}
 
-	public static void setScanEntrance(ServerPlayerEntity player, BlockPos pos, Direction facing) {
+	public static void setScanEntrance(ServerPlayer player, BlockPos pos, Direction facing) {
 		ScanSession sc = getOrCreateScan(player);
-		sc.entrance = pos.toImmutable();
+		sc.entrance = pos.immutable();
 		sc.entranceFacing = (facing == null || facing.getAxis().isVertical()) ? Direction.NORTH : facing;
-		McCompat.world(player).playSound(null, player.getBlockPos(),
-				SoundEvents.BLOCK_AMETHYST_CLUSTER_PLACE, SoundCategory.PLAYERS, 0.9F, 1.3F);
-		player.sendMessage(
-				Text.literal("✦ Entrance: ").formatted(Formatting.GOLD)
-						.append(Text.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()
-								+ " (" + sc.entranceFacing.asString().toUpperCase(Locale.ROOT) + ")").formatted(Formatting.WHITE)),
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.PLAYERS, 0.9F, 1.3F);
+		player.displayClientMessage(
+				Component.literal("✦ Entrance: ").withStyle(ChatFormatting.GOLD)
+						.append(Component.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()
+								+ " (" + sc.entranceFacing.getSerializedName().toUpperCase(Locale.ROOT) + ")").withStyle(ChatFormatting.WHITE)),
 				true
 		);
 		VoidNetworking.sendLightSyncState(player, "", true);
@@ -389,24 +389,24 @@ public final class HouseBuilderFeature {
 		return sx + "x" + sy + "x" + sz;
 	}
 
-	public static void ensurePreviewIfUnset(ServerPlayerEntity player, BlockPos anchor, Direction facing) {
-		PreviewSession cur = PREVIEWS.get(player.getUuid());
-		if (cur == null || !cur.dimension.equals(McCompat.world(player).getRegistryKey())) {
+	public static void ensurePreviewIfUnset(ServerPlayer player, BlockPos anchor, Direction facing) {
+		PreviewSession cur = PREVIEWS.get(player.getUUID());
+		if (cur == null || !cur.dimension.equals(McCompat.world(player).dimension())) {
 			PlayerProfile profile = VoidStateManager.getProfile(player);
 			int rot = HouseBuilderCatalog.defaultRotationForFacing(facing);
 			profile.builderRotation = rot;
-			PREVIEWS.put(player.getUuid(), new PreviewSession(McCompat.world(player).getRegistryKey(), anchor.toImmutable(), rot));
+			PREVIEWS.put(player.getUUID(), new PreviewSession(McCompat.world(player).dimension(), anchor.immutable(), rot));
 			VoidStateManager.save(McCompat.server(player));
 		}
 	}
 
-	public static void anchorPreview(ServerPlayerEntity player, BlockPos anchor, Direction facing) {
+	public static void anchorPreview(ServerPlayer player, BlockPos anchor, Direction facing) {
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		int rot = HouseBuilderCatalog.defaultRotationForFacing(facing);
 		profile.builderRotation = rot;
-		PREVIEWS.put(player.getUuid(), new PreviewSession(
-				McCompat.world(player).getRegistryKey(),
-				anchor.toImmutable(),
+		PREVIEWS.put(player.getUUID(), new PreviewSession(
+				McCompat.world(player).dimension(),
+				anchor.immutable(),
 				rot
 		));
 		VoidStateManager.save(McCompat.server(player));
@@ -418,19 +418,19 @@ public final class HouseBuilderFeature {
 		int rz = entry != null ? HouseBuilderCatalog.rotatedSizeZ(entry, rot) : 0;
 
 		McCompat.world(player).playSound(
-				null, player.getBlockPos(),
-				SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.85F, 1.25F
+				null, player.blockPosition(),
+				SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.25F
 		);
-		player.sendMessage(
-				Text.literal("✦ Preview: ").formatted(Formatting.AQUA)
-						.append(Text.literal(sName).formatted(Formatting.WHITE))
-						.append(Text.literal(" · " + rx + "x" + ry + "x" + rz + " · " + rot + "°").formatted(Formatting.GRAY)),
+		player.displayClientMessage(
+				Component.literal("✦ Preview: ").withStyle(ChatFormatting.AQUA)
+						.append(Component.literal(sName).withStyle(ChatFormatting.WHITE))
+						.append(Component.literal(" · " + rx + "x" + ry + "x" + rz + " · " + rot + "°").withStyle(ChatFormatting.GRAY)),
 				true
 		);
 		VoidNetworking.sendLightSyncState(player, "", true);
 	}
 
-	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
+	public static String handleAction(ServerPlayer player, PlayerProfile profile, String action, JsonObject obj) {
 		MinecraftServer server = McCompat.server(player);
 		return switch (action) {
 			case "builder_open_screen" -> {
@@ -490,25 +490,25 @@ public final class HouseBuilderFeature {
 				yield "Clear Air: " + (profile.builderClearAir ? "ON" : "OFF");
 			}
 			case "builder_snap_here" -> {
-				Direction facing = player.getHorizontalFacing();
-				BlockPos front = player.getBlockPos().offset(facing, 3);
+				Direction facing = player.getDirection();
+				BlockPos front = player.blockPosition().relative(facing, 3);
 				int rot = HouseBuilderCatalog.defaultRotationForFacing(facing);
 				profile.builderRotation = rot;
-				PREVIEWS.put(player.getUuid(), new PreviewSession(
-						McCompat.world(player).getRegistryKey(),
-						front.toImmutable(),
+				PREVIEWS.put(player.getUUID(), new PreviewSession(
+						McCompat.world(player).dimension(),
+						front.immutable(),
 						rot
 				));
 				VoidStateManager.save(server);
-				McCompat.world(player).playSound(null, player.getBlockPos(),
-						SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.85F, 1.2F);
+				McCompat.world(player).playSound(null, player.blockPosition(),
+						SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.2F);
 				yield "Preview: " + front.getX() + ", " + front.getY() + ", " + front.getZ();
 			}
 			case "builder_rotate" -> {
 				int step = getInt(obj, "delta", 90);
 				int nextRot = HouseBuilderCatalog.normalizeRotation(profile.builderRotation + step);
 				profile.builderRotation = nextRot;
-				PreviewSession ps = PREVIEWS.get(player.getUuid());
+				PreviewSession ps = PREVIEWS.get(player.getUUID());
 				if (ps != null) {
 					ps.rotation = nextRot;
 				}
@@ -519,19 +519,19 @@ public final class HouseBuilderFeature {
 				int dx = Math.max(-16, Math.min(16, getInt(obj, "dx", 0)));
 				int dy = Math.max(-16, Math.min(16, getInt(obj, "dy", 0)));
 				int dz = Math.max(-16, Math.min(16, getInt(obj, "dz", 0)));
-				PreviewSession ps = PREVIEWS.get(player.getUuid());
-				if (ps == null || !ps.dimension.equals(McCompat.world(player).getRegistryKey())) {
-					Direction facing = player.getHorizontalFacing();
-					BlockPos front = player.getBlockPos().offset(facing, 3).add(dx, dy, dz);
-					ps = new PreviewSession(McCompat.world(player).getRegistryKey(), front, profile.builderRotation);
-					PREVIEWS.put(player.getUuid(), ps);
+				PreviewSession ps = PREVIEWS.get(player.getUUID());
+				if (ps == null || !ps.dimension.equals(McCompat.world(player).dimension())) {
+					Direction facing = player.getDirection();
+					BlockPos front = player.blockPosition().relative(facing, 3).offset(dx, dy, dz);
+					ps = new PreviewSession(McCompat.world(player).dimension(), front, profile.builderRotation);
+					PREVIEWS.put(player.getUUID(), ps);
 				} else {
-					ps.anchor = ps.anchor.add(dx, dy, dz);
+					ps.anchor = ps.anchor.offset(dx, dy, dz);
 				}
 				yield "Anchor: " + ps.anchor.getX() + ", " + ps.anchor.getY() + ", " + ps.anchor.getZ();
 			}
 			case "builder_clear_preview" -> {
-				PREVIEWS.remove(player.getUuid());
+				PREVIEWS.remove(player.getUUID());
 				yield "Preview cleared";
 			}
 			case "builder_confirm_build" -> startBuild(player, profile);
@@ -540,19 +540,19 @@ public final class HouseBuilderFeature {
 
 			// Blueprint Scanner Actions
 			case "scanner_set_pos1_here" -> {
-				setScanPos1(player, player.getBlockPos());
+				setScanPos1(player, player.blockPosition());
 				yield "Pos 1 set";
 			}
 			case "scanner_set_pos2_here" -> {
-				setScanPos2(player, player.getBlockPos());
+				setScanPos2(player, player.blockPosition());
 				yield "Pos 2 set";
 			}
 			case "scanner_set_entrance_here" -> {
-				setScanEntrance(player, player.getBlockPos(), player.getHorizontalFacing());
+				setScanEntrance(player, player.blockPosition(), player.getDirection());
 				yield "Entrance set";
 			}
 			case "scanner_clear" -> {
-				SCANS.remove(player.getUuid());
+				SCANS.remove(player.getUUID());
 				yield "Selection cleared";
 			}
 			case "scanner_save_blueprint" -> saveScannedBlueprint(player, profile, getStr(obj, "name", ""));
@@ -561,56 +561,56 @@ public final class HouseBuilderFeature {
 		};
 	}
 
-	public static String claimBuilderWand(ServerPlayerEntity player) {
-		PlayerInventory inv = player.getInventory();
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-			if (inv.getStack(i).isOf(VoidItems.BUILDER_WAND)) {
-				McCompat.world(player).playSound(null, player.getBlockPos(),
-						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.7F, 1.2F);
+	public static String claimBuilderWand(ServerPlayer player) {
+		Inventory inv = player.getInventory();
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+			if (inv.getItem(i).is(VoidItems.BUILDER_WAND)) {
+				McCompat.world(player).playSound(null, player.blockPosition(),
+						SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7F, 1.2F);
 				return "Builder Wand ready";
 			}
 		}
 		ItemStack wand = new ItemStack(VoidItems.BUILDER_WAND);
-		if (!inv.insertStack(wand)) {
-			player.dropItem(wand, false);
+		if (!inv.add(wand)) {
+			player.drop(wand, false);
 		}
-		McCompat.world(player).playSound(null, player.getBlockPos(),
-				SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.9F, 1.25F);
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.9F, 1.25F);
 		return "Added Builder Wand";
 	}
 
-	public static String claimBlueprintScanner(ServerPlayerEntity player) {
-		PlayerInventory inv = player.getInventory();
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-			if (inv.getStack(i).isOf(VoidItems.BLUEPRINT_SCANNER)) {
-				McCompat.world(player).playSound(null, player.getBlockPos(),
-						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.7F, 1.2F);
+	public static String claimBlueprintScanner(ServerPlayer player) {
+		Inventory inv = player.getInventory();
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+			if (inv.getItem(i).is(VoidItems.BLUEPRINT_SCANNER)) {
+				McCompat.world(player).playSound(null, player.blockPosition(),
+						SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.7F, 1.2F);
 				return "Scanner ready";
 			}
 		}
 		ItemStack scanner = new ItemStack(VoidItems.BLUEPRINT_SCANNER);
-		if (!inv.insertStack(scanner)) {
-			player.dropItem(scanner, false);
+		if (!inv.add(scanner)) {
+			player.drop(scanner, false);
 		}
-		McCompat.world(player).playSound(null, player.getBlockPos(),
-				SoundEvents.BLOCK_AMETHYST_CLUSTER_PLACE, SoundCategory.PLAYERS, 0.9F, 1.28F);
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.PLAYERS, 0.9F, 1.28F);
 		return "Added Blueprint Scanner";
 	}
 
-	public static boolean hasBuilderWand(ServerPlayerEntity player) {
-		PlayerInventory inv = player.getInventory();
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-			if (inv.getStack(i).isOf(VoidItems.BUILDER_WAND)) {
+	public static boolean hasBuilderWand(ServerPlayer player) {
+		Inventory inv = player.getInventory();
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+			if (inv.getItem(i).is(VoidItems.BUILDER_WAND)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	public static boolean hasBlueprintScanner(ServerPlayerEntity player) {
-		PlayerInventory inv = player.getInventory();
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-			if (inv.getStack(i).isOf(VoidItems.BLUEPRINT_SCANNER)) {
+	public static boolean hasBlueprintScanner(ServerPlayer player) {
+		Inventory inv = player.getInventory();
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+			if (inv.getItem(i).is(VoidItems.BLUEPRINT_SCANNER)) {
 				return true;
 			}
 		}
@@ -619,10 +619,10 @@ public final class HouseBuilderFeature {
 
 	// ==================== CUSTOM BLUEPRINT SCANNING & COMPRESSION ====================
 
-	private static String saveScannedBlueprint(ServerPlayerEntity player, PlayerProfile profile, String rawName) {
-		ServerWorld world = McCompat.world(player);
-		ScanSession sc = SCANS.get(player.getUuid());
-		if (sc == null || sc.pos1 == null || sc.pos2 == null || !sc.dimension.equals(world.getRegistryKey())) {
+	private static String saveScannedBlueprint(ServerPlayer player, PlayerProfile profile, String rawName) {
+		ServerLevel world = McCompat.world(player);
+		ScanSession sc = SCANS.get(player.getUUID());
+		if (sc == null || sc.pos1 == null || sc.pos2 == null || !sc.dimension.equals(world.dimension())) {
 			return "Need Pos 1 & Pos 2 first";
 		}
 
@@ -651,7 +651,7 @@ public final class HouseBuilderFeature {
 		}
 
 		Direction facing = (sc.entranceFacing != null && sc.entranceFacing.getAxis().isHorizontal())
-				? sc.entranceFacing : player.getHorizontalFacing();
+				? sc.entranceFacing : player.getDirection();
 		// Normalize facing so canonical stored orientation matches 0° (NORTH-extending from South edge)
 		int invRot = switch (facing) {
 			case WEST -> 270;
@@ -659,11 +659,11 @@ public final class HouseBuilderFeature {
 			case EAST -> 90;
 			default -> 0;
 		};
-		BlockRotation stateRot = switch (invRot) {
-			case 90 -> BlockRotation.COUNTERCLOCKWISE_90;
-			case 180 -> BlockRotation.CLOCKWISE_180;
-			case 270 -> BlockRotation.CLOCKWISE_90;
-			default -> BlockRotation.NONE;
+		Rotation stateRot = switch (invRot) {
+			case 90 -> Rotation.COUNTERCLOCKWISE_90;
+			case 180 -> Rotation.CLOCKWISE_180;
+			case 270 -> Rotation.CLOCKWISE_90;
+			default -> Rotation.NONE;
 		};
 
 		int canSx = (invRot == 90 || invRot == 270) ? rawD : rawW;
@@ -697,17 +697,17 @@ public final class HouseBuilderFeature {
 		int vol = canSx * canSy * canSz;
 		int[] grid = new int[vol];
 		int solidCount = 0;
-		BlockPos.Mutable mpos = new BlockPos.Mutable();
+		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
 
 		for (int ry = 0; ry < rawH; ry++) {
 			for (int rz = 0; rz < rawD; rz++) {
 				for (int rx = 0; rx < rawW; rx++) {
 					mpos.set(minX + rx, minY + ry, minZ + rz);
 					BlockState st = world.getBlockState(mpos);
-					if (st.isAir() || st.isOf(Blocks.BARRIER) || st.isOf(Blocks.STRUCTURE_VOID)) {
+					if (st.isAir() || st.is(Blocks.BARRIER) || st.is(Blocks.STRUCTURE_VOID)) {
 						continue;
 					}
-					BlockState normSt = (stateRot == BlockRotation.NONE) ? st : st.rotate(stateRot);
+					BlockState normSt = (stateRot == Rotation.NONE) ? st : st.rotate(stateRot);
 					String spec = HouseBuilderCatalog.formatBlockStateSpec(normSt);
 					if ("air".equals(spec)) continue;
 
@@ -820,12 +820,12 @@ public final class HouseBuilderFeature {
 		VoidStateManager.save(server);
 		VoidNetworking.broadcastCustomBlueprints(server);
 
-		world.playSound(null, player.getBlockPos(),
-				SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.7F, 1.3F);
+		world.playSound(null, player.blockPosition(),
+				SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.7F, 1.3F);
 		return "Saved: " + saved.nameEn + " (" + canSx + "x" + canSy + "x" + canSz + ")";
 	}
 
-	private static String deleteCustomBlueprint(ServerPlayerEntity player, PlayerProfile profile, String id) {
+	private static String deleteCustomBlueprint(ServerPlayer player, PlayerProfile profile, String id) {
 		if (id == null || id.isBlank() || !id.startsWith("custom_")) {
 			return "Only custom blueprints can be deleted";
 		}
@@ -845,8 +845,8 @@ public final class HouseBuilderFeature {
 
 	// ==================== CONSTRUCTION, AUTO-FOUNDATION & CONTAINER PULL ====================
 
-	private static String startBuild(ServerPlayerEntity player, PlayerProfile profile) {
-		if (ACTIVE_JOBS.containsKey(player.getUuid())) {
+	private static String startBuild(ServerPlayer player, PlayerProfile profile) {
+		if (ACTIVE_JOBS.containsKey(player.getUUID())) {
 			return "Construction is already in progress!";
 		}
 		StructureEntry entry = HouseBuilderCatalog.getById(profile.builderStructureId);
@@ -854,24 +854,24 @@ public final class HouseBuilderFeature {
 			return "No valid blueprint selected.";
 		}
 
-		ServerWorld world = McCompat.world(player);
-		PreviewSession ps = PREVIEWS.get(player.getUuid());
+		ServerLevel world = McCompat.world(player);
+		PreviewSession ps = PREVIEWS.get(player.getUUID());
 		BlockPos origin;
 		int rot;
-		if (ps != null && ps.dimension.equals(world.getRegistryKey())) {
+		if (ps != null && ps.dimension.equals(world.dimension())) {
 			origin = ps.anchor;
 			rot = ps.rotation;
 		} else {
-			Direction facing = player.getHorizontalFacing();
-			origin = player.getBlockPos().offset(facing, 3);
+			Direction facing = player.getDirection();
+			origin = player.blockPosition().relative(facing, 3);
 			rot = HouseBuilderCatalog.defaultRotationForFacing(facing);
 			profile.builderRotation = rot;
-			PREVIEWS.put(player.getUuid(), new PreviewSession(world.getRegistryKey(), origin, rot));
+			PREVIEWS.put(player.getUUID(), new PreviewSession(world.dimension(), origin, rot));
 		}
 
 		boolean useInv = profile.builderConsumeInventory && !player.isCreative();
 		ActiveBuildJob job = new ActiveBuildJob(
-				player.getUuid(),
+				player.getUUID(),
 				world,
 				entry,
 				origin,
@@ -903,13 +903,13 @@ public final class HouseBuilderFeature {
 			return "Built " + entry.nameEn;
 		}
 
-		ACTIVE_JOBS.put(player.getUuid(), job);
-		world.playSound(null, origin, SoundEvents.BLOCK_ANVIL_USE, SoundCategory.BLOCKS, 0.65F, 1.35F);
+		ACTIVE_JOBS.put(player.getUUID(), job);
+		world.playSound(null, origin, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.65F, 1.35F);
 		return "Building " + entry.nameEn + "...";
 	}
 
-	private static String cancelActiveBuild(ServerPlayerEntity player) {
-		ActiveBuildJob removed = ACTIVE_JOBS.remove(player.getUuid());
+	private static String cancelActiveBuild(ServerPlayer player) {
+		ActiveBuildJob removed = ACTIVE_JOBS.remove(player.getUUID());
 		if (removed == null) {
 			return "No active build";
 		}
@@ -917,8 +917,8 @@ public final class HouseBuilderFeature {
 			VoidNetworking.sendVoidBackpackSync(player, false, "", true);
 		}
 		if (!removed.recordedPrevious.isEmpty()) {
-			pushUndoSnapshot(player.getUuid(), new UndoSnapshot(
-					removed.world.getRegistryKey(),
+			pushUndoSnapshot(player.getUUID(), new UndoSnapshot(
+					removed.world.dimension(),
 					removed.entry.nameEn + " (Partial)",
 					removed.recordedPrevious,
 					removed.consumedItems
@@ -935,7 +935,7 @@ public final class HouseBuilderFeature {
 		while (it.hasNext()) {
 			Map.Entry<UUID, ActiveBuildJob> mapEntry = it.next();
 			ActiveBuildJob job = mapEntry.getValue();
-			ServerPlayerEntity player = server.getPlayerManager().getPlayer(job.playerUuid);
+			ServerPlayer player = server.getPlayerList().getPlayer(job.playerUuid);
 			if (player == null && job.consumeInventory) {
 				continue;
 			}
@@ -995,29 +995,29 @@ public final class HouseBuilderFeature {
 					VoidNetworking.sendSyncState(player, msg, job.placedCount > 0 || job.skippedMissingCount == 0);
 				}
 			} else if (finishedLayer && player != null && job.currentLayer != job.lastSyncedLayer
-					&& server.getTicks() - job.lastSyncTick >= 4L) {
+					&& server.getTickCount() - job.lastSyncTick >= 4L) {
 				job.lastSyncedLayer = job.currentLayer;
-				job.lastSyncTick = server.getTicks();
+				job.lastSyncTick = server.getTickCount();
 				VoidNetworking.sendLightSyncState(player, "", true);
 			}
 		}
 	}
 
-	private static void executeFoundationPass(ActiveBuildJob job, ServerPlayerEntity player) {
+	private static void executeFoundationPass(ActiveBuildJob job, ServerPlayer player) {
 		job.foundationBuilt = true;
 		if (!job.autoFoundation || job.foundationColumns.isEmpty()) {
 			return;
 		}
-		BlockPos.Mutable mpos = new BlockPos.Mutable();
+		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
 		for (FoundationColumn col : job.foundationColumns) {
 			BlockState sample = HouseBuilderCatalog.getRotatedState(col.sampleStateId(), job.rotation);
 			Block preferredFoundation = chooseFoundationBlock(sample);
 
 			for (int step = 1; step <= MAX_FOUNDATION_DEPTH; step++) {
 				int wy = col.minWy() - step;
-				if (wy < job.world.getBottomY()) break;
+				if (wy < job.world.getMinY()) break;
 				mpos.set(col.wx(), wy, col.wz());
-				if (!job.world.isInBuildLimit(mpos)) break;
+				if (!job.world.isInWorldBounds(mpos)) break;
 
 				BlockState cur = job.world.getBlockState(mpos);
 				if (!isFoundationGapState(cur)) {
@@ -1042,7 +1042,7 @@ public final class HouseBuilderFeature {
 
 				long pLong = mpos.asLong();
 				job.recordedPrevious.putIfAbsent(pLong, cur);
-				job.world.setBlockState(mpos, chosenBlock.getDefaultState(), PLACE_FLAGS);
+				job.world.setBlock(mpos, chosenBlock.defaultBlockState(), PLACE_FLAGS);
 				job.placedCount++;
 				job.foundationPlacedCount++;
 			}
@@ -1050,20 +1050,20 @@ public final class HouseBuilderFeature {
 	}
 
 	private static boolean isFoundationGapState(BlockState state) {
-		if (state.isAir() || state.isReplaceable()) {
+		if (state.isAir() || state.canBeReplaced()) {
 			return true;
 		}
 		Block b = state.getBlock();
 		return b == Blocks.WATER || b == Blocks.LAVA || b == Blocks.BUBBLE_COLUMN
-				|| b instanceof PlantBlock || b instanceof SnowBlock
-				|| state.isIn(BlockTags.LEAVES) || state.isIn(BlockTags.FLOWERS);
+				|| b instanceof VegetationBlock || b instanceof SnowLayerBlock
+				|| state.is(BlockTags.LEAVES) || state.is(BlockTags.FLOWERS);
 	}
 
 	private static Block chooseFoundationBlock(BlockState sample) {
 		if (sample == null || sample.isAir()) {
 			return Blocks.COBBLESTONE;
 		}
-		String id = Registries.BLOCK.getId(sample.getBlock()).getPath().toLowerCase(Locale.ROOT);
+		String id = BuiltInRegistries.BLOCK.getKey(sample.getBlock()).getPath().toLowerCase(Locale.ROOT);
 		if (id.contains("deepslate") || id.contains("blackstone") || id.contains("basalt")) {
 			return Blocks.COBBLED_DEEPSLATE;
 		}
@@ -1094,7 +1094,7 @@ public final class HouseBuilderFeature {
 		return Blocks.STONE_BRICKS;
 	}
 
-	private static Item resolveConsumableFoundationItem(ActiveBuildJob job, ServerPlayerEntity player, Item preferred) {
+	private static Item resolveConsumableFoundationItem(ActiveBuildJob job, ServerPlayer player, Item preferred) {
 		Item[] fallbacks = {
 				preferred,
 				Items.STONE_BRICKS,
@@ -1115,7 +1115,7 @@ public final class HouseBuilderFeature {
 		int wy = HouseBuilderCatalog.computeWorldMinCorner(job.entry, job.origin, job.rotation).getY() + layerIdx;
 		BlockPos soundPos = new BlockPos(job.origin.getX(), wy, job.origin.getZ());
 		if (layerIdx % 2 == 0) {
-			job.world.playSound(null, soundPos, SoundEvents.BLOCK_WOOD_PLACE, SoundCategory.BLOCKS, 0.55F, 0.95F + (layerIdx % 5) * 0.06F);
+			job.world.playSound(null, soundPos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.55F, 0.95F + (layerIdx % 5) * 0.06F);
 		}
 		if (job.spawnParticles) {
 			BlockPos min = HouseBuilderCatalog.computeWorldMinCorner(job.entry, job.origin, job.rotation);
@@ -1123,33 +1123,33 @@ public final class HouseBuilderFeature {
 			int rz = HouseBuilderCatalog.rotatedSizeZ(job.entry, job.rotation);
 			double cx = min.getX() + rx * 0.5D;
 			double cz = min.getZ() + rz * 0.5D;
-			job.world.spawnParticles(ParticleTypes.CLOUD, cx, wy + 0.5D, cz, 6, rx * 0.32D, 0.15D, rz * 0.32D, 0.01D);
-			job.world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, cx, wy + 0.6D, cz, 4, rx * 0.3D, 0.2D, rz * 0.3D, 0.02D);
+			job.world.sendParticles(ParticleTypes.CLOUD, cx, wy + 0.5D, cz, 6, rx * 0.32D, 0.15D, rz * 0.32D, 0.01D);
+			job.world.sendParticles(ParticleTypes.HAPPY_VILLAGER, cx, wy + 0.6D, cz, 4, rx * 0.3D, 0.2D, rz * 0.3D, 0.02D);
 		}
 	}
 
-	private static void finalizeBuildJob(ActiveBuildJob job, ServerPlayerEntity player) {
+	private static void finalizeBuildJob(ActiveBuildJob job, ServerPlayer player) {
 		// Pass B: Deferred multi-blocks & attachments (doors, beds, torches, lanterns, plants, carpets, signs)
 		for (CellOp op : job.deferredOps) {
 			executeCellOp(job, player, op);
 		}
 
 		// Pass C: Neighbor auto-connections for stairs, fences, walls, and glass panes!
-		BlockPos.Mutable mpos = new BlockPos.Mutable();
+		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
 		for (long posLong : job.connectPositions) {
 			mpos.set(posLong);
 			BlockState cur = job.world.getBlockState(mpos);
 			if (!cur.isAir()) {
-				BlockState connected = Block.postProcessState(cur, job.world, mpos);
+				BlockState connected = Block.updateFromNeighbourShapes(cur, job.world, mpos);
 				if (connected != cur) {
-					job.world.setBlockState(mpos, connected, PLACE_FLAGS);
+					job.world.setBlock(mpos, connected, PLACE_FLAGS);
 				}
 			}
 		}
 
 		if (player != null) {
 			if (job.consumeInventory) {
-				player.playerScreenHandler.sendContentUpdates();
+				player.inventoryMenu.broadcastChanges();
 			}
 			if (job.usedBackpackItems) {
 				VoidNetworking.sendVoidBackpackSync(player, false, "", true);
@@ -1158,7 +1158,7 @@ public final class HouseBuilderFeature {
 
 		if (!job.recordedPrevious.isEmpty()) {
 			pushUndoSnapshot(job.playerUuid, new UndoSnapshot(
-					job.world.getRegistryKey(),
+					job.world.dimension(),
 					job.entry.nameEn,
 					job.recordedPrevious,
 					job.consumedItems
@@ -1168,12 +1168,12 @@ public final class HouseBuilderFeature {
 			}
 		}
 
-		job.world.playSound(null, job.origin, SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.8F, 1.25F);
+		job.world.playSound(null, job.origin, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.8F, 1.25F);
 		if (job.spawnParticles) {
 			BlockPos min = HouseBuilderCatalog.computeWorldMinCorner(job.entry, job.origin, job.rotation);
 			int rx = HouseBuilderCatalog.rotatedSizeX(job.entry, job.rotation);
 			int rz = HouseBuilderCatalog.rotatedSizeZ(job.entry, job.rotation);
-			job.world.spawnParticles(
+			job.world.sendParticles(
 					ParticleTypes.HAPPY_VILLAGER,
 					min.getX() + rx * 0.5D,
 					job.origin.getY() + 2.5D,
@@ -1183,9 +1183,9 @@ public final class HouseBuilderFeature {
 		}
 	}
 
-	private static void executeCellOp(ActiveBuildJob job, ServerPlayerEntity player, CellOp op) {
-		BlockPos.Mutable mpos = job.mutablePos.set(op.posLong());
-		if (!job.world.isInBuildLimit(mpos)) {
+	private static void executeCellOp(ActiveBuildJob job, ServerPlayer player, CellOp op) {
+		BlockPos.MutableBlockPos mpos = job.mutablePos.set(op.posLong());
+		if (!job.world.isInWorldBounds(mpos)) {
 			return;
 		}
 		BlockState existing = job.world.getBlockState(mpos);
@@ -1225,23 +1225,23 @@ public final class HouseBuilderFeature {
 			}
 		}
 
-		BlockPos pos = mpos.toImmutable();
+		BlockPos pos = mpos.immutable();
 		job.recordedPrevious.putIfAbsent(op.posLong(), existing);
-		job.world.setBlockState(pos, target, PLACE_FLAGS);
+		job.world.setBlock(pos, target, PLACE_FLAGS);
 		if (!target.isAir()) {
 			job.placedCount++;
 		}
 	}
 
-	private static List<VoidBackpackFeature.ContainerTarget> getJobContainers(ActiveBuildJob job, ServerPlayerEntity player) {
+	private static List<VoidBackpackFeature.ContainerTarget> getJobContainers(ActiveBuildJob job, ServerPlayer player) {
 		if (job.cachedContainers != null) {
 			return job.cachedContainers;
 		}
 		List<VoidBackpackFeature.ContainerTarget> nearOrigin =
 				VoidBackpackFeature.findNearbyStorageContainers(job.world, job.origin, CONTAINER_PULL_RADIUS);
-		if (player != null && player.getBlockPos().getSquaredDistance(job.origin) > 64.0D) {
+		if (player != null && player.blockPosition().distSqr(job.origin) > 64.0D) {
 			List<VoidBackpackFeature.ContainerTarget> nearPlayer =
-					VoidBackpackFeature.findNearbyStorageContainers(job.world, player.getBlockPos(), CONTAINER_PULL_RADIUS);
+					VoidBackpackFeature.findNearbyStorageContainers(job.world, player.blockPosition(), CONTAINER_PULL_RADIUS);
 			Set<Long> seenPos = new HashSet<>();
 			List<VoidBackpackFeature.ContainerTarget> merged = new ArrayList<>();
 			for (VoidBackpackFeature.ContainerTarget ct : nearOrigin) {
@@ -1257,7 +1257,7 @@ public final class HouseBuilderFeature {
 		return job.cachedContainers;
 	}
 
-	private static boolean hasAvailableMaterial(ActiveBuildJob job, ServerPlayerEntity player, Item targetItem, int needed) {
+	private static boolean hasAvailableMaterial(ActiveBuildJob job, ServerPlayer player, Item targetItem, int needed) {
 		Integer failedNeed = job.exhaustedMinNeedThisTick.get(targetItem);
 		if (failedNeed != null && needed >= failedNeed) {
 			return false;
@@ -1268,14 +1268,14 @@ public final class HouseBuilderFeature {
 
 		if (job.pullContainers) {
 			MinecraftServer server = job.world.getServer();
-			avail += VoidBackpackFeature.countMaterialInBackpack(server, player.getUuid(), targetItem);
+			avail += VoidBackpackFeature.countMaterialInBackpack(server, player.getUUID(), targetItem);
 			if (avail >= needed) return true;
 
 			for (VoidBackpackFeature.ContainerTarget ct : getJobContainers(job, player)) {
-				Inventory inv = ct.inventory();
-				for (int s = 0; s < inv.size(); s++) {
-					ItemStack stack = inv.getStack(s);
-					if (!stack.isEmpty() && stack.isOf(targetItem) && !stack.contains(DataComponentTypes.CUSTOM_NAME)) {
+				Container inv = ct.inventory();
+				for (int s = 0; s < inv.getContainerSize(); s++) {
+					ItemStack stack = inv.getItem(s);
+					if (!stack.isEmpty() && stack.is(targetItem) && !stack.has(DataComponents.CUSTOM_NAME)) {
 						avail += stack.getCount();
 						if (avail >= needed) return true;
 					}
@@ -1286,7 +1286,7 @@ public final class HouseBuilderFeature {
 		return false;
 	}
 
-	private static boolean tryConsumeMaterialFromSources(ActiveBuildJob job, ServerPlayerEntity player, Item targetItem, int count) {
+	private static boolean tryConsumeMaterialFromSources(ActiveBuildJob job, ServerPlayer player, Item targetItem, int count) {
 		Integer failedNeed = job.exhaustedMinNeedThisTick.get(targetItem);
 		if (failedNeed != null && count >= failedNeed) {
 			return false;
@@ -1299,20 +1299,20 @@ public final class HouseBuilderFeature {
 
 		int rem = count;
 		// 1. Consume from Player Inventory first
-		PlayerInventory inv = player.getInventory();
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT && rem > 0; i++) {
-			if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
-			ItemStack s = inv.getStack(i);
-			if (!s.isEmpty() && s.isOf(targetItem) && !s.contains(DataComponentTypes.CUSTOM_NAME)) {
+		Inventory inv = player.getInventory();
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND && rem > 0; i++) {
+			if (i >= 36 && i < Inventory.SLOT_OFFHAND) continue;
+			ItemStack s = inv.getItem(i);
+			if (!s.isEmpty() && s.is(targetItem) && !s.has(DataComponents.CUSTOM_NAME)) {
 				int take = Math.min(rem, s.getCount());
-				s.decrement(take);
+				s.shrink(take);
 				rem -= take;
 			}
 		}
 
 		// 2. Consume from Void Backpack
 		if (rem > 0 && job.pullContainers) {
-			int fromBp = VoidBackpackFeature.consumeMaterialFromBackpack(job.world.getServer(), player.getUuid(), targetItem, rem);
+			int fromBp = VoidBackpackFeature.consumeMaterialFromBackpack(job.world.getServer(), player.getUUID(), targetItem, rem);
 			if (fromBp > 0) {
 				rem -= fromBp;
 				job.usedBackpackItems = true;
@@ -1323,22 +1323,22 @@ public final class HouseBuilderFeature {
 		if (rem > 0 && job.pullContainers) {
 			for (VoidBackpackFeature.ContainerTarget ct : getJobContainers(job, player)) {
 				if (rem <= 0) break;
-				Inventory chest = ct.inventory();
+				Container chest = ct.inventory();
 				boolean modified = false;
-				for (int s = 0; s < chest.size() && rem > 0; s++) {
-					ItemStack stack = chest.getStack(s);
-					if (!stack.isEmpty() && stack.isOf(targetItem) && !stack.contains(DataComponentTypes.CUSTOM_NAME)) {
+				for (int s = 0; s < chest.getContainerSize() && rem > 0; s++) {
+					ItemStack stack = chest.getItem(s);
+					if (!stack.isEmpty() && stack.is(targetItem) && !stack.has(DataComponents.CUSTOM_NAME)) {
 						int take = Math.min(rem, stack.getCount());
-						stack.decrement(take);
+						stack.shrink(take);
 						if (stack.isEmpty()) {
-							chest.setStack(s, ItemStack.EMPTY);
+							chest.setItem(s, ItemStack.EMPTY);
 						}
 						rem -= take;
 						modified = true;
 					}
 				}
 				if (modified) {
-					chest.markDirty();
+					chest.setChanged();
 				}
 			}
 		}
@@ -1350,12 +1350,12 @@ public final class HouseBuilderFeature {
 		return true;
 	}
 
-	private static int countInPlayerInventory(PlayerInventory inv, Item targetItem) {
+	private static int countInPlayerInventory(Inventory inv, Item targetItem) {
 		int available = 0;
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-			if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
-			ItemStack s = inv.getStack(i);
-			if (!s.isEmpty() && s.isOf(targetItem) && !s.contains(DataComponentTypes.CUSTOM_NAME)) {
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+			if (i >= 36 && i < Inventory.SLOT_OFFHAND) continue;
+			ItemStack s = inv.getItem(i);
+			if (!s.isEmpty() && s.is(targetItem) && !s.has(DataComponents.CUSTOM_NAME)) {
 				available += s.getCount();
 			}
 		}
@@ -1363,33 +1363,33 @@ public final class HouseBuilderFeature {
 	}
 
 	private static boolean isLowerOrFootHalf(BlockState state) {
-		if (state.contains(Properties.DOUBLE_BLOCK_HALF)
-				&& state.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER) {
+		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+				&& state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER) {
 			return true;
 		}
-		return state.contains(Properties.BED_PART) && state.get(Properties.BED_PART) == BedPart.FOOT;
+		return state.hasProperty(BlockStateProperties.BED_PART) && state.getValue(BlockStateProperties.BED_PART) == BedPart.FOOT;
 	}
 
 	private static boolean isUpperOrHeadHalf(BlockState state) {
-		if (state.contains(Properties.DOUBLE_BLOCK_HALF)
-				&& state.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
+		if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+				&& state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
 			return true;
 		}
-		return state.contains(Properties.BED_PART) && state.get(Properties.BED_PART) == BedPart.HEAD;
+		return state.hasProperty(BlockStateProperties.BED_PART) && state.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD;
 	}
 
 	private static long resolvePartnerPosLong(BlockPos pos, BlockState upperOrHead) {
-		if (upperOrHead.contains(Properties.DOUBLE_BLOCK_HALF)) {
-			return pos.down().asLong();
+		if (upperOrHead.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+			return pos.below().asLong();
 		}
-		if (upperOrHead.contains(Properties.BED_PART) && upperOrHead.contains(Properties.HORIZONTAL_FACING)) {
-			Direction facing = upperOrHead.get(Properties.HORIZONTAL_FACING);
-			return pos.offset(facing.getOpposite()).asLong();
+		if (upperOrHead.hasProperty(BlockStateProperties.BED_PART) && upperOrHead.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+			Direction facing = upperOrHead.getValue(BlockStateProperties.HORIZONTAL_FACING);
+			return pos.relative(facing.getOpposite()).asLong();
 		}
-		return pos.down().asLong();
+		return pos.below().asLong();
 	}
 
-	private static boolean isUnbreakableOrProtected(ServerWorld world, BlockPos pos, BlockState existing) {
+	private static boolean isUnbreakableOrProtected(ServerLevel world, BlockPos pos, BlockState existing) {
 		if (existing.isAir()) return false;
 		Block b = existing.getBlock();
 		if (b == Blocks.BEDROCK || b == Blocks.BARRIER || b == Blocks.END_PORTAL
@@ -1400,7 +1400,7 @@ public final class HouseBuilderFeature {
 		}
 		if (existing.hasBlockEntity()) {
 			BlockEntity be = world.getBlockEntity(pos);
-			if (be instanceof Inventory inv && !inv.isEmpty()) {
+			if (be instanceof Container inv && !inv.isEmpty()) {
 				return true;
 			}
 		}
@@ -1415,33 +1415,33 @@ public final class HouseBuilderFeature {
 		}
 	}
 
-	public static String undoLastBuild(ServerPlayerEntity player) {
-		if (ACTIVE_JOBS.containsKey(player.getUuid())) {
+	public static String undoLastBuild(ServerPlayer player) {
+		if (ACTIVE_JOBS.containsKey(player.getUUID())) {
 			return "Cancel or finish active construction before Undo!";
 		}
-		Deque<UndoSnapshot> stack = UNDO_STACKS.get(player.getUuid());
+		Deque<UndoSnapshot> stack = UNDO_STACKS.get(player.getUUID());
 		if (stack == null || stack.isEmpty()) {
 			return "No recent build to undo.";
 		}
 
 		UndoSnapshot snap = stack.pop();
 		MinecraftServer server = McCompat.server(player);
-		ServerWorld targetWorld = server != null ? server.getWorld(snap.dimension) : null;
+		ServerLevel targetWorld = server != null ? server.getLevel(snap.dimension) : null;
 		if (targetWorld == null) {
 			return "Target world is unavailable.";
 		}
 
 		List<Map.Entry<Long, BlockState>> entries = new ArrayList<>(snap.previousStates.entrySet());
-		BlockPos.Mutable mpos = new BlockPos.Mutable();
+		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
 		for (int i = entries.size() - 1; i >= 0; i--) {
 			Map.Entry<Long, BlockState> e = entries.get(i);
 			mpos.set(e.getKey());
-			if (targetWorld.isInBuildLimit(mpos)) {
+			if (targetWorld.isInWorldBounds(mpos)) {
 				BlockState cur = targetWorld.getBlockState(mpos);
 				if (isUnbreakableOrProtected(targetWorld, mpos, cur)) {
 					continue;
 				}
-				targetWorld.setBlockState(mpos, e.getValue(), PLACE_FLAGS);
+				targetWorld.setBlock(mpos, e.getValue(), PLACE_FLAGS);
 			}
 		}
 
@@ -1453,35 +1453,35 @@ public final class HouseBuilderFeature {
 			int rem = ce.getValue();
 			if (item == null || item == Items.AIR || rem <= 0) continue;
 			refundedTotal += rem;
-			int maxStack = Math.max(1, item.getMaxCount());
+			int maxStack = Math.max(1, item.getDefaultMaxStackSize());
 			while (rem > 0) {
 				int batch = Math.min(rem, maxStack);
 				ItemStack refund = new ItemStack(item, batch);
-				player.getInventory().insertStack(refund);
+				player.getInventory().add(refund);
 				if (!refund.isEmpty()) {
-					int toBp = VoidBackpackFeature.insertIntoBackpack(server, player.getUuid(), refund, 0);
+					int toBp = VoidBackpackFeature.insertIntoBackpack(server, player.getUUID(), refund, 0);
 					if (toBp > 0) refundedToBp = true;
 				}
 				if (!refund.isEmpty()) {
-					player.dropItem(refund, false);
+					player.drop(refund, false);
 				}
 				rem -= batch;
 			}
 		}
-		player.playerScreenHandler.sendContentUpdates();
+		player.inventoryMenu.broadcastChanges();
 		if (refundedToBp) {
 			VoidNetworking.sendVoidBackpackSync(player, false, "", true);
 		}
 
-		McCompat.world(player).playSound(null, player.getBlockPos(),
-				SoundEvents.BLOCK_BEACON_DEACTIVATE, SoundCategory.PLAYERS, 0.8F, 1.15F);
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.8F, 1.15F);
 		if (refundedTotal > 0) {
 			return "Undid " + snap.structureName + " & refunded " + refundedTotal + " items!";
 		}
 		return "Undid " + snap.structureName + " (" + entries.size() + " blocks restored)!";
 	}
 
-	public static JsonObject buildBuilderJson(ServerPlayerEntity player, PlayerProfile profile) {
+	public static JsonObject buildBuilderJson(ServerPlayer player, PlayerProfile profile) {
 		JsonObject o = new JsonObject();
 		o.addProperty("structureId", profile.builderStructureId);
 		o.addProperty("consumeInventory", profile.builderConsumeInventory);
@@ -1494,10 +1494,10 @@ public final class HouseBuilderFeature {
 		o.addProperty("hasWand", hasBuilderWand(player));
 		o.addProperty("hasScanner", hasBlueprintScanner(player));
 
-		PreviewSession ps = PREVIEWS.get(player.getUuid());
+		PreviewSession ps = PREVIEWS.get(player.getUUID());
 		if (ps != null) {
 			o.addProperty("previewActive", true);
-			o.addProperty("previewDim", ps.dimension.getValue().toString());
+			o.addProperty("previewDim", ps.dimension.identifier().toString());
 			o.addProperty("previewX", ps.anchor.getX());
 			o.addProperty("previewY", ps.anchor.getY());
 			o.addProperty("previewZ", ps.anchor.getZ());
@@ -1506,10 +1506,10 @@ public final class HouseBuilderFeature {
 			o.addProperty("previewActive", false);
 		}
 
-		ScanSession sc = SCANS.get(player.getUuid());
+		ScanSession sc = SCANS.get(player.getUUID());
 		if (sc != null && (sc.pos1 != null || sc.pos2 != null || sc.entrance != null)) {
 			o.addProperty("scanActive", true);
-			o.addProperty("scanDim", sc.dimension.getValue().toString());
+			o.addProperty("scanDim", sc.dimension.identifier().toString());
 			o.addProperty("scanHasPos1", sc.pos1 != null);
 			if (sc.pos1 != null) {
 				o.addProperty("scanX1", sc.pos1.getX());
@@ -1528,16 +1528,16 @@ public final class HouseBuilderFeature {
 				o.addProperty("scanEy", sc.entrance.getY());
 				o.addProperty("scanEz", sc.entrance.getZ());
 			}
-			o.addProperty("scanFacing", (sc.entranceFacing != null ? sc.entranceFacing : Direction.NORTH).asString());
+			o.addProperty("scanFacing", (sc.entranceFacing != null ? sc.entranceFacing : Direction.NORTH).getSerializedName());
 		} else {
 			o.addProperty("scanActive", false);
 		}
 
-		ActiveBuildJob job = ACTIVE_JOBS.get(player.getUuid());
+		ActiveBuildJob job = ACTIVE_JOBS.get(player.getUUID());
 		if (job != null) {
 			o.addProperty("buildingActive", true);
 			o.addProperty("buildingStructureId", job.entry.id);
-			o.addProperty("buildingDim", job.world.getRegistryKey().getValue().toString());
+			o.addProperty("buildingDim", job.world.dimension().identifier().toString());
 			o.addProperty("buildingX", job.origin.getX());
 			o.addProperty("buildingY", job.origin.getY());
 			o.addProperty("buildingZ", job.origin.getZ());
@@ -1548,7 +1548,7 @@ public final class HouseBuilderFeature {
 			o.addProperty("buildingActive", false);
 		}
 
-		Deque<UndoSnapshot> stack = UNDO_STACKS.get(player.getUuid());
+		Deque<UndoSnapshot> stack = UNDO_STACKS.get(player.getUUID());
 		o.addProperty("undoCount", stack == null ? 0 : stack.size());
 		o.addProperty("lastUndoName", (stack == null || stack.isEmpty()) ? "" : stack.peek().structureName);
 		return o;

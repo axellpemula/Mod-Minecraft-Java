@@ -3,33 +3,31 @@ package com.axell.voidclient.client.render;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.CameraRenderState;
+import net.minecraft.client.renderer.state.LevelRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.builder.HouseBuilderCatalog.StructureEntry;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.gui.CrimsonTheme;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
-import net.minecraft.client.render.state.CameraRenderState;
-import net.minecraft.client.render.state.WorldRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
 /**
  * Renders the 1:1 3D Holographic Ghost Structure Preview and Active Construction
@@ -37,9 +35,9 @@ import net.minecraft.util.math.Vec3d;
  */
 public final class BuilderPreviewWorldRenderer {
 	private static final Identifier HOLO_WHITE_TEX =
-			Identifier.of(VoidMod.MOD_ID, "textures/gui/holo_white.png");
-	private static final int FULLBRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
-	private static final int GHOST_BLOCK_LIGHT = LightmapTextureManager.pack(12, 14);
+			Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/holo_white.png");
+	private static final int FULLBRIGHT = LightTexture.FULL_BRIGHT;
+	private static final int GHOST_BLOCK_LIGHT = LightTexture.pack(12, 14);
 
 	// Litematica-style semi-transparent ghost block + sky-blue contour wireframe palette
 	private static final int HOLOGRAM_BLOCK_LINE_ARGB = 0xBF3CC8FF;
@@ -78,9 +76,9 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	public static void renderWorldPreview(
-			MatrixStack matrices,
-			WorldRenderState renderStates,
-			OrderedRenderCommandQueue queue
+			PoseStack matrices,
+			LevelRenderState renderStates,
+			SubmitNodeCollector queue
 	) {
 		try {
 			renderWorldPreviewInternal(matrices, renderStates, queue);
@@ -90,15 +88,15 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	private static void renderWorldPreviewInternal(
-			MatrixStack matrices,
-			WorldRenderState renderStates,
-			OrderedRenderCommandQueue queue
+			PoseStack matrices,
+			LevelRenderState renderStates,
+			SubmitNodeCollector queue
 	) {
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client == null || client.player == null || client.world == null || renderStates == null) {
+		Minecraft client = Minecraft.getInstance();
+		if (client == null || client.player == null || client.level == null || renderStates == null) {
 			return;
 		}
-		if (client.options.hudHidden || ReturnByDeathClientController.isActive()) {
+		if (client.options.hideGui || ReturnByDeathClientController.isActive()) {
 			return;
 		}
 		CameraRenderState camState = renderStates.cameraRenderState;
@@ -110,9 +108,9 @@ public final class BuilderPreviewWorldRenderer {
 		if (!snap.builderScanActive && !snap.builderBuildingActive && !snap.builderPreviewActive) {
 			return;
 		}
-		String worldDim = client.world.getRegistryKey().getValue().toString();
-		Vec3d camPos = camState.pos;
-		float pulse = 0.86F + 0.14F * MathHelper.sin((System.currentTimeMillis() % 4000L) / 4000.0F * MathHelper.TAU);
+		String worldDim = client.level.dimension().identifier().toString();
+		Vec3 camPos = camState.pos;
+		float pulse = 0.86F + 0.14F * Mth.sin((System.currentTimeMillis() % 4000L) / 4000.0F * Mth.TWO_PI);
 
 		// 0. Blueprint Scanner 3D Selection Box (Cyan Pos1 / Violet Pos2 / Gold Entrance)
 		if (snap.builderScanActive && worldDim.equals(snap.builderScanDim)) {
@@ -124,7 +122,7 @@ public final class BuilderPreviewWorldRenderer {
 			StructureEntry buildEntry = HouseBuilderCatalog.getById(snap.builderBuildingStructureId);
 			if (buildEntry != null) {
 				BlockPos origin = new BlockPos(snap.builderBuildingX, snap.builderBuildingY, snap.builderBuildingZ);
-				if (origin.getSquaredDistance(camPos.x, camPos.y, camPos.z) <= 180.0D * 180.0D) {
+				if (origin.distToLowCornerSqr(camPos.x, camPos.y, camPos.z) <= 180.0D * 180.0D) {
 					renderActiveBuildScanline(matrices, queue, camPos, buildEntry, origin,
 							snap.builderBuildingRot, snap.builderBuildingLayer, pulse);
 				}
@@ -142,7 +140,7 @@ public final class BuilderPreviewWorldRenderer {
 		}
 
 		BlockPos origin = new BlockPos(snap.builderPreviewX, snap.builderPreviewY, snap.builderPreviewZ);
-		if (origin.getSquaredDistance(camPos.x, camPos.y, camPos.z) > 168.0D * 168.0D) {
+		if (origin.distToLowCornerSqr(camPos.x, camPos.y, camPos.z) > 168.0D * 168.0D) {
 			return;
 		}
 
@@ -164,31 +162,31 @@ public final class BuilderPreviewWorldRenderer {
 		float camLocalZ = (float) (camPos.z - minWorld.getZ());
 
 		List<Box3D> frameCopy = cachedFrameBeams;
-		RenderLayer ghostLayer = RenderLayers.entityTranslucent(mesh.atlasId());
-		RenderLayer wireLayer = RenderLayers.entityTranslucent(HOLO_WHITE_TEX);
+		RenderType ghostLayer = RenderTypes.entityTranslucent(mesh.atlasId());
+		RenderType wireLayer = RenderTypes.entityTranslucent(HOLO_WHITE_TEX);
 
-		matrices.push();
+		matrices.pushPose();
 		matrices.translate(tx, ty, tz);
 		if (mesh.quadCount() > 0) {
-			queue.getBatchingQueue(2).submitCustom(matrices, ghostLayer, (matEntry, vc) ->
+			queue.order(2).submitCustomGeometry(matrices, ghostLayer, (matEntry, vc) ->
 					emitSortedGhostMesh(matEntry, vc, mesh, camLocalX, camLocalY, camLocalZ));
 		}
 		if (frameCopy.isEmpty() && mesh.contourCount() == 0) {
-			matrices.pop();
+			matrices.popPose();
 			return;
 		}
-		queue.getBatchingQueue(3).submitCustom(matrices, wireLayer, (matEntry, vc) -> {
+		queue.order(3).submitCustomGeometry(matrices, wireLayer, (matEntry, vc) -> {
 			// Crisp translucent sky-blue Litematica state-contour lines framing every silhouette/material edge!
 			emitContourBeams(matEntry, vc, mesh, HOLOGRAM_BLOCK_LINE_ARGB, GHOST_BLOCK_LIGHT);
 			for (Box3D f : frameCopy) {
 				emitShadedBoxLit(matEntry, vc, f, 1.0F, GHOST_BLOCK_LIGHT);
 			}
 		});
-		matrices.pop();
+		matrices.popPose();
 	}
 
 	private static void emitContourBeams(
-			MatrixStack.Entry entry,
+			PoseStack.Pose entry,
 			VertexConsumer vc,
 			StructureModelMeshBuilder.TexturedMesh mesh,
 			int argb,
@@ -207,9 +205,9 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	private static void renderScannerSelectionBox(
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
 			ClientStateSnapshot snap,
 			float pulse
 	) {
@@ -281,21 +279,21 @@ public final class BuilderPreviewWorldRenderer {
 		float ty = (float) (cachedScanBaseY - camPos.y);
 		float tz = (float) (cachedScanBaseZ - camPos.z);
 
-		RenderLayer layer = RenderLayers.entityTranslucentEmissive(HOLO_WHITE_TEX);
-		matrices.push();
+		RenderType layer = RenderTypes.entityTranslucentEmissive(HOLO_WHITE_TEX);
+		matrices.pushPose();
 		matrices.translate(tx, ty, tz);
-		queue.getBatchingQueue(2).submitCustom(matrices, layer, (matEntry, vc) -> {
+		queue.order(2).submitCustomGeometry(matrices, layer, (matEntry, vc) -> {
 			for (Box3D b : boxes) {
 				emitShadedBox(matEntry, vc, b, pulse);
 			}
 		});
-		matrices.pop();
+		matrices.popPose();
 	}
 
 	private static void renderActiveBuildScanline(
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
 			StructureEntry entry,
 			BlockPos origin,
 			int rot,
@@ -310,7 +308,7 @@ public final class BuilderPreviewWorldRenderer {
 			int rz = HouseBuilderCatalog.rotatedSizeZ(entry, rot);
 
 			List<Box3D> scanBoxes = buildWireframeBeams(rx, ry, rz, entry.markerY, 0xCC23D17B);
-			float scanY = MathHelper.clamp(activeLayer + 0.5F, 0.2F, ry);
+			float scanY = Mth.clamp(activeLayer + 0.5F, 0.2F, ry);
 			// Glowing horizontal construction laser plane + perimeter laser rim
 			scanBoxes.add(makeFlatColoredBox(0.0F, scanY - 0.04F, 0.0F, rx, scanY + 0.04F, rz, 0x3623D17B));
 			scanBoxes.add(makeFlatColoredBox(-0.04F, scanY - 0.08F, -0.04F, rx + 0.04F, scanY + 0.08F, 0.06F, 0xDD58F5A6));
@@ -326,18 +324,18 @@ public final class BuilderPreviewWorldRenderer {
 		float ty = (float) (minWorld.getY() - camPos.y);
 		float tz = (float) (minWorld.getZ() - camPos.z);
 
-		RenderLayer layer = RenderLayers.entityTranslucentEmissive(HOLO_WHITE_TEX);
-		matrices.push();
+		RenderType layer = RenderTypes.entityTranslucentEmissive(HOLO_WHITE_TEX);
+		matrices.pushPose();
 		matrices.translate(tx, ty, tz);
-		queue.getBatchingQueue(2).submitCustom(matrices, layer, (matEntry, vc) -> {
+		queue.order(2).submitCustomGeometry(matrices, layer, (matEntry, vc) -> {
 			for (Box3D b : scanBoxes) {
 				emitShadedBox(matEntry, vc, b, pulse);
 			}
 		});
-		matrices.pop();
+		matrices.popPose();
 	}
 
-	private static void ensureCachedMesh(MinecraftClient client, StructureEntry entry, int rot) {
+	private static void ensureCachedMesh(Minecraft client, StructureEntry entry, int rot) {
 		String key = entry.id + "@" + rot;
 		if (key.equals(cachedMeshKey)) {
 			return;
@@ -379,7 +377,7 @@ public final class BuilderPreviewWorldRenderer {
 	 * (relative to the camera) into a single entity-translucent batch.
 	 */
 	private static void emitSortedGhostMesh(
-			MatrixStack.Entry entry,
+			PoseStack.Pose entry,
 			VertexConsumer vc,
 			StructureModelMeshBuilder.TexturedMesh mesh,
 			float camX, float camY, float camZ
@@ -405,7 +403,7 @@ public final class BuilderPreviewWorldRenderer {
 			float dx = (xyz[cx] + xyz[cx + 6]) * 0.5F - camX;
 			float dy = (xyz[cx + 1] + xyz[cx + 7]) * 0.5F - camY;
 			float dz = (xyz[cx + 2] + xyz[cx + 8]) * 0.5F - camZ;
-			float d = MathHelper.sqrt(dx * dx + dy * dy + dz * dz);
+			float d = Mth.sqrt(dx * dx + dy * dy + dz * dz);
 			dist[q] = d;
 			if (d > maxD) maxD = d;
 		}
@@ -442,26 +440,26 @@ public final class BuilderPreviewWorldRenderer {
 				float ny = norms[q * 3 + 1];
 				float nz = norms[q * 3 + 2];
 
-				vc.vertex(entry, xyz[xyzBase], xyz[xyzBase + 1], xyz[xyzBase + 2]).color(color)
-						.texture(uvs[uvBase], uvs[uvBase + 1])
-						.overlay(OverlayTexture.DEFAULT_UV)
-						.light(GHOST_BLOCK_LIGHT)
-						.normal(entry, nx, ny, nz);
-				vc.vertex(entry, xyz[xyzBase + 3], xyz[xyzBase + 4], xyz[xyzBase + 5]).color(color)
-						.texture(uvs[uvBase + 2], uvs[uvBase + 3])
-						.overlay(OverlayTexture.DEFAULT_UV)
-						.light(GHOST_BLOCK_LIGHT)
-						.normal(entry, nx, ny, nz);
-				vc.vertex(entry, xyz[xyzBase + 6], xyz[xyzBase + 7], xyz[xyzBase + 8]).color(color)
-						.texture(uvs[uvBase + 4], uvs[uvBase + 5])
-						.overlay(OverlayTexture.DEFAULT_UV)
-						.light(GHOST_BLOCK_LIGHT)
-						.normal(entry, nx, ny, nz);
-				vc.vertex(entry, xyz[xyzBase + 9], xyz[xyzBase + 10], xyz[xyzBase + 11]).color(color)
-						.texture(uvs[uvBase + 6], uvs[uvBase + 7])
-						.overlay(OverlayTexture.DEFAULT_UV)
-						.light(GHOST_BLOCK_LIGHT)
-						.normal(entry, nx, ny, nz);
+				vc.addVertex(entry, xyz[xyzBase], xyz[xyzBase + 1], xyz[xyzBase + 2]).setColor(color)
+						.setUv(uvs[uvBase], uvs[uvBase + 1])
+						.setOverlay(OverlayTexture.NO_OVERLAY)
+						.setLight(GHOST_BLOCK_LIGHT)
+						.setNormal(entry, nx, ny, nz);
+				vc.addVertex(entry, xyz[xyzBase + 3], xyz[xyzBase + 4], xyz[xyzBase + 5]).setColor(color)
+						.setUv(uvs[uvBase + 2], uvs[uvBase + 3])
+						.setOverlay(OverlayTexture.NO_OVERLAY)
+						.setLight(GHOST_BLOCK_LIGHT)
+						.setNormal(entry, nx, ny, nz);
+				vc.addVertex(entry, xyz[xyzBase + 6], xyz[xyzBase + 7], xyz[xyzBase + 8]).setColor(color)
+						.setUv(uvs[uvBase + 4], uvs[uvBase + 5])
+						.setOverlay(OverlayTexture.NO_OVERLAY)
+						.setLight(GHOST_BLOCK_LIGHT)
+						.setNormal(entry, nx, ny, nz);
+				vc.addVertex(entry, xyz[xyzBase + 9], xyz[xyzBase + 10], xyz[xyzBase + 11]).setColor(color)
+						.setUv(uvs[uvBase + 6], uvs[uvBase + 7])
+						.setOverlay(OverlayTexture.NO_OVERLAY)
+						.setLight(GHOST_BLOCK_LIGHT)
+						.setNormal(entry, nx, ny, nz);
 
 				q = bucketNext[q];
 			}
@@ -469,7 +467,7 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	private static void emitShadedBoxLit(
-			MatrixStack.Entry entry,
+			PoseStack.Pose entry,
 			VertexConsumer vc,
 			Box3D b,
 			float alphaMult,
@@ -518,19 +516,19 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	private static void vtxLit(
-			MatrixStack.Entry entry,
+			PoseStack.Pose entry,
 			VertexConsumer vc,
 			float x, float y, float z,
 			int argb,
 			float nx, float ny, float nz,
 			int light
 	) {
-		vc.vertex(entry, x, y, z)
-				.color(argb)
-				.texture(0.5F, 0.5F)
-				.overlay(OverlayTexture.DEFAULT_UV)
-				.light(light)
-				.normal(entry, nx, ny, nz);
+		vc.addVertex(entry, x, y, z)
+				.setColor(argb)
+				.setUv(0.5F, 0.5F)
+				.setOverlay(OverlayTexture.NO_OVERLAY)
+				.setLight(light)
+				.setNormal(entry, nx, ny, nz);
 	}
 
 	private static List<Box3D> buildWireframeBeams(int rx, int ry, int rz, int groundLocalY, int edgeColor) {
@@ -568,11 +566,11 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	private static int scaleAlpha(int argb, float mult) {
-		int a = MathHelper.clamp(Math.round(((argb >>> 24) & 0xFF) * mult), 0, 255);
+		int a = Mth.clamp(Math.round(((argb >>> 24) & 0xFF) * mult), 0, 255);
 		return (argb & 0x00FFFFFF) | (a << 24);
 	}
 
-	private static void emitShadedBox(MatrixStack.Entry entry, VertexConsumer vc, Box3D b, float alphaMult) {
+	private static void emitShadedBox(PoseStack.Pose entry, VertexConsumer vc, Box3D b, float alphaMult) {
 		int cTop = alphaMult == 1.0F ? b.cTop : scaleAlpha(b.cTop, alphaMult);
 		int cBot = alphaMult == 1.0F ? b.cBottom : scaleAlpha(b.cBottom, alphaMult);
 		int cNS = alphaMult == 1.0F ? b.cNorthSouth : scaleAlpha(b.cNorthSouth, alphaMult);
@@ -616,28 +614,28 @@ public final class BuilderPreviewWorldRenderer {
 	}
 
 	private static void vtx(
-			MatrixStack.Entry entry,
+			PoseStack.Pose entry,
 			VertexConsumer vc,
 			float x, float y, float z,
 			int argb,
 			float nx, float ny, float nz
 	) {
-		vc.vertex(entry, x, y, z)
-				.color(argb)
-				.texture(0.5F, 0.5F)
-				.overlay(OverlayTexture.DEFAULT_UV)
-				.light(FULLBRIGHT)
-				.normal(entry, nx, ny, nz);
+		vc.addVertex(entry, x, y, z)
+				.setColor(argb)
+				.setUv(0.5F, 0.5F)
+				.setOverlay(OverlayTexture.NO_OVERLAY)
+				.setLight(FULLBRIGHT)
+				.setNormal(entry, nx, ny, nz);
 	}
 
 	// ==================== IN-GAME HUD OVERLAY PILL ====================
 
-	public static void renderHud(DrawContext ctx) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc == null || mc.player == null || mc.options.hudHidden || ReturnByDeathClientController.isActive()) {
+	public static void renderHud(GuiGraphics ctx) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.player == null || mc.options.hideGui || ReturnByDeathClientController.isActive()) {
 			return;
 		}
-		if (mc.currentScreen != null) {
+		if (mc.screen != null) {
 			return;
 		}
 
@@ -646,21 +644,21 @@ public final class BuilderPreviewWorldRenderer {
 			return;
 		}
 
-		TextRenderer tr = mc.textRenderer;
-		int sw = ctx.getScaledWindowWidth();
+		Font tr = mc.font;
+		int sw = ctx.guiWidth();
 		StructureEntry entry = HouseBuilderCatalog.getById(snap.builderBuildingStructureId);
 		String name = entry != null ? entry.nameEn : snap.builderBuildingStructureId;
 		int cur = Math.min(snap.builderBuildingLayer + 1, snap.builderBuildingTotalLayers);
 		int tot = Math.max(1, snap.builderBuildingTotalLayers);
-		float ratio = MathHelper.clamp(cur / (float) tot, 0.0F, 1.0F);
+		float ratio = Mth.clamp(cur / (float) tot, 0.0F, 1.0F);
 		String label = "✦ Building " + name + " · Layer " + cur + " of " + tot + " (" + Math.round(ratio * 100.0F) + "%)";
 
-		int boxW = Math.min(sw - 20, Math.max(180, tr.getWidth(label) + 20));
+		int boxW = Math.min(sw - 20, Math.max(180, tr.width(label) + 20));
 		int boxX = (sw - boxW) / 2;
 		int boxY = 8;
 		CrimsonTheme.drawRoundedRect(ctx, boxX, boxY, boxW, 24, 5.5F, 0xDC08131A);
 		CrimsonTheme.drawRoundedOutline(ctx, boxX, boxY, boxW, 24, 5.5F, 0.6F, 0xCC23D17B);
-		ctx.drawTextWithShadow(tr, label, boxX + (boxW - tr.getWidth(label)) / 2, boxY + 4, 0xFFE8FFF4);
+		ctx.drawString(tr, label, boxX + (boxW - tr.width(label)) / 2, boxY + 4, 0xFFE8FFF4);
 
 		int barW = boxW - 16;
 		CrimsonTheme.drawRoundedRect(ctx, boxX + 8, boxY + 16, barW, 4.0F, 2.0F, 0xAA10242E);
@@ -670,19 +668,19 @@ public final class BuilderPreviewWorldRenderer {
 		}
 	}
 
-	public static int countItemInInventory(PlayerInventory inv, Item target) {
+	public static int countItemInInventory(Inventory inv, Item target) {
 		int count = 0;
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-			if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
-			ItemStack s = inv.getStack(i);
-			if (!s.isEmpty() && s.isOf(target)) {
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+			if (i >= 36 && i < Inventory.SLOT_OFFHAND) continue;
+			ItemStack s = inv.getItem(i);
+			if (!s.isEmpty() && s.is(target)) {
 				count += s.getCount();
 			}
 		}
 		return count;
 	}
 
-	private static Map<Item, Integer> getThrottledClientAvailCounts(PlayerInventory inv) {
+	private static Map<Item, Integer> getThrottledClientAvailCounts(Inventory inv) {
 		boolean pull = ClientStateSnapshot.INSTANCE.builderPullContainers;
 		long now = System.currentTimeMillis();
 		if (now - cachedAvailAtMs < 250L && pull == cachedAvailPullFlag && !cachedAvailCounts.isEmpty()) {
@@ -690,10 +688,10 @@ public final class BuilderPreviewWorldRenderer {
 		}
 		Map<Item, Integer> tally = new java.util.HashMap<>(64);
 		if (inv != null) {
-			for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-				if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
-				ItemStack s = inv.getStack(i);
-				if (!s.isEmpty() && !s.contains(net.minecraft.component.DataComponentTypes.CUSTOM_NAME)) {
+			for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+				if (i >= 36 && i < Inventory.SLOT_OFFHAND) continue;
+				ItemStack s = inv.getItem(i);
+				if (!s.isEmpty() && !s.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) {
 					tally.merge(s.getItem(), s.getCount(), Integer::sum);
 				}
 			}
@@ -702,7 +700,7 @@ public final class BuilderPreviewWorldRenderer {
 			List<ItemStack> localBp = ClientStateSnapshot.INSTANCE.backpackItems;
 			for (int i = 0, n = localBp.size(); i < n; i++) {
 				ItemStack s = localBp.get(i);
-				if (s != null && !s.isEmpty() && !s.contains(net.minecraft.component.DataComponentTypes.CUSTOM_NAME)) {
+				if (s != null && !s.isEmpty() && !s.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) {
 					tally.merge(s.getItem(), s.getCount(), Integer::sum);
 				}
 			}
@@ -713,12 +711,12 @@ public final class BuilderPreviewWorldRenderer {
 		return tally;
 	}
 
-	public static int countItemAvailableClient(PlayerInventory inv, Item target) {
+	public static int countItemAvailableClient(Inventory inv, Item target) {
 		if (target == null) return 0;
 		return getThrottledClientAvailCounts(inv).getOrDefault(target, 0);
 	}
 
-	public static int computeBagPercent(PlayerInventory inv, StructureEntry entry) {
+	public static int computeBagPercent(Inventory inv, StructureEntry entry) {
 		Map<Item, Integer> req = entry.getRequiredMaterials();
 		if (req.isEmpty()) return 100;
 		Map<Item, Integer> avail = getThrottledClientAvailCounts(inv);

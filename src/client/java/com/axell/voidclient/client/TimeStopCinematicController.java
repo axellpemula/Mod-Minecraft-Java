@@ -1,18 +1,17 @@
 package com.axell.voidclient.client;
 
 import com.axell.voidclient.client.mixin.CameraAccessor;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.model.ModelPart;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.entity.model.BipedEntityModel;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Cinematic "Finger Snap" camera + character gesture for Chrono Time Stop.
@@ -51,7 +50,7 @@ public final class TimeStopCinematicController {
 	private static float lockedYaw = 0.0F;
 	private static float lockedPitch = 0.0F;
 
-	private static Perspective savedPerspective = null;
+	private static CameraType savedPerspective = null;
 	private static boolean perspectiveForced = false;
 
 	private static boolean snapPlayed = false;
@@ -91,7 +90,7 @@ public final class TimeStopCinematicController {
 	}
 
 	private static void start(Kind newKind, int casterId) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc == null || mc.player == null || mc.options == null || casterId < 0
 				|| ReturnByDeathClientController.isActive()) {
 			return;
@@ -103,13 +102,13 @@ public final class TimeStopCinematicController {
 		snapPlayed = false;
 
 		if (localCaster) {
-			lockedYaw = mc.player.getYaw();
-			lockedPitch = mc.player.getPitch();
+			lockedYaw = mc.player.getYRot();
+			lockedPitch = mc.player.getXRot();
 			// Force third-person so the caster's body (and the snap) is actually rendered.
-			if (!perspectiveForced && mc.options.getPerspective().isFirstPerson()) {
-				savedPerspective = mc.options.getPerspective();
+			if (!perspectiveForced && mc.options.getCameraType().isFirstPerson()) {
+				savedPerspective = mc.options.getCameraType();
 				perspectiveForced = true;
-				mc.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+				mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
 			}
 			// Soft rising crystalline swell while the hand comes up
 			playSound("block.amethyst_block.resonate", 1.55F, 0.45F);
@@ -118,24 +117,24 @@ public final class TimeStopCinematicController {
 	}
 
 	private static void stop() {
-		restorePerspective(MinecraftClient.getInstance());
+		restorePerspective(Minecraft.getInstance());
 		kind = Kind.NONE;
 		casterEntityId = -1;
 		localCaster = false;
 	}
 
-	private static void restorePerspective(MinecraftClient mc) {
+	private static void restorePerspective(Minecraft mc) {
 		if (!perspectiveForced) {
 			return;
 		}
 		if (mc != null && mc.options != null) {
-			mc.options.setPerspective(savedPerspective == null ? Perspective.FIRST_PERSON : savedPerspective);
+			mc.options.setCameraType(savedPerspective == null ? CameraType.FIRST_PERSON : savedPerspective);
 		}
 		perspectiveForced = false;
 		savedPerspective = null;
 	}
 
-	public static void onClientTick(MinecraftClient mc) {
+	public static void onClientTick(Minecraft mc) {
 		if (kind == Kind.NONE) {
 			return;
 		}
@@ -207,7 +206,7 @@ public final class TimeStopCinematicController {
 		if (!localCaster || kind == Kind.NONE || camera == null) {
 			return false;
 		}
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc == null || mc.player == null) {
 			return false;
 		}
@@ -221,10 +220,10 @@ public final class TimeStopCinematicController {
 		}
 
 		CameraAccessor acc = (CameraAccessor) camera;
-		Vec3d eye = mc.player.getCameraPosVec(tickProgress);
+		Vec3 eye = mc.player.getEyePosition(tickProgress);
 
 		// 1. Home pose: eyes (if we forced 3rd person) or the player's own vanilla 3rd-person camera.
-		Vec3d basePos;
+		Vec3 basePos;
 		float baseYaw;
 		float basePitch;
 		if (perspectiveForced) {
@@ -232,9 +231,9 @@ public final class TimeStopCinematicController {
 			baseYaw = lockedYaw;
 			basePitch = lockedPitch;
 		} else {
-			basePos = camera.getCameraPos();
-			baseYaw = camera.getYaw();
-			basePitch = camera.getPitch();
+			basePos = camera.position();
+			baseYaw = camera.yRot();
+			basePitch = camera.xRot();
 		}
 
 		// 2. Orbit pose: camera faces the caster's front (yaw + 180) offset by orbitDeg, at a low hero angle.
@@ -250,19 +249,19 @@ public final class TimeStopCinematicController {
 				new float[]{0.00F, 0.36F, 0.41F, 0.48F, 0.70F, RETURN_START},
 				new float[]{3.40F, 3.20F, 3.20F, 2.55F, 2.85F, 3.00F});
 
-		Vec3d target = eye.add(0.0D, -0.30D, 0.0D);
+		Vec3 target = eye.add(0.0D, -0.30D, 0.0D);
 		float orbitYaw = lockedYaw + 180.0F + orbitDeg;
 		acc.void$setPos(target);
 		acc.void$setRotation(orbitYaw, orbitPitch);
 		// Vanilla-style wall collision so the camera never ends up inside blocks
 		acc.void$moveBy(-acc.void$clipToSpace(dist), 0.0F, 0.0F);
-		Vec3d orbitPos = camera.getCameraPos();
+		Vec3 orbitPos = camera.position();
 
 		// 3. Blend home -> orbit. Rotation leads position so we never stare at the inside of the head.
 		float wRot = 1.0F - (1.0F - out) * (1.0F - out);
-		Vec3d finalPos = basePos.lerp(orbitPos, out);
-		float yaw = baseYaw + MathHelper.wrapDegrees(orbitYaw - baseYaw) * wRot;
-		float pitch = MathHelper.lerp(wRot, basePitch, orbitPitch);
+		Vec3 finalPos = basePos.lerp(orbitPos, out);
+		float yaw = baseYaw + Mth.wrapDegrees(orbitYaw - baseYaw) * wRot;
+		float pitch = Mth.lerp(wRot, basePitch, orbitPitch);
 		acc.void$setPos(finalPos);
 		acc.void$setRotation(yaw, pitch);
 
@@ -277,7 +276,7 @@ public final class TimeStopCinematicController {
 	// Character gesture (called from BipedEntityModelMixin after vanilla setAngles)
 	// =========================================================================
 
-	public static void applyPose(BipedEntityModel<?> model, int entityId) {
+	public static void applyPose(HumanoidModel<?> model, int entityId) {
 		if (model == null || !hasPoseFor(entityId)) {
 			return;
 		}
@@ -300,19 +299,19 @@ public final class TimeStopCinematicController {
 		float[] laTimes = {0.00F, 0.30F};
 		blendPart(model.leftArm, w,
 				sampleKeyframes(t, laTimes, new float[]{0.00F, 0.30F}),
-				model.leftArm.yaw,
+				model.leftArm.yRot,
 				sampleKeyframes(t, laTimes, new float[]{0.00F, -0.18F}));
 		// Head: chin lifts with confidence right after the snap
 		float headPitch = sampleKeyframes(t,
 				new float[]{0.00F, 0.30F, 0.44F, 0.75F},
 				new float[]{-0.05F, -0.05F, -0.24F, -0.16F});
-		model.head.pitch = MathHelper.lerp(w * 0.85F, model.head.pitch, headPitch);
+		model.head.xRot = Mth.lerp(w * 0.85F, model.head.xRot, headPitch);
 	}
 
 	private static void blendPart(ModelPart part, float w, float pitch, float yaw, float roll) {
-		part.pitch = MathHelper.lerp(w, part.pitch, pitch);
-		part.yaw = MathHelper.lerp(w, part.yaw, yaw);
-		part.roll = MathHelper.lerp(w, part.roll, roll);
+		part.xRot = Mth.lerp(w, part.xRot, pitch);
+		part.yRot = Mth.lerp(w, part.yRot, yaw);
+		part.zRot = Mth.lerp(w, part.zRot, roll);
 	}
 
 	// =========================================================================
@@ -327,9 +326,9 @@ public final class TimeStopCinematicController {
 			float t0 = times[i];
 			float t1 = times[i + 1];
 			if (t >= t0 && t <= t1) {
-				float u = MathHelper.clamp((t - t0) / Math.max(1.0E-4F, t1 - t0), 0.0F, 1.0F);
+				float u = Mth.clamp((t - t0) / Math.max(1.0E-4F, t1 - t0), 0.0F, 1.0F);
 				float smooth = u * u * (3.0F - 2.0F * u);
-				return MathHelper.lerp(smooth, values[i], values[i + 1]);
+				return Mth.lerp(smooth, values[i], values[i + 1]);
 			}
 		}
 		return values[last];
@@ -337,11 +336,11 @@ public final class TimeStopCinematicController {
 
 	private static void playSound(String vanillaPath, float pitch, float volume) {
 		try {
-			MinecraftClient mc = MinecraftClient.getInstance();
+			Minecraft mc = Minecraft.getInstance();
 			if (mc == null) return;
-			SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.ofVanilla(vanillaPath));
+			SoundEvent ev = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace(vanillaPath));
 			if (ev != null) {
-				mc.getSoundManager().play(PositionedSoundInstance.ui(ev, pitch, volume));
+				mc.getSoundManager().play(SimpleSoundInstance.forUI(ev, pitch, volume));
 			}
 		} catch (Exception ignored) {
 		}

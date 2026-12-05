@@ -10,12 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.VoidStateManager;
-
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.sound.SoundEvents;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 
 /**
  * Auto Critical (Aim &amp; FOV tab): every melee hit on a living target is a critical hit.
@@ -28,7 +27,7 @@ import net.minecraft.sound.SoundEvents;
  * </ul>
  * Runs on the server (singleplayer / LAN host) and only for players who turned it on.
  */
-@Mixin(PlayerEntity.class)
+@Mixin(Player.class)
 public abstract class AutoCriticalMixin {
 	@Unique
 	private boolean void$critOn;
@@ -37,22 +36,22 @@ public abstract class AutoCriticalMixin {
 	@Unique
 	private Entity void$critTarget;
 
-	@Inject(method = "attack(Lnet/minecraft/entity/Entity;)V", at = @At("HEAD"))
+	@Inject(method = "attack(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"))
 	private void void$autoCritBegin(Entity target, CallbackInfo ci) {
-		PlayerEntity self = (PlayerEntity) (Object) this;
-		void$critOn = self instanceof ServerPlayerEntity sp && target instanceof LivingEntity
+		Player self = (Player) (Object) this;
+		void$critOn = self instanceof ServerPlayer sp && target instanceof LivingEntity
 				&& VoidStateManager.getProfile(sp).autoCritEnabled;
-		void$critCharge = self.getAttackCooldownProgress(0.5F);
+		void$critCharge = self.getAttackStrengthScale(0.5F);
 		void$critTarget = target;
 	}
 
-	@Inject(method = "attack(Lnet/minecraft/entity/Entity;)V", at = @At("RETURN"))
+	@Inject(method = "attack(Lnet/minecraft/world/entity/Entity;)V", at = @At("RETURN"))
 	private void void$autoCritEnd(Entity target, CallbackInfo ci) {
 		void$critOn = false;
 		void$critTarget = null;
 	}
 
-	@Inject(method = "isCriticalHit(Lnet/minecraft/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "canCriticalAttack(Lnet/minecraft/world/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
 	private void void$autoCritAlways(Entity target, CallbackInfoReturnable<Boolean> cir) {
 		if (void$critOn && target instanceof LivingEntity) {
 			cir.setReturnValue(true);
@@ -60,20 +59,20 @@ public abstract class AutoCriticalMixin {
 	}
 
 	@ModifyArg(
-			method = "attack(Lnet/minecraft/entity/Entity;)V",
+			method = "attack(Lnet/minecraft/world/entity/Entity;)V",
 			at = @At(
 					value = "INVOKE",
-					target = "Lnet/minecraft/entity/Entity;sidedDamage(Lnet/minecraft/entity/damage/DamageSource;F)Z"
+					target = "Lnet/minecraft/world/entity/Entity;hurtOrSimulate(Lnet/minecraft/world/damagesource/DamageSource;F)Z"
 			),
 			index = 1
 	)
 	private float void$autoCritWeakHit(float amount) {
 		// charged hits already got vanilla's crit through isCriticalHit above
 		if (!void$critOn || void$critCharge > 0.9F || void$critTarget == null) return amount;
-		PlayerEntity self = (PlayerEntity) (Object) this;
-		self.addCritParticles(void$critTarget);
+		Player self = (Player) (Object) this;
+		self.crit(void$critTarget);
 		McCompat.world(self).playSound(null, self.getX(), self.getY(), self.getZ(),
-				SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, self.getSoundCategory(), 1.0F, 1.0F);
+				SoundEvents.PLAYER_ATTACK_CRIT, self.getSoundSource(), 1.0F, 1.0F);
 		return amount * 1.5F;
 	}
 }

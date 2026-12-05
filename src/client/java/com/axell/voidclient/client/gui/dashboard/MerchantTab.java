@@ -4,9 +4,8 @@ import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.feature.MerchantFeature;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -18,17 +17,17 @@ final class MerchantTab extends DashboardTab {
 
 	// ==================== TAB 19: MERCHANT DECREE (VILLAGER TRADE & BREEDING MASTER) ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "MERCHANT DECREE");
 		y += 18;
 
 		int heroH = 42;
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, CrimsonTheme.EMERALD);
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("merchant"), x + 9, y + 11,
+		ctx.blit(RenderPipelines.GUI_TEXTURED, icon("merchant"), x + 9, y + 11,
 				0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
-		ctx.drawTextWithShadow(textRenderer, s.nearbyVillagers.size() + " Villagers Nearby",
+		ctx.drawString(textRenderer, s.nearbyVillagers.size() + " Villagers Nearby",
 				x + 35, y + 8, CrimsonTheme.TEXT_PRIMARY);
-		ctx.drawTextWithShadow(textRenderer, "Side dock also active inside any Villager trade window",
+		ctx.drawString(textRenderer, "Side dock also active inside any Villager trade window",
 				x + 35, y + 21, CrimsonTheme.TEXT_SECONDARY);
 		y += heroH + 6;
 
@@ -74,7 +73,7 @@ final class MerchantTab extends DashboardTab {
 		y += 16;
 		if (s.nearbyVillagers.isEmpty()) {
 			CrimsonTheme.drawCard(ctx, x, y, w, 24, false, CrimsonTheme.BORDER_SUBTLE);
-			ctx.drawTextWithShadow(textRenderer, "Stand near Villagers to inspect & customize",
+			ctx.drawString(textRenderer, "Stand near Villagers to inspect & customize",
 					x + 8, y + 8, CrimsonTheme.TEXT_MUTED);
 			return y + 30;
 		}
@@ -86,8 +85,8 @@ final class MerchantTab extends DashboardTab {
 			String header = vil.baby
 					? ("Baby Villager · " + vil.dist + "m")
 					: (vil.profName + " Lv." + vil.level + " · " + vil.dist + "m");
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(header, w - 134), x + 8, y + 5, CrimsonTheme.TEXT_PRIMARY);
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(vil.trade, w - 134), x + 8, y + 16, CrimsonTheme.TEXT_SECONDARY);
+			ctx.drawString(textRenderer, trimToWidth(header, w - 134), x + 8, y + 5, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawString(textRenderer, trimToWidth(vil.trade, w - 134), x + 8, y + 16, CrimsonTheme.TEXT_SECONDARY);
 
 			if (!vil.baby) {
 				final int targetId = vil.id;

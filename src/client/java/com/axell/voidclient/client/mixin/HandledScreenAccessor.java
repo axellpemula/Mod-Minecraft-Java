@@ -1,16 +1,15 @@
 package com.axell.voidclient.client.mixin;
 
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-
 /** Exposes the GUI panel origin so the Auto Pilot cursor can find slot positions on screen. */
-@Mixin(HandledScreen.class)
+@Mixin(AbstractContainerScreen.class)
 public interface HandledScreenAccessor {
-	@Accessor("x")
+	@Accessor("leftPos")
 	int void$getPanelX();
 
-	@Accessor("y")
+	@Accessor("topPos")
 	int void$getPanelY();
 }

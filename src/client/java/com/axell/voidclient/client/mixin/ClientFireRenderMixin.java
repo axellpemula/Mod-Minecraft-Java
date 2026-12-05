@@ -7,8 +7,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.axell.voidclient.client.ClientStateSnapshot;
-
-import net.minecraft.entity.Entity;
+import net.minecraft.world.entity.Entity;
 
 /**
  * Suppresses client-side block-collision ignition, 3rd-person body flames, and 1st-person HUD fire overlay
@@ -16,7 +15,7 @@ import net.minecraft.entity.Entity;
  */
 @Mixin(Entity.class)
 public abstract class ClientFireRenderMixin {
-	@Inject(method = "doesRenderOnFire()Z", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "displayFireAnimation()Z", at = @At("HEAD"), cancellable = true)
 	private void void$suppressAdaptedBodyFlames(CallbackInfoReturnable<Boolean> cir) {
 		Entity self = (Entity) (Object) this;
 		if (ClientStateSnapshot.INSTANCE.shouldSuppressFireOnClient(self)) {
@@ -32,7 +31,7 @@ public abstract class ClientFireRenderMixin {
 		}
 	}
 
-	@Inject(method = "setFireTicks(I)V", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "setRemainingFireTicks(I)V", at = @At("HEAD"), cancellable = true)
 	private void void$suppressClientFirePrediction(int fireTicks, CallbackInfo ci) {
 		if (fireTicks <= 0) {
 			return;

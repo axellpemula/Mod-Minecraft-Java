@@ -1,12 +1,10 @@
 package com.axell.voidclient.client.gui.dashboard;
 
 import java.util.Locale;
-
+import net.minecraft.client.gui.GuiGraphics;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -18,10 +16,10 @@ final class ConsoleTab extends DashboardTab {
 
 	// ==================== TAB 13: COMMAND CONSOLE & GAMEMODE SWITCHER ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		drawActionBtn(ctx, x, y, w, 19, "Run Command", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			JsonObject o = new JsonObject();
-			o.addProperty("command", dash.primaryInput.getText().trim());
+			o.addProperty("command", dash.primaryInput.getValue().trim());
 			sendAction("console_run", o);
 		});
 		y += 25;
@@ -74,7 +72,7 @@ final class ConsoleTab extends DashboardTab {
 		return y;
 	}
 
-	private void drawGameModeBtn(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int h,
+	private void drawGameModeBtn(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int h,
 								 String label, String modeKey, int activeColor, int clipTop, int clipBot, int mx, int my) {
 		boolean active = modeKey.equalsIgnoreCase(s.gameMode);
 		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, h);
@@ -88,9 +86,9 @@ final class ConsoleTab extends DashboardTab {
 			CrimsonTheme.drawRoundedOutline(ctx, x, y, w, h, 4.5F, 0.55F, hov ? activeColor : CrimsonTheme.BORDER_SUBTLE);
 			CrimsonTheme.drawRoundedRect(ctx, x + 2.0F, y + 4.0F, 1.2F, h - 8.0F, 0.6F, CrimsonTheme.withAlpha(activeColor, 220));
 			String txt = trimToWidth(label, w - 8);
-			int tx = x + 3 + (w - 3 - this.textRenderer.getWidth(txt)) / 2;
+			int tx = x + 3 + (w - 3 - this.textRenderer.width(txt)) / 2;
 			int ty = y + (h - 8) / 2;
-			ctx.drawTextWithShadow(this.textRenderer, txt, tx, ty, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+			ctx.drawString(this.textRenderer, txt, tx, ty, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
 		}
 
 		addClippedClick(x, y, w, h, clipTop, clipBot, () -> {

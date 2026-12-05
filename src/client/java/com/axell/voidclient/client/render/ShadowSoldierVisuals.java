@@ -1,21 +1,19 @@
 package com.axell.voidclient.client.render;
 
 import java.util.List;
-
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import com.axell.voidclient.client.ClientStateSnapshot;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.text.Text;
-import net.minecraft.text.TextColor;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.random.Random;
 
 /**
  * Solo Leveling Manhwa-Evolution visual system for extracted Shadow Soldiers:
@@ -37,13 +35,13 @@ public final class ShadowSoldierVisuals {
 	 * ({@code Normal}, {@code Elite}, {@code Knight}, {@code Commander}) if it is a Shadow Soldier.
 	 */
 	public static int resolveShadowGrade(LivingEntity entity) {
-		if (entity == null || entity instanceof PlayerEntity) {
+		if (entity == null || entity instanceof Player) {
 			return 0;
 		}
 		ClientStateSnapshot snap = ClientStateSnapshot.INSTANCE;
 		Integer syncedGrade = snap.activeShadowEntityGrades.get(entity.getId());
 		if (syncedGrade != null && syncedGrade > 0) {
-			return MathHelper.clamp(syncedGrade, 1, 4);
+			return Mth.clamp(syncedGrade, 1, 4);
 		}
 		if (snap.activeShadowEntityIds.contains(entity.getId())) {
 			int parsed = parseGradeFromCustomName(entity.getCustomName());
@@ -59,7 +57,7 @@ public final class ShadowSoldierVisuals {
 		return 0;
 	}
 
-	private static int parseGradeFromCustomName(Text customName) {
+	private static int parseGradeFromCustomName(Component customName) {
 		if (customName == null) {
 			return 0;
 		}
@@ -78,15 +76,15 @@ public final class ShadowSoldierVisuals {
 		}
 		TextColor tc = customName.getStyle().getColor();
 		if (tc != null) {
-			int rgb = tc.getRgb();
-			if (Formatting.LIGHT_PURPLE.getColorValue() != null && rgb == Formatting.LIGHT_PURPLE.getColorValue()) {
+			int rgb = tc.getValue();
+			if (ChatFormatting.LIGHT_PURPLE.getColor() != null && rgb == ChatFormatting.LIGHT_PURPLE.getColor()) {
 				return 4;
 			}
-			if ((Formatting.DARK_PURPLE.getColorValue() != null && rgb == Formatting.DARK_PURPLE.getColorValue())
-					|| (Formatting.AQUA.getColorValue() != null && rgb == Formatting.AQUA.getColorValue())) {
+			if ((ChatFormatting.DARK_PURPLE.getColor() != null && rgb == ChatFormatting.DARK_PURPLE.getColor())
+					|| (ChatFormatting.AQUA.getColor() != null && rgb == ChatFormatting.AQUA.getColor())) {
 				return 3;
 			}
-			if (Formatting.BLUE.getColorValue() != null && rgb == Formatting.BLUE.getColorValue()) {
+			if (ChatFormatting.BLUE.getColor() != null && rgb == ChatFormatting.BLUE.getColor()) {
 				return 2;
 			}
 		}
@@ -98,31 +96,31 @@ public final class ShadowSoldierVisuals {
 	 * via {@code LivingEntityRenderer#getMixColor}.
 	 */
 	public static int computeBodyMixColor(int grade, float age) {
-		float pulse = 0.5F + 0.5F * MathHelper.sin(age * 0.14F);
+		float pulse = 0.5F + 0.5F * Mth.sin(age * 0.14F);
 		return switch (grade) {
 			case 4 -> packArgb(
 					228,
-					Math.round(MathHelper.lerp(pulse, 48.0F, 76.0F)),
-					Math.round(MathHelper.lerp(pulse, 11.0F, 18.0F)),
-					Math.round(MathHelper.lerp(pulse, 66.0F, 96.0F))
+					Math.round(Mth.lerp(pulse, 48.0F, 76.0F)),
+					Math.round(Mth.lerp(pulse, 11.0F, 18.0F)),
+					Math.round(Mth.lerp(pulse, 66.0F, 96.0F))
 			);
 			case 3 -> packArgb(
 					220,
-					Math.round(MathHelper.lerp(pulse, 38.0F, 58.0F)),
-					Math.round(MathHelper.lerp(pulse, 14.0F, 22.0F)),
-					Math.round(MathHelper.lerp(pulse, 82.0F, 116.0F))
+					Math.round(Mth.lerp(pulse, 38.0F, 58.0F)),
+					Math.round(Mth.lerp(pulse, 14.0F, 22.0F)),
+					Math.round(Mth.lerp(pulse, 82.0F, 116.0F))
 			);
 			case 2 -> packArgb(
 					212,
-					Math.round(MathHelper.lerp(pulse, 28.0F, 42.0F)),
-					Math.round(MathHelper.lerp(pulse, 20.0F, 30.0F)),
-					Math.round(MathHelper.lerp(pulse, 76.0F, 102.0F))
+					Math.round(Mth.lerp(pulse, 28.0F, 42.0F)),
+					Math.round(Mth.lerp(pulse, 20.0F, 30.0F)),
+					Math.round(Mth.lerp(pulse, 76.0F, 102.0F))
 			);
 			default -> packArgb(
 					204,
-					Math.round(MathHelper.lerp(pulse, 20.0F, 30.0F)),
-					Math.round(MathHelper.lerp(pulse, 32.0F, 46.0F)),
-					Math.round(MathHelper.lerp(pulse, 66.0F, 90.0F))
+					Math.round(Mth.lerp(pulse, 20.0F, 30.0F)),
+					Math.round(Mth.lerp(pulse, 32.0F, 46.0F)),
+					Math.round(Mth.lerp(pulse, 66.0F, 90.0F))
 			);
 		};
 	}
@@ -132,31 +130,31 @@ public final class ShadowSoldierVisuals {
 	 * pitch-black mobs (e.g. Wither Skeletons) carry a cohesive Manhwa shadow hue.
 	 */
 	public static int computeVeilOverlayColor(int grade, float age) {
-		float pulse = 0.5F + 0.5F * MathHelper.sin(age * 0.16F + 0.9F);
+		float pulse = 0.5F + 0.5F * Mth.sin(age * 0.16F + 0.9F);
 		return switch (grade) {
 			case 4 -> packArgb(
 					64,
-					Math.round(MathHelper.lerp(pulse, 42.0F, 68.0F)),
+					Math.round(Mth.lerp(pulse, 42.0F, 68.0F)),
 					8,
-					Math.round(MathHelper.lerp(pulse, 54.0F, 78.0F))
+					Math.round(Mth.lerp(pulse, 54.0F, 78.0F))
 			);
 			case 3 -> packArgb(
 					58,
-					Math.round(MathHelper.lerp(pulse, 30.0F, 48.0F)),
+					Math.round(Mth.lerp(pulse, 30.0F, 48.0F)),
 					10,
-					Math.round(MathHelper.lerp(pulse, 64.0F, 92.0F))
+					Math.round(Mth.lerp(pulse, 64.0F, 92.0F))
 			);
 			case 2 -> packArgb(
 					52,
 					22,
 					16,
-					Math.round(MathHelper.lerp(pulse, 56.0F, 80.0F))
+					Math.round(Mth.lerp(pulse, 56.0F, 80.0F))
 			);
 			default -> packArgb(
 					48,
 					14,
 					24,
-					Math.round(MathHelper.lerp(pulse, 48.0F, 68.0F))
+					Math.round(Mth.lerp(pulse, 48.0F, 68.0F))
 			);
 		};
 	}
@@ -165,60 +163,60 @@ public final class ShadowSoldierVisuals {
 	 * Additive RGB tint for the upward-flowing {@code shadow_aura.png} {@code energySwirl} pass.
 	 */
 	public static int computeSwirlAuraColor(int grade, float age) {
-		float wave = 0.5F + 0.5F * MathHelper.sin(age * 0.18F);
+		float wave = 0.5F + 0.5F * Mth.sin(age * 0.18F);
 		return switch (grade) {
 			case 4 -> packArgb(
 					255,
-					Math.round(MathHelper.lerp(wave, 128.0F, 168.0F)),
-					Math.round(MathHelper.lerp(wave, 22.0F, 34.0F)),
-					Math.round(MathHelper.lerp(wave, 176.0F, 124.0F))
+					Math.round(Mth.lerp(wave, 128.0F, 168.0F)),
+					Math.round(Mth.lerp(wave, 22.0F, 34.0F)),
+					Math.round(Mth.lerp(wave, 176.0F, 124.0F))
 			);
 			case 3 -> packArgb(
 					255,
-					Math.round(MathHelper.lerp(wave, 96.0F, 132.0F)),
-					Math.round(MathHelper.lerp(wave, 28.0F, 42.0F)),
-					Math.round(MathHelper.lerp(wave, 152.0F, 192.0F))
+					Math.round(Mth.lerp(wave, 96.0F, 132.0F)),
+					Math.round(Mth.lerp(wave, 28.0F, 42.0F)),
+					Math.round(Mth.lerp(wave, 152.0F, 192.0F))
 			);
 			case 2 -> packArgb(
 					255,
-					Math.round(MathHelper.lerp(wave, 54.0F, 78.0F)),
-					Math.round(MathHelper.lerp(wave, 36.0F, 52.0F)),
-					Math.round(MathHelper.lerp(wave, 132.0F, 168.0F))
+					Math.round(Mth.lerp(wave, 54.0F, 78.0F)),
+					Math.round(Mth.lerp(wave, 36.0F, 52.0F)),
+					Math.round(Mth.lerp(wave, 132.0F, 168.0F))
 			);
 			default -> packArgb(
 					255,
-					Math.round(MathHelper.lerp(wave, 22.0F, 36.0F)),
-					Math.round(MathHelper.lerp(wave, 62.0F, 86.0F)),
-					Math.round(MathHelper.lerp(wave, 116.0F, 148.0F))
+					Math.round(Mth.lerp(wave, 22.0F, 36.0F)),
+					Math.round(Mth.lerp(wave, 62.0F, 86.0F)),
+					Math.round(Mth.lerp(wave, 116.0F, 148.0F))
 			);
 		};
 	}
 
 	public static int getEyeOuterColor(int grade, float age) {
-		float flick = 0.5F + 0.5F * MathHelper.sin(age * 0.28F);
+		float flick = 0.5F + 0.5F * Mth.sin(age * 0.28F);
 		return switch (grade) {
 			case 4 -> packArgb(
 					255,
-					Math.round(MathHelper.lerp(flick, 232.0F, 255.0F)),
-					Math.round(MathHelper.lerp(flick, 36.0F, 68.0F)),
-					Math.round(MathHelper.lerp(flick, 175.0F, 128.0F))
+					Math.round(Mth.lerp(flick, 232.0F, 255.0F)),
+					Math.round(Mth.lerp(flick, 36.0F, 68.0F)),
+					Math.round(Mth.lerp(flick, 175.0F, 128.0F))
 			);
 			case 3 -> packArgb(
 					255,
-					Math.round(MathHelper.lerp(flick, 186.0F, 224.0F)),
-					Math.round(MathHelper.lerp(flick, 48.0F, 76.0F)),
+					Math.round(Mth.lerp(flick, 186.0F, 224.0F)),
+					Math.round(Mth.lerp(flick, 48.0F, 76.0F)),
 					255
 			);
 			case 2 -> packArgb(
 					255,
-					Math.round(MathHelper.lerp(flick, 124.0F, 156.0F)),
-					Math.round(MathHelper.lerp(flick, 82.0F, 112.0F)),
+					Math.round(Mth.lerp(flick, 124.0F, 156.0F)),
+					Math.round(Mth.lerp(flick, 82.0F, 112.0F)),
 					255
 			);
 			default -> packArgb(
 					255,
-					Math.round(MathHelper.lerp(flick, 42.0F, 74.0F)),
-					Math.round(MathHelper.lerp(flick, 168.0F, 204.0F)),
+					Math.round(Mth.lerp(flick, 42.0F, 74.0F)),
+					Math.round(Mth.lerp(flick, 168.0F, 204.0F)),
 					255
 			);
 		};
@@ -245,8 +243,8 @@ public final class ShadowSoldierVisuals {
 	/**
 	 * Spawns subtle rising dark shadow vapor & grade-colored mana motes around nearby Shadow Soldiers.
 	 */
-	public static void tickClientShadowParticles(MinecraftClient client) {
-		if (client == null || client.isPaused() || client.world == null || client.player == null) {
+	public static void tickClientShadowParticles(Minecraft client) {
+		if (client == null || client.isPaused() || client.level == null || client.player == null) {
 			return;
 		}
 		particleTickCounter++;
@@ -254,14 +252,14 @@ public final class ShadowSoldierVisuals {
 			return;
 		}
 
-		ClientWorld world = client.world;
-		Box searchBox = client.player.getBoundingBox().expand(26.0D);
-		List<LivingEntity> nearby = world.getEntitiesByClass(LivingEntity.class, searchBox, Entity::isAlive);
+		ClientLevel world = client.level;
+		AABB searchBox = client.player.getBoundingBox().inflate(26.0D);
+		List<LivingEntity> nearby = world.getEntitiesOfClass(LivingEntity.class, searchBox, Entity::isAlive);
 		if (nearby.isEmpty()) {
 			return;
 		}
 
-		Random rng = world.getRandom();
+		RandomSource rng = world.getRandom();
 		for (int i = 0, n = nearby.size(); i < n; i++) {
 			LivingEntity ent = nearby.get(i);
 			int grade = resolveShadowGrade(ent);
@@ -269,14 +267,14 @@ public final class ShadowSoldierVisuals {
 				continue;
 			}
 
-			float w = Math.max(0.45F, ent.getWidth());
-			float h = Math.max(0.8F, ent.getHeight());
+			float w = Math.max(0.45F, ent.getBbWidth());
+			float h = Math.max(0.8F, ent.getBbHeight());
 
 			// Rising dark abyssal smoke from shadow pool & body
 			double sx = ent.getX() + (rng.nextDouble() - 0.5D) * w * 0.95D;
 			double sy = ent.getY() + rng.nextDouble() * h * 0.72D;
 			double sz = ent.getZ() + (rng.nextDouble() - 0.5D) * w * 0.95D;
-			world.addParticleClient(
+			world.addParticle(
 					grade >= 3 && rng.nextInt(4) == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.SMOKE,
 					sx, sy, sz,
 					(rng.nextDouble() - 0.5D) * 0.008D,
@@ -290,13 +288,13 @@ public final class ShadowSoldierVisuals {
 				double my = ent.getY() + 0.15D + rng.nextDouble() * h * 0.85D;
 				double mz = ent.getZ() + (rng.nextDouble() - 0.5D) * w * 0.85D;
 				if (grade == 1) {
-					world.addParticleClient(
+					world.addParticle(
 							ParticleTypes.SCULK_SOUL,
 							mx, my, mz,
 							0.0D, 0.012D, 0.0D
 					);
 				} else {
-					world.addParticleClient(
+					world.addParticle(
 							rng.nextBoolean() ? ParticleTypes.WITCH : ParticleTypes.REVERSE_PORTAL,
 							mx, my, mz,
 							(rng.nextDouble() - 0.5D) * 0.012D,
@@ -310,16 +308,16 @@ public final class ShadowSoldierVisuals {
 
 	public static int scaleRgb(int argb, float factor) {
 		int a = (argb >>> 24) & 0xFF;
-		int r = MathHelper.clamp(Math.round(((argb >>> 16) & 0xFF) * factor), 0, 255);
-		int g = MathHelper.clamp(Math.round(((argb >>> 8) & 0xFF) * factor), 0, 255);
-		int b = MathHelper.clamp(Math.round((argb & 0xFF) * factor), 0, 255);
+		int r = Mth.clamp(Math.round(((argb >>> 16) & 0xFF) * factor), 0, 255);
+		int g = Mth.clamp(Math.round(((argb >>> 8) & 0xFF) * factor), 0, 255);
+		int b = Mth.clamp(Math.round((argb & 0xFF) * factor), 0, 255);
 		return (a << 24) | (r << 16) | (g << 8) | b;
 	}
 
 	private static int packArgb(int a, int r, int g, int b) {
 		return ((a & 0xFF) << 24)
-				| (MathHelper.clamp(r, 0, 255) << 16)
-				| (MathHelper.clamp(g, 0, 255) << 8)
-				| MathHelper.clamp(b, 0, 255);
+				| (Mth.clamp(r, 0, 255) << 16)
+				| (Mth.clamp(g, 0, 255) << 8)
+				| Mth.clamp(b, 0, 255);
 	}
 }

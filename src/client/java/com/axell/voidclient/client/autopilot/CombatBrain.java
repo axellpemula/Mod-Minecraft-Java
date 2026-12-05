@@ -2,39 +2,37 @@ package com.axell.voidclient.client.autopilot;
 
 import java.util.ArrayList;
 import java.util.List;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Witch;
+import net.minecraft.world.entity.monster.illager.Pillager;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
+import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
+import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import com.axell.voidclient.client.render.ShadowSoldierVisuals;
 import com.axell.voidclient.compat.McCompat;
-
-import net.minecraft.block.BlockState;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.mob.AbstractPiglinEntity;
-import net.minecraft.entity.mob.AbstractSkeletonEntity;
-import net.minecraft.entity.mob.BlazeEntity;
-import net.minecraft.entity.mob.CreeperEntity;
-import net.minecraft.entity.mob.EndermanEntity;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.mob.PillagerEntity;
-import net.minecraft.entity.mob.WitchEntity;
-import net.minecraft.entity.mob.WitherSkeletonEntity;
-import net.minecraft.entity.mob.ZombifiedPiglinEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.entity.projectile.PersistentProjectileEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.registry.tag.ItemTags;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
 
 /**
  * Melee combat &amp; survival brain.
@@ -98,7 +96,7 @@ final class CombatBrain {
 	private int approachTicks;
 	private int coverTicks;
 	private LivingEntity coverFrom;
-	private MinecraftClient mc;
+	private Minecraft mc;
 	/** Auto Critical is on: every hit crits anyway, no need to jump for it. */
 	boolean autoCrit;
 
@@ -147,32 +145,32 @@ final class CombatBrain {
 
 	// ------------------------------------------------------------------ threat detection
 
-	static boolean isThreat(LivingEntity e, ClientPlayerEntity p) {
-		if (e == null || e == p || !e.isAlive() || !(e instanceof Monster)) return false;
+	static boolean isThreat(LivingEntity e, LocalPlayer p) {
+		if (e == null || e == p || !e.isAlive() || !(e instanceof Enemy)) return false;
 		if (ShadowSoldierVisuals.resolveShadowGrade(e) > 0) return false; // our own Shadow Army
-		if (e instanceof EndermanEntity ender && !ender.isAngry()) return false;
-		if ((e instanceof ZombifiedPiglinEntity || e instanceof AbstractPiglinEntity)
-				&& !(e instanceof MobEntity mob && mob.isAttacking())) return false;
+		if (e instanceof EnderMan ender && !ender.isCreepy()) return false;
+		if ((e instanceof ZombifiedPiglin || e instanceof AbstractPiglin)
+				&& !(e instanceof Mob mob && mob.isAggressive())) return false;
 		return true;
 	}
 
 	static boolean isRanged(LivingEntity e) {
-		if (e instanceof WitherSkeletonEntity) return false; // sword, not bow
-		return e instanceof AbstractSkeletonEntity || e instanceof PillagerEntity
-				|| e instanceof BlazeEntity || e instanceof WitchEntity;
+		if (e instanceof WitherSkeleton) return false; // sword, not bow
+		return e instanceof AbstractSkeleton || e instanceof Pillager
+				|| e instanceof Blaze || e instanceof Witch;
 	}
 
 	/** A creeper whose fuse is burning. */
 	static boolean isHissing(LivingEntity e) {
-		return e instanceof CreeperEntity c && (c.getFuseSpeed() > 0 || c.getLerpedFuseTime(0.0F) > 0.15F);
+		return e instanceof Creeper c && (c.getSwellDir() > 0 || c.getSwelling(0.0F) > 0.15F);
 	}
 
-	private List<LivingEntity> scan(MinecraftClient client, ClientPlayerEntity p) {
-		Box box = p.getBoundingBox().expand(SCAN_RADIUS, 8.0, SCAN_RADIUS);
+	private List<LivingEntity> scan(Minecraft client, LocalPlayer p) {
+		AABB box = p.getBoundingBox().inflate(SCAN_RADIUS, 8.0, SCAN_RADIUS);
 		List<LivingEntity> out = new ArrayList<>();
-		for (LivingEntity e : client.world.getEntitiesByClass(LivingEntity.class, box, e -> isThreat(e, p))) {
+		for (LivingEntity e : client.level.getEntitiesOfClass(LivingEntity.class, box, e -> isThreat(e, p))) {
 			double d = p.distanceTo(e);
-			if (d < 2.5 || p.canSee(e)) { // walled-off mobs stop counting
+			if (d < 2.5 || p.hasLineOfSight(e)) { // walled-off mobs stop counting
 				out.add(e);
 			}
 		}
@@ -180,11 +178,11 @@ final class CombatBrain {
 	}
 
 	/** Nearest archer that has its bow drawn and sees us. */
-	private static LivingEntity drawingArcher(List<LivingEntity> list, ClientPlayerEntity p) {
+	private static LivingEntity drawingArcher(List<LivingEntity> list, LocalPlayer p) {
 		LivingEntity best = null;
 		double bd = Double.MAX_VALUE;
 		for (LivingEntity e : list) {
-			if (!isRanged(e) || !e.isUsingItem() || !p.canSee(e)) continue;
+			if (!isRanged(e) || !e.isUsingItem() || !p.hasLineOfSight(e)) continue;
 			double d = p.distanceTo(e);
 			if (d < bd) {
 				bd = d;
@@ -194,7 +192,7 @@ final class CombatBrain {
 		return best;
 	}
 
-	private static LivingEntity nearestHissing(List<LivingEntity> list, ClientPlayerEntity p) {
+	private static LivingEntity nearestHissing(List<LivingEntity> list, LocalPlayer p) {
 		LivingEntity best = null;
 		double bd = Double.MAX_VALUE;
 		for (LivingEntity e : list) {
@@ -208,37 +206,37 @@ final class CombatBrain {
 		return best;
 	}
 
-	private static boolean creeperWithin(List<LivingEntity> list, ClientPlayerEntity p, double r) {
-		for (LivingEntity e : list) if (e instanceof CreeperEntity && p.distanceTo(e) < r) return true;
+	private static boolean creeperWithin(List<LivingEntity> list, LocalPlayer p, double r) {
+		for (LivingEntity e : list) if (e instanceof Creeper && p.distanceTo(e) < r) return true;
 		return false;
 	}
 
-	private static boolean meleeWithin(List<LivingEntity> list, ClientPlayerEntity p, double r) {
-		for (LivingEntity e : list) if (!isRanged(e) && !(e instanceof CreeperEntity) && p.distanceTo(e) < r) return true;
+	private static boolean meleeWithin(List<LivingEntity> list, LocalPlayer p, double r) {
+		for (LivingEntity e : list) if (!isRanged(e) && !(e instanceof Creeper) && p.distanceTo(e) < r) return true;
 		return false;
 	}
 
 	/** Archers (that see us) and creepers: the mobs worth hiding from. */
-	private static List<LivingEntity> hideTargets(List<LivingEntity> list, ClientPlayerEntity p) {
+	private static List<LivingEntity> hideTargets(List<LivingEntity> list, LocalPlayer p) {
 		List<LivingEntity> out = new ArrayList<>();
 		for (LivingEntity e : list) {
 			if (out.size() >= 3) break;
-			if (e instanceof CreeperEntity && p.distanceTo(e) < 9.0) out.add(e);
-			else if (isRanged(e) && p.canSee(e)) out.add(e);
+			if (e instanceof Creeper && p.distanceTo(e) < 9.0) out.add(e);
+			else if (isRanged(e) && p.hasLineOfSight(e)) out.add(e);
 		}
 		return out;
 	}
 
-	private static Vec3d chest(LivingEntity e) {
-		return new Vec3d(e.getX(), e.getY() + e.getHeight() * 0.6, e.getZ());
+	private static Vec3 chest(LivingEntity e) {
+		return new Vec3(e.getX(), e.getY() + e.getBbHeight() * 0.6, e.getZ());
 	}
 
 	// ------------------------------------------------------------------ shield
 
 	/** Shield in the off hand and not disabled by an axe hit. */
-	static boolean shieldReady(ClientPlayerEntity p) {
-		ItemStack off = p.getOffHandStack();
-		return off.isOf(Items.SHIELD) && !p.getItemCooldownManager().isCoolingDown(off);
+	static boolean shieldReady(LocalPlayer p) {
+		ItemStack off = p.getOffhandItem();
+		return off.is(Items.SHIELD) && !p.getCooldowns().isOnCooldown(off);
 	}
 
 	/**
@@ -246,32 +244,32 @@ final class CombatBrain {
 	 * (no block to place, food to eat, bow to draw) and the crosshair isn't on a door / chest /
 	 * log that the click would open or strip.
 	 */
-	private static boolean shieldUsable(MinecraftClient client, ClientPlayerEntity p) {
+	private static boolean shieldUsable(Minecraft client, LocalPlayer p) {
 		if (!shieldReady(p)) return false;
-		if (p.isUsingItem() && !p.getActiveItem().isOf(Items.SHIELD)) return false;
-		ItemStack main = p.getMainHandStack();
-		boolean tool = main.isIn(ItemTags.AXES) || main.isIn(ItemTags.SHOVELS) || main.isIn(ItemTags.HOES);
-		if (!main.isEmpty() && !main.isIn(ItemTags.SWORDS) && !main.isIn(ItemTags.PICKAXES) && !tool) return false;
+		if (p.isUsingItem() && !p.getUseItem().is(Items.SHIELD)) return false;
+		ItemStack main = p.getMainHandItem();
+		boolean tool = main.is(ItemTags.AXES) || main.is(ItemTags.SHOVELS) || main.is(ItemTags.HOES);
+		if (!main.isEmpty() && !main.is(ItemTags.SWORDS) && !main.is(ItemTags.PICKAXES) && !tool) return false;
 		BlockHitResult b = Hands.blockUnderCrosshair(p);
 		if (b != null) {
-			BlockState st = client.world.getBlockState(b.getBlockPos());
+			BlockState st = client.level.getBlockState(b.getBlockPos());
 			if (BlockSkills.isInteractive(st)) return false;
-			if (tool && (st.isIn(BlockTags.LOGS) || st.isIn(BlockTags.DIRT) || st.isIn(BlockTags.CAMPFIRES)
-					|| Registries.BLOCK.getId(st.getBlock()).getPath().contains("copper"))) return false;
+			if (tool && (st.is(BlockTags.LOGS) || st.is(BlockTags.DIRT) || st.is(BlockTags.CAMPFIRES)
+					|| BuiltInRegistries.BLOCK.getKey(st.getBlock()).getPath().contains("copper"))) return false;
 		}
 		return true;
 	}
 
 	/** Puts a weapon / pickaxe in the main hand so a right click goes to the shield. */
-	private static void prepShieldHand(MinecraftClient client, ClientPlayerEntity p) {
+	private static void prepShieldHand(Minecraft client, LocalPlayer p) {
 		if (!shieldReady(p)) return;
-		ItemStack main = p.getMainHandStack();
-		if (main.isEmpty() || main.isIn(ItemTags.SWORDS) || main.isIn(ItemTags.PICKAXES)) return;
-		PlayerInventory inv = p.getInventory();
+		ItemStack main = p.getMainHandItem();
+		if (main.isEmpty() || main.is(ItemTags.SWORDS) || main.is(ItemTags.PICKAXES)) return;
+		Inventory inv = p.getInventory();
 		int idx = InventoryBrain.bestWeapon(inv);
 		if (idx < 0) {
 			for (int i = 0; i < 9 && idx < 0; i++) {
-				if (inv.getStack(i).isIn(ItemTags.PICKAXES)) idx = i;
+				if (inv.getItem(i).is(ItemTags.PICKAXES)) idx = i;
 			}
 		}
 		if (idx >= 0 && idx != McCompat.selectedSlot(inv)) {
@@ -280,7 +278,7 @@ final class CombatBrain {
 	}
 
 	/** Shield up toward {@code from}. */
-	private void block(Motor motor, ClientPlayerEntity p, LivingEntity from) {
+	private void block(Motor motor, LocalPlayer p, LivingEntity from) {
 		shieldWanted = true;
 		motor.lookAt(p, chest(from), 26.0F);
 	}
@@ -288,19 +286,19 @@ final class CombatBrain {
 	// ------------------------------------------------------------------ arrows
 
 	/** Looks for an arrow that will pass through us within ~0.7 s and plans a side-step. */
-	private void detectArrow(MinecraftClient client, ClientPlayerEntity p, WorldModel w) {
+	private void detectArrow(Minecraft client, LocalPlayer p, WorldModel w) {
 		if (dodgeTicks > 0) {
 			dodgeTicks--;
 			return;
 		}
-		Box area = p.getBoundingBox().expand(24.0, 10.0, 24.0);
+		AABB area = p.getBoundingBox().inflate(24.0, 10.0, 24.0);
 		double px = p.getX(), py = p.getY(), pz = p.getZ();
 		double bestT = Double.MAX_VALUE;
-		Vec3d bestV = null;
+		Vec3 bestV = null;
 		double offX = 0, offZ = 0;
-		for (PersistentProjectileEntity a : client.world.getEntitiesByClass(PersistentProjectileEntity.class, area,
+		for (AbstractArrow a : client.level.getEntitiesOfClass(AbstractArrow.class, area,
 				a -> a.getOwner() != p)) {
-			Vec3d v = a.getVelocity();
+			Vec3 v = a.getDeltaMovement();
 			double vh2 = v.x * v.x + v.z * v.z;
 			if (vh2 < 0.04) continue; // stuck in a wall / lying around
 			double rx = px - a.getX(), rz = pz - a.getZ();
@@ -324,9 +322,9 @@ final class CombatBrain {
 		// step to the side we are already off the arrow's line; if dead centre, to the open side
 		double side = offX * sx + offZ * sz;
 		if (Math.abs(side) < 0.08) {
-			int y = MathHelper.floor(py + 0.2);
-			boolean leftOk = stepSafe(w, MathHelper.floor(px + sx), y, MathHelper.floor(pz + sz))
-					&& w.isPassable(MathHelper.floor(px + sx), y, MathHelper.floor(pz + sz));
+			int y = Mth.floor(py + 0.2);
+			boolean leftOk = stepSafe(w, Mth.floor(px + sx), y, Mth.floor(pz + sz))
+					&& w.isPassable(Mth.floor(px + sx), y, Mth.floor(pz + sz));
 			side = leftOk ? 1.0 : -1.0;
 		}
 		double sign = Math.signum(side);
@@ -335,13 +333,13 @@ final class CombatBrain {
 		dodgeTicks = (int) Math.ceil(bestT) + 3;
 	}
 
-	private static boolean facing(ClientPlayerEntity p, double dx, double dz, double maxDeg) {
+	private static boolean facing(LocalPlayer p, double dx, double dz, double maxDeg) {
 		float want = Motor.yawTo(dx, dz);
-		return Math.abs(MathHelper.wrapDegrees(want - p.getYaw())) <= maxDeg;
+		return Math.abs(Mth.wrapDegrees(want - p.getYRot())) <= maxDeg;
 	}
 
 	/** Overrides this tick's footwork with the side-step (camera untouched). */
-	private boolean applyDodge(WorldModel w, Motor motor, ClientPlayerEntity p) {
+	private boolean applyDodge(WorldModel w, Motor motor, LocalPlayer p) {
 		if (dodgeTicks <= 0 || shieldWanted) return false;
 		motor.forward = motor.back = motor.left = motor.right = false;
 		motor.sprint = false;
@@ -354,8 +352,8 @@ final class CombatBrain {
 	/**
 	 * @return true when combat (fight or flee) controls the player this tick.
 	 */
-	boolean tick(MinecraftClient client, WorldModel w, Motor motor, BlockSkills blocks, boolean fightEnabled, int fleeHp) {
-		ClientPlayerEntity p = client.player;
+	boolean tick(Minecraft client, WorldModel w, Motor motor, BlockSkills blocks, boolean fightEnabled, int fleeHp) {
+		LocalPlayer p = client.player;
 		mc = client;
 		shieldWanted = false;
 		List<LivingEntity> threats = scan(client, p);
@@ -427,8 +425,8 @@ final class CombatBrain {
 		calmTicks = 0;
 		prepShieldHand(client, p);
 
-		boolean canBuild = buildCooldown == 0 && !p.getAbilities().creativeMode && p.isOnGround()
-				&& !p.isTouchingWater() && BlockSkills.countBlocks(p.getInventory()) >= 2;
+		boolean canBuild = buildCooldown == 0 && !p.getAbilities().instabuild && p.onGround()
+				&& !p.isInWater() && BlockSkills.countBlocks(p.getInventory()) >= 2;
 		boolean shieldOk = shieldUsable(client, p);
 
 		// --- a creeper's fuse is burning: shield up, or get out of the blast / out of its sight
@@ -517,12 +515,12 @@ final class CombatBrain {
 		return true;
 	}
 
-	private static boolean sprintOk(ClientPlayerEntity p) {
-		return p.getHungerManager().getFoodLevel() > 6;
+	private static boolean sprintOk(LocalPlayer p) {
+		return p.getFoodData().getFoodLevel() > 6;
 	}
 
 	/** Block the 1-wide tunnel between us and the mobs chasing us (feet + head block). */
-	private boolean trySeal(MinecraftClient client, WorldModel w, Motor motor, BlockSkills blocks, ClientPlayerEntity p,
+	private boolean trySeal(Minecraft client, WorldModel w, Motor motor, BlockSkills blocks, LocalPlayer p,
 			List<LivingEntity> relevant) {
 		LivingEntity near = null;
 		double nd = Double.MAX_VALUE;
@@ -549,15 +547,15 @@ final class CombatBrain {
 		return true;
 	}
 
-	private static boolean cellsOccupied(MinecraftClient client, List<BlockPos> cells) {
+	private static boolean cellsOccupied(Minecraft client, List<BlockPos> cells) {
 		for (BlockPos c : cells) {
-			if (!client.world.getOtherEntities(null, new Box(c), e -> e instanceof LivingEntity).isEmpty()) return true;
+			if (!client.level.getEntities(null, new AABB(c), e -> e instanceof LivingEntity).isEmpty()) return true;
 		}
 		return false;
 	}
 
 	/** Standing on our pillar: don't move, hit whatever reaches up, come down once healed. */
-	private boolean tickPerch(MinecraftClient client, Motor motor, ClientPlayerEntity p, List<LivingEntity> threats, int fleeHp) {
+	private boolean tickPerch(Minecraft client, Motor motor, LocalPlayer p, List<LivingEntity> threats, int fleeHp) {
 		perchTicks++;
 		boolean shieldOk = shieldUsable(client, p);
 		LivingEntity archer = drawingArcher(threats, p);
@@ -577,13 +575,13 @@ final class CombatBrain {
 				near = e;
 			}
 		}
-		if (perchTicks > 900 || (recovered && perchTicks > 40) || (nd > 7.0 && perchTicks > 60) || p.isTouchingWater()) {
+		if (perchTicks > 900 || (recovered && perchTicks > 40) || (nd > 7.0 && perchTicks > 60) || p.isInWater()) {
 			perched = false;
 			return false;
 		}
 		status = "On a pillar · healing";
-		double reach = Math.max(2.5, p.getEntityInteractionRange() - 0.25);
-		boolean swing = near != null && eyeToBox(p, near.getBoundingBox()) <= reach && p.getAttackCooldownProgress(0.5F) >= 0.92F;
+		double reach = Math.max(2.5, p.entityInteractionRange() - 0.25);
+		boolean swing = near != null && eyeToBox(p, near.getBoundingBox()) <= reach && p.getAttackStrengthScale(0.5F) >= 0.92F;
 		if (archer != null && !swing) {
 			block(motor, p, archer);
 			status = "On a pillar · blocking";
@@ -591,7 +589,7 @@ final class CombatBrain {
 		}
 		if (near != null) {
 			target = near;
-			motor.lookAt(p, new Vec3d(near.getX(), near.getY() + near.getHeight() * 0.7, near.getZ()), 22.0F);
+			motor.lookAt(p, new Vec3(near.getX(), near.getY() + near.getBbHeight() * 0.7, near.getZ()), 22.0F);
 			if (swing) strike(client, p);
 		}
 		return true;
@@ -599,7 +597,7 @@ final class CombatBrain {
 
 	// ------------------------------------------------------------------ fight
 
-	private void fight(MinecraftClient client, WorldModel w, Motor motor, BlockSkills blocks, ClientPlayerEntity p,
+	private void fight(Minecraft client, WorldModel w, Motor motor, BlockSkills blocks, LocalPlayer p,
 			List<LivingEntity> relevant, boolean canBuild, boolean shieldOk, LivingEntity archer) {
 		// target choice: creeper > closest — but stay on the current target for a while so
 		// the camera doesn't flick back and forth between two mobs
@@ -608,7 +606,7 @@ final class CombatBrain {
 		for (LivingEntity e : relevant) {
 			double d = p.distanceTo(e);
 			double score = d;
-			if (e instanceof CreeperEntity) score -= 2.0;
+			if (e instanceof Creeper) score -= 2.0;
 			if (e == target) score -= 2.5;
 			if (score < bestScore) {
 				bestScore = score;
@@ -630,13 +628,13 @@ final class CombatBrain {
 			InventoryBrain.selectSlot(client, weapon, InventoryBrain.spareHotbarSlot(p.getInventory(), -1));
 		}
 
-		Vec3d aimPoint = chest(target);
+		Vec3 aimPoint = chest(target);
 		motor.lookAt(p, aimPoint, 24.0F);
 
 		double dist = p.distanceTo(target);
-		double reach = Math.max(2.5, p.getEntityInteractionRange() - 0.25);
+		double reach = Math.max(2.5, p.entityInteractionRange() - 0.25);
 		double eyeDist = eyeToBox(p, target.getBoundingBox());
-		float cooldown = p.getAttackCooldownProgress(0.5F);
+		float cooldown = p.getAttackStrengthScale(0.5F);
 		boolean ready = cooldown >= 0.9F;
 		int crowd = 0;
 		for (LivingEntity e : relevant) if (p.distanceTo(e) < 6.0) crowd++;
@@ -653,7 +651,7 @@ final class CombatBrain {
 		// aim first, click only when the crosshair is really on the mob
 		boolean canHit = eyeDist <= reach && Hands.lookingAt(p, target);
 
-		if (target instanceof CreeperEntity) {
+		if (target instanceof Creeper) {
 			fightCreeper(client, w, motor, blocks, p, dist, canHit, ready, shieldOk, canBuild, toTx, toTz);
 			applyDodge(w, motor, p);
 			return;
@@ -666,11 +664,11 @@ final class CombatBrain {
 
 		// --- crit jump: jump at full cooldown and strike while falling
 		if (critJump) {
-			if (!p.isOnGround() && p.getVelocity().y < -0.05 && canHit && cooldown >= 0.9F) {
+			if (!p.onGround() && p.getDeltaMovement().y < -0.05 && canHit && cooldown >= 0.9F) {
 				strike(client, p);
 				retreatTicks = crowd >= 2 ? 14 : 8;
 				critJump = false;
-			} else if (p.isOnGround() && p.getVelocity().y <= 0.0) {
+			} else if (p.onGround() && p.getDeltaMovement().y <= 0.0) {
 				critJump = false;
 			}
 			safeMove(w, motor, p, toTx, toTz);
@@ -688,7 +686,7 @@ final class CombatBrain {
 
 		if (canHit && cooldown >= 0.92F) {
 			// (the shield drops this tick; strike() waits until it is really down)
-			boolean crit = crowd <= 1 && p.isOnGround() && !p.isTouchingWater() && eyeDist < reach - 0.4
+			boolean crit = crowd <= 1 && p.onGround() && !p.isInWater() && eyeDist < reach - 0.4
 					&& target.getHealth() > 3.0F && !p.isUsingItem() && !autoCrit;
 			if (crit) {
 				motor.jump = true;
@@ -748,7 +746,7 @@ final class CombatBrain {
 	}
 
 	/** Archer not getting closer for 5 s (on a ledge, across a ravine...)? Take cover instead. */
-	private void trackApproach(ClientPlayerEntity p, boolean ranged, double dist, List<LivingEntity> relevant) {
+	private void trackApproach(LocalPlayer p, boolean ranged, double dist, List<LivingEntity> relevant) {
 		if (!ranged) {
 			trackTarget = null;
 			return;
@@ -770,10 +768,10 @@ final class CombatBrain {
 		}
 	}
 
-	private void fightCreeper(MinecraftClient client, WorldModel w, Motor motor, BlockSkills blocks, ClientPlayerEntity p,
+	private void fightCreeper(Minecraft client, WorldModel w, Motor motor, BlockSkills blocks, LocalPlayer p,
 			double dist, boolean canHit, boolean ready, boolean shieldOk, boolean canBuild, double toTx, double toTz) {
 		// without a shield a creeper blast at low HP is a death sentence: keep it at arm's length
-		boolean careful = !shieldOk && p.getHealth() + p.getArmor() * 0.6F < 15.0F;
+		boolean careful = !shieldOk && p.getHealth() + p.getArmorValue() * 0.6F < 15.0F;
 		if (careful) {
 			if (canBuild && trySeal(client, w, motor, blocks, p, List.of(target))) {
 				status = blocks.status();
@@ -803,7 +801,7 @@ final class CombatBrain {
 	}
 
 	/** One real left click — only when the crosshair is on the target and the shield is down. */
-	private boolean strike(MinecraftClient client, ClientPlayerEntity p) {
+	private boolean strike(Minecraft client, LocalPlayer p) {
 		if (target == null || !target.isAlive() || !Hands.lookingAt(p, target)) return false;
 		if (p.isUsingItem()) return false; // vanilla ignores clicks while the shield is up
 		Hands.tapAttack(client);
@@ -816,7 +814,7 @@ final class CombatBrain {
 
 	// ------------------------------------------------------------------ flee
 
-	private void flee(WorldModel w, Motor motor, ClientPlayerEntity p, List<LivingEntity> threats) {
+	private void flee(WorldModel w, Motor motor, LocalPlayer p, List<LivingEntity> threats) {
 		double ax = 0, az = 0;
 		for (LivingEntity e : threats) {
 			double d = Math.max(0.6, p.distanceTo(e));
@@ -831,11 +829,11 @@ final class CombatBrain {
 	 * directions is walked ahead up to 5 blocks; a spot out of sight of {@code hideFrom} (around
 	 * a corner) scores high — a creeper that loses sight of us defuses, an archer can't shoot.
 	 */
-	private void runAway(WorldModel w, Motor motor, ClientPlayerEntity p, double ax, double az, boolean sprint,
+	private void runAway(WorldModel w, Motor motor, LocalPlayer p, double ax, double az, boolean sprint,
 			List<LivingEntity> hideFrom) {
 		double len = Math.sqrt(ax * ax + az * az);
 		if (len < 1.0E-4) {
-			double yaw = Math.toRadians(p.getYaw());
+			double yaw = Math.toRadians(p.getYRot());
 			ax = Math.sin(yaw);
 			az = -Math.cos(yaw);
 			len = 1.0;
@@ -872,7 +870,7 @@ final class CombatBrain {
 			fleeRun = bestRun;
 		}
 		fleeDirAge = 25;
-		boolean blocked = p.horizontalCollision && p.getVelocity().horizontalLengthSquared() < 0.002;
+		boolean blocked = p.horizontalCollision && p.getDeltaMovement().horizontalDistanceSqr() < 0.002;
 		if (fleeRun <= 0 || blocked) stuckTicks++;
 		else stuckTicks = 0;
 		motor.look(Motor.yawTo(fleeDirX, fleeDirZ), 5.0F, 22.0F);
@@ -882,20 +880,20 @@ final class CombatBrain {
 		} else {
 			safeMove(w, motor, p, fleeDirX, fleeDirZ);
 		}
-		if (p.horizontalCollision && p.isOnGround()) motor.jump = true;
-		if (p.isTouchingWater()) motor.jump = true;
+		if (p.horizontalCollision && p.onGround()) motor.jump = true;
+		if (p.isInWater()) motor.jump = true;
 	}
 
 	/**
 	 * Walks a direction ahead: {run length 0..5 (-1 = deadly first step), first step that is out
 	 * of sight of every mob in hideFrom (0 = none)}.
 	 */
-	private int[] probeRun(WorldModel w, ClientPlayerEntity p, double dx, double dz, List<LivingEntity> hideFrom) {
-		int y = MathHelper.floor(p.getY() + 0.2);
+	private int[] probeRun(WorldModel w, LocalPlayer p, double dx, double dz, List<LivingEntity> hideFrom) {
+		int y = Mth.floor(p.getY() + 0.2);
 		int run = 0, hideAt = 0;
 		for (int k = 1; k <= 5; k++) {
-			int x = MathHelper.floor(p.getX() + dx * k);
-			int z = MathHelper.floor(p.getZ() + dz * k);
+			int x = Mth.floor(p.getX() + dx * k);
+			int z = Mth.floor(p.getZ() + dz * k);
 			if (!stepSafe(w, x, y, z)) {
 				if (k == 1) return new int[]{-1, 0};
 				break;
@@ -910,7 +908,7 @@ final class CombatBrain {
 				break;
 			}
 			run = k;
-			if (hideAt == 0 && !hideFrom.isEmpty() && hiddenFrom(hideFrom, new Vec3d(x + 0.5, y + 1.5, z + 0.5))) {
+			if (hideAt == 0 && !hideFrom.isEmpty() && hiddenFrom(hideFrom, new Vec3(x + 0.5, y + 1.5, z + 0.5))) {
 				hideAt = k;
 			}
 		}
@@ -918,11 +916,11 @@ final class CombatBrain {
 	}
 
 	/** No line of sight from any of these mobs' eyes to the spot (head height). */
-	private boolean hiddenFrom(List<LivingEntity> from, Vec3d spot) {
-		if (mc == null || mc.world == null) return false;
+	private boolean hiddenFrom(List<LivingEntity> from, Vec3 spot) {
+		if (mc == null || mc.level == null) return false;
 		for (LivingEntity e : from) {
-			HitResult h = mc.world.raycast(new RaycastContext(e.getEyePos(), spot, RaycastContext.ShapeType.COLLIDER,
-					RaycastContext.FluidHandling.NONE, e));
+			HitResult h = mc.level.clip(new ClipContext(e.getEyePosition(), spot, ClipContext.Block.COLLIDER,
+					ClipContext.Fluid.NONE, e));
 			if (h.getType() == HitResult.Type.MISS) return false;
 		}
 		return true;
@@ -940,29 +938,29 @@ final class CombatBrain {
 	}
 
 	/** moveWorld with a cliff/lava guard; tries sidestepping if the direct way is unsafe. */
-	static void safeMove(WorldModel w, Motor motor, ClientPlayerEntity p, double vx, double vz) {
+	static void safeMove(WorldModel w, Motor motor, LocalPlayer p, double vx, double vz) {
 		double len = Math.sqrt(vx * vx + vz * vz);
 		if (len < 1.0E-4) return;
 		vx /= len;
 		vz /= len;
-		int y = MathHelper.floor(p.getY() + 0.2);
+		int y = Mth.floor(p.getY() + 0.2);
 		double[][] tries = {{vx, vz}, {vx - vz * 0.8, vz + vx * 0.8}, {vx + vz * 0.8, vz - vx * 0.8}, {-vz, vx}, {vz, -vx}};
 		for (double[] t : tries) {
-			int x = MathHelper.floor(p.getX() + t[0] * 0.9);
-			int z = MathHelper.floor(p.getZ() + t[1] * 0.9);
+			int x = Mth.floor(p.getX() + t[0] * 0.9);
+			int z = Mth.floor(p.getZ() + t[1] * 0.9);
 			if (stepSafe(w, x, y, z)) {
 				motor.moveWorld(p, t[0], t[1]);
-				if (p.horizontalCollision && p.isOnGround()) motor.jump = true;
+				if (p.horizontalCollision && p.onGround()) motor.jump = true;
 				return;
 			}
 		}
 	}
 
-	static double eyeToBox(ClientPlayerEntity p, Box b) {
-		Vec3d e = p.getEyePos();
-		double cx = MathHelper.clamp(e.x, b.minX, b.maxX);
-		double cy = MathHelper.clamp(e.y, b.minY, b.maxY);
-		double cz = MathHelper.clamp(e.z, b.minZ, b.maxZ);
+	static double eyeToBox(LocalPlayer p, AABB b) {
+		Vec3 e = p.getEyePosition();
+		double cx = Mth.clamp(e.x, b.minX, b.maxX);
+		double cy = Mth.clamp(e.y, b.minY, b.maxY);
+		double cz = Mth.clamp(e.z, b.minZ, b.maxZ);
 		double dx = e.x - cx, dy = e.y - cy, dz = e.z - cz;
 		return Math.sqrt(dx * dx + dy * dy + dz * dz);
 	}

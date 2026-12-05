@@ -14,24 +14,24 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.item.ItemStack;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.ItemStack;
 
 public class VoidDashboardScreen extends Screen {
-	static final Identifier EMBLEM_TEX = Identifier.of(VoidMod.MOD_ID, "textures/gui/emblem.png");
+	static final Identifier EMBLEM_TEX = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/emblem.png");
 	static final String MOD_VERSION = "v2.0.0";
 
 	record TabDef(String key, String fallback, Identifier icon) {
@@ -101,7 +101,7 @@ public class VoidDashboardScreen extends Screen {
 	SliderZone activeSlider = null;
 	int pendingSliderValue = 0;
 
-	TextFieldWidget primaryInput;
+	EditBox primaryInput;
 	String searchQuery = "";
 	ItemStack hoveredTooltipStack = ItemStack.EMPTY;
 
@@ -132,11 +132,11 @@ public class VoidDashboardScreen extends Screen {
 	};
 
 	public VoidDashboardScreen() {
-		super(Text.literal("Void Client"));
+		super(Component.literal("Void Client"));
 	}
 
 	static Identifier icon(String name) {
-		return Identifier.of(VoidMod.MOD_ID, "textures/gui/icons/" + name + ".png");
+		return Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/icons/" + name + ".png");
 	}
 
 	@Override
@@ -154,11 +154,11 @@ public class VoidDashboardScreen extends Screen {
 		int inputY = panelY + headerH + 12;
 		int inputW = Math.max(80, centerW - 38);
 
-		this.primaryInput = new TextFieldWidget(this.textRenderer, inputX, inputY, inputW, 12, Text.literal("Input"));
+		this.primaryInput = new EditBox(this.font, inputX, inputY, inputW, 12, Component.literal("Input"));
 		this.primaryInput.setMaxLength(160);
-		this.primaryInput.setDrawsBackground(false);
-		this.primaryInput.setEditableColor(0xFFFFFFFF);
-		this.addSelectableChild(this.primaryInput);
+		this.primaryInput.setBordered(false);
+		this.primaryInput.setTextColor(0xFFFFFFFF);
+		this.addWidget(this.primaryInput);
 		configureInputForActiveTab();
 	}
 
@@ -178,7 +178,7 @@ public class VoidDashboardScreen extends Screen {
 				ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 				this.primaryInput.setVisible(true);
 				if (s.weaponStudioSubMode == 1) {
-					this.primaryInput.setChangedListener(val -> {
+					this.primaryInput.setResponder(val -> {
 						if (val != null && !val.trim().isEmpty()) {
 							try {
 								double parsed = Double.parseDouble(val.trim());
@@ -189,18 +189,18 @@ public class VoidDashboardScreen extends Screen {
 							}
 						}
 					});
-					this.primaryInput.setPlaceholder(Text.literal("Exact damage...").formatted(Formatting.DARK_GRAY));
-					this.primaryInput.setText(formatWeaponStat(s.pendingBagDamage));
+					this.primaryInput.setHint(Component.literal("Exact damage...").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setValue(formatWeaponStat(s.pendingBagDamage));
 				} else if (s.weaponStudioSubMode == 2) {
-					this.primaryInput.setPlaceholder(Text.literal("Search mobs...").formatted(Formatting.DARK_GRAY));
-					this.primaryInput.setText(this.searchQuery);
-					this.primaryInput.setChangedListener(val -> {
+					this.primaryInput.setHint(Component.literal("Search mobs...").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setValue(this.searchQuery);
+					this.primaryInput.setResponder(val -> {
 						this.searchQuery = val;
 					});
 				} else {
-					this.primaryInput.setPlaceholder(Text.literal("Search weapons...").formatted(Formatting.DARK_GRAY));
-					this.primaryInput.setText(this.searchQuery);
-					this.primaryInput.setChangedListener(val -> {
+					this.primaryInput.setHint(Component.literal("Search weapons...").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setValue(this.searchQuery);
+					this.primaryInput.setResponder(val -> {
 						this.searchQuery = val;
 						this.contentScroll = 0;
 						this.targetContentScroll = 0;
@@ -209,9 +209,9 @@ public class VoidDashboardScreen extends Screen {
 			}
 			case 5, 6, 15, 20 -> {
 				this.primaryInput.setVisible(true);
-				this.primaryInput.setPlaceholder(Text.translatable("vc.java.search").formatted(Formatting.DARK_GRAY));
-				this.primaryInput.setText(this.searchQuery);
-				this.primaryInput.setChangedListener(val -> {
+				this.primaryInput.setHint(Component.translatable("vc.java.search").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setValue(this.searchQuery);
+				this.primaryInput.setResponder(val -> {
 					this.searchQuery = val;
 					this.contentScroll = 0;
 					this.targetContentScroll = 0;
@@ -219,32 +219,32 @@ public class VoidDashboardScreen extends Screen {
 			}
 			case 8 -> {
 				this.primaryInput.setVisible(true);
-				this.primaryInput.setPlaceholder(Text.literal("Search target item...").formatted(Formatting.DARK_GRAY));
-				this.primaryInput.setText(this.searchQuery);
-				this.primaryInput.setChangedListener(val -> {
+				this.primaryInput.setHint(Component.literal("Search target item...").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setValue(this.searchQuery);
+				this.primaryInput.setResponder(val -> {
 					this.searchQuery = val;
 				});
 			}
 			case 11 -> {
 				this.primaryInput.setVisible(true);
-				this.primaryInput.setChangedListener(val -> {
+				this.primaryInput.setResponder(val -> {
 				});
-				this.primaryInput.setPlaceholder(Text.literal("Target XP level...").formatted(Formatting.DARK_GRAY));
-				this.primaryInput.setText(String.valueOf(ClientStateSnapshot.INSTANCE.xpLevel));
+				this.primaryInput.setHint(Component.literal("Target XP level...").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setValue(String.valueOf(ClientStateSnapshot.INSTANCE.xpLevel));
 			}
 			case 12 -> {
 				if (ClientStateSnapshot.INSTANCE.teleportSubTab == 3) {
 					this.primaryInput.setVisible(true);
-					this.primaryInput.setChangedListener(val -> {
+					this.primaryInput.setResponder(val -> {
 					});
-					this.primaryInput.setPlaceholder(Text.literal("X Y Z").formatted(Formatting.DARK_GRAY));
+					this.primaryInput.setHint(Component.literal("X Y Z").withStyle(ChatFormatting.DARK_GRAY));
 					ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
-					this.primaryInput.setText(((int) s.posX) + " " + ((int) s.posY) + " " + ((int) s.posZ));
+					this.primaryInput.setValue(((int) s.posX) + " " + ((int) s.posY) + " " + ((int) s.posZ));
 				} else {
 					this.primaryInput.setVisible(true);
-					this.primaryInput.setPlaceholder(Text.translatable("vc.java.search").formatted(Formatting.DARK_GRAY));
-					this.primaryInput.setText(this.searchQuery);
-					this.primaryInput.setChangedListener(val -> {
+					this.primaryInput.setHint(Component.translatable("vc.java.search").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setValue(this.searchQuery);
+					this.primaryInput.setResponder(val -> {
 						this.searchQuery = val;
 						this.contentScroll = 0;
 						this.targetContentScroll = 0;
@@ -253,17 +253,17 @@ public class VoidDashboardScreen extends Screen {
 			}
 			case 13 -> {
 				this.primaryInput.setVisible(true);
-				this.primaryInput.setChangedListener(val -> {
+				this.primaryInput.setResponder(val -> {
 				});
-				this.primaryInput.setPlaceholder(Text.literal("Waypoint name...").formatted(Formatting.DARK_GRAY));
-				this.primaryInput.setText("");
+				this.primaryInput.setHint(Component.literal("Waypoint name...").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setValue("");
 			}
 			case 14 -> {
 				this.primaryInput.setVisible(true);
-				this.primaryInput.setChangedListener(val -> {
+				this.primaryInput.setResponder(val -> {
 				});
-				this.primaryInput.setPlaceholder(Text.literal("Enter command...").formatted(Formatting.DARK_GRAY));
-				this.primaryInput.setText("");
+				this.primaryInput.setHint(Component.literal("Enter command...").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setValue("");
 			}
 			default -> {
 				this.primaryInput.setVisible(false);
@@ -273,16 +273,16 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
 	@Override
-	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
 		// Native 1.21.11 Frosted Gaussian Blur (called once per frame; 100% compatible with Sodium & Iris!)
-		if (this.client != null && this.client.world != null) {
+		if (this.minecraft != null && this.minecraft.level != null) {
 			try {
-				this.applyBlur(context);
+				this.renderBlurredBackground(context);
 			} catch (Exception ignored) {
 			}
 		}
@@ -292,7 +292,7 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		this.renderBackground(ctx, mouseX, mouseY, delta);
 		this.clickZones.clear();
 		this.sliderZones.clear();
@@ -319,7 +319,7 @@ public class VoidDashboardScreen extends Screen {
 			// Pure distraction-free full-screen Ritual Sanctuary (no background panel clutter or bag-grid spoilers!)
 			upgraderTab.renderRitualGachaModal(ctx, s, mouseX, mouseY);
 			if (!this.hoveredTooltipStack.isEmpty()) {
-				ctx.drawItemTooltip(this.textRenderer, this.hoveredTooltipStack, mouseX, mouseY);
+				ctx.setTooltipForNextFrame(this.font, this.hoveredTooltipStack, mouseX, mouseY);
 			}
 			return;
 		}
@@ -335,17 +335,17 @@ public class VoidDashboardScreen extends Screen {
 
 		// HD 64x64 Emblem & Spacious Title
 		CrimsonTheme.drawCircle(ctx, panelX + 20, panelY + 17, 11.5F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 38));
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, EMBLEM_TEX, panelX + 10, panelY + 7, 0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
-		ctx.drawTextWithShadow(this.textRenderer, "VOID CLIENT", panelX + 35, panelY + 8, CrimsonTheme.TEXT_PRIMARY);
+		ctx.blit(RenderPipelines.GUI_TEXTURED, EMBLEM_TEX, panelX + 10, panelY + 7, 0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
+		ctx.drawString(this.font, "VOID CLIENT", panelX + 35, panelY + 8, CrimsonTheme.TEXT_PRIMARY);
 		String subLine = MOD_VERSION + " · " + CrimsonTheme.getActivePalette().name();
-		ctx.drawTextWithShadow(this.textRenderer, subLine, panelX + 35, panelY + 19, CrimsonTheme.TEXT_MUTED);
+		ctx.drawString(this.font, subLine, panelX + 35, panelY + 19, CrimsonTheme.TEXT_MUTED);
 
 		// Close Button (Rightmost)
 		int closeX = panelX + panelW - 25;
 		int closeY = panelY + 8;
 		boolean closeHover = inRect(mouseX, mouseY, closeX, closeY, 18, 18);
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, closeX, closeY, 18, 18, "✕", false, closeHover);
-		clickZones.add(new ClickZone(closeX, closeY, 18, 18, this::close));
+		CrimsonTheme.drawSubtleButton(ctx, this.font, closeX, closeY, 18, 18, "✕", false, closeHover);
+		clickZones.add(new ClickZone(closeX, closeY, 18, 18, this::onClose));
 
 		// 5 Live Color Theme Swatches
 		int swatchStep = 14;
@@ -379,15 +379,15 @@ public class VoidDashboardScreen extends Screen {
 		}
 
 		// Live Header Status Pills (Collision-Guarded against left title)
-		int minChipLeft = panelX + 38 + Math.max(this.textRenderer.getWidth("VOID CLIENT"), this.textRenderer.getWidth(subLine)) + 10;
+		int minChipLeft = panelX + 38 + Math.max(this.font.width("VOID CLIENT"), this.font.width(subLine)) + 10;
 		int chipRight = swatchStartX - 8;
 		int chipY = panelY + 11;
 
 		String totemChip = "Totem: " + s.totemCount;
-		int tw = this.textRenderer.getWidth(totemChip) + 10;
+		int tw = this.font.width(totemChip) + 10;
 		if (chipRight - tw >= minChipLeft) {
 			chipRight -= tw;
-			CrimsonTheme.drawBadge(ctx, this.textRenderer, chipRight, chipY, totemChip,
+			CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, totemChip,
 					s.autoTotem ? 0x38FFB838 : CrimsonTheme.BG_INPUT,
 					s.autoTotem ? CrimsonTheme.GOLD : CrimsonTheme.BORDER_SUBTLE,
 					s.autoTotem ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY);
@@ -395,10 +395,10 @@ public class VoidDashboardScreen extends Screen {
 
 		if (s.timeStopActive || s.timeStopEnabled) {
 			String tsChip = s.timeStopActive ? "⏸ TIME STOPPED" : "⏸ TIME STOP";
-			int tsw = this.textRenderer.getWidth(tsChip) + 10;
+			int tsw = this.font.width(tsChip) + 10;
 			if (chipRight - (tsw + 4) >= minChipLeft) {
 				chipRight -= (tsw + 4);
-				CrimsonTheme.drawBadge(ctx, this.textRenderer, chipRight, chipY, tsChip,
+				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, tsChip,
 						s.timeStopActive ? 0x447DD3FC : CrimsonTheme.BG_INPUT,
 						s.timeStopActive ? 0xFF7DD3FC : CrimsonTheme.BORDER_SUBTLE,
 						s.timeStopActive ? 0xFFE0F2FE : CrimsonTheme.TEXT_SECONDARY);
@@ -407,10 +407,10 @@ public class VoidDashboardScreen extends Screen {
 
 		if (s.wheelEquipped) {
 			String wheelChip = "☼ WHEEL";
-			int ww = this.textRenderer.getWidth(wheelChip) + 10;
+			int ww = this.font.width(wheelChip) + 10;
 			if (chipRight - (ww + 4) >= minChipLeft) {
 				chipRight -= (ww + 4);
-				CrimsonTheme.drawBadge(ctx, this.textRenderer, chipRight, chipY, wheelChip,
+				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, wheelChip,
 						0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
 				clickZones.add(new ClickZone(chipRight, chipY, ww, 12, () -> {
 					s.activeTab = 15;
@@ -427,30 +427,30 @@ public class VoidDashboardScreen extends Screen {
 			String rbdChip = s.returnByDeathCooldownLeft > 0
 					? ("⏪ " + s.returnByDeathCooldownLeft + "s")
 					: ("⏪ RBD -" + s.returnByDeathSeconds + "s");
-			int rw = this.textRenderer.getWidth(rbdChip) + 10;
+			int rw = this.font.width(rbdChip) + 10;
 			if (chipRight - (rw + 4) >= minChipLeft) {
 				chipRight -= (rw + 4);
-				CrimsonTheme.drawBadge(ctx, this.textRenderer, chipRight, chipY, rbdChip,
+				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, rbdChip,
 						0x38C86BFF, CrimsonTheme.AMETHYST, CrimsonTheme.AMETHYST);
 			}
 		}
 
 		if (s.immortal) {
 			String immChip = "IMMORTAL";
-			int iw = this.textRenderer.getWidth(immChip) + 10;
+			int iw = this.font.width(immChip) + 10;
 			if (chipRight - (iw + 4) >= minChipLeft) {
 				chipRight -= (iw + 4);
-				CrimsonTheme.drawBadge(ctx, this.textRenderer, chipRight, chipY, immChip,
+				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, immChip,
 						0x3823D17B, CrimsonTheme.EMERALD, CrimsonTheme.EMERALD);
 			}
 		}
 
 		if (s.fullbright) {
 			String fbChip = "☀ FULLBRIGHT";
-			int fw = this.textRenderer.getWidth(fbChip) + 10;
+			int fw = this.font.width(fbChip) + 10;
 			if (chipRight - (fw + 4) >= minChipLeft) {
 				chipRight -= (fw + 4);
-				CrimsonTheme.drawBadge(ctx, this.textRenderer, chipRight, chipY, fbChip,
+				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, fbChip,
 						0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
 			}
 		}
@@ -513,7 +513,7 @@ public class VoidDashboardScreen extends Screen {
 				GuiCompat.push(ctx);
 				GuiCompat.translate(ctx, rowX + 3.0F, catY + 1.0F);
 				GuiCompat.scale(ctx, 0.72F, 0.72F);
-				ctx.drawTextWithShadow(this.textRenderer, cat, 0, 0, CrimsonTheme.TEXT_MUTED);
+				ctx.drawString(this.font, cat, 0, 0, CrimsonTheme.TEXT_MUTED);
 				GuiCompat.pop(ctx);
 			}
 
@@ -527,9 +527,9 @@ public class VoidDashboardScreen extends Screen {
 			}
 
 			// Render new 64x64 HD transparent icon cleanly at 15x15
-			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, tab.icon(), rowX + 6, tabY + 2, 0.0F, 0.0F, 15, 15, 64, 64, 64, 64);
-			String label = Text.translatableWithFallback(tab.key(), tab.fallback()).getString();
-			ctx.drawTextWithShadow(this.textRenderer, trimToWidth(label, rowW - 31), rowX + 25, tabY + 6,
+			ctx.blit(RenderPipelines.GUI_TEXTURED, tab.icon(), rowX + 6, tabY + 2, 0.0F, 0.0F, 15, 15, 64, 64, 64, 64);
+			String label = Component.translatableWithFallback(tab.key(), tab.fallback()).getString();
+			ctx.drawString(this.font, trimToWidth(label, rowW - 31), rowX + 25, tabY + 6,
 					active ? CrimsonTheme.TEXT_PRIMARY : (hovered ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY));
 
 			if (isTabFeatureActive(s, i)) {
@@ -567,7 +567,7 @@ public class VoidDashboardScreen extends Screen {
 			CrimsonTheme.drawRoundedOutline(ctx, ibX, ibY, ibW, ibH, 5.0F, 0.55F,
 					focused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
 			String glyph = (s.activeTab == 14) ? ">_" : ((s.activeTab == 4 && s.weaponStudioSubMode == 1) ? "⚔" : "⌕");
-			ctx.drawTextWithShadow(this.textRenderer, glyph, ibX + 6, ibY + 5,
+			ctx.drawString(this.font, glyph, ibX + 6, ibY + 5,
 					focused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
 			this.primaryInput.render(ctx, mouseX, mouseY, delta);
 		}
@@ -614,21 +614,21 @@ public class VoidDashboardScreen extends Screen {
 
 		// 5. Rounded Toast Notification Banner
 		if (System.currentTimeMillis() < s.toastExpireMs && !s.toastText.isEmpty()) {
-			int tw2 = Math.min(workW - 12, this.textRenderer.getWidth(s.toastText) + 20);
+			int tw2 = Math.min(workW - 12, this.font.width(s.toastText) + 20);
 			int tx = workX + workW - tw2 - 8;
 			int ty = panelY + panelH - 23;
 			int border = s.toastOk ? CrimsonTheme.EMERALD : CrimsonTheme.CRIMSON_BRIGHT;
 			CrimsonTheme.drawRoundedRect(ctx, tx, ty, tw2, 17, 5.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_WINDOW, 246));
 			CrimsonTheme.drawRoundedOutline(ctx, tx, ty, tw2, 17, 5.0F, 0.55F, CrimsonTheme.withAlpha(border, 200));
 			CrimsonTheme.drawRoundedRect(ctx, tx + 2.0F, ty + 4.0F, 1.3F, 9.0F, 0.65F, border);
-			ctx.drawTextWithShadow(this.textRenderer, trimToWidth(s.toastText, tw2 - 14), tx + 7, ty + 5, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawString(this.font, trimToWidth(s.toastText, tw2 - 14), tx + 7, ty + 5, CrimsonTheme.TEXT_PRIMARY);
 		}
 
 		// 6. Held Item or Swatch Hover Tooltip
 		if (!this.hoveredTooltipStack.isEmpty()) {
-			ctx.drawItemTooltip(this.textRenderer, this.hoveredTooltipStack, mouseX, mouseY);
+			ctx.setTooltipForNextFrame(this.font, this.hoveredTooltipStack, mouseX, mouseY);
 		} else if (!this.hoveredCustomTip.isEmpty()) {
-			ctx.drawTooltip(this.textRenderer, Text.literal(this.hoveredCustomTip), mouseX, mouseY);
+			ctx.setTooltipForNextFrame(this.font, Component.literal(this.hoveredCustomTip), mouseX, mouseY);
 		}
 	}
 
@@ -646,7 +646,7 @@ public class VoidDashboardScreen extends Screen {
 		};
 	}
 
-	void renderPlayerShowcaseDock(DrawContext ctx, ClientStateSnapshot s, int dx, int dy, int dw, int dh, int mx, int my) {
+	void renderPlayerShowcaseDock(GuiGraphics ctx, ClientStateSnapshot s, int dx, int dy, int dw, int dh, int mx, int my) {
 		ctx.fill(dx, dy + 2, dx + 1, dy + dh - 2, CrimsonTheme.BORDER_SUBTLE);
 		CrimsonTheme.drawRoundedRect(ctx, dx + 2, dy + 2, dw - 4, dh - 4, 6.0F, CrimsonTheme.BG_SIDEBAR);
 
@@ -664,8 +664,8 @@ public class VoidDashboardScreen extends Screen {
 		};
 		int modeCol = "hardcore".equals(s.gameMode) ? CrimsonTheme.CRIMSON_BRIGHT
 				: ("creative".equals(s.gameMode) ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD);
-		int pillW = Math.min(innerW, this.textRenderer.getWidth(modeStr) + 10);
-		CrimsonTheme.drawBadge(ctx, this.textRenderer, dx + (dw - pillW) / 2, curY, modeStr,
+		int pillW = Math.min(innerW, this.font.width(modeStr) + 10);
+		CrimsonTheme.drawBadge(ctx, this.font, dx + (dw - pillW) / 2, curY, modeStr,
 				CrimsonTheme.withAlpha(modeCol, 42), modeCol, modeCol);
 		curY += 15;
 
@@ -684,18 +684,18 @@ public class VoidDashboardScreen extends Screen {
 		CrimsonTheme.drawRoundedRect(ctx, pedCx - innerW * 0.34F, pedCy, innerW * 0.68F, 2.5F, 1.25F,
 				CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 68));
 
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc.player != null) {
 			int entityScale = Math.max(22, Math.min(34, (stageH - 18) / 2));
 			// Clamp look target slightly so head turn stays natural even when mouse is far away
 			float lookX = Math.max(padX - 90.0F, Math.min(padX + innerW + 90.0F, (float) mx));
 			float lookY = Math.max(curY - 50.0F, Math.min(curY + stageH + 50.0F, (float) my));
-			InventoryScreen.drawEntity(ctx, padX + 2, curY + 2, padX + innerW - 2, curY + stageH - 4,
+			InventoryScreen.renderEntityInInventoryFollowsMouse(ctx, padX + 2, curY + 2, padX + innerW - 2, curY + stageH - 4,
 					entityScale, 0.0625F, lookX, lookY, mc.player);
 
 			String pName = trimToWidth(mc.player.getName().getString(), innerW - 4);
-			ctx.drawTextWithShadow(this.textRenderer, pName,
-					dx + (dw - this.textRenderer.getWidth(pName)) / 2, curY + stageH + 3, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawString(this.font, pName,
+					dx + (dw - this.font.width(pName)) / 2, curY + stageH + 3, CrimsonTheme.TEXT_PRIMARY);
 		}
 		curY += stageH + 15;
 
@@ -709,7 +709,7 @@ public class VoidDashboardScreen extends Screen {
 		GuiCompat.push(ctx);
 		GuiCompat.translate(ctx, padX + 5.0F, curY + 4.0F);
 		GuiCompat.scale(ctx, 0.78F, 0.78F);
-		ctx.drawTextWithShadow(this.textRenderer, hpTxt, 0, 0, 0xFFFF6B84);
+		ctx.drawString(this.font, hpTxt, 0, 0, 0xFFFF6B84);
 		GuiCompat.pop(ctx);
 
 		int barX = padX + 5;
@@ -724,7 +724,7 @@ public class VoidDashboardScreen extends Screen {
 		GuiCompat.push(ctx);
 		GuiCompat.translate(ctx, padX + 5.0F, curY + 23.0F);
 		GuiCompat.scale(ctx, 0.76F, 0.76F);
-		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(xpCoord, (int) ((innerW - 8) / 0.76F)), 0, 0, CrimsonTheme.GOLD);
+		ctx.drawString(this.font, trimToWidth(xpCoord, (int) ((innerW - 8) / 0.76F)), 0, 0, CrimsonTheme.GOLD);
 		GuiCompat.pop(ctx);
 
 		// 4. Bottom Radial Quick-Wheel Button
@@ -732,18 +732,18 @@ public class VoidDashboardScreen extends Screen {
 		boolean qHov = inRect(mx, my, padX, btnY, innerW, quickBtnH);
 		String wheelKey = VoidModClient.getKeyLabel(VoidModClient.radialWheelKey, "R");
 		String wheelBtnTxt = trimToWidth("Wheel [" + wheelKey + "]", innerW - 8);
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, padX, btnY, innerW, quickBtnH, wheelBtnTxt, false, qHov);
+		CrimsonTheme.drawSubtleButton(ctx, this.font, padX, btnY, innerW, quickBtnH, wheelBtnTxt, false, qHov);
 		if (qHov) {
 			this.hoveredCustomTip = "Open Quick Radial Wheel or press [" + wheelKey + "]";
 		}
 		clickZones.add(new ClickZone(padX, btnY, innerW, quickBtnH, () -> {
-			if (this.client != null) {
-				this.client.setScreen(new RadialWheelScreen());
+			if (this.minecraft != null) {
+				this.minecraft.setScreen(new RadialWheelScreen());
 			}
 		}));
 	}
 
-	int renderActiveTabContent(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int renderActiveTabContent(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		int tab = s.activeTab;
 		if (tab < 0 || tab >= tabViews.length) return y;
 		return tabViews[tab].render(ctx, s, x, y, w, clipTop, clipBot, mx, my);
@@ -762,7 +762,7 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	// ==================== REUSABLE COMPONENT HELPERS ====================
-	int drawBackLocationCard(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int drawBackLocationCard(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		if (!s.hasBackLocation) {
 			return y;
 		}
@@ -770,20 +770,20 @@ public class VoidDashboardScreen extends Screen {
 		CrimsonTheme.drawCard(ctx, x, y, w, 24, hov, CrimsonTheme.GOLD);
 		String title = "↩ Return: " + s.backLabel;
 		String coords = s.backDimension.replace("minecraft:", "") + " · " + (int) s.backX + ", " + (int) s.backY + ", " + (int) s.backZ;
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(title, w - 84), x + 8, y + 4, CrimsonTheme.GOLD);
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(coords, w - 84), x + 8, y + 14, CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(font, trimToWidth(title, w - 84), x + 8, y + 4, CrimsonTheme.GOLD);
+		ctx.drawString(font, trimToWidth(coords, w - 84), x + 8, y + 14, CrimsonTheme.TEXT_SECONDARY);
 		drawActionBtn(ctx, x + w - 74, y + 4, 68, 16, "↩ Back", 0xFF8C5319, clipTop, clipBot, mx, my,
 				() -> sendAction("tp_back", new JsonObject()));
 		return y + 28;
 	}
 
 	static ItemStack getClientStackAtSlot(int slot) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null || slot < 0 || slot > 40) return ItemStack.EMPTY;
-		return mc.player.getInventory().getStack(slot);
+		return mc.player.getInventory().getItem(slot);
 	}
 
-	static void drawModernSlotBox(DrawContext ctx, int x, int y, int w, int h, boolean selected, boolean hovered, int selectedColor) {
+	static void drawModernSlotBox(GuiGraphics ctx, int x, int y, int w, int h, boolean selected, boolean hovered, int selectedColor) {
 		int bg = selected
 				? CrimsonTheme.lerpColor(CrimsonTheme.BG_INPUT, selectedColor, 0.18F)
 				: (hovered ? CrimsonTheme.BG_CARD_HOVER : CrimsonTheme.BG_INPUT);
@@ -792,25 +792,25 @@ public class VoidDashboardScreen extends Screen {
 		CrimsonTheme.drawRoundedOutline(ctx, x, y, w, h, 4.0F, 0.55F, border);
 	}
 
-	int drawToggleCard(DrawContext ctx, int x, int y, int w, String title, boolean state,
+	int drawToggleCard(GuiGraphics ctx, int x, int y, int w, String title, boolean state,
 							   int clipTop, int clipBot, int mx, int my, Runnable onClick) {
 		int h = 20;
 		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, h);
 		CrimsonTheme.drawCard(ctx, x, y, w, h, hov, state ? CrimsonTheme.CRIMSON : 0);
 		int titleCol = state ? CrimsonTheme.TEXT_PRIMARY : (hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(title, w - 48), x + 8, y + 6, titleCol);
+		ctx.drawString(font, trimToWidth(title, w - 48), x + 8, y + 6, titleCol);
 		CrimsonTheme.drawPillSwitch(ctx, x + w - 36, y + 3, state, hov);
 		addClippedClick(x, y, w, h, clipTop, clipBot, onClick);
 		return y + h + 3;
 	}
 
-	int drawSliderCard(DrawContext ctx, String id, int x, int y, int w, String label, String badge, int value, int min, int max,
+	int drawSliderCard(GuiGraphics ctx, String id, int x, int y, int w, String label, String badge, int value, int min, int max,
 							   int clipTop, int clipBot, int mx, int my, IntConsumer onPreview, IntConsumer onRelease) {
 		int h = 28;
 		boolean draggingThis = (activeSlider != null && activeSlider.id().equals(id));
 		boolean hov = draggingThis || (inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, h));
 		CrimsonTheme.drawCard(ctx, x, y, w, h, hov, CrimsonTheme.CRIMSON_DARK);
-		CrimsonTheme.drawSlider(ctx, textRenderer, x + 8, y + 5, w - 16, label, badge, value, min, max, hov);
+		CrimsonTheme.drawSlider(ctx, font, x + 8, y + 5, w - 16, label, badge, value, min, max, hov);
 		if (y + h > clipTop && y < clipBot) {
 			int cy1 = Math.max(clipTop, y);
 			int cy2 = Math.min(clipBot, y + h);
@@ -819,10 +819,10 @@ public class VoidDashboardScreen extends Screen {
 		return y + h + 4;
 	}
 
-	void drawActionBtn(DrawContext ctx, int x, int y, int w, int h, String label, int color,
+	void drawActionBtn(GuiGraphics ctx, int x, int y, int w, int h, String label, int color,
 							   int clipTop, int clipBot, int mx, int my, Runnable onClick) {
 		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, h);
-		CrimsonTheme.drawButton(ctx, textRenderer, x, y, w, h, label, color, hov);
+		CrimsonTheme.drawButton(ctx, font, x, y, w, h, label, color, hov);
 		addClippedClick(x, y, w, h, clipTop, clipBot, onClick);
 	}
 
@@ -837,13 +837,13 @@ public class VoidDashboardScreen extends Screen {
 
 	// ==================== INPUT & SCROLL EVENTS ====================
 	@Override
-	public void close() {
+	public void onClose() {
 		UpgraderTab.closeRitualModal(ClientStateSnapshot.INSTANCE);
-		super.close();
+		super.onClose();
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		double mouseX = click.x();
 		double mouseY = click.y();
 		int button = click.button();
@@ -919,7 +919,7 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
 		if (ClientStateSnapshot.INSTANCE.upgraderModalOpen) {
 			return true;
 		}
@@ -932,7 +932,7 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseReleased(Click click) {
+	public boolean mouseReleased(MouseButtonEvent click) {
 		if (click.button() == 0 && this.activeSlider != null) {
 			SliderZone finished = this.activeSlider;
 			this.activeSlider = null;
@@ -960,7 +960,7 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		int keyCode = input.key();
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (s.upgraderModalOpen) {
@@ -977,7 +977,7 @@ public class VoidDashboardScreen extends Screen {
 				}
 				return true;
 			}
-			if (this.client != null && this.client.options.inventoryKey.matchesKey(input)) {
+			if (this.minecraft != null && this.minecraft.options.keyInventory.matches(input)) {
 				return true;
 			}
 			return true;
@@ -1001,7 +1001,7 @@ public class VoidDashboardScreen extends Screen {
 				return true;
 			}
 			// Prevent E (inventory key) from closing screen while typing
-			if (this.client != null && this.client.options.inventoryKey.matchesKey(input)) {
+			if (this.minecraft != null && this.minecraft.options.keyInventory.matches(input)) {
 				return true;
 			}
 		}
@@ -1009,7 +1009,7 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		if (ClientStateSnapshot.INSTANCE.upgraderModalOpen) {
 			return true;
 		}
@@ -1072,10 +1072,10 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	String trimToWidth(String text, int maxW) {
-		if (maxW <= 8 || this.textRenderer.getWidth(text) <= maxW) {
+		if (maxW <= 8 || this.font.width(text) <= maxW) {
 			return text;
 		}
-		return this.textRenderer.trimToWidth(text, maxW - 6) + "..";
+		return this.font.plainSubstrByWidth(text, maxW - 6) + "..";
 	}
 
 	static String formatIdLabel(String raw) {
@@ -1098,6 +1098,6 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	static void playClickSound(float pitch) {
-		MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
+		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
 	}
 }

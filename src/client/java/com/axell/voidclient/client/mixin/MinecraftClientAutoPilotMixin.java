@@ -9,8 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.axell.voidclient.client.autopilot.AutoPilotController;
 import com.axell.voidclient.client.autopilot.Hands;
-
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 
 /**
  * While the Auto Pilot plays, vanilla input handling stays in charge: the bot holds / taps the
@@ -22,25 +21,25 @@ import net.minecraft.client.MinecraftClient;
  *   <li>left / right clicks that the bot didn't make are ignored.</li>
  * </ul>
  */
-@Mixin(MinecraftClient.class)
+@Mixin(Minecraft.class)
 public abstract class MinecraftClientAutoPilotMixin {
-	@ModifyVariable(method = "handleBlockBreaking", at = @At("HEAD"), argsOnly = true)
+	@ModifyVariable(method = "continueAttack", at = @At("HEAD"), argsOnly = true)
 	private boolean void$autoPilotBreaking(boolean breaking) {
 		if (AutoPilotController.isControlling()) {
-			MinecraftClient client = (MinecraftClient) (Object) this;
-			return Hands.isMining() && client.currentScreen == null;
+			Minecraft client = (Minecraft) (Object) this;
+			return Hands.isMining() && client.screen == null;
 		}
 		return breaking;
 	}
 
-	@Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
 	private void void$autoPilotAttackGate(CallbackInfoReturnable<Boolean> cir) {
 		if (AutoPilotController.isControlling() && !Hands.consumeBotAttack()) {
 			cir.setReturnValue(false);
 		}
 	}
 
-	@Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
 	private void void$autoPilotUseGate(CallbackInfo ci) {
 		if (AutoPilotController.isControlling() && !Hands.consumeBotUse()) {
 			ci.cancel();

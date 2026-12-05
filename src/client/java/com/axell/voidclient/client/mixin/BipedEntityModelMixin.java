@@ -6,26 +6,25 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.voidclient.client.TimeStopCinematicController;
-
-import net.minecraft.client.render.entity.model.BipedEntityModel;
-import net.minecraft.client.render.entity.state.BipedEntityRenderState;
-import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 
 /**
  * Overlays the Time Stop "Finger Snap" / "Release" gesture on top of vanilla player animation
  * (runs after walking, item-holding and attack-swing angles have been computed).
  */
-@Mixin(BipedEntityModel.class)
+@Mixin(HumanoidModel.class)
 public abstract class BipedEntityModelMixin {
 	@Inject(
-			method = "setAngles(Lnet/minecraft/client/render/entity/state/BipedEntityRenderState;)V",
+			method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V",
 			at = @At("TAIL"),
 			require = 0
 	)
-	private void void$applyTimeStopGesture(BipedEntityRenderState state, CallbackInfo ci) {
-		if (state instanceof PlayerEntityRenderState playerState
+	private void void$applyTimeStopGesture(HumanoidRenderState state, CallbackInfo ci) {
+		if (state instanceof AvatarRenderState playerState
 				&& TimeStopCinematicController.hasPoseFor(playerState.id)) {
-			TimeStopCinematicController.applyPose((BipedEntityModel<?>) (Object) this, playerState.id);
+			TimeStopCinematicController.applyPose((HumanoidModel<?>) (Object) this, playerState.id);
 		}
 	}
 }

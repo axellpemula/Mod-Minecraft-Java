@@ -22,70 +22,70 @@ import com.google.gson.JsonObject;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.CropBlock;
-import net.minecraft.block.ExperienceDroppingBlock;
-import net.minecraft.block.RedstoneOreBlock;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.attribute.EntityAttribute;
-import net.minecraft.entity.attribute.EntityAttributeInstance;
-import net.minecraft.entity.attribute.EntityAttributeModifier;
-import net.minecraft.entity.boss.WitherEntity;
-import net.minecraft.entity.boss.dragon.EnderDragonEntity;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.AbstractSkeletonEntity;
-import net.minecraft.entity.mob.BlazeEntity;
-import net.minecraft.entity.mob.CreeperEntity;
-import net.minecraft.entity.mob.ElderGuardianEntity;
-import net.minecraft.entity.mob.EvokerEntity;
-import net.minecraft.entity.mob.HostileEntity;
-import net.minecraft.entity.mob.HuskEntity;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.mob.PillagerEntity;
-import net.minecraft.entity.mob.RavagerEntity;
-import net.minecraft.entity.mob.WardenEntity;
-import net.minecraft.entity.mob.WitherSkeletonEntity;
-import net.minecraft.entity.passive.AnimalEntity;
-import net.minecraft.entity.passive.TameableEntity;
-import net.minecraft.entity.passive.WaterAnimalEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.registry.tag.DamageTypeTags;
-import net.minecraft.registry.tag.TagKey;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.world.Heightmap;
-import net.minecraft.world.World;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.animal.AgeableWaterCreature;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.ElderGuardian;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Ravager;
+import net.minecraft.world.entity.monster.illager.Evoker;
+import net.minecraft.world.entity.monster.illager.Pillager;
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
+import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
+import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.monster.zombie.Husk;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.DropExperienceBlock;
+import net.minecraft.world.level.block.RedStoneOreBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public final class SystemQuestFeature {
 	public static final int MAX_STAT_VALUE = 250;
@@ -96,24 +96,24 @@ public final class SystemQuestFeature {
 	private static final String SHADOW_UID_PREFIX = "hc_suid:";
 	private static final String PENALTY_STALKER_TAG = "hc_penalty_stalker";
 
-	private static final TagKey<Block> C_ORES_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("c", "ores"));
-	private static final TagKey<Block> FORGE_ORES_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("forge", "ores"));
-	private static final TagKey<EntityType<?>> UNDEAD_ENTITY_TAG = TagKey.of(RegistryKeys.ENTITY_TYPE, Identifier.ofVanilla("undead"));
-	private static final TagKey<EntityType<?>> ARTHROPOD_ENTITY_TAG = TagKey.of(RegistryKeys.ENTITY_TYPE, Identifier.ofVanilla("arthropod"));
-	private static final TagKey<EntityType<?>> RAIDERS_ENTITY_TAG = TagKey.of(RegistryKeys.ENTITY_TYPE, Identifier.ofVanilla("raiders"));
+	private static final TagKey<Block> C_ORES_TAG = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("c", "ores"));
+	private static final TagKey<Block> FORGE_ORES_TAG = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("forge", "ores"));
+	private static final TagKey<EntityType<?>> UNDEAD_ENTITY_TAG = TagKey.create(Registries.ENTITY_TYPE, Identifier.withDefaultNamespace("undead"));
+	private static final TagKey<EntityType<?>> ARTHROPOD_ENTITY_TAG = TagKey.create(Registries.ENTITY_TYPE, Identifier.withDefaultNamespace("arthropod"));
+	private static final TagKey<EntityType<?>> RAIDERS_ENTITY_TAG = TagKey.create(Registries.ENTITY_TYPE, Identifier.withDefaultNamespace("raiders"));
 
 	// Attribute modifier IDs
-	private static final Identifier MOD_STR_ATK = Identifier.of(VoidMod.MOD_ID, "system_str_atk");
-	private static final Identifier MOD_VIT_HP = Identifier.of(VoidMod.MOD_ID, "system_vit_hp");
-	private static final Identifier MOD_VIT_ARMOR = Identifier.of(VoidMod.MOD_ID, "system_vit_armor");
-	private static final Identifier MOD_VIT_TOUGH = Identifier.of(VoidMod.MOD_ID, "system_vit_tough");
-	private static final Identifier MOD_AGI_SPD = Identifier.of(VoidMod.MOD_ID, "system_agi_spd");
-	private static final Identifier MOD_AGI_ATK_SPD = Identifier.of(VoidMod.MOD_ID, "system_agi_atk_spd");
-	private static final Identifier MOD_AGI_MINE = Identifier.of(VoidMod.MOD_ID, "system_agi_mine");
-	private static final Identifier MOD_LUK_LUCK = Identifier.of(VoidMod.MOD_ID, "system_luk_luck");
-	private static final Identifier MOD_SHADOW_HP = Identifier.of(VoidMod.MOD_ID, "shadow_soldier_hp");
-	private static final Identifier MOD_SHADOW_ATK = Identifier.of(VoidMod.MOD_ID, "shadow_soldier_atk");
-	private static final Identifier MOD_SHADOW_SPD = Identifier.of(VoidMod.MOD_ID, "shadow_soldier_spd");
+	private static final Identifier MOD_STR_ATK = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_str_atk");
+	private static final Identifier MOD_VIT_HP = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_vit_hp");
+	private static final Identifier MOD_VIT_ARMOR = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_vit_armor");
+	private static final Identifier MOD_VIT_TOUGH = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_vit_tough");
+	private static final Identifier MOD_AGI_SPD = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_agi_spd");
+	private static final Identifier MOD_AGI_ATK_SPD = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_agi_atk_spd");
+	private static final Identifier MOD_AGI_MINE = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_agi_mine");
+	private static final Identifier MOD_LUK_LUCK = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "system_luk_luck");
+	private static final Identifier MOD_SHADOW_HP = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "shadow_soldier_hp");
+	private static final Identifier MOD_SHADOW_ATK = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "shadow_soldier_atk");
+	private static final Identifier MOD_SHADOW_SPD = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "shadow_soldier_spd");
 
 	// Accent kinds for Hologram Notification Banners
 	public static final int ACCENT_CYAN = 0;
@@ -307,7 +307,7 @@ public final class SystemQuestFeature {
 		final String entityTypeId;
 		final String mobName;
 		final String grade;
-		final Vec3d pos;
+		final Vec3 pos;
 		final String dimId;
 		int attemptsLeft;
 		int chancePct;
@@ -318,7 +318,7 @@ public final class SystemQuestFeature {
 				String entityTypeId,
 				String mobName,
 				String grade,
-				Vec3d pos,
+				Vec3 pos,
 				String dimId,
 				int attemptsLeft,
 				int chancePct,
@@ -337,7 +337,7 @@ public final class SystemQuestFeature {
 	}
 
 	private static final class RuntimeTracker {
-		Vec3d lastPos = null;
+		Vec3 lastPos = null;
 		String lastDim = "";
 		double distanceBuffer = 0.0;
 		double sprintBuffer = 0.0;
@@ -384,7 +384,7 @@ public final class SystemQuestFeature {
 		});
 	}
 
-	public static void onPlayerJoin(MinecraftServer server, ServerPlayerEntity player) {
+	public static void onPlayerJoin(MinecraftServer server, ServerPlayer player) {
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		applyHunterAttributes(player, profile);
 		if (!profile.systemMasterEnabled) {
@@ -399,7 +399,7 @@ public final class SystemQuestFeature {
 			sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 		} else if (profile.systemEnabled) {
 			ensureStarterUnlocks(profile);
-			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 			if (ensureQuestStateInitialized(McCompat.world(player).random, profile, tracker)) {
 				VoidStateManager.save(server);
 			}
@@ -419,14 +419,14 @@ public final class SystemQuestFeature {
 		TRACKERS.remove(uuid);
 	}
 
-	public static boolean shouldCancelQuicksilverFallDamage(ServerPlayerEntity player, DamageSource source) {
-		if (player == null || source == null || !source.isIn(DamageTypeTags.IS_FALL)) {
+	public static boolean shouldCancelQuicksilverFallDamage(ServerPlayer player, DamageSource source) {
+		if (player == null || source == null || !source.is(DamageTypeTags.IS_FALL)) {
 			return false;
 		}
 		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
-		RuntimeTracker tracker = TRACKERS.get(player.getUuid());
-		return tracker != null && server.getTicks() <= tracker.noFallUntilTick;
+		RuntimeTracker tracker = TRACKERS.get(player.getUUID());
+		return tracker != null && server.getTickCount() <= tracker.noFallUntilTick;
 	}
 
 	public static int getRankIndex(int level) {
@@ -500,7 +500,7 @@ public final class SystemQuestFeature {
 	}
 
 	public static BountyReward computeBountyReward(int rarity, int rankIdx) {
-		int r = MathHelper.clamp(rarity, 0, 3);
+		int r = Mth.clamp(rarity, 0, 3);
 		double mult = switch (r) {
 			case 1 -> 1.65D;
 			case 2 -> 2.60D;
@@ -686,20 +686,20 @@ public final class SystemQuestFeature {
 	// =========================================================================
 
 	private static void onServerTick(MinecraftServer server) {
-		long ticks = server.getTicks();
+		long ticks = server.getTickCount();
 		if (ticks % 20L != 0L) {
 			return;
 		}
-		long currentDay = Math.max(0L, server.getOverworld().getTimeOfDay() / 24000L);
+		long currentDay = Math.max(0L, server.overworld().getDayTime() / 24000L);
 		boolean dirtySave = false;
 
-		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			if (player.isSpectator()) continue;
 			PlayerProfile profile = VoidStateManager.getProfile(player);
 
 			// Master Switch OFF -> 100% Pure Vanilla Mode
 			if (!profile.systemMasterEnabled) {
-				RuntimeTracker tr = TRACKERS.get(player.getUuid());
+				RuntimeTracker tr = TRACKERS.get(player.getUUID());
 				if (tr != null && (!tr.activeShadowEntities.isEmpty() || !tr.ariseSouls.isEmpty())) {
 					despawnPlayerShadows(server, tr);
 					tr.ariseSouls.clear();
@@ -724,7 +724,7 @@ public final class SystemQuestFeature {
 			}
 
 			if (!profile.systemEnabled) {
-				RuntimeTracker tr = TRACKERS.get(player.getUuid());
+				RuntimeTracker tr = TRACKERS.get(player.getUUID());
 				if (tr != null && !tr.activeShadowEntities.isEmpty()) {
 					despawnPlayerShadows(server, tr);
 				}
@@ -733,9 +733,9 @@ public final class SystemQuestFeature {
 
 			ensureStarterUnlocks(profile);
 
-			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
-			ServerWorld world = McCompat.world(player);
-			String dimId = world.getRegistryKey().getValue().toString();
+			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
+			ServerLevel world = McCompat.world(player);
+			String dimId = world.dimension().identifier().toString();
 			boolean progressChanged = false;
 
 			if (ensureQuestStateInitialized(world.random, profile, tracker)) {
@@ -747,8 +747,8 @@ public final class SystemQuestFeature {
 			if ("adversity".equals(profile.activeTitleId)
 					&& profile.unlockedTitles.contains("adversity")
 					&& player.getHealth() <= player.getMaxHealth() * 0.40F
-					&& !player.hasStatusEffect(StatusEffects.REGENERATION)) {
-				player.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 50, 0, true, false, true));
+					&& !player.hasEffect(MobEffects.REGENERATION)) {
+				player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 50, 0, true, false, true));
 			}
 
 			// Prune expired « ARISE » souls
@@ -777,7 +777,7 @@ public final class SystemQuestFeature {
 				if (missedYesterday && profile.systemPenaltyEnabled && !player.isCreative()) {
 					startPenaltyTrial(server, player, profile);
 				} else {
-					String tierBadge = DAILY_TIER_BADGES[MathHelper.clamp(profile.dailyTier, 0, 2)];
+					String tierBadge = DAILY_TIER_BADGES[Mth.clamp(profile.dailyTier, 0, 2)];
 					int dailyAccent = profile.dailyTier == 2 ? ACCENT_GOLD : (profile.dailyTier == 1 ? ACCENT_EMERALD : ACCENT_CYAN);
 					sendLiveUpdate(player, profile, "quest_new",
 							"[ ! ] " + tierBadge + " ARRIVED",
@@ -792,8 +792,8 @@ public final class SystemQuestFeature {
 			boolean wasMainDoneTick = isMainScenarioComplete(profile);
 			boolean wasBountyDoneTick = isBountyComplete(profile);
 
-			BlockPos playerBlockPos = player.getBlockPos();
-			String biomeId = world.getBiome(playerBlockPos).getKey().map(k -> k.getValue().toString()).orElse("");
+			BlockPos playerBlockPos = player.blockPosition();
+			String biomeId = world.getBiome(playerBlockPos).unwrapKey().map(k -> k.identifier().toString()).orElse("");
 			if (!biomeId.isEmpty()) {
 				if ("BIOME_SCOUT".equals(profile.dailyTypeA)
 						&& profile.dailyRunMeters < profile.dailyRunGoal
@@ -819,7 +819,7 @@ public final class SystemQuestFeature {
 				}
 			}
 
-			Vec3d pos = McCompat.pos(player);
+			Vec3 pos = McCompat.pos(player);
 			if (tracker.lastPos != null && dimId.equals(tracker.lastDim)) {
 				double dx = pos.x - tracker.lastPos.x;
 				double dy = pos.y - tracker.lastPos.y;
@@ -829,14 +829,14 @@ public final class SystemQuestFeature {
 
 				if ((horiz > 0.05 && horiz < 24.0) || vertUp > 0.05) {
 					boolean sprinting = player.isSprinting() || horiz > 4.6;
-					boolean inWaterOrBoat = player.isTouchingWater()
-							|| player.isSubmergedInWater()
-							|| (player.hasVehicle() && player.getVehicle() != null && player.getVehicle().isTouchingWater())
+					boolean inWaterOrBoat = player.isInWater()
+							|| player.isUnderWater()
+							|| (player.isPassenger() && player.getVehicle() != null && player.getVehicle().isInWater())
 							|| (world.isRaining() && sprinting);
-					long tod = world.getTimeOfDay() % 24000L;
+					long tod = world.getDayTime() % 24000L;
 					boolean nightOrDark = (tod >= 12500L && tod <= 23500L)
-							|| !World.OVERWORLD.equals(world.getRegistryKey())
-							|| world.getLightLevel(playerBlockPos) <= 7;
+							|| !Level.OVERWORLD.equals(world.dimension())
+							|| world.getMaxLocalRawBrightness(playerBlockPos) <= 7;
 
 					// Daily Slot A movement variants
 					if (profile.dailyRunMeters < profile.dailyRunGoal) {
@@ -899,7 +899,7 @@ public final class SystemQuestFeature {
 								dirtySave = true;
 							}
 						}
-					} else if (profile.mainChapter == 5 && mVar == 2 && World.NETHER.equals(world.getRegistryKey()) && horiz > 0.05) {
+					} else if (profile.mainChapter == 5 && mVar == 2 && Level.NETHER.equals(world.dimension()) && horiz > 0.05) {
 						ScenarioDef mDef = getMainScenarioDef(5, mVar);
 						if (profile.mainProgressA < mDef.goalA()) {
 							tracker.mainDistBuffer += horiz;
@@ -943,7 +943,7 @@ public final class SystemQuestFeature {
 
 			// 3. Main Scenario #5 check: Entering The Nether (variants 0 & 1)
 			int curMainVar = Math.floorMod(profile.mainVariant < 0 ? 0 : profile.mainVariant, 3);
-			if (profile.mainChapter == 5 && curMainVar != 2 && profile.mainProgressA == 0 && World.NETHER.equals(world.getRegistryKey())) {
+			if (profile.mainChapter == 5 && curMainVar != 2 && profile.mainProgressA == 0 && Level.NETHER.equals(world.dimension())) {
 				profile.mainProgressA = 1;
 				dirtySave = true;
 				progressChanged = true;
@@ -974,15 +974,15 @@ public final class SystemQuestFeature {
 					dirtySave = true;
 					progressChanged = true;
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.85F, 1.2F);
+							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.85F, 1.2F);
 					sendLiveUpdate(player, profile, "quest_done",
 							"[ PENALTY ZONE SURVIVED ]",
 							"Trial Endured — +" + bonusGold + "G & +2 Stat Points",
 							"You defied the System's punishment and grew stronger.",
 							ACCENT_EMERALD);
 				} else {
-					player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 45, 0, true, false, true));
-					player.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 50, 0, true, false, true));
+					player.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 45, 0, true, false, true));
+					player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 50, 0, true, false, true));
 					maintainPenaltyStalkers(world, player);
 					progressChanged = true;
 				}
@@ -1011,14 +1011,14 @@ public final class SystemQuestFeature {
 					progressChanged = true;
 				}
 			} else if (ticks >= profile.urgentCooldownEndTick && !player.isCreative() && (ticks % 60L == 0L)) {
-				List<HostileEntity> nearbyHostiles = world.getEntitiesByClass(
-						HostileEntity.class,
-						player.getBoundingBox().expand(22.0),
+				List<Monster> nearbyHostiles = world.getEntitiesOfClass(
+						Monster.class,
+						player.getBoundingBox().inflate(22.0),
 						e -> e.isAlive()
-								&& !e.getCommandTags().contains(PENALTY_STALKER_TAG)
-								&& !e.getCommandTags().contains(SHADOW_SOLDIER_TAG)
+								&& !e.getTags().contains(PENALTY_STALKER_TAG)
+								&& !e.getTags().contains(SHADOW_SOLDIER_TAG)
 				);
-				long tod = world.getTimeOfDay() % 24000L;
+				long tod = world.getDayTime() % 24000L;
 				if (nearbyHostiles.size() >= 5) {
 					int goal = Math.min(10, Math.max(5, nearbyHostiles.size()));
 					triggerUrgentQuest(player, profile, "HORDE", "Hostile Pack", goal, 20L * 95L, ticks);
@@ -1029,12 +1029,12 @@ public final class SystemQuestFeature {
 					triggerUrgentQuest(player, profile, "STORM_TRIAL", "Tempest Monsters", goal, 20L * 110L, ticks);
 					dirtySave = true;
 					progressChanged = true;
-				} else if (World.NETHER.equals(world.getRegistryKey()) && nearbyHostiles.size() >= 3 && world.random.nextInt(5) == 0) {
+				} else if (Level.NETHER.equals(world.dimension()) && nearbyHostiles.size() >= 3 && world.random.nextInt(5) == 0) {
 					int goal = 6 + world.random.nextInt(4);
 					triggerUrgentQuest(player, profile, "HELLGATE_BLITZ", "Crimson Denizens", goal, 20L * 105L, ticks);
 					dirtySave = true;
 					progressChanged = true;
-				} else if (World.OVERWORLD.equals(world.getRegistryKey())
+				} else if (Level.OVERWORLD.equals(world.dimension())
 						&& tod >= 13500L && tod <= 21500L
 						&& nearbyHostiles.size() >= 3
 						&& world.random.nextInt(6) == 0) {
@@ -1061,19 +1061,19 @@ public final class SystemQuestFeature {
 	// =========================================================================
 
 	private static void onLivingEntityDied(LivingEntity entity, DamageSource source) {
-		if (entity == null || entity instanceof ServerPlayerEntity) {
+		if (entity == null || entity instanceof ServerPlayer) {
 			return;
 		}
 		// If one of our Shadow Soldiers fell in battle, put it on a 15s Mana Regen timer!
-		if (entity.getCommandTags().contains(SHADOW_SOLDIER_TAG)) {
+		if (entity.getTags().contains(SHADOW_SOLDIER_TAG)) {
 			handleShadowSoldierFallen(entity);
 			return;
 		}
-		if (entity.getCommandTags().contains(PENALTY_STALKER_TAG)) {
+		if (entity.getTags().contains(PENALTY_STALKER_TAG)) {
 			return;
 		}
 
-		ServerPlayerEntity killer = resolveKillerPlayer(entity, source);
+		ServerPlayer killer = resolveKillerPlayer(entity, source);
 		if (killer == null) {
 			return;
 		}
@@ -1087,10 +1087,10 @@ public final class SystemQuestFeature {
 		}
 
 		boolean isBoss = isBossEntity(entity);
-		boolean isHostile = isBoss || entity instanceof Monster || entity instanceof HostileEntity;
+		boolean isHostile = isBoss || entity instanceof Enemy || entity instanceof Monster;
 		if (!isHostile) {
 			// Passive Livestock / Fish Forage check for Daily Slot C ("FORAGE_SUPPLIES")
-			if ((entity instanceof AnimalEntity || entity instanceof WaterAnimalEntity)
+			if ((entity instanceof Animal || entity instanceof AgeableWaterCreature)
 					&& "FORAGE_SUPPLIES".equals(profile.dailyTypeC)
 					&& profile.dailyBlocksMined < profile.dailyBlocksGoal) {
 				boolean wasDailyDone = isDailyComplete(profile);
@@ -1108,9 +1108,9 @@ public final class SystemQuestFeature {
 		// Credit kill to attacking Shadow Soldier if a Shadow dealt the final blow
 		creditShadowKillIfApplicable(killer, source, profile);
 
-		RuntimeTracker tracker = TRACKERS.computeIfAbsent(killer.getUuid(), k -> new RuntimeTracker());
-		long nowTick = server.getTicks();
-		ServerWorld world = McCompat.world(killer);
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(killer.getUUID(), k -> new RuntimeTracker());
+		long nowTick = server.getTickCount();
+		ServerLevel world = McCompat.world(killer);
 
 		profile.systemTotalMonstersSlain++;
 		boolean wasDailyDone = isDailyComplete(profile);
@@ -1120,23 +1120,23 @@ public final class SystemQuestFeature {
 		// Active Title Passive: « Sovereign of Massacre » -> +2.5 HP & +1 Hunger on kill
 		if ("reaper".equals(profile.activeTitleId) && profile.unlockedTitles.contains("reaper")) {
 			killer.setHealth(Math.min(killer.getMaxHealth(), killer.getHealth() + 2.5F));
-			killer.getHungerManager().setFoodLevel(Math.min(20, killer.getHungerManager().getFoodLevel() + 1));
+			killer.getFoodData().setFoodLevel(Math.min(20, killer.getFoodData().getFoodLevel() + 1));
 		}
 
 		// 1. Hunter EXP & System Gold drop
 		int baseExp = isBoss
-				? (int) MathHelper.clamp(280 + entity.getMaxHealth() * 1.6F, 350, 1500)
-				: (int) MathHelper.clamp(6 + entity.getMaxHealth() * 0.45F, 8, 55);
+				? (int) Mth.clamp(280 + entity.getMaxHealth() * 1.6F, 350, 1500)
+				: (int) Mth.clamp(6 + entity.getMaxHealth() * 0.45F, 8, 55);
 		long baseGold = isBoss
-				? (long) MathHelper.clamp(220 + entity.getMaxHealth() * 1.2F, 250, 1200)
-				: (long) MathHelper.clamp(2 + entity.getMaxHealth() * 0.18F, 2, 24);
+				? (long) Mth.clamp(220 + entity.getMaxHealth() * 1.2F, 250, 1200)
+				: (long) Mth.clamp(2 + entity.getMaxHealth() * 0.18F, 2, 24);
 		long finalGold = scaleGoldWithBonuses(profile, baseGold);
 		profile.systemCoins += finalGold;
 		boolean leveledUp = grantSystemExp(killer, profile, baseExp, true);
 
 		// 2. Spawn Extractable « ARISE » Shadow Soul above fallen MobEntity (excluding self-exploding Creepers & Ender Dragon)
-		if (entity instanceof MobEntity && !(entity instanceof CreeperEntity) && !(entity instanceof EnderDragonEntity)) {
-			spawnAriseSoulForMonarch(killer, profile, (MobEntity) entity, isBoss, nowTick);
+		if (entity instanceof Mob && !(entity instanceof Creeper) && !(entity instanceof EnderDragon)) {
+			spawnAriseSoulForMonarch(killer, profile, (Mob) entity, isBoss, nowTick);
 		}
 
 		// 3. Check Secret Achievement Titles!
@@ -1150,43 +1150,43 @@ public final class SystemQuestFeature {
 		if (killer.getHealth() <= killer.getMaxHealth() * 0.35F) {
 			unlockedSecretTitle |= unlockTitleIfAbsent(killer, profile, "adversity", true);
 		}
-		if (isBoss || entity instanceof RavagerEntity || entity instanceof EvokerEntity) {
+		if (isBoss || entity instanceof Ravager || entity instanceof Evoker) {
 			unlockedSecretTitle |= unlockTitleIfAbsent(killer, profile, "calamity_slayer", true);
 		}
 
 		// Classify monster & combat technique for varied Quests & Bounties
-		String entPath = Registries.ENTITY_TYPE.getId(entity.getType()).getPath();
-		boolean isUndead = entity.getType().isIn(UNDEAD_ENTITY_TAG)
-				|| entity instanceof WitherEntity
-				|| entity instanceof AbstractSkeletonEntity
-				|| entity instanceof HuskEntity;
-		boolean isPest = entity.getType().isIn(ARTHROPOD_ENTITY_TAG)
-				|| entity instanceof CreeperEntity
+		String entPath = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath();
+		boolean isUndead = entity.getType().is(UNDEAD_ENTITY_TAG)
+				|| entity instanceof WitherBoss
+				|| entity instanceof AbstractSkeleton
+				|| entity instanceof Husk;
+		boolean isPest = entity.getType().is(ARTHROPOD_ENTITY_TAG)
+				|| entity instanceof Creeper
 				|| entPath.contains("spider")
 				|| entPath.contains("slime")
 				|| entPath.contains("silverfish")
 				|| entPath.contains("phantom");
-		boolean isProjectileKill = source != null && source.getSource() instanceof ProjectileEntity;
+		boolean isProjectileKill = source != null && source.getDirectEntity() instanceof Projectile;
 		boolean isCritOrSkillKill = (nowTick - tracker.lastCritHitTick <= 35L)
 				|| (nowTick - tracker.lastRuneCastTick <= 20L * 8L);
-		boolean isShadowKill = (source != null && extractShadowOwnerUuid(source.getAttacker()) != null);
+		boolean isShadowKill = (source != null && extractShadowOwnerUuid(source.getEntity()) != null);
 		boolean hasActiveShadows = isShadowKill || (profile.shadowsSummoned && profile.shadowArmy != null && !profile.shadowArmy.isEmpty());
 		boolean isElite = isBoss
 				|| entity.getMaxHealth() >= 26.0F
-				|| entity.getType().isIn(RAIDERS_ENTITY_TAG)
-				|| entity instanceof BlazeEntity
-				|| entity instanceof WitherSkeletonEntity
-				|| entity instanceof RavagerEntity
-				|| entity instanceof EvokerEntity
+				|| entity.getType().is(RAIDERS_ENTITY_TAG)
+				|| entity instanceof Blaze
+				|| entity instanceof WitherSkeleton
+				|| entity instanceof Ravager
+				|| entity instanceof Evoker
 				|| entPath.contains("enderman")
 				|| entPath.contains("piglin_brute")
 				|| entPath.contains("witch")
 				|| entPath.contains("breeze")
 				|| entPath.contains("guardian");
-		long tod = world.getTimeOfDay() % 24000L;
+		long tod = world.getDayTime() % 24000L;
 		boolean isDarkOrNight = (tod >= 12500L && tod <= 23500L)
-				|| !World.OVERWORLD.equals(world.getRegistryKey())
-				|| world.getLightLevel(entity.getBlockPos()) <= 7;
+				|| !Level.OVERWORLD.equals(world.dimension())
+				|| world.getMaxLocalRawBrightness(entity.blockPosition()) <= 7;
 
 		// 4. Randomized Daily Slot B Kill Objective
 		if (profile.dailyMobKills < profile.dailyMobGoal) {
@@ -1233,7 +1233,7 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 5 -> {
-				if (World.NETHER.equals(world.getRegistryKey())) {
+				if (Level.NETHER.equals(world.dimension())) {
 					if (mVar == 0) {
 						profile.mainProgressA = 1;
 						profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
@@ -1243,10 +1243,10 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 6 -> {
-				boolean isFortressSentinel = entity instanceof BlazeEntity || entity instanceof WitherSkeletonEntity;
+				boolean isFortressSentinel = entity instanceof Blaze || entity instanceof WitherSkeleton;
 				if (mVar == 0 && isFortressSentinel) {
 					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
-				} else if (mVar == 1 && (isFortressSentinel || World.NETHER.equals(world.getRegistryKey())
+				} else if (mVar == 1 && (isFortressSentinel || Level.NETHER.equals(world.dimension())
 						|| entPath.contains("piglin") || entPath.contains("hoglin") || entPath.contains("ghast"))) {
 					profile.mainProgressA = Math.min(mDef.goalA(), profile.mainProgressA + 1);
 				} else if (mVar == 2) {
@@ -1259,7 +1259,7 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 7 -> {
-				if (mVar == 2 && World.NETHER.equals(world.getRegistryKey())) {
+				if (mVar == 2 && Level.NETHER.equals(world.dimension())) {
 					profile.mainProgressB = Math.min(mDef.goalB(), profile.mainProgressB + 1);
 				}
 			}
@@ -1279,8 +1279,8 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 9 -> {
-				boolean isApex = entity instanceof WardenEntity || entity instanceof ElderGuardianEntity
-						|| entity instanceof RavagerEntity || entity instanceof EvokerEntity || isBoss;
+				boolean isApex = entity instanceof Warden || entity instanceof ElderGuardian
+						|| entity instanceof Ravager || entity instanceof Evoker || isBoss;
 				if (mVar == 0 && isApex) {
 					profile.mainProgressA = 1;
 				} else if (mVar == 1) {
@@ -1297,7 +1297,7 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 10 -> {
-				if (entity instanceof WitherEntity) {
+				if (entity instanceof WitherBoss) {
 					profile.mainProgressA = 1;
 				}
 				if (mVar != 0 && isUndead) {
@@ -1305,7 +1305,7 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 11 -> {
-				if (entity instanceof EnderDragonEntity) {
+				if (entity instanceof EnderDragon) {
 					profile.mainProgressA = 1;
 				}
 			}
@@ -1377,7 +1377,7 @@ public final class SystemQuestFeature {
 	// Block Broken -> Daily, Main Scenario, Bounty & « Vein Sovereign » Title
 	// =========================================================================
 
-	public static void onBlockBroken(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state) {
+	public static void onBlockBroken(ServerLevel world, ServerPlayer player, BlockPos pos, BlockState state) {
 		if (player == null || world == null || state == null || player.isCreative() || player.isSpectator()) {
 			return;
 		}
@@ -1388,36 +1388,36 @@ public final class SystemQuestFeature {
 			return;
 		}
 
-		boolean isLog = state.isIn(BlockTags.LOGS);
+		boolean isLog = state.is(BlockTags.LOGS);
 		boolean isOre = isAnyOre(state);
-		boolean isStoneOrRock = state.isIn(BlockTags.BASE_STONE_OVERWORLD)
-				|| state.isIn(BlockTags.BASE_STONE_NETHER)
-				|| state.isOf(Blocks.COBBLESTONE)
-				|| state.isOf(Blocks.COBBLED_DEEPSLATE)
-				|| state.isOf(Blocks.OBSIDIAN)
-				|| state.isOf(Blocks.CRYING_OBSIDIAN)
-				|| state.isOf(Blocks.BLACKSTONE)
-				|| state.isOf(Blocks.END_STONE);
-		boolean isMatureCropOrPlant = (state.getBlock() instanceof CropBlock crop && crop.isMature(state))
-				|| state.isOf(Blocks.SUGAR_CANE)
-				|| state.isOf(Blocks.BAMBOO)
-				|| state.isOf(Blocks.PUMPKIN)
-				|| state.isOf(Blocks.MELON)
-				|| state.isOf(Blocks.NETHER_WART)
-				|| state.isOf(Blocks.COCOA)
-				|| state.isOf(Blocks.SWEET_BERRY_BUSH)
-				|| state.isOf(Blocks.CACTUS)
-				|| state.isOf(Blocks.BROWN_MUSHROOM)
-				|| state.isOf(Blocks.RED_MUSHROOM)
-				|| state.isOf(Blocks.KELP);
-		boolean isGemOrConduitOre = state.isIn(BlockTags.DIAMOND_ORES)
-				|| state.isIn(BlockTags.EMERALD_ORES)
-				|| state.isIn(BlockTags.LAPIS_ORES)
-				|| state.isIn(BlockTags.REDSTONE_ORES)
-				|| state.isIn(BlockTags.GOLD_ORES)
-				|| state.isOf(Blocks.NETHER_QUARTZ_ORE)
-				|| state.isOf(Blocks.NETHER_GOLD_ORE)
-				|| state.isOf(Blocks.ANCIENT_DEBRIS);
+		boolean isStoneOrRock = state.is(BlockTags.BASE_STONE_OVERWORLD)
+				|| state.is(BlockTags.BASE_STONE_NETHER)
+				|| state.is(Blocks.COBBLESTONE)
+				|| state.is(Blocks.COBBLED_DEEPSLATE)
+				|| state.is(Blocks.OBSIDIAN)
+				|| state.is(Blocks.CRYING_OBSIDIAN)
+				|| state.is(Blocks.BLACKSTONE)
+				|| state.is(Blocks.END_STONE);
+		boolean isMatureCropOrPlant = (state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state))
+				|| state.is(Blocks.SUGAR_CANE)
+				|| state.is(Blocks.BAMBOO)
+				|| state.is(Blocks.PUMPKIN)
+				|| state.is(Blocks.MELON)
+				|| state.is(Blocks.NETHER_WART)
+				|| state.is(Blocks.COCOA)
+				|| state.is(Blocks.SWEET_BERRY_BUSH)
+				|| state.is(Blocks.CACTUS)
+				|| state.is(Blocks.BROWN_MUSHROOM)
+				|| state.is(Blocks.RED_MUSHROOM)
+				|| state.is(Blocks.KELP);
+		boolean isGemOrConduitOre = state.is(BlockTags.DIAMOND_ORES)
+				|| state.is(BlockTags.EMERALD_ORES)
+				|| state.is(BlockTags.LAPIS_ORES)
+				|| state.is(BlockTags.REDSTONE_ORES)
+				|| state.is(BlockTags.GOLD_ORES)
+				|| state.is(Blocks.NETHER_QUARTZ_ORE)
+				|| state.is(Blocks.NETHER_GOLD_ORE)
+				|| state.is(Blocks.ANCIENT_DEBRIS);
 
 		if (!isLog && !isOre && !isStoneOrRock && !isMatureCropOrPlant) {
 			return;
@@ -1446,8 +1446,8 @@ public final class SystemQuestFeature {
 				case "MINE_ORES" -> isOre;
 				case "FELL_TIMBER" -> isLog;
 				case "HARVEST_CROPS" -> isMatureCropOrPlant;
-				case "DEEP_DELVE" -> (pos.getY() < 32 || !World.OVERWORLD.equals(world.getRegistryKey())) && (isStoneOrRock || isOre);
-				case "FORAGE_SUPPLIES" -> state.isIn(BlockTags.COAL_ORES) || isMatureCropOrPlant;
+				case "DEEP_DELVE" -> (pos.getY() < 32 || !Level.OVERWORLD.equals(world.dimension())) && (isStoneOrRock || isOre);
+				case "FORAGE_SUPPLIES" -> state.is(BlockTags.COAL_ORES) || isMatureCropOrPlant;
 				default -> isStoneOrRock || isOre || isLog; // EXCAVATE_ROCK
 			};
 			if (countsDailyC) {
@@ -1475,8 +1475,8 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 2 -> {
-				if (mVar == 0 && (state.isIn(BlockTags.COAL_ORES) || state.isIn(BlockTags.IRON_ORES)
-						|| state.isIn(BlockTags.COPPER_ORES) || isOre)) {
+				if (mVar == 0 && (state.is(BlockTags.COAL_ORES) || state.is(BlockTags.IRON_ORES)
+						|| state.is(BlockTags.COPPER_ORES) || isOre)) {
 					if (profile.mainProgressA < def.goalA()) {
 						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 						changed = true;
@@ -1490,13 +1490,13 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 4 -> {
-				boolean isDiamondOrEmerald = state.isIn(BlockTags.DIAMOND_ORES) || state.isIn(BlockTags.EMERALD_ORES);
+				boolean isDiamondOrEmerald = state.is(BlockTags.DIAMOND_ORES) || state.is(BlockTags.EMERALD_ORES);
 				if (mVar == 0 && isDiamondOrEmerald && profile.mainProgressA < def.goalA()) {
 					profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 					changed = true;
 				} else if (mVar == 1) {
-					if ((state.isIn(BlockTags.REDSTONE_ORES) || state.isIn(BlockTags.LAPIS_ORES)
-							|| state.isIn(BlockTags.GOLD_ORES) || state.isOf(Blocks.NETHER_GOLD_ORE))
+					if ((state.is(BlockTags.REDSTONE_ORES) || state.is(BlockTags.LAPIS_ORES)
+							|| state.is(BlockTags.GOLD_ORES) || state.is(Blocks.NETHER_GOLD_ORE))
 							&& profile.mainProgressA < def.goalA()) {
 						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 						changed = true;
@@ -1517,9 +1517,9 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 5 -> {
-				if (mVar == 1 && (state.isOf(Blocks.NETHER_QUARTZ_ORE) || state.isOf(Blocks.NETHER_GOLD_ORE)
-						|| state.isIn(BlockTags.GOLD_ORES) || state.isOf(Blocks.ANCIENT_DEBRIS))) {
-					if (World.NETHER.equals(world.getRegistryKey())) {
+				if (mVar == 1 && (state.is(Blocks.NETHER_QUARTZ_ORE) || state.is(Blocks.NETHER_GOLD_ORE)
+						|| state.is(BlockTags.GOLD_ORES) || state.is(Blocks.ANCIENT_DEBRIS))) {
+					if (Level.NETHER.equals(world.dimension())) {
 						profile.mainProgressA = 1;
 					}
 					if (profile.mainProgressB < def.goalB()) {
@@ -1529,20 +1529,20 @@ public final class SystemQuestFeature {
 				}
 			}
 			case 7 -> {
-				if (mVar == 0 && state.isOf(Blocks.ANCIENT_DEBRIS) && profile.mainProgressA < def.goalA()) {
+				if (mVar == 0 && state.is(Blocks.ANCIENT_DEBRIS) && profile.mainProgressA < def.goalA()) {
 					profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 					changed = true;
 				} else if (mVar == 1) {
-					if ((state.isOf(Blocks.OBSIDIAN) || state.isOf(Blocks.CRYING_OBSIDIAN))
+					if ((state.is(Blocks.OBSIDIAN) || state.is(Blocks.CRYING_OBSIDIAN))
 							&& profile.mainProgressA < def.goalA()) {
 						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 						changed = true;
 					}
-					if (state.isOf(Blocks.ANCIENT_DEBRIS) && profile.mainProgressB < def.goalB()) {
+					if (state.is(Blocks.ANCIENT_DEBRIS) && profile.mainProgressB < def.goalB()) {
 						profile.mainProgressB = Math.min(def.goalB(), profile.mainProgressB + 1);
 						changed = true;
 					}
-				} else if (mVar == 2 && ((World.NETHER.equals(world.getRegistryKey()) && isOre) || state.isOf(Blocks.ANCIENT_DEBRIS))) {
+				} else if (mVar == 2 && ((Level.NETHER.equals(world.dimension()) && isOre) || state.is(Blocks.ANCIENT_DEBRIS))) {
 					if (profile.mainProgressA < def.goalA()) {
 						profile.mainProgressA = Math.min(def.goalA(), profile.mainProgressA + 1);
 						changed = true;
@@ -1567,7 +1567,7 @@ public final class SystemQuestFeature {
 			boolean countsBounty = switch (profile.bountyType) {
 				case "BNT_ORES" -> isOre;
 				case "BNT_GEMS" -> isGemOrConduitOre;
-				case "BNT_ABYSS" -> (pos.getY() < 12 || !World.OVERWORLD.equals(world.getRegistryKey())) && (isStoneOrRock || isOre);
+				case "BNT_ABYSS" -> (pos.getY() < 12 || !Level.OVERWORLD.equals(world.dimension())) && (isStoneOrRock || isOre);
 				case "BNT_TIMBER" -> isLog;
 				case "BNT_HARVEST" -> isMatureCropOrPlant;
 				default -> false;
@@ -1579,7 +1579,7 @@ public final class SystemQuestFeature {
 		}
 
 		// 4. Urgent Quest ("ABYSS_VEIN" Subterranean Mana Surge!)
-		long nowTick = server.getTicks();
+		long nowTick = server.getTickCount();
 		boolean urgentDoneNow = false;
 		if ("ABYSS_VEIN".equals(profile.urgentQuestType)) {
 			if (isOre || (pos.getY() < 24 && isStoneOrRock)) {
@@ -1592,7 +1592,7 @@ public final class SystemQuestFeature {
 			}
 		} else if (profile.urgentQuestType.isEmpty()
 				&& isOre
-				&& (pos.getY() < 16 || World.NETHER.equals(world.getRegistryKey()))
+				&& (pos.getY() < 16 || Level.NETHER.equals(world.dimension()))
 				&& nowTick >= profile.urgentCooldownEndTick
 				&& world.random.nextInt(14) == 0) {
 			triggerUrgentQuest(player, profile, "ABYSS_VEIN", "Mana-Infused Veins", 8 + world.random.nextInt(5), 20L * 95L, nowTick);
@@ -1601,7 +1601,7 @@ public final class SystemQuestFeature {
 		}
 
 		if (isOre) {
-			grantSystemExp(player, profile, state.isOf(Blocks.ANCIENT_DEBRIS) ? 20 : 4, true);
+			grantSystemExp(player, profile, state.is(Blocks.ANCIENT_DEBRIS) ? 20 : 4, true);
 			changed = true;
 		}
 
@@ -1619,7 +1619,7 @@ public final class SystemQuestFeature {
 			VoidStateManager.save(server);
 			notifyBountyReadyToClaim(player, profile);
 		} else if (!unlockedMiningTitle && !urgentDoneNow) {
-			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 			if (nowTick - tracker.lastProgressPacketTick >= 10L) {
 				tracker.lastProgressPacketTick = nowTick;
 				sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
@@ -1631,7 +1631,7 @@ public final class SystemQuestFeature {
 	// Combat Damage Hooks (Stats, Titles, Stealth Ambush, Shadow Target & Urgent)
 	// =========================================================================
 
-	public static float modifyOutgoingDamage(ServerPlayerEntity player, LivingEntity target, DamageSource source, float amount) {
+	public static float modifyOutgoingDamage(ServerPlayer player, LivingEntity target, DamageSource source, float amount) {
 		if (player == null || target == null || amount <= 0.0F) {
 			return amount;
 		}
@@ -1641,12 +1641,12 @@ public final class SystemQuestFeature {
 		}
 
 		MinecraftServer server = McCompat.server(player);
-		long nowTick = server != null ? server.getTicks() : 0L;
-		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+		long nowTick = server != null ? server.getTickCount() : 0L;
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 
 		// Direct Shadow Army focus onto whichever enemy the Monarch attacks!
-		if (!(target instanceof PlayerEntity) && !target.getCommandTags().contains(SHADOW_SOLDIER_TAG)) {
-			tracker.lastAttackedEnemyUuid = target.getUuid();
+		if (!(target instanceof Player) && !target.getTags().contains(SHADOW_SOLDIER_TAG)) {
+			tracker.lastAttackedEnemyUuid = target.getUUID();
 			tracker.lastAttackedEnemyTick = nowTick;
 		}
 
@@ -1654,7 +1654,7 @@ public final class SystemQuestFeature {
 		boolean isBoss = isBossEntity(target);
 
 		// Ranged / Projectile bonus from STR
-		if (source.getSource() instanceof ProjectileEntity) {
+		if (source.getDirectEntity() instanceof Projectile) {
 			int extraStr = Math.max(0, profile.statStr - BASE_STAT_VALUE);
 			modified *= (1.0F + extraStr * 0.012F);
 		}
@@ -1662,7 +1662,7 @@ public final class SystemQuestFeature {
 		// Active Secret Title Damage Bonuses
 		String title = profile.activeTitleId;
 		if ("wolf_slayer".equals(title) && profile.unlockedTitles.contains("wolf_slayer")
-				&& !isBoss && (target instanceof Monster || target instanceof HostileEntity)) {
+				&& !isBoss && (target instanceof Enemy || target instanceof Monster)) {
 			modified *= 1.20F;
 		} else if ("adversity".equals(title) && profile.unlockedTitles.contains("adversity")
 				&& player.getHealth() <= player.getMaxHealth() * 0.40F) {
@@ -1673,7 +1673,7 @@ public final class SystemQuestFeature {
 		}
 
 		// Vanilla Jump-Crit detection -> counts toward tactical Crit/Skill quests & bounties!
-		if (player.fallDistance > 0.0D && !player.isOnGround() && !player.isTouchingWater() && !player.hasVehicle()) {
+		if (player.fallDistance > 0.0D && !player.onGround() && !player.isInWater() && !player.isPassenger()) {
 			tracker.lastCritHitTick = nowTick;
 		}
 
@@ -1681,10 +1681,10 @@ public final class SystemQuestFeature {
 		if (tracker.stealthAmbushUntilTick > nowTick) {
 			tracker.stealthAmbushUntilTick = 0L;
 			tracker.lastCritHitTick = nowTick;
-			player.removeStatusEffect(StatusEffects.INVISIBILITY);
+			player.removeEffect(MobEffects.INVISIBILITY);
 			modified *= 2.40F;
-			ServerWorld world = McCompat.world(player);
-			world.spawnParticles(ParticleTypes.SCULK_SOUL, target.getX(), target.getBodyY(0.5), target.getZ(), 14, 0.3, 0.4, 0.3, 0.05);
+			ServerLevel world = McCompat.world(player);
+			world.sendParticles(ParticleTypes.SCULK_SOUL, target.getX(), target.getY(0.5), target.getZ(), 14, 0.3, 0.4, 0.3, 0.05);
 			playServerSound(world, player, "entity.player.attack.crit", 1.0F, 0.78F);
 		}
 
@@ -1692,14 +1692,14 @@ public final class SystemQuestFeature {
 		int extraLuk = Math.max(0, profile.statLuk - BASE_STAT_VALUE);
 		if (extraLuk > 0) {
 			float critChance = Math.min(0.45F, extraLuk * 0.0035F);
-			ServerWorld world = McCompat.world(player);
+			ServerLevel world = McCompat.world(player);
 			if (world.random.nextFloat() < critChance) {
 				tracker.lastCritHitTick = nowTick;
 				modified *= 1.65F;
-				world.spawnParticles(
+				world.sendParticles(
 						ParticleTypes.ELECTRIC_SPARK,
 						target.getX(),
-						target.getBodyY(0.55),
+						target.getY(0.55),
 						target.getZ(),
 						7,
 						0.25,
@@ -1718,7 +1718,7 @@ public final class SystemQuestFeature {
 		return modified;
 	}
 
-	public static float modifyIncomingDamageAndTriggerUrgent(ServerPlayerEntity victim, DamageSource source, float amount) {
+	public static float modifyIncomingDamageAndTriggerUrgent(ServerPlayer victim, DamageSource source, float amount) {
 		if (victim == null || amount <= 0.0F) {
 			return amount;
 		}
@@ -1730,7 +1730,7 @@ public final class SystemQuestFeature {
 			if (!victim.isCreative() && !victim.isSpectator()
 					&& (victim.getHealth() - amount) <= Math.max(4.0F, victim.getMaxHealth() * 0.45F)) {
 				float clamped = Math.min(amount, Math.max(0.0F, victim.getHealth() - 3.0F));
-				victim.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 80, 3, false, false, true));
+				victim.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 80, 3, false, false, true));
 				profile.systemAwakenCountdownSecs = 60 + McCompat.world(victim).random.nextInt(45);
 				MinecraftServer server = McCompat.server(victim);
 				if (server != null) {
@@ -1749,7 +1749,7 @@ public final class SystemQuestFeature {
 		float rankReduction = rankIdx * 0.02F;
 		float finalAmount = amount * (1.0F - rankReduction);
 
-		Entity attacker = source != null ? source.getAttacker() : null;
+		Entity attacker = source != null ? source.getEntity() : null;
 		if (attacker instanceof LivingEntity livingAttacker) {
 			if ("calamity_slayer".equals(profile.activeTitleId)
 					&& profile.unlockedTitles.contains("calamity_slayer")
@@ -1758,7 +1758,7 @@ public final class SystemQuestFeature {
 			}
 
 			// Reset incomplete Flawless Streak objectives when struck by an enemy!
-			if ((livingAttacker instanceof Monster || livingAttacker instanceof HostileEntity || isBossEntity(livingAttacker))
+			if ((livingAttacker instanceof Enemy || livingAttacker instanceof Monster || isBossEntity(livingAttacker))
 					&& finalAmount >= 0.5F) {
 				boolean streakReset = false;
 				if ("FLAWLESS_STREAK".equals(profile.dailyTypeB)
@@ -1788,13 +1788,13 @@ public final class SystemQuestFeature {
 
 			if (profile.urgentQuestType.isEmpty() && !victim.isCreative()) {
 				MinecraftServer server = McCompat.server(victim);
-				if (server != null && server.getTicks() >= profile.urgentCooldownEndTick) {
+				if (server != null && server.getTickCount() >= profile.urgentCooldownEndTick) {
 					if (isBossEntity(livingAttacker)) {
-						triggerUrgentQuest(victim, profile, "BOSS", livingAttacker.getName().getString(), 1, 20L * 300L, server.getTicks());
+						triggerUrgentQuest(victim, profile, "BOSS", livingAttacker.getName().getString(), 1, 20L * 300L, server.getTickCount());
 						VoidStateManager.save(server);
-					} else if ((livingAttacker instanceof Monster || livingAttacker instanceof HostileEntity)
+					} else if ((livingAttacker instanceof Enemy || livingAttacker instanceof Monster)
 							&& (victim.getHealth() - finalAmount) <= victim.getMaxHealth() * 0.32F) {
-						triggerUrgentQuest(victim, profile, "SURVIVE_LOW_HP", "Near-Death Crisis", 3, 20L * 45L, server.getTicks());
+						triggerUrgentQuest(victim, profile, "SURVIVE_LOW_HP", "Near-Death Crisis", 3, 20L * 45L, server.getTickCount());
 						VoidStateManager.save(server);
 					}
 				}
@@ -1807,15 +1807,15 @@ public final class SystemQuestFeature {
 	// Interactive Actions ([J] Hologram, [Z] Arise, [X] Rune Skill, [H] Dashboard)
 	// =========================================================================
 
-	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
+	public static String handleAction(ServerPlayer player, PlayerProfile profile, String action, JsonObject obj) {
 		MinecraftServer server = McCompat.server(player);
 		if (server == null) return "";
-		ServerWorld world = McCompat.world(player);
+		ServerLevel world = McCompat.world(player);
 
 		// Master Switch Action (always allowed from Dashboard [H]!)
 		if ("system_toggle_master".equals(action)) {
 			profile.systemMasterEnabled = !profile.systemMasterEnabled;
-			RuntimeTracker tracker = TRACKERS.get(player.getUuid());
+			RuntimeTracker tracker = TRACKERS.get(player.getUUID());
 			if (!profile.systemMasterEnabled) {
 				if (tracker != null) {
 					despawnPlayerShadows(server, tracker);
@@ -1851,7 +1851,7 @@ public final class SystemQuestFeature {
 					grantFullStatusRecovery(player);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.9F, 1.15F);
+							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.9F, 1.15F);
 					sendLiveUpdate(player, profile, "awaken",
 							"[ ! ] SYSTEM AWAKENED",
 							"Welcome, [Player] " + player.getName().getString(),
@@ -1871,7 +1871,7 @@ public final class SystemQuestFeature {
 				}
 				profile.systemEnabled = !profile.systemEnabled;
 				if (!profile.systemEnabled) {
-					RuntimeTracker tr = TRACKERS.get(player.getUuid());
+					RuntimeTracker tr = TRACKERS.get(player.getUUID());
 					if (tr != null) despawnPlayerShadows(server, tr);
 					if (profile.penaltyEndTick > 0L) {
 						clearPenaltyStalkers(world, player);
@@ -1901,7 +1901,7 @@ public final class SystemQuestFeature {
 			}
 			case "system_set_pin_cat" -> {
 				int cat = obj.has("cat") ? obj.get("cat").getAsInt() : 0;
-				profile.systemPinnedCategory = MathHelper.clamp(cat, 0, 3);
+				profile.systemPinnedCategory = Mth.clamp(cat, 0, 3);
 				profile.systemPinHud = true;
 				VoidStateManager.save(server);
 				sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
@@ -1940,7 +1940,7 @@ public final class SystemQuestFeature {
 					applyHunterAttributes(player, profile);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.65F, 1.35F);
+							SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.65F, 1.35F);
 					sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 				}
 				return "";
@@ -1959,7 +1959,7 @@ public final class SystemQuestFeature {
 					applyHunterAttributes(player, profile);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.8F, 1.25F);
+							SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.8F, 1.25F);
 					sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 				}
 				return "Refunded +" + refunded + " Stat Points";
@@ -1969,7 +1969,7 @@ public final class SystemQuestFeature {
 					profile.dailyClaimed = true;
 					profile.systemTotalQuestsCleared++;
 					int rank = getRankIndex(profile.systemLevel);
-					int tier = MathHelper.clamp(profile.dailyTier, 0, 2);
+					int tier = Mth.clamp(profile.dailyTier, 0, 2);
 					double tierMult = tier == 2 ? 2.2D : (tier == 1 ? 1.5D : 1.0D);
 					long gold = scaleGoldWithBonuses(profile, Math.round((200L + rank * 65L) * tierMult));
 					int exp = (int) Math.round((150 + rank * 55) * tierMult);
@@ -1992,7 +1992,7 @@ public final class SystemQuestFeature {
 					grantSystemExp(player, profile, exp, false);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.85F, 1.25F);
+							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.85F, 1.25F);
 					sendLiveUpdate(player, profile, "quest_done",
 							"[ DAILY QUEST CLEARED ]",
 							"Full Recovery + " + sp + " SP + " + gold + "G",
@@ -2017,8 +2017,8 @@ public final class SystemQuestFeature {
 					}
 					profile.systemCoins -= cost;
 				}
-				long day = Math.max(0L, server.getOverworld().getTimeOfDay() / 24000L);
-				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+				long day = Math.max(0L, server.overworld().getDayTime() / 24000L);
+				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 				resetDailyForDay(world.random, profile, day, false, tracker);
 				VoidStateManager.save(server);
 				playServerSound(world, player, "block.enchantment_table.use", 0.85F, 1.35F);
@@ -2040,16 +2040,16 @@ public final class SystemQuestFeature {
 					profile.mainProgressA = 0;
 					profile.mainProgressB = 0;
 					profile.mainClaimed = false;
-					RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+					RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 					tracker.mainBiomes.clear();
 					tracker.mainDistBuffer = 0.0;
-					if (profile.mainChapter == 5 && profile.mainVariant != 2 && World.NETHER.equals(world.getRegistryKey())) {
+					if (profile.mainChapter == 5 && profile.mainVariant != 2 && Level.NETHER.equals(world.dimension())) {
 						profile.mainProgressA = 1;
 					}
 					grantSystemExp(player, profile, def.expReward(), false);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.95F, 1.1F);
+							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.95F, 1.1F);
 					ScenarioDef nextDef = getMainScenarioDef(profile.mainChapter, profile.mainVariant);
 					sendLiveUpdate(player, profile, "quest_done",
 							"[ SCENARIO #" + clearedChap + " CLEARED ]",
@@ -2072,12 +2072,12 @@ public final class SystemQuestFeature {
 					profile.systemTotalQuestsCleared++;
 					int clearedRarity = profile.bountyRarity;
 
-					RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+					RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 					rollNewBountyContract(world.random, profile, tracker);
 					grantSystemExp(player, profile, rw.exp(), false);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.88F, 1.3F);
+							SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.88F, 1.3F);
 
 					BountyDef nextBounty = getBountyDef(profile.bountyType);
 					sendLiveUpdate(player, profile, "quest_done",
@@ -2095,7 +2095,7 @@ public final class SystemQuestFeature {
 					return "Need 40G to refresh Bounty Contract";
 				}
 				profile.systemCoins -= cost;
-				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 				rollNewBountyContract(world.random, profile, tracker);
 				VoidStateManager.save(server);
 				playServerSound(world, player, "block.amethyst_block.chime", 0.85F, 1.28F);
@@ -2112,7 +2112,7 @@ public final class SystemQuestFeature {
 					String pulled = rollAndDeliverSovereignBox(world, player, profile);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.BLOCK_BEACON_POWER_SELECT, SoundCategory.PLAYERS, 0.9F, 1.35F);
+							SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.9F, 1.35F);
 					sendLiveUpdate(player, profile, "box_reward",
 							"[ SOVEREIGN RELIC UNSEALED ]",
 							"Acquired: " + pulled,
@@ -2124,7 +2124,7 @@ public final class SystemQuestFeature {
 					String pulled = rollAndDeliverBlessedBox(world, player, profile);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
-							SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.85F, 1.3F);
+							SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.85F, 1.3F);
 					sendLiveUpdate(player, profile, "box_reward",
 							"[ BLESSED BOX OPENED ]",
 							"Acquired: " + pulled,
@@ -2162,21 +2162,21 @@ public final class SystemQuestFeature {
 					case "blessed_box" -> profile.systemBlessedBoxes += 1;
 					case "sovereign_box" -> profile.systemSovereignBoxes += 1;
 					case "reroll_daily" -> {
-						long day = Math.max(0L, server.getOverworld().getTimeOfDay() / 24000L);
-						RuntimeTracker tr = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+						long day = Math.max(0L, server.overworld().getDayTime() / 24000L);
+						RuntimeTracker tr = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 						resetDailyForDay(world.random, profile, day, false, tr);
 					}
 					default -> {
 						Identifier id = Identifier.tryParse(shopEntry.iconItemId());
-						if (id != null && Registries.ITEM.containsId(id)) {
-							Item item = Registries.ITEM.get(id);
+						if (id != null && BuiltInRegistries.ITEM.containsKey(id)) {
+							Item item = BuiltInRegistries.ITEM.getValue(id);
 							deliverItemToPlayer(world, player, new ItemStack(item, shopEntry.count()));
 						}
 					}
 				}
 				VoidStateManager.save(server);
 				world.playSound(null, player.getX(), player.getY(), player.getZ(),
-						SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.85F, 1.25F);
+						SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.85F, 1.25F);
 				sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 				return "Purchased: " + shopEntry.name();
 			}
@@ -2214,12 +2214,12 @@ public final class SystemQuestFeature {
 			case "system_dismiss_shadow" -> {
 				String uid = obj.has("uid") ? obj.get("uid").getAsString() : "";
 				if (!uid.isBlank()) {
-					RuntimeTracker tracker = TRACKERS.get(player.getUuid());
+					RuntimeTracker tracker = TRACKERS.get(player.getUUID());
 					if (tracker != null) {
 						UUID entUuid = tracker.activeShadowEntities.remove(uid);
 						tracker.shadowRegenReadyTick.remove(uid);
 						if (entUuid != null) {
-							Entity ent = world.getEntityAnyDimension(entUuid);
+							Entity ent = world.getEntityInAnyDimension(entUuid);
 							if (ent != null) ent.discard();
 						}
 					}
@@ -2244,16 +2244,16 @@ public final class SystemQuestFeature {
 	// =========================================================================
 
 	private static void spawnAriseSoulForMonarch(
-			ServerPlayerEntity killer,
+			ServerPlayer killer,
 			PlayerProfile profile,
-			MobEntity slain,
+			Mob slain,
 			boolean isBoss,
 			long nowTick
 	) {
-		Identifier typeId = Registries.ENTITY_TYPE.getId(slain.getType());
+		Identifier typeId = BuiltInRegistries.ENTITY_TYPE.getKey(slain.getType());
 		if (typeId == null) return;
 
-		RuntimeTracker tracker = TRACKERS.computeIfAbsent(killer.getUuid(), k -> new RuntimeTracker());
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(killer.getUUID(), k -> new RuntimeTracker());
 		while (tracker.ariseSouls.size() >= 4) {
 			tracker.ariseSouls.remove(0);
 		}
@@ -2261,7 +2261,7 @@ public final class SystemQuestFeature {
 		String grade;
 		if (isBoss) {
 			grade = "Commander";
-		} else if (slain.getMaxHealth() >= 45.0F || slain instanceof WitherSkeletonEntity || slain instanceof BlazeEntity) {
+		} else if (slain.getMaxHealth() >= 45.0F || slain instanceof WitherSkeleton || slain instanceof Blaze) {
 			grade = "Knight";
 		} else if (slain.getMaxHealth() >= 26.0F) {
 			grade = "Elite";
@@ -2274,10 +2274,10 @@ public final class SystemQuestFeature {
 		int lukBonus = Math.max(0, profile.statLuk - BASE_STAT_VALUE) / 3;
 		int titleBonus = ("monarch_of_shadows".equals(profile.activeTitleId)
 				&& profile.unlockedTitles.contains("monarch_of_shadows")) ? 15 : 0;
-		int chancePct = MathHelper.clamp(baseChance + rankBonus + lukBonus + titleBonus, 30, 96);
+		int chancePct = Mth.clamp(baseChance + rankBonus + lukBonus + titleBonus, 30, 96);
 
-		String cleanName = slain.getType().getName().getString();
-		String dimId = McCompat.world(killer).getRegistryKey().getValue().toString();
+		String cleanName = slain.getType().getDescription().getString();
+		String dimId = McCompat.world(killer).dimension().identifier().toString();
 		AriseSoul soul = new AriseSoul(
 				UUID.randomUUID().toString().substring(0, 8),
 				typeId.toString(),
@@ -2294,22 +2294,22 @@ public final class SystemQuestFeature {
 
 	private static String handleAriseOrToggleShadows(
 			MinecraftServer server,
-			ServerWorld world,
-			ServerPlayerEntity player,
+			ServerLevel world,
+			ServerPlayer player,
 			PlayerProfile profile
 	) {
-		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
-		long nowTick = server.getTicks();
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
+		long nowTick = server.getTickCount();
 		tracker.ariseSouls.removeIf(s -> nowTick >= s.expireTick);
 
-		String dimId = world.getRegistryKey().getValue().toString();
-		Vec3d pPos = McCompat.pos(player);
+		String dimId = world.dimension().identifier().toString();
+		Vec3 pPos = McCompat.pos(player);
 
 		AriseSoul nearest = null;
 		double bestDistSq = 10.5D * 10.5D;
 		for (AriseSoul s : tracker.ariseSouls) {
 			if (!dimId.equals(s.dimId)) continue;
-			double dSq = pPos.squaredDistanceTo(s.pos);
+			double dSq = pPos.distanceToSqr(s.pos);
 			if (dSq <= bestDistSq) {
 				bestDistSq = dSq;
 				nearest = s;
@@ -2324,11 +2324,11 @@ public final class SystemQuestFeature {
 		int maxCap = getMaxShadowCapacity(profile);
 		if (profile.shadowArmy.size() >= maxCap) {
 			playServerSound(world, player, "block.note_block.bass", 0.75F, 0.72F);
-			player.sendMessage(
-					Text.literal("« ARISE » Army Full " + maxCap + "/" + maxCap + " · Dismiss in [")
-							.append(Text.keybind("key.void_client.system_quest"))
-							.append(Text.literal("] → SHADOWS"))
-							.formatted(Formatting.RED),
+			player.displayClientMessage(
+					Component.literal("« ARISE » Army Full " + maxCap + "/" + maxCap + " · Dismiss in [")
+							.append(Component.keybind("key.void_client.system_quest"))
+							.append(Component.literal("] → SHADOWS"))
+							.withStyle(ChatFormatting.RED),
 					true
 			);
 			return "";
@@ -2346,13 +2346,13 @@ public final class SystemQuestFeature {
 			// Spawn the newly extracted Shadow Soldier right at the fallen corpse!
 			spawnShadowSoldierEntity(world, player, profile, tracker, entry, nearest.pos);
 
-			world.spawnParticles(ParticleTypes.LARGE_SMOKE, nearest.pos.x, nearest.pos.y + 0.35, nearest.pos.z,
+			world.sendParticles(ParticleTypes.LARGE_SMOKE, nearest.pos.x, nearest.pos.y + 0.35, nearest.pos.z,
 					22, 0.40, 0.35, 0.40, 0.03);
-			world.spawnParticles(ParticleTypes.REVERSE_PORTAL, nearest.pos.x, nearest.pos.y + 0.75, nearest.pos.z,
+			world.sendParticles(ParticleTypes.REVERSE_PORTAL, nearest.pos.x, nearest.pos.y + 0.75, nearest.pos.z,
 					28, 0.35, 0.65, 0.35, 0.06);
-			world.spawnParticles(ParticleTypes.WITCH, nearest.pos.x, nearest.pos.y + 0.55, nearest.pos.z,
+			world.sendParticles(ParticleTypes.WITCH, nearest.pos.x, nearest.pos.y + 0.55, nearest.pos.z,
 					18, 0.38, 0.50, 0.38, 0.03);
-			world.spawnParticles(ParticleTypes.SCULK_SOUL, nearest.pos.x, nearest.pos.y + 0.8, nearest.pos.z,
+			world.sendParticles(ParticleTypes.SCULK_SOUL, nearest.pos.x, nearest.pos.y + 0.8, nearest.pos.z,
 					14, 0.35, 0.55, 0.35, 0.04);
 			playServerSound(world, player, "block.beacon.power_select", 0.95F, 0.72F);
 			playServerSound(world, player, "block.end_portal_frame.fill", 0.90F, 0.85F);
@@ -2368,20 +2368,20 @@ public final class SystemQuestFeature {
 					ACCENT_MONARCH_VIOLET);
 		} else {
 			nearest.attemptsLeft--;
-			world.spawnParticles(ParticleTypes.SMOKE, nearest.pos.x, nearest.pos.y + 0.6, nearest.pos.z,
+			world.sendParticles(ParticleTypes.SMOKE, nearest.pos.x, nearest.pos.y + 0.6, nearest.pos.z,
 					10, 0.25, 0.35, 0.25, 0.02);
 			playServerSound(world, player, "block.respawn_anchor.deplete", 0.75F, 0.65F);
 			if (nearest.attemptsLeft <= 0) {
 				tracker.ariseSouls.remove(nearest);
-				player.sendMessage(
-						Text.literal("« EXTRACTION FAILED » " + nearest.mobName + "'s shadow faded.")
-								.formatted(Formatting.GRAY),
+				player.displayClientMessage(
+						Component.literal("« EXTRACTION FAILED » " + nearest.mobName + "'s shadow faded.")
+								.withStyle(ChatFormatting.GRAY),
 						true
 				);
 			} else {
-				player.sendMessage(
-						Text.literal("« ARISE... » Failed · " + nearest.attemptsLeft + " tries left")
-								.formatted(Formatting.LIGHT_PURPLE),
+				player.displayClientMessage(
+						Component.literal("« ARISE... » Failed · " + nearest.attemptsLeft + " tries left")
+								.withStyle(ChatFormatting.LIGHT_PURPLE),
 						true
 				);
 			}
@@ -2392,39 +2392,39 @@ public final class SystemQuestFeature {
 
 	private static String toggleShadowArmySummon(
 			MinecraftServer server,
-			ServerWorld world,
-			ServerPlayerEntity player,
+			ServerLevel world,
+			ServerPlayer player,
 			PlayerProfile profile
 	) {
 		if (profile.shadowArmy.isEmpty()) {
 			playServerSound(world, player, "block.note_block.bass", 0.65F, 0.85F);
-			player.sendMessage(
-					Text.literal("« SHADOW » No shadows yet · Slay a mob and press [")
-							.append(Text.keybind("key.void_client.shadow_arise"))
-							.append(Text.literal("] near its soul"))
-							.formatted(Formatting.DARK_AQUA),
+			player.displayClientMessage(
+					Component.literal("« SHADOW » No shadows yet · Slay a mob and press [")
+							.append(Component.keybind("key.void_client.shadow_arise"))
+							.append(Component.literal("] near its soul"))
+							.withStyle(ChatFormatting.DARK_AQUA),
 					true
 			);
 			return "";
 		}
-		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 		profile.shadowsSummoned = !profile.shadowsSummoned;
 		if (profile.shadowsSummoned) {
-			maintainShadowArmy(server, world, player, profile, tracker, server.getTicks());
+			maintainShadowArmy(server, world, player, profile, tracker, server.getTickCount());
 			playServerSound(world, player, "block.beacon.activate", 0.80F, 0.72F);
-			player.sendMessage(
-					Text.literal("« COME FORTH » Summoned " + profile.shadowArmy.size() + " Shadow Soldiers!")
-							.formatted(Formatting.LIGHT_PURPLE),
+			player.displayClientMessage(
+					Component.literal("« COME FORTH » Summoned " + profile.shadowArmy.size() + " Shadow Soldiers!")
+							.withStyle(ChatFormatting.LIGHT_PURPLE),
 					true
 			);
 		} else {
 			despawnPlayerShadows(server, tracker);
-			world.spawnParticles(ParticleTypes.SCULK_SOUL, player.getX(), player.getY() + 0.3, player.getZ(),
+			world.sendParticles(ParticleTypes.SCULK_SOUL, player.getX(), player.getY() + 0.3, player.getZ(),
 					10, 0.4, 0.2, 0.4, 0.02);
 			playServerSound(world, player, "block.beacon.deactivate", 0.75F, 0.80F);
-			player.sendMessage(
-					Text.literal("« RETURN » Shadow Army recalled.")
-							.formatted(Formatting.GRAY),
+			player.displayClientMessage(
+					Component.literal("« RETURN » Shadow Army recalled.")
+							.withStyle(ChatFormatting.GRAY),
 					true
 			);
 		}
@@ -2435,8 +2435,8 @@ public final class SystemQuestFeature {
 
 	private static boolean maintainShadowArmy(
 			MinecraftServer server,
-			ServerWorld world,
-			ServerPlayerEntity player,
+			ServerLevel world,
+			ServerPlayer player,
 			PlayerProfile profile,
 			RuntimeTracker tracker,
 			long nowTick
@@ -2467,10 +2467,10 @@ public final class SystemQuestFeature {
 			}
 
 			UUID entUuid = tracker.activeShadowEntities.get(entry.uid);
-			MobEntity shadowMob = null;
+			Mob shadowMob = null;
 			if (entUuid != null) {
-				Entity found = world.getEntityAnyDimension(entUuid);
-				if (found instanceof MobEntity mob && mob.isAlive()) {
+				Entity found = world.getEntityInAnyDimension(entUuid);
+				if (found instanceof Mob mob && mob.isAlive()) {
 					if (McCompat.world(mob) != world) {
 						mob.discard();
 					} else {
@@ -2481,43 +2481,43 @@ public final class SystemQuestFeature {
 
 			if (shadowMob == null) {
 				double angle = (Math.PI * 2.0 * i) / Math.max(1, count);
-				Vec3d spawnPos = McCompat.pos(player).add(Math.cos(angle) * 2.2, 0.0, Math.sin(angle) * 2.2);
+				Vec3 spawnPos = McCompat.pos(player).add(Math.cos(angle) * 2.2, 0.0, Math.sin(angle) * 2.2);
 				shadowMob = spawnShadowSoldierEntity(world, player, profile, tracker, entry, spawnPos);
 				changed = true;
 			}
 
 			if (shadowMob != null) {
-				shadowMob.setFireTicks(0);
+				shadowMob.setRemainingFireTicks(0);
 				applyShadowSoldierStats(shadowMob, profile, entry);
 
 				double distToOwner = shadowMob.distanceTo(player);
 				if (distToOwner > 26.0F) {
 					double angle = (Math.PI * 2.0 * i) / Math.max(1, count);
-					shadowMob.refreshPositionAndAngles(
+					shadowMob.snapTo(
 							player.getX() + Math.cos(angle) * 2.0,
 							player.getY(),
 							player.getZ() + Math.sin(angle) * 2.0,
-							player.getYaw(),
+							player.getYRot(),
 							0.0F
 					);
 					shadowMob.setTarget(null);
 				} else if (focusTarget != null && focusTarget.isAlive()) {
 					shadowMob.setTarget(focusTarget);
-					double dSq = shadowMob.squaredDistanceTo(focusTarget);
+					double dSq = shadowMob.distanceToSqr(focusTarget);
 					if (dSq > 5.5D) {
-						shadowMob.getNavigation().startMovingTo(focusTarget, 1.28D);
+						shadowMob.getNavigation().moveTo(focusTarget, 1.28D);
 					}
 					// Assist Brain-based mobs (Warden, Piglin Brute, Enderman) in melee range!
-					boolean rangedSkeleton = (shadowMob instanceof AbstractSkeletonEntity && !(shadowMob instanceof WitherSkeletonEntity))
-							|| shadowMob instanceof PillagerEntity
-							|| shadowMob instanceof BlazeEntity;
+					boolean rangedSkeleton = (shadowMob instanceof AbstractSkeleton && !(shadowMob instanceof WitherSkeleton))
+							|| shadowMob instanceof Pillager
+							|| shadowMob instanceof Blaze;
 					if (!rangedSkeleton && dSq <= 7.2D) {
-						shadowMob.tryAttack(world, focusTarget);
+						shadowMob.doHurtTarget(world, focusTarget);
 					}
 				} else {
 					shadowMob.setTarget(null);
 					if (distToOwner > 6.0F) {
-						shadowMob.getNavigation().startMovingTo(player, 1.22D);
+						shadowMob.getNavigation().moveTo(player, 1.22D);
 					}
 				}
 			}
@@ -2526,40 +2526,40 @@ public final class SystemQuestFeature {
 	}
 
 	private static LivingEntity findFocusEnemyForShadows(
-			ServerWorld world,
-			ServerPlayerEntity player,
+			ServerLevel world,
+			ServerPlayer player,
 			RuntimeTracker tracker,
 			long nowTick
 	) {
 		if (tracker.lastAttackedEnemyUuid != null && (nowTick - tracker.lastAttackedEnemyTick) <= 20L * 12L) {
 			Entity e = world.getEntity(tracker.lastAttackedEnemyUuid);
 			if (e instanceof LivingEntity liv && liv.isAlive()
-					&& !(liv instanceof PlayerEntity)
-					&& !liv.getCommandTags().contains(SHADOW_SOLDIER_TAG)
-					&& liv.squaredDistanceTo(player) <= 26.0 * 26.0) {
+					&& !(liv instanceof Player)
+					&& !liv.getTags().contains(SHADOW_SOLDIER_TAG)
+					&& liv.distanceToSqr(player) <= 26.0 * 26.0) {
 				return liv;
 			}
 		}
-		LivingEntity attacker = player.getAttacker();
+		LivingEntity attacker = player.getLastHurtByMob();
 		if (attacker != null && attacker.isAlive()
-				&& !(attacker instanceof PlayerEntity)
-				&& !attacker.getCommandTags().contains(SHADOW_SOLDIER_TAG)
-				&& attacker.squaredDistanceTo(player) <= 24.0 * 24.0) {
+				&& !(attacker instanceof Player)
+				&& !attacker.getTags().contains(SHADOW_SOLDIER_TAG)
+				&& attacker.distanceToSqr(player) <= 24.0 * 24.0) {
 			return attacker;
 		}
-		List<LivingEntity> hostiles = world.getEntitiesByClass(
+		List<LivingEntity> hostiles = world.getEntitiesOfClass(
 				LivingEntity.class,
-				player.getBoundingBox().expand(15.0),
+				player.getBoundingBox().inflate(15.0),
 				e -> e.isAlive()
-						&& (e instanceof Monster || e instanceof HostileEntity || isBossEntity(e))
-						&& !(e instanceof CreeperEntity)
-						&& !e.getCommandTags().contains(SHADOW_SOLDIER_TAG)
-						&& !(e instanceof TameableEntity tame && tame.isTamed())
+						&& (e instanceof Enemy || e instanceof Monster || isBossEntity(e))
+						&& !(e instanceof Creeper)
+						&& !e.getTags().contains(SHADOW_SOLDIER_TAG)
+						&& !(e instanceof TamableAnimal tame && tame.isTame())
 		);
 		LivingEntity closest = null;
 		double bestSq = Double.MAX_VALUE;
 		for (LivingEntity h : hostiles) {
-			double dSq = h.squaredDistanceTo(player);
+			double dSq = h.distanceToSqr(player);
 			if (dSq < bestSq) {
 				bestSq = dSq;
 				closest = h;
@@ -2568,31 +2568,31 @@ public final class SystemQuestFeature {
 		return closest;
 	}
 
-	private static MobEntity spawnShadowSoldierEntity(
-			ServerWorld world,
-			ServerPlayerEntity owner,
+	private static Mob spawnShadowSoldierEntity(
+			ServerLevel world,
+			ServerPlayer owner,
 			PlayerProfile profile,
 			RuntimeTracker tracker,
 			ShadowSoldierEntry entry,
-			Vec3d pos
+			Vec3 pos
 	) {
 		Identifier id = Identifier.tryParse(entry.entityTypeId);
-		if (id == null || !Registries.ENTITY_TYPE.containsId(id)) {
+		if (id == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
 			return null;
 		}
-		EntityType<?> type = Registries.ENTITY_TYPE.get(id);
-		Entity created = type.create(world, SpawnReason.EVENT);
-		if (!(created instanceof MobEntity mob)) {
+		EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(id);
+		Entity created = type.create(world, EntitySpawnReason.EVENT);
+		if (!(created instanceof Mob mob)) {
 			if (created != null) created.discard();
 			return null;
 		}
 
-		mob.refreshPositionAndAngles(pos.x, pos.y, pos.z, owner.getYaw(), 0.0F);
-		mob.setPersistent();
+		mob.snapTo(pos.x, pos.y, pos.z, owner.getYRot(), 0.0F);
+		mob.setPersistenceRequired();
 		mob.setBaby(false);
-		mob.addCommandTag(SHADOW_SOLDIER_TAG);
-		mob.addCommandTag(SHADOW_OWNER_PREFIX + owner.getUuid());
-		mob.addCommandTag(SHADOW_UID_PREFIX + entry.uid);
+		mob.addTag(SHADOW_SOLDIER_TAG);
+		mob.addTag(SHADOW_OWNER_PREFIX + owner.getUUID());
+		mob.addTag(SHADOW_UID_PREFIX + entry.uid);
 
 		mob.setCustomName(formatShadowCustomName(entry));
 		mob.setCustomNameVisible(false); // Shown cleanly when hovered, keeping screen uncluttered!
@@ -2601,27 +2601,27 @@ public final class SystemQuestFeature {
 		applyShadowSoldierStats(mob, profile, entry);
 		mob.setHealth(mob.getMaxHealth());
 
-		if (world.spawnEntity(mob)) {
-			tracker.activeShadowEntities.put(entry.uid, mob.getUuid());
-			world.spawnParticles(ParticleTypes.LARGE_SMOKE, pos.x, pos.y + 0.25, pos.z, 12, 0.30, 0.25, 0.30, 0.02);
-			world.spawnParticles(ParticleTypes.REVERSE_PORTAL, pos.x, pos.y + 0.60, pos.z, 16, 0.28, 0.45, 0.28, 0.04);
-			world.spawnParticles(ParticleTypes.WITCH, pos.x, pos.y + 0.45, pos.z, 10, 0.28, 0.35, 0.28, 0.02);
+		if (world.addFreshEntity(mob)) {
+			tracker.activeShadowEntities.put(entry.uid, mob.getUUID());
+			world.sendParticles(ParticleTypes.LARGE_SMOKE, pos.x, pos.y + 0.25, pos.z, 12, 0.30, 0.25, 0.30, 0.02);
+			world.sendParticles(ParticleTypes.REVERSE_PORTAL, pos.x, pos.y + 0.60, pos.z, 16, 0.28, 0.45, 0.28, 0.04);
+			world.sendParticles(ParticleTypes.WITCH, pos.x, pos.y + 0.45, pos.z, 10, 0.28, 0.35, 0.28, 0.02);
 			return mob;
 		}
 		return null;
 	}
 
-	private static Text formatShadowCustomName(ShadowSoldierEntry entry) {
+	private static Component formatShadowCustomName(ShadowSoldierEntry entry) {
 		String grade = entry.grade == null ? "Normal" : entry.grade;
-		Formatting gradeColor = switch (grade) {
-			case "Commander" -> Formatting.LIGHT_PURPLE;
-			case "Knight" -> Formatting.DARK_PURPLE;
-			case "Elite" -> Formatting.BLUE;
-			default -> Formatting.DARK_AQUA;
+		ChatFormatting gradeColor = switch (grade) {
+			case "Commander" -> ChatFormatting.LIGHT_PURPLE;
+			case "Knight" -> ChatFormatting.DARK_PURPLE;
+			case "Elite" -> ChatFormatting.BLUE;
+			default -> ChatFormatting.DARK_AQUA;
 		};
 		String rankSuffix = "Normal".equals(grade) ? "" : (" [" + grade + "]");
-		return Text.literal("« Shadow " + entry.name + rankSuffix + " »")
-				.formatted(gradeColor, Formatting.BOLD);
+		return Component.literal("« Shadow " + entry.name + rankSuffix + " »")
+				.withStyle(gradeColor, ChatFormatting.BOLD);
 	}
 
 	public static int shadowGradeToTier(String grade) {
@@ -2634,22 +2634,22 @@ public final class SystemQuestFeature {
 		};
 	}
 
-	private static void equipShadowWeaponIfEmpty(MobEntity mob, String grade) {
-		if (!mob.getEquippedStack(EquipmentSlot.MAINHAND).isEmpty()) {
+	private static void equipShadowWeaponIfEmpty(Mob mob, String grade) {
+		if (!mob.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) {
 			return;
 		}
-		if (mob instanceof AbstractSkeletonEntity && !(mob instanceof WitherSkeletonEntity)) {
-			mob.equipStack(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
-		} else if (mob instanceof PillagerEntity) {
-			mob.equipStack(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
-		} else if (mob instanceof WitherSkeletonEntity || "Commander".equals(grade) || "Knight".equals(grade)) {
-			mob.equipStack(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
-		} else if (mob instanceof HuskEntity || "Elite".equals(grade)) {
-			mob.equipStack(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+		if (mob instanceof AbstractSkeleton && !(mob instanceof WitherSkeleton)) {
+			mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+		} else if (mob instanceof Pillager) {
+			mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
+		} else if (mob instanceof WitherSkeleton || "Commander".equals(grade) || "Knight".equals(grade)) {
+			mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
+		} else if (mob instanceof Husk || "Elite".equals(grade)) {
+			mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
 		}
 	}
 
-	private static void applyShadowSoldierStats(MobEntity mob, PlayerProfile profile, ShadowSoldierEntry entry) {
+	private static void applyShadowSoldierStats(Mob mob, PlayerProfile profile, ShadowSoldierEntry entry) {
 		double gradeMult = switch (entry.grade) {
 			case "Commander" -> 1.85D;
 			case "Knight" -> 1.45D;
@@ -2661,16 +2661,16 @@ public final class SystemQuestFeature {
 		double hpBonus = (10.0D + profile.systemLevel * 1.4D) * gradeMult;
 		double atkBonus = (3.0D + profile.systemLevel * 0.35D) * gradeMult * (monarchTitle ? 1.25D : 1.0D);
 
-		setEntityAttrModifier(mob, "max_health", MOD_SHADOW_HP, hpBonus, EntityAttributeModifier.Operation.ADD_VALUE);
-		setEntityAttrModifier(mob, "attack_damage", MOD_SHADOW_ATK, atkBonus, EntityAttributeModifier.Operation.ADD_VALUE);
-		setEntityAttrModifier(mob, "movement_speed", MOD_SHADOW_SPD, 0.18D, EntityAttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+		setEntityAttrModifier(mob, "max_health", MOD_SHADOW_HP, hpBonus, AttributeModifier.Operation.ADD_VALUE);
+		setEntityAttrModifier(mob, "attack_damage", MOD_SHADOW_ATK, atkBonus, AttributeModifier.Operation.ADD_VALUE);
+		setEntityAttrModifier(mob, "movement_speed", MOD_SHADOW_SPD, 0.18D, AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
 	}
 
 	private static void despawnPlayerShadows(MinecraftServer server, RuntimeTracker tracker) {
 		Iterator<Map.Entry<String, UUID>> it = tracker.activeShadowEntities.entrySet().iterator();
 		while (it.hasNext()) {
 			UUID entUuid = it.next().getValue();
-			for (ServerWorld sw : server.getWorlds()) {
+			for (ServerLevel sw : server.getAllLevels()) {
 				Entity e = sw.getEntity(entUuid);
 				if (e != null) {
 					e.discard();
@@ -2689,13 +2689,13 @@ public final class SystemQuestFeature {
 		RuntimeTracker tracker = TRACKERS.get(ownerUuid);
 		if (tracker != null) {
 			tracker.activeShadowEntities.remove(suid);
-			tracker.shadowRegenReadyTick.put(suid, server.getTicks() + 20L * 15L); // 15s Mana Regen
+			tracker.shadowRegenReadyTick.put(suid, server.getTickCount() + 20L * 15L); // 15s Mana Regen
 		}
 	}
 
-	private static void creditShadowKillIfApplicable(ServerPlayerEntity owner, DamageSource source, PlayerProfile profile) {
-		if (source == null || source.getAttacker() == null) return;
-		Entity attacker = source.getAttacker();
+	private static void creditShadowKillIfApplicable(ServerPlayer owner, DamageSource source, PlayerProfile profile) {
+		if (source == null || source.getEntity() == null) return;
+		Entity attacker = source.getEntity();
 		String suid = extractTagWithPrefix(attacker, SHADOW_UID_PREFIX);
 		if (suid == null) return;
 		for (ShadowSoldierEntry s : profile.shadowArmy) {
@@ -2711,15 +2711,15 @@ public final class SystemQuestFeature {
 				}
 				if (nextGrade != null) {
 					s.grade = nextGrade;
-					if (attacker instanceof MobEntity shadowMob && shadowMob.isAlive()) {
+					if (attacker instanceof Mob shadowMob && shadowMob.isAlive()) {
 						shadowMob.setCustomName(formatShadowCustomName(s));
 						equipShadowWeaponIfEmpty(shadowMob, s.grade);
 						applyShadowSoldierStats(shadowMob, profile, s);
 						shadowMob.setHealth(shadowMob.getMaxHealth());
-						if (McCompat.world(shadowMob) instanceof ServerWorld sw) {
-							sw.spawnParticles(ParticleTypes.REVERSE_PORTAL, shadowMob.getX(), shadowMob.getY() + 0.9, shadowMob.getZ(),
+						if (McCompat.world(shadowMob) instanceof ServerLevel sw) {
+							sw.sendParticles(ParticleTypes.REVERSE_PORTAL, shadowMob.getX(), shadowMob.getY() + 0.9, shadowMob.getZ(),
 									30, 0.35, 0.65, 0.35, 0.08);
-							sw.spawnParticles(ParticleTypes.WITCH, shadowMob.getX(), shadowMob.getY() + 0.7, shadowMob.getZ(),
+							sw.sendParticles(ParticleTypes.WITCH, shadowMob.getX(), shadowMob.getY() + 0.7, shadowMob.getZ(),
 									20, 0.35, 0.50, 0.35, 0.04);
 						}
 					}
@@ -2749,7 +2749,7 @@ public final class SystemQuestFeature {
 
 	private static String extractTagWithPrefix(Entity entity, String prefix) {
 		if (entity == null) return null;
-		for (String tag : entity.getCommandTags()) {
+		for (String tag : entity.getTags()) {
 			if (tag.startsWith(prefix)) {
 				return tag.substring(prefix.length());
 			}
@@ -2763,8 +2763,8 @@ public final class SystemQuestFeature {
 
 	private static String castEquippedRuneSkill(
 			MinecraftServer server,
-			ServerWorld world,
-			ServerPlayerEntity player,
+			ServerLevel world,
+			ServerPlayer player,
 			PlayerProfile profile
 	) {
 		ensureStarterUnlocks(profile);
@@ -2774,15 +2774,15 @@ public final class SystemQuestFeature {
 			profile.equippedRuneId = "bloodlust";
 		}
 		RuneDef def = getRuneDef(runeId);
-		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
-		long nowTick = server.getTicks();
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
+		long nowTick = server.getTickCount();
 
 		if (nowTick < tracker.runeCooldownEndTick) {
 			int left = (int) Math.ceil((tracker.runeCooldownEndTick - nowTick) / 20.0);
 			playServerSound(world, player, "block.note_block.bass", 0.55F, 0.85F);
-			player.sendMessage(
-					Text.literal("« " + def.name() + " » Cooldown: " + left + "s")
-							.formatted(Formatting.GRAY),
+			player.displayClientMessage(
+					Component.literal("« " + def.name() + " » Cooldown: " + left + "s")
+							.withStyle(ChatFormatting.GRAY),
 					true
 			);
 			return "";
@@ -2793,137 +2793,137 @@ public final class SystemQuestFeature {
 
 		switch (runeId) {
 			case "bloodlust" -> {
-				List<LivingEntity> targets = world.getEntitiesByClass(
+				List<LivingEntity> targets = world.getEntitiesOfClass(
 						LivingEntity.class,
-						player.getBoundingBox().expand(14.0),
+						player.getBoundingBox().inflate(14.0),
 						e -> e.isAlive()
-								&& (e instanceof Monster || e instanceof HostileEntity || isBossEntity(e))
-								&& !e.getCommandTags().contains(SHADOW_SOLDIER_TAG)
+								&& (e instanceof Enemy || e instanceof Monster || isBossEntity(e))
+								&& !e.getTags().contains(SHADOW_SOLDIER_TAG)
 				);
 				float shockDmg = 4.0F + Math.max(0, profile.statStr - BASE_STAT_VALUE) * 0.25F;
 				for (LivingEntity t : targets) {
-					t.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 20 * 6, 3, false, true));
-					t.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 20 * 6, 1, false, true));
-					t.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 20 * 6, 0, false, false));
-					t.damage(world, world.getDamageSources().playerAttack(player), shockDmg);
+					t.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 20 * 6, 3, false, true));
+					t.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 20 * 6, 1, false, true));
+					t.addEffect(new MobEffectInstance(MobEffects.GLOWING, 20 * 6, 0, false, false));
+					t.hurtServer(world, world.damageSources().playerAttack(player), shockDmg);
 				}
-				world.spawnParticles(ParticleTypes.SCULK_SOUL, player.getX(), player.getBodyY(0.5), player.getZ(),
+				world.sendParticles(ParticleTypes.SCULK_SOUL, player.getX(), player.getY(0.5), player.getZ(),
 						22, 1.2, 0.4, 1.2, 0.06);
 				playServerSound(world, player, "entity.warden.roar", 0.65F, 1.35F);
 				playServerSound(world, player, "block.respawn_anchor.deplete", 0.80F, 0.72F);
-				player.sendMessage(
-						Text.literal("« BLOODLUST » Suppressed " + targets.size() + " enemies!")
-								.formatted(Formatting.RED, Formatting.BOLD),
+				player.displayClientMessage(
+						Component.literal("« BLOODLUST » Suppressed " + targets.size() + " enemies!")
+								.withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
 						true
 				);
 			}
 			case "quicksilver" -> {
-				Vec3d look = player.getRotationVec(1.0F).normalize();
-				Vec3d dashVel = new Vec3d(look.x * 1.95D, Math.max(0.28D, look.y * 0.85D + 0.22D), look.z * 1.95D);
-				player.setVelocity(dashVel);
-				player.networkHandler.sendPacket(new EntityVelocityUpdateS2CPacket(player));
+				Vec3 look = player.getViewVector(1.0F).normalize();
+				Vec3 dashVel = new Vec3(look.x * 1.95D, Math.max(0.28D, look.y * 0.85D + 0.22D), look.z * 1.95D);
+				player.setDeltaMovement(dashVel);
+				player.connection.send(new ClientboundSetEntityMotionPacket(player));
 				tracker.noFallUntilTick = nowTick + 20L * 5L;
-				player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 20 * 5, 2, false, false, true));
+				player.addEffect(new MobEffectInstance(MobEffects.SPEED, 20 * 5, 2, false, false, true));
 
 				// Slash enemies along dash trajectory!
-				Box slashBox = player.getBoundingBox().stretch(look.multiply(5.0D)).expand(1.6D);
-				List<LivingEntity> hitMobs = world.getEntitiesByClass(
+				AABB slashBox = player.getBoundingBox().expandTowards(look.scale(5.0D)).inflate(1.6D);
+				List<LivingEntity> hitMobs = world.getEntitiesOfClass(
 						LivingEntity.class,
 						slashBox,
 						e -> e.isAlive()
 								&& e != player
-								&& (e instanceof Monster || e instanceof HostileEntity || isBossEntity(e))
-								&& !e.getCommandTags().contains(SHADOW_SOLDIER_TAG)
+								&& (e instanceof Enemy || e instanceof Monster || isBossEntity(e))
+								&& !e.getTags().contains(SHADOW_SOLDIER_TAG)
 				);
 				float slashDmg = 8.0F + Math.max(0, profile.statStr - BASE_STAT_VALUE) * 0.55F;
 				for (LivingEntity m : hitMobs) {
-					m.damage(world, world.getDamageSources().playerAttack(player), slashDmg);
+					m.hurtServer(world, world.damageSources().playerAttack(player), slashDmg);
 				}
-				world.spawnParticles(ParticleTypes.ELECTRIC_SPARK, player.getX(), player.getBodyY(0.5), player.getZ(),
+				world.sendParticles(ParticleTypes.ELECTRIC_SPARK, player.getX(), player.getY(0.5), player.getZ(),
 						18, 0.4, 0.4, 0.4, 0.12);
 				playServerSound(world, player, "entity.breeze.wind_burst", 0.85F, 1.35F);
 				playServerSound(world, player, "entity.player.attack.sweep", 0.85F, 1.25F);
-				player.sendMessage(
-						Text.literal("« QUICKSILVER DASH » Speed III · No Fall DMG")
-								.formatted(Formatting.AQUA, Formatting.BOLD),
+				player.displayClientMessage(
+						Component.literal("« QUICKSILVER DASH » Speed III · No Fall DMG")
+								.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
 						true
 				);
 			}
 			case "stealth" -> {
-				player.addStatusEffect(new StatusEffectInstance(StatusEffects.INVISIBILITY, 20 * 8, 0, false, false, true));
-				player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 20 * 8, 1, false, false, true));
+				player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 20 * 8, 0, false, false, true));
+				player.addEffect(new MobEffectInstance(MobEffects.SPEED, 20 * 8, 1, false, false, true));
 				tracker.stealthAmbushUntilTick = nowTick + 20L * 8L;
 
 				// Erase aggro on nearby mobs!
-				List<MobEntity> mobs = world.getEntitiesByClass(
-						MobEntity.class,
-						player.getBoundingBox().expand(18.0),
+				List<Mob> mobs = world.getEntitiesOfClass(
+						Mob.class,
+						player.getBoundingBox().inflate(18.0),
 						m -> m.isAlive() && m.getTarget() == player
 				);
-				for (MobEntity m : mobs) {
+				for (Mob m : mobs) {
 					m.setTarget(null);
 				}
-				world.spawnParticles(ParticleTypes.LARGE_SMOKE, player.getX(), player.getBodyY(0.4), player.getZ(),
+				world.sendParticles(ParticleTypes.LARGE_SMOKE, player.getX(), player.getY(0.4), player.getZ(),
 						12, 0.3, 0.4, 0.3, 0.02);
 				playServerSound(world, player, "entity.enderman.teleport", 0.70F, 0.72F);
-				player.sendMessage(
-						Text.literal("« SHADOW STEALTH » Invisible 8s · Next Hit 2.4× Crit")
-								.formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD),
+				player.displayClientMessage(
+						Component.literal("« SHADOW STEALTH » Invisible 8s · Next Hit 2.4× Crit")
+								.withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
 						true
 				);
 			}
 			case "rulers_authority" -> {
-				boolean vortexPull = player.isSneaking();
-				Vec3d look = player.getRotationVec(1.0F).normalize();
-				Vec3d pullPoint = McCompat.pos(player).add(look.multiply(3.2D));
+				boolean vortexPull = player.isShiftKeyDown();
+				Vec3 look = player.getViewVector(1.0F).normalize();
+				Vec3 pullPoint = McCompat.pos(player).add(look.scale(3.2D));
 
 				// 1. Telekinetic Vacuum of nearby dropped items straight into inventory!
-				List<ItemEntity> drops = world.getEntitiesByClass(
+				List<ItemEntity> drops = world.getEntitiesOfClass(
 						ItemEntity.class,
-						player.getBoundingBox().expand(18.0),
+						player.getBoundingBox().inflate(18.0),
 						Entity::isAlive
 				);
 				for (ItemEntity ie : drops) {
-					if (ie.getCommandTags().contains(ReturnByDeathFeature.GHOST_DROP_TAG)) continue;
-					deliverItemToPlayer(world, player, ie.getStack());
+					if (ie.getTags().contains(ReturnByDeathFeature.GHOST_DROP_TAG)) continue;
+					deliverItemToPlayer(world, player, ie.getItem());
 					ie.discard();
 				}
 
 				// 2. Telekinetic Crush / Vortex on hostile monsters!
-				List<LivingEntity> foes = world.getEntitiesByClass(
+				List<LivingEntity> foes = world.getEntitiesOfClass(
 						LivingEntity.class,
-						player.getBoundingBox().expand(14.0),
+						player.getBoundingBox().inflate(14.0),
 						e -> e.isAlive()
 								&& e != player
-								&& (e instanceof Monster || e instanceof HostileEntity || isBossEntity(e))
-								&& !e.getCommandTags().contains(SHADOW_SOLDIER_TAG)
+								&& (e instanceof Enemy || e instanceof Monster || isBossEntity(e))
+								&& !e.getTags().contains(SHADOW_SOLDIER_TAG)
 				);
 				float tkDmg = 10.0F + Math.max(0, profile.statStr - BASE_STAT_VALUE) * 0.75F;
 				int affected = 0;
 				for (LivingEntity foe : foes) {
-					Vec3d toFoe = McCompat.pos(foe).subtract(McCompat.pos(player));
-					if (!vortexPull && toFoe.lengthSquared() > 4.0 && toFoe.normalize().dotProduct(look) < 0.15D) {
+					Vec3 toFoe = McCompat.pos(foe).subtract(McCompat.pos(player));
+					if (!vortexPull && toFoe.lengthSqr() > 4.0 && toFoe.normalize().dot(look) < 0.15D) {
 						continue; // Forward wide cone for Slam
 					}
 					affected++;
 					if (vortexPull) {
-						Vec3d pullVec = pullPoint.subtract(McCompat.pos(foe)).multiply(0.42D);
-						foe.setVelocity(pullVec.x, 0.25D, pullVec.z);
-						foe.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 50, 2, false, false));
+						Vec3 pullVec = pullPoint.subtract(McCompat.pos(foe)).scale(0.42D);
+						foe.setDeltaMovement(pullVec.x, 0.25D, pullVec.z);
+						foe.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 50, 2, false, false));
 					} else {
-						Vec3d push = toFoe.lengthSquared() > 0.01 ? toFoe.normalize() : look;
-						foe.setVelocity(push.x * 1.45D, 0.58D, push.z * 1.45D);
-						foe.damage(world, world.getDamageSources().magic(), tkDmg);
+						Vec3 push = toFoe.lengthSqr() > 0.01 ? toFoe.normalize() : look;
+						foe.setDeltaMovement(push.x * 1.45D, 0.58D, push.z * 1.45D);
+						foe.hurtServer(world, world.damageSources().magic(), tkDmg);
 					}
-					world.spawnParticles(ParticleTypes.PORTAL, foe.getX(), foe.getBodyY(0.5), foe.getZ(),
+					world.sendParticles(ParticleTypes.PORTAL, foe.getX(), foe.getY(0.5), foe.getZ(),
 							8, 0.25, 0.3, 0.25, 0.1);
 				}
 				playServerSound(world, player, "entity.warden.sonic_boom", 0.55F, 1.38F);
-				player.sendMessage(
-						Text.literal(vortexPull
+				player.displayClientMessage(
+						Component.literal(vortexPull
 								? ("« RULER'S AUTHORITY » Pulled " + affected + " foes & loot!")
 								: ("« RULER'S AUTHORITY » Slammed " + affected + " foes & loot!"))
-								.formatted(Formatting.GOLD, Formatting.BOLD),
+								.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
 						true
 				);
 			}
@@ -2957,7 +2957,7 @@ public final class SystemQuestFeature {
 	}
 
 	private static boolean unlockTitleIfAbsent(
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			String titleId,
 			boolean announce
@@ -2979,7 +2979,7 @@ public final class SystemQuestFeature {
 	}
 
 	private static void unlockRuneAndEquip(
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			String runeId,
 			boolean announce
@@ -2999,7 +2999,7 @@ public final class SystemQuestFeature {
 		}
 	}
 
-	public static void applyHunterAttributes(ServerPlayerEntity player, PlayerProfile profile) {
+	public static void applyHunterAttributes(ServerPlayer player, PlayerProfile profile) {
 		if (player == null || profile == null) return;
 		boolean active = isSystemActive(profile);
 
@@ -3011,14 +3011,14 @@ public final class SystemQuestFeature {
 		double extraMine = (active && "ore_sovereign".equals(profile.activeTitleId)
 				&& profile.unlockedTitles.contains("ore_sovereign")) ? 0.25D : 0.0D;
 
-		setEntityAttrModifier(player, "attack_damage", MOD_STR_ATK, dStr * 0.35D, EntityAttributeModifier.Operation.ADD_VALUE);
-		setEntityAttrModifier(player, "max_health", MOD_VIT_HP, dVit * 0.50D, EntityAttributeModifier.Operation.ADD_VALUE);
-		setEntityAttrModifier(player, "armor", MOD_VIT_ARMOR, dVit * 0.15D, EntityAttributeModifier.Operation.ADD_VALUE);
-		setEntityAttrModifier(player, "armor_toughness", MOD_VIT_TOUGH, dVit * 0.08D, EntityAttributeModifier.Operation.ADD_VALUE);
-		setEntityAttrModifier(player, "movement_speed", MOD_AGI_SPD, Math.min(0.65D, dAgi * 0.006D), EntityAttributeModifier.Operation.ADD_MULTIPLIED_BASE);
-		setEntityAttrModifier(player, "attack_speed", MOD_AGI_ATK_SPD, Math.min(1.50D, dAgi * 0.010D), EntityAttributeModifier.Operation.ADD_MULTIPLIED_BASE);
-		setEntityAttrModifier(player, "block_break_speed", MOD_AGI_MINE, Math.min(2.25D, dAgi * 0.008D + extraMine), EntityAttributeModifier.Operation.ADD_MULTIPLIED_BASE);
-		setEntityAttrModifier(player, "luck", MOD_LUK_LUCK, dLuk * 0.20D, EntityAttributeModifier.Operation.ADD_VALUE);
+		setEntityAttrModifier(player, "attack_damage", MOD_STR_ATK, dStr * 0.35D, AttributeModifier.Operation.ADD_VALUE);
+		setEntityAttrModifier(player, "max_health", MOD_VIT_HP, dVit * 0.50D, AttributeModifier.Operation.ADD_VALUE);
+		setEntityAttrModifier(player, "armor", MOD_VIT_ARMOR, dVit * 0.15D, AttributeModifier.Operation.ADD_VALUE);
+		setEntityAttrModifier(player, "armor_toughness", MOD_VIT_TOUGH, dVit * 0.08D, AttributeModifier.Operation.ADD_VALUE);
+		setEntityAttrModifier(player, "movement_speed", MOD_AGI_SPD, Math.min(0.65D, dAgi * 0.006D), AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+		setEntityAttrModifier(player, "attack_speed", MOD_AGI_ATK_SPD, Math.min(1.50D, dAgi * 0.010D), AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+		setEntityAttrModifier(player, "block_break_speed", MOD_AGI_MINE, Math.min(2.25D, dAgi * 0.008D + extraMine), AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+		setEntityAttrModifier(player, "luck", MOD_LUK_LUCK, dLuk * 0.20D, AttributeModifier.Operation.ADD_VALUE);
 
 		if (player.getHealth() > player.getMaxHealth()) {
 			player.setHealth(player.getMaxHealth());
@@ -3030,19 +3030,19 @@ public final class SystemQuestFeature {
 			String vanillaAttrPath,
 			Identifier modId,
 			double amount,
-			EntityAttributeModifier.Operation op
+			AttributeModifier.Operation op
 	) {
-		RegistryEntry<EntityAttribute> entry = Registries.ATTRIBUTE.getEntry(Identifier.ofVanilla(vanillaAttrPath)).orElse(null);
+		Holder<Attribute> entry = BuiltInRegistries.ATTRIBUTE.get(Identifier.withDefaultNamespace(vanillaAttrPath)).orElse(null);
 		if (entry == null) return;
-		EntityAttributeInstance inst = entity.getAttributeInstance(entry);
+		AttributeInstance inst = entity.getAttribute(entry);
 		if (inst == null) return;
 		inst.removeModifier(modId);
 		if (Math.abs(amount) > 1e-6D) {
-			inst.addTemporaryModifier(new EntityAttributeModifier(modId, amount, op));
+			inst.addTransientModifier(new AttributeModifier(modId, amount, op));
 		}
 	}
 
-	private static boolean grantSystemExp(ServerPlayerEntity player, PlayerProfile profile, int gainedExp, boolean announcePopup) {
+	private static boolean grantSystemExp(ServerPlayer player, PlayerProfile profile, int gainedExp, boolean announcePopup) {
 		if (gainedExp <= 0) return false;
 		double expMult = ("awakened_one".equals(profile.activeTitleId)
 				&& profile.unlockedTitles.contains("awakened_one")) ? 1.12D : 1.0D;
@@ -3074,9 +3074,9 @@ public final class SystemQuestFeature {
 			}
 			applyHunterAttributes(player, profile);
 			grantFullStatusRecovery(player);
-			ServerWorld world = McCompat.world(player);
+			ServerLevel world = McCompat.world(player);
 			world.playSound(null, player.getX(), player.getY(), player.getZ(),
-					SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.95F, 1.15F);
+					SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.95F, 1.15F);
 			int newRank = getRankIndex(profile.systemLevel);
 			if (announcePopup) {
 				String skillSuffix = newlyUnlockedSkill != null ? (" · Unlocked « " + newlyUnlockedSkill + " » {KEY_SKILL}") : "";
@@ -3098,15 +3098,15 @@ public final class SystemQuestFeature {
 		return leveled;
 	}
 
-	private static void grantFullStatusRecovery(ServerPlayerEntity player) {
+	private static void grantFullStatusRecovery(ServerPlayer player) {
 		player.setHealth(player.getMaxHealth());
-		player.getHungerManager().setFoodLevel(20);
-		player.getHungerManager().setSaturationLevel(20.0F);
-		player.setFireTicks(0);
+		player.getFoodData().setFoodLevel(20);
+		player.getFoodData().setSaturation(20.0F);
+		player.setRemainingFireTicks(0);
 		ProtectionHandler.clearHarmfulEffects(player);
 	}
 
-	private static boolean ensureQuestStateInitialized(Random rng, PlayerProfile profile, RuntimeTracker tracker) {
+	private static boolean ensureQuestStateInitialized(RandomSource rng, PlayerProfile profile, RuntimeTracker tracker) {
 		boolean changed = false;
 		if (profile.mainVariant < 0 || profile.mainVariant > 2) {
 			profile.mainVariant = rng.nextInt(3);
@@ -3140,7 +3140,7 @@ public final class SystemQuestFeature {
 		return changed;
 	}
 
-	private static DailyTaskDef pickRandomDailyTask(Random rng, List<DailyTaskDef> pool, String avoidId) {
+	private static DailyTaskDef pickRandomDailyTask(RandomSource rng, List<DailyTaskDef> pool, String avoidId) {
 		List<DailyTaskDef> candidates = new ArrayList<>(pool.size());
 		for (DailyTaskDef d : pool) {
 			if (!d.id().equals(avoidId)) {
@@ -3153,12 +3153,12 @@ public final class SystemQuestFeature {
 		return candidates.get(rng.nextInt(candidates.size()));
 	}
 
-	private static int computeDailyGoal(Random rng, DailyTaskDef def, int rank) {
+	private static int computeDailyGoal(RandomSource rng, DailyTaskDef def, int rank) {
 		if ("BIOME_SCOUT".equals(def.id())) {
-			return MathHelper.clamp(2 + (rank / 2) + rng.nextInt(2), 2, 5);
+			return Mth.clamp(2 + (rank / 2) + rng.nextInt(2), 2, 5);
 		}
 		if ("FLAWLESS_STREAK".equals(def.id())) {
-			return MathHelper.clamp(3 + (rank / 2) + rng.nextInt(3), 3, 10);
+			return Mth.clamp(3 + (rank / 2) + rng.nextInt(3), 3, 10);
 		}
 		int raw = def.baseGoal() + rank * def.perRank();
 		double jitter = 0.86D + rng.nextDouble() * 0.28D;
@@ -3169,16 +3169,16 @@ public final class SystemQuestFeature {
 		return Math.max(2, scaled);
 	}
 
-	private static void ensureDailyInitialized(MinecraftServer server, ServerPlayerEntity player, PlayerProfile profile, boolean silent) {
-		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
-		Random rng = McCompat.world(player).random;
+	private static void ensureDailyInitialized(MinecraftServer server, ServerPlayer player, PlayerProfile profile, boolean silent) {
+		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
+		RandomSource rng = McCompat.world(player).random;
 		boolean initChanged = ensureQuestStateInitialized(rng, profile, tracker);
-		long currentDay = Math.max(0L, server.getOverworld().getTimeOfDay() / 24000L);
+		long currentDay = Math.max(0L, server.overworld().getDayTime() / 24000L);
 		if (profile.dailyQuestDay != currentDay) {
 			resetDailyForDay(rng, profile, currentDay, true, tracker);
 			VoidStateManager.save(server);
 			if (!silent) {
-				String tierBadge = DAILY_TIER_BADGES[MathHelper.clamp(profile.dailyTier, 0, 2)];
+				String tierBadge = DAILY_TIER_BADGES[Mth.clamp(profile.dailyTier, 0, 2)];
 				int accent = profile.dailyTier == 2 ? ACCENT_GOLD : (profile.dailyTier == 1 ? ACCENT_EMERALD : ACCENT_CYAN);
 				sendLiveUpdate(player, profile, "quest_new",
 						"[ ! ] " + tierBadge + " ARRIVED",
@@ -3191,7 +3191,7 @@ public final class SystemQuestFeature {
 		}
 	}
 
-	private static void resetDailyForDay(Random rng, PlayerProfile profile, long day, boolean refreshFreeReroll, RuntimeTracker tracker) {
+	private static void resetDailyForDay(RandomSource rng, PlayerProfile profile, long day, boolean refreshFreeReroll, RuntimeTracker tracker) {
 		int rank = getRankIndex(profile.systemLevel);
 		String prevA = profile.dailyTypeA == null ? "" : profile.dailyTypeA;
 		String prevB = profile.dailyTypeB == null ? "" : profile.dailyTypeB;
@@ -3249,7 +3249,7 @@ public final class SystemQuestFeature {
 		}
 	}
 
-	private static void rollNewBountyContract(Random rng, PlayerProfile profile, RuntimeTracker tracker) {
+	private static void rollNewBountyContract(RandomSource rng, PlayerProfile profile, RuntimeTracker tracker) {
 		int rank = getRankIndex(profile.systemLevel);
 		String avoid = (profile.bountyType != null && !profile.bountyType.isBlank())
 				? profile.bountyType : (profile.prevBountyType == null ? "" : profile.prevBountyType);
@@ -3270,9 +3270,9 @@ public final class SystemQuestFeature {
 
 		int goal;
 		if ("BNT_BIOMES".equals(chosen.id())) {
-			goal = MathHelper.clamp(2 + (rarity / 2) + (rank >= 3 ? 1 : 0), 2, 5);
+			goal = Mth.clamp(2 + (rarity / 2) + (rank >= 3 ? 1 : 0), 2, 5);
 		} else if ("BNT_STREAK".equals(chosen.id())) {
-			goal = MathHelper.clamp(4 + rarity + (rank / 3), 4, 11);
+			goal = Mth.clamp(4 + rarity + (rank / 3), 4, 11);
 		} else {
 			double mult = (1.0D + rarity * 0.22D) * (0.88D + rng.nextDouble() * 0.24D);
 			goal = Math.max(3, (int) Math.round((chosen.baseGoal() + rank * chosen.perRank()) * mult));
@@ -3300,7 +3300,7 @@ public final class SystemQuestFeature {
 		return a.label() + " · " + b.label() + " · " + c.label();
 	}
 
-	private static void triggerSuddenAwakeningPrompt(ServerPlayerEntity player, PlayerProfile profile) {
+	private static void triggerSuddenAwakeningPrompt(ServerPlayer player, PlayerProfile profile) {
 		playServerSound(McCompat.world(player), player, "block.end_portal_frame.fill", 0.85F, 1.28F);
 		playServerSound(McCompat.world(player), player, "block.note_block.chime", 0.95F, 1.32F);
 		sendLiveUpdate(player, profile, "awaken_prompt",
@@ -3310,8 +3310,8 @@ public final class SystemQuestFeature {
 				ACCENT_CYAN);
 	}
 
-	private static void notifyDailyReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
-		int tier = MathHelper.clamp(profile.dailyTier, 0, 2);
+	private static void notifyDailyReadyToClaim(ServerPlayer player, PlayerProfile profile) {
+		int tier = Mth.clamp(profile.dailyTier, 0, 2);
 		int sp = tier == 2 ? 6 : (tier == 1 ? 4 : 3);
 		playServerSound(McCompat.world(player), player, "block.note_block.chime", 0.95F, 1.35F);
 		sendLiveUpdate(player, profile, "quest_done",
@@ -3321,7 +3321,7 @@ public final class SystemQuestFeature {
 				tier == 2 ? ACCENT_GOLD : ACCENT_EMERALD);
 	}
 
-	private static void notifyMainReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
+	private static void notifyMainReadyToClaim(ServerPlayer player, PlayerProfile profile) {
 		ScenarioDef def = getMainScenarioDef(profile.mainChapter, profile.mainVariant);
 		playServerSound(McCompat.world(player), player, "block.note_block.chime", 0.95F, 1.2F);
 		sendLiveUpdate(player, profile, "quest_done",
@@ -3331,19 +3331,19 @@ public final class SystemQuestFeature {
 				ACCENT_GOLD);
 	}
 
-	private static void notifyBountyReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
+	private static void notifyBountyReadyToClaim(ServerPlayer player, PlayerProfile profile) {
 		BountyDef bDef = getBountyDef(profile.bountyType);
 		BountyReward rw = computeBountyReward(profile.bountyRarity, getRankIndex(profile.systemLevel));
 		playServerSound(McCompat.world(player), player, "block.amethyst_block.chime", 0.95F, 1.32F);
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ ! ] BOUNTY COMPLETE",
-				"[" + BOUNTY_RARITY_NAMES[MathHelper.clamp(profile.bountyRarity, 0, 3)] + "] " + bDef.title(),
+				"[" + BOUNTY_RARITY_NAMES[Mth.clamp(profile.bountyRarity, 0, 3)] + "] " + bDef.title(),
 				"Press {KEY_SYSTEM} to claim +" + scaleGoldWithBonuses(profile, rw.gold()) + "G & +" + rw.sp() + " SP!",
 				profile.bountyRarity >= 2 ? ACCENT_GOLD : ACCENT_EMERALD);
 	}
 
 	private static void triggerUrgentQuest(
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			String type,
 			String targetLabel,
@@ -3366,14 +3366,14 @@ public final class SystemQuestFeature {
 				ACCENT_URGENT_RED);
 	}
 
-	private static void playServerSound(ServerWorld world, ServerPlayerEntity player, String vanillaSoundPath, float volume, float pitch) {
-		var ev = Registries.SOUND_EVENT.get(Identifier.ofVanilla(vanillaSoundPath));
+	private static void playServerSound(ServerLevel world, ServerPlayer player, String vanillaSoundPath, float volume, float pitch) {
+		var ev = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace(vanillaSoundPath));
 		if (ev != null) {
-			world.playSound(null, player.getX(), player.getY(), player.getZ(), ev, SoundCategory.PLAYERS, volume, pitch);
+			world.playSound(null, player.getX(), player.getY(), player.getZ(), ev, SoundSource.PLAYERS, volume, pitch);
 		}
 	}
 
-	private static void completeUrgentQuest(ServerPlayerEntity player, PlayerProfile profile) {
+	private static void completeUrgentQuest(ServerPlayer player, PlayerProfile profile) {
 		String finishedType = profile.urgentQuestType;
 		String title = getUrgentTitle(profile);
 		profile.urgentQuestType = "";
@@ -3398,7 +3398,7 @@ public final class SystemQuestFeature {
 		grantSystemExp(player, profile, exp, false);
 
 		McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.95F, 1.2F);
+				SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.95F, 1.2F);
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ URGENT QUEST CLEARED ]",
 				title,
@@ -3406,11 +3406,11 @@ public final class SystemQuestFeature {
 				ACCENT_EMERALD);
 	}
 
-	private static void startPenaltyTrial(MinecraftServer server, ServerPlayerEntity player, PlayerProfile profile) {
-		profile.penaltyEndTick = server.getTicks() + 20L * 60L;
-		ServerWorld world = McCompat.world(player);
+	private static void startPenaltyTrial(MinecraftServer server, ServerPlayer player, PlayerProfile profile) {
+		profile.penaltyEndTick = server.getTickCount() + 20L * 60L;
+		ServerLevel world = McCompat.world(player);
 		world.playSound(null, player.getX(), player.getY(), player.getZ(),
-				SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.PLAYERS, 0.55F, 0.85F);
+				SoundEvents.WITHER_SPAWN, SoundSource.PLAYERS, 0.55F, 0.85F);
 		maintainPenaltyStalkers(world, player);
 		sendLiveUpdate(player, profile, "penalty",
 				"[ ! ] PENALTY QUEST INITIATED",
@@ -3419,11 +3419,11 @@ public final class SystemQuestFeature {
 				ACCENT_URGENT_RED);
 	}
 
-	private static void maintainPenaltyStalkers(ServerWorld world, ServerPlayerEntity player) {
-		List<HuskEntity> existing = world.getEntitiesByClass(
-				HuskEntity.class,
-				player.getBoundingBox().expand(28.0),
-				e -> e.isAlive() && e.getCommandTags().contains(PENALTY_STALKER_TAG)
+	private static void maintainPenaltyStalkers(ServerLevel world, ServerPlayer player) {
+		List<Husk> existing = world.getEntitiesOfClass(
+				Husk.class,
+				player.getBoundingBox().inflate(28.0),
+				e -> e.isAlive() && e.getTags().contains(PENALTY_STALKER_TAG)
 		);
 		if (existing.size() >= 2) {
 			return;
@@ -3432,37 +3432,37 @@ public final class SystemQuestFeature {
 		for (int i = 0; i < toSpawn; i++) {
 			double angle = world.random.nextDouble() * Math.PI * 2.0;
 			double dist = 7.0 + world.random.nextDouble() * 5.0;
-			int sx = MathHelper.floor(player.getX() + Math.cos(angle) * dist);
-			int sz = MathHelper.floor(player.getZ() + Math.sin(angle) * dist);
-			int sy = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, sx, sz);
+			int sx = Mth.floor(player.getX() + Math.cos(angle) * dist);
+			int sz = Mth.floor(player.getZ() + Math.sin(angle) * dist);
+			int sy = world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
 			if (Math.abs(sy - player.getBlockY()) > 12) {
 				sy = player.getBlockY();
 			}
-			HuskEntity stalker = EntityType.HUSK.create(world, SpawnReason.EVENT);
+			Husk stalker = EntityType.HUSK.create(world, EntitySpawnReason.EVENT);
 			if (stalker != null) {
-				stalker.refreshPositionAndAngles(sx + 0.5, sy, sz + 0.5, world.random.nextFloat() * 360.0F, 0.0F);
-				stalker.setCustomName(Text.literal("« Penalty Fang »").formatted(Formatting.RED, Formatting.BOLD));
+				stalker.snapTo(sx + 0.5, sy, sz + 0.5, world.random.nextFloat() * 360.0F, 0.0F);
+				stalker.setCustomName(Component.literal("« Penalty Fang »").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
 				stalker.setCustomNameVisible(true);
-				stalker.addCommandTag(PENALTY_STALKER_TAG);
-				stalker.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 20 * 65, 1, false, false));
+				stalker.addTag(PENALTY_STALKER_TAG);
+				stalker.addEffect(new MobEffectInstance(MobEffects.SPEED, 20 * 65, 1, false, false));
 				stalker.setTarget(player);
-				world.spawnEntity(stalker);
+				world.addFreshEntity(stalker);
 			}
 		}
 	}
 
-	private static void clearPenaltyStalkers(ServerWorld world, ServerPlayerEntity player) {
-		List<Entity> stalkers = world.getOtherEntities(
+	private static void clearPenaltyStalkers(ServerLevel world, ServerPlayer player) {
+		List<Entity> stalkers = world.getEntities(
 				player,
-				player.getBoundingBox().expand(64.0),
-				e -> e.getCommandTags().contains(PENALTY_STALKER_TAG)
+				player.getBoundingBox().inflate(64.0),
+				e -> e.getTags().contains(PENALTY_STALKER_TAG)
 		);
 		for (Entity e : stalkers) {
 			e.discard();
 		}
 	}
 
-	private static String rollAndDeliverBlessedBox(ServerWorld world, ServerPlayerEntity player, PlayerProfile profile) {
+	private static String rollAndDeliverBlessedBox(ServerLevel world, ServerPlayer player, PlayerProfile profile) {
 		int roll = world.random.nextInt(100);
 		if (roll < 22) {
 			deliverItemToPlayer(world, player, new ItemStack(Items.DIAMOND, 4));
@@ -3488,7 +3488,7 @@ public final class SystemQuestFeature {
 		}
 	}
 
-	private static String rollAndDeliverSovereignBox(ServerWorld world, ServerPlayerEntity player, PlayerProfile profile) {
+	private static String rollAndDeliverSovereignBox(ServerLevel world, ServerPlayer player, PlayerProfile profile) {
 		int roll = world.random.nextInt(100);
 		if (roll < 18) {
 			// Check if any Rune Stone is still locked -> grant it!
@@ -3518,14 +3518,14 @@ public final class SystemQuestFeature {
 		}
 	}
 
-	private static void deliverItemToPlayer(ServerWorld world, ServerPlayerEntity player, ItemStack stack) {
+	private static void deliverItemToPlayer(ServerLevel world, ServerPlayer player, ItemStack stack) {
 		if (stack.isEmpty()) return;
 		ItemStack copy = stack.copy();
-		player.getInventory().insertStack(copy);
+		player.getInventory().add(copy);
 		if (!copy.isEmpty()) {
-			Block.dropStack(world, player.getBlockPos(), copy);
+			Block.popResource(world, player.blockPosition(), copy);
 		}
-		player.playerScreenHandler.sendContentUpdates();
+		player.inventoryMenu.broadcastChanges();
 	}
 
 	private static long scaleGoldWithBonuses(PlayerProfile profile, long baseGold) {
@@ -3563,56 +3563,56 @@ public final class SystemQuestFeature {
 		};
 	}
 
-	private static ServerPlayerEntity resolveKillerPlayer(LivingEntity victim, DamageSource source) {
+	private static ServerPlayer resolveKillerPlayer(LivingEntity victim, DamageSource source) {
 		MinecraftServer server = McCompat.server(victim);
 		if (source != null) {
-			if (source.getAttacker() instanceof ServerPlayerEntity sp) {
+			if (source.getEntity() instanceof ServerPlayer sp) {
 				return sp;
 			}
-			if (source.getSource() instanceof ServerPlayerEntity sp) {
+			if (source.getDirectEntity() instanceof ServerPlayer sp) {
 				return sp;
 			}
 			// Check if killed by one of a Monarch's Shadow Soldiers!
-			UUID ownerUuid = extractShadowOwnerUuid(source.getAttacker());
+			UUID ownerUuid = extractShadowOwnerUuid(source.getEntity());
 			if (ownerUuid != null && server != null) {
-				ServerPlayerEntity owner = server.getPlayerManager().getPlayer(ownerUuid);
+				ServerPlayer owner = server.getPlayerList().getPlayer(ownerUuid);
 				if (owner != null) return owner;
 			}
 		}
-		if (victim.getPrimeAdversary() instanceof ServerPlayerEntity sp) {
+		if (victim.getKillCredit() instanceof ServerPlayer sp) {
 			return sp;
 		}
 		return null;
 	}
 
 	private static boolean isBossEntity(LivingEntity entity) {
-		return entity instanceof EnderDragonEntity
-				|| entity instanceof WitherEntity
-				|| entity instanceof WardenEntity
-				|| entity instanceof ElderGuardianEntity
-				|| (entity instanceof Monster && entity.getMaxHealth() >= 100.0F);
+		return entity instanceof EnderDragon
+				|| entity instanceof WitherBoss
+				|| entity instanceof Warden
+				|| entity instanceof ElderGuardian
+				|| (entity instanceof Enemy && entity.getMaxHealth() >= 100.0F);
 	}
 
 	private static boolean isAnyOre(BlockState state) {
-		if (state.isIn(BlockTags.COAL_ORES)
-				|| state.isIn(BlockTags.IRON_ORES)
-				|| state.isIn(BlockTags.GOLD_ORES)
-				|| state.isIn(BlockTags.COPPER_ORES)
-				|| state.isIn(BlockTags.DIAMOND_ORES)
-				|| state.isIn(BlockTags.EMERALD_ORES)
-				|| state.isIn(BlockTags.LAPIS_ORES)
-				|| state.isIn(BlockTags.REDSTONE_ORES)
-				|| state.isIn(C_ORES_TAG)
-				|| state.isIn(FORGE_ORES_TAG)) {
+		if (state.is(BlockTags.COAL_ORES)
+				|| state.is(BlockTags.IRON_ORES)
+				|| state.is(BlockTags.GOLD_ORES)
+				|| state.is(BlockTags.COPPER_ORES)
+				|| state.is(BlockTags.DIAMOND_ORES)
+				|| state.is(BlockTags.EMERALD_ORES)
+				|| state.is(BlockTags.LAPIS_ORES)
+				|| state.is(BlockTags.REDSTONE_ORES)
+				|| state.is(C_ORES_TAG)
+				|| state.is(FORGE_ORES_TAG)) {
 			return true;
 		}
 		Block b = state.getBlock();
-		if (b instanceof ExperienceDroppingBlock || b instanceof RedstoneOreBlock
-				|| state.isOf(Blocks.ANCIENT_DEBRIS) || state.isOf(Blocks.GILDED_BLACKSTONE)
-				|| state.isOf(Blocks.NETHER_QUARTZ_ORE) || state.isOf(Blocks.NETHER_GOLD_ORE)) {
+		if (b instanceof DropExperienceBlock || b instanceof RedStoneOreBlock
+				|| state.is(Blocks.ANCIENT_DEBRIS) || state.is(Blocks.GILDED_BLACKSTONE)
+				|| state.is(Blocks.NETHER_QUARTZ_ORE) || state.is(Blocks.NETHER_GOLD_ORE)) {
 			return true;
 		}
-		String path = Registries.BLOCK.getId(b).getPath();
+		String path = BuiltInRegistries.BLOCK.getKey(b).getPath();
 		return path.endsWith("_ore") || path.startsWith("ore_") || path.contains("_ore_");
 	}
 
@@ -3639,16 +3639,16 @@ public final class SystemQuestFeature {
 		return buildSystemJsonForPlayer(server, null, p);
 	}
 
-	public static JsonObject buildSystemJsonForPlayer(MinecraftServer server, ServerPlayerEntity player, PlayerProfile p) {
-		long ticks = server != null ? server.getTicks() : 0L;
-		long timeOfDay = (server != null && server.getOverworld() != null) ? server.getOverworld().getTimeOfDay() : 0L;
+	public static JsonObject buildSystemJsonForPlayer(MinecraftServer server, ServerPlayer player, PlayerProfile p) {
+		long ticks = server != null ? server.getTickCount() : 0L;
+		long timeOfDay = (server != null && server.overworld() != null) ? server.overworld().getDayTime() : 0L;
 		int dawnSecsLeft = (int) Math.max(0L, (24000L - (timeOfDay % 24000L)) / 20L);
 		int urgentSecsLeft = (!p.urgentQuestType.isEmpty() && p.urgentEndTick > ticks)
 				? (int) Math.ceil((p.urgentEndTick - ticks) / 20.0) : 0;
 		int penaltySecsLeft = (p.penaltyEndTick > ticks)
 				? (int) Math.ceil((p.penaltyEndTick - ticks) / 20.0) : 0;
 
-		RuntimeTracker tracker = player != null ? TRACKERS.get(player.getUuid()) : null;
+		RuntimeTracker tracker = player != null ? TRACKERS.get(player.getUUID()) : null;
 		int runeCdSecs = (tracker != null && tracker.runeCooldownEndTick > ticks)
 				? (int) Math.ceil((tracker.runeCooldownEndTick - ticks) / 20.0) : 0;
 
@@ -3719,7 +3719,7 @@ public final class SystemQuestFeature {
 		JsonArray shadowEntIds = new JsonArray();
 		JsonObject shadowEntGrades = new JsonObject();
 		if (tracker != null && player != null && !tracker.activeShadowEntities.isEmpty()) {
-			ServerWorld pw = McCompat.world(player);
+			ServerLevel pw = McCompat.world(player);
 			for (Map.Entry<String, UUID> activeEntry : tracker.activeShadowEntities.entrySet()) {
 				Entity ent = pw.getEntity(activeEntry.getValue());
 				if (ent != null && ent.isAlive()) {
@@ -3743,7 +3743,7 @@ public final class SystemQuestFeature {
 
 		JsonArray soulsArr = new JsonArray();
 		if (tracker != null && player != null && !tracker.ariseSouls.isEmpty()) {
-			String curDim = McCompat.world(player).getRegistryKey().getValue().toString();
+			String curDim = McCompat.world(player).dimension().identifier().toString();
 			for (AriseSoul soul : tracker.ariseSouls) {
 				if (!curDim.equals(soul.dimId) || ticks >= soul.expireTick) continue;
 				JsonObject ao = new JsonObject();
@@ -3766,7 +3766,7 @@ public final class SystemQuestFeature {
 		DailyTaskDef dB = getDailyTaskDef(p.dailyTypeB, 1);
 		DailyTaskDef dC = getDailyTaskDef(p.dailyTypeC, 2);
 		s.addProperty("dailyTitle", (p.dailyTitle == null || p.dailyTitle.isBlank()) ? "Preparation to Become Strong" : p.dailyTitle);
-		s.addProperty("dailyTier", MathHelper.clamp(p.dailyTier, 0, 2));
+		s.addProperty("dailyTier", Mth.clamp(p.dailyTier, 0, 2));
 		s.addProperty("dailyFreeRerolls", Math.max(0, p.dailyFreeRerolls));
 		s.addProperty("dailyLabelA", dA.label());
 		s.addProperty("dailyUnitA", dA.unit());
@@ -3795,7 +3795,7 @@ public final class SystemQuestFeature {
 		s.addProperty("bountyTitle", bDef.title());
 		s.addProperty("bountyObj", bDef.objLabel());
 		s.addProperty("bountyUnit", bDef.unit());
-		s.addProperty("bountyRarity", MathHelper.clamp(p.bountyRarity, 0, 3));
+		s.addProperty("bountyRarity", Mth.clamp(p.bountyRarity, 0, 3));
 		s.addProperty("bountyProg", p.bountyProg);
 		s.addProperty("bountyGoal", Math.max(1, p.bountyGoal));
 		s.addProperty("bountyGold", scaleGoldWithBonuses(p, bRw.gold()));
@@ -3812,7 +3812,7 @@ public final class SystemQuestFeature {
 	}
 
 	public static void sendLiveUpdate(
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			String eventKind,
 			String header,

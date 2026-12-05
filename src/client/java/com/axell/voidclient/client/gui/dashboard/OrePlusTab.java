@@ -1,13 +1,11 @@
 package com.axell.voidclient.client.gui.dashboard;
 
 import java.util.List;
-
+import net.minecraft.client.gui.GuiGraphics;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -19,7 +17,7 @@ final class OrePlusTab extends DashboardTab {
 
 	// ==================== TAB 3: ORE PLUS+ ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ORE PLUS+");
 		y += 18;
 		y = drawToggleCard(ctx, x, y, w, "Ore Plus+",
@@ -53,7 +51,7 @@ final class OrePlusTab extends DashboardTab {
 				boolean on = Boolean.TRUE.equals(s.ores.getOrDefault(key, true));
 				boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, cx, y, half, 20);
 				CrimsonTheme.drawCard(ctx, cx, y, half, 20, hov, on ? CrimsonTheme.CRIMSON : 0);
-				ctx.drawTextWithShadow(textRenderer, formatIdLabel(key), cx + 7, y + 6, on ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_MUTED);
+				ctx.drawString(textRenderer, formatIdLabel(key), cx + 7, y + 6, on ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_MUTED);
 				CrimsonTheme.drawPillSwitch(ctx, cx + half - 34, y + 3, on, hov);
 				addClippedClick(cx, y, half, 20, clipTop, clipBot, () -> {
 					JsonObject o = new JsonObject();

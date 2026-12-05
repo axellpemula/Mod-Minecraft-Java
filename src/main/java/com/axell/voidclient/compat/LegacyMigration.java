@@ -9,8 +9,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.stream.Stream;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 /**
  * Backwards compatibility for worlds and configs created before the rebrand
@@ -39,7 +39,7 @@ public final class LegacyMigration {
 	public static void registerItemAliases() {
 		for (String path : LEGACY_ITEMS) {
 			try {
-				Registries.ITEM.addAlias(Identifier.of(LEGACY_MOD_ID, path), Identifier.of(VoidMod.MOD_ID, path));
+				BuiltInRegistries.ITEM.addAlias(Identifier.fromNamespaceAndPath(LEGACY_MOD_ID, path), Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, path));
 			} catch (RuntimeException e) {
 				VoidMod.LOGGER.warn("Could not alias legacy item {}:{}", LEGACY_MOD_ID, path, e);
 			}

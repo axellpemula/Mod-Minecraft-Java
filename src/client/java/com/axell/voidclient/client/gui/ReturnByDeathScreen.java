@@ -4,20 +4,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
-
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.compat.GuiCompat;
-
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
 /**
  * 20s Return by Death Cinema Screen (Acts 1 & 2: 0.0s - 17.0s):
@@ -56,7 +54,7 @@ public class ReturnByDeathScreen extends Screen {
 	private int builtHeight = -1;
 
 	public ReturnByDeathScreen() {
-		super(Text.literal("Return by Death"));
+		super(Component.literal("Return by Death"));
 	}
 
 	@Override
@@ -70,12 +68,12 @@ public class ReturnByDeathScreen extends Screen {
 	 * razor-thin (~1px) even on GUI Scale 3x or 4x instead of ballooning into thick white bars.
 	 */
 	private float getPhysicalPixelSize() {
-		if (this.client != null && this.client.getWindow() != null) {
-			int fbW = this.client.getWindow().getFramebufferWidth();
+		if (this.minecraft != null && this.minecraft.getWindow() != null) {
+			int fbW = this.minecraft.getWindow().getWidth();
 			if (this.width > 0 && fbW > 0) {
 				return Math.max(0.20F, Math.min(1.0F, (float) this.width / (float) fbW));
 			}
-			int scale = Math.max(1, this.client.getWindow().getScaleFactor());
+			int scale = Math.max(1, this.minecraft.getWindow().getGuiScale());
 			return 1.0F / scale;
 		}
 		return 0.5F;
@@ -210,7 +208,7 @@ public class ReturnByDeathScreen extends Screen {
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
@@ -220,12 +218,12 @@ public class ReturnByDeathScreen extends Screen {
 	}
 
 	@Override
-	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
 		// Transparent background so the live collapsed camera, scattered 3D items, and rewinding world remain visible!
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		long elapsed = ReturnByDeathClientController.getElapsedMs();
 		if (elapsed < ReturnByDeathClientController.getShatterMs()) {
 			double mouseX = click.x();
@@ -262,10 +260,10 @@ public class ReturnByDeathScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		if (!ReturnByDeathClientController.isActive()) {
-			if (this.client != null) {
-				this.client.setScreen(null);
+			if (this.minecraft != null) {
+				this.minecraft.setScreen(null);
 			}
 			return;
 		}
@@ -296,7 +294,7 @@ public class ReturnByDeathScreen extends Screen {
 		renderShatterAndMonochromeRewind(ctx, elapsed, shatterMs, rewindStartMs, act2Ms);
 	}
 
-	private void renderLockedDeathScreenAndGlassCracks(DrawContext ctx, long elapsed, long act1Ms, double crackP, int mx, int my) {
+	private void renderLockedDeathScreenAndGlassCracks(GuiGraphics ctx, long elapsed, long act1Ms, double crackP, int mx, int my) {
 		int sw = this.width;
 		int sh = this.height;
 
@@ -330,18 +328,18 @@ public class ReturnByDeathScreen extends Screen {
 		GuiCompat.push(ctx);
 		GuiCompat.translate(ctx, (float) paneJitterX, (float) paneJitterY);
 		GuiCompat.scale(ctx, 2.0F, 2.0F);
-		int tw = this.textRenderer.getWidth(title);
-		ctx.drawTextWithShadow(this.textRenderer, title, (sw / 2 - tw) / 2, 30, 0xFFFFEFEF);
+		int tw = this.font.width(title);
+		ctx.drawString(this.font, title, (sw / 2 - tw) / 2, 30, 0xFFFFEFEF);
 		GuiCompat.pop(ctx);
 
 		// Death Cause + Score
 		String cause = ReturnByDeathClientController.getDeathMessage();
-		int cw = this.textRenderer.getWidth(cause);
-		ctx.drawTextWithShadow(this.textRenderer, cause, (sw - cw) / 2 + paneJitterX, 85 + paneJitterY, 0xFFF2D9DE);
+		int cw = this.font.width(cause);
+		ctx.drawString(this.font, cause, (sw - cw) / 2 + paneJitterX, 85 + paneJitterY, 0xFFF2D9DE);
 
 		String scoreLine = "Score: \u00A7e" + ReturnByDeathClientController.getScore();
-		int scw = this.textRenderer.getWidth(scoreLine);
-		ctx.drawTextWithShadow(this.textRenderer, scoreLine, (sw - scw) / 2 + paneJitterX, 100 + paneJitterY, 0xFFEAEAEA);
+		int scw = this.font.width(scoreLine);
+		ctx.drawString(this.font, scoreLine, (sw - scw) / 2 + paneJitterX, 100 + paneJitterY, 0xFFEAEAEA);
 
 		// Vanilla-style death buttons (clean, no locks/chains) — chains only appear on the clicked one.
 		// Buttons use the stable buttonX()/buttonY() bounds (no pane jitter) so their drawn
@@ -395,8 +393,8 @@ public class ReturnByDeathScreen extends Screen {
 			whisperBaseRgb = 0xF8FAFC;
 		}
 		int whisperAlpha = 205 + (int) Math.round(45 * Math.sin(elapsed * 0.006D));
-		int ww = this.textRenderer.getWidth(whisper);
-		ctx.drawTextWithShadow(this.textRenderer, whisper, (sw - ww) / 2, b2y + 34, (whisperAlpha << 24) | whisperBaseRgb);
+		int ww = this.font.width(whisper);
+		ctx.drawString(this.font, whisper, (sw - ww) / 2, b2y + 34, (whisperAlpha << 24) | whisperBaseRgb);
 
 		// Act 2A (5.5s .. 7.0s): Slow Full-Screen Spider-Web Glass Fracture!
 		if (crackP > 0.001D) {
@@ -408,7 +406,7 @@ public class ReturnByDeathScreen extends Screen {
 	 * Renders a 4-edge double-beat ("lub-dub") crimson vignette + 20 rising peripheral soul embers
 	 * during the corpse lying & glass-fracture phases while keeping the center corpse & buttons clear.
 	 */
-	private void drawPeripheralDeathVignetteAndEmbers(DrawContext ctx, int sw, int sh, long elapsed, double crackP) {
+	private void drawPeripheralDeathVignetteAndEmbers(GuiGraphics ctx, int sw, int sh, long elapsed, double crackP) {
 		// Realistic cardiac double-beat synced to ~1040ms period
 		double beatPhase = (elapsed % 1040L) / 1040.0D;
 		double lub = Math.exp(-Math.pow((beatPhase - 0.12D) / 0.065D, 2.0D));
@@ -478,25 +476,25 @@ public class ReturnByDeathScreen extends Screen {
 	 * Clean vanilla-looking death button ("Respawn" / "Spectate World" / "Title Screen") with a
 	 * crimson abyssal tint so it still matches the Void Client death screen.
 	 */
-	private void drawVanillaDeathButton(DrawContext ctx, int x, int y, int w, int h, String label, boolean hovered, double crackP) {
+	private void drawVanillaDeathButton(GuiGraphics ctx, int x, int y, int w, int h, String label, boolean hovered, double crackP) {
 		int bg = hovered ? 0xE03A1420 : 0xD81A1016;
 		ctx.fill(x, y, x + w, y + h, bg);
 		int borderCol = crackP > 0.05D ? 0xB894A3B8 : (hovered ? 0xFFF87171 : 0xFF7F1D1D);
-		ctx.drawStrokedRectangle(x, y, w, h, borderCol);
+		ctx.renderOutline(x, y, w, h, borderCol);
 		ctx.fill(x + 1, y + 1, x + w - 1, y + 2, hovered ? 0x66FCA5A5 : 0x38FCA5A5);
 
 		int textColor = hovered ? 0xFFFFFFFF : 0xFFE5E7EB;
-		int lw = this.textRenderer.getWidth(label);
-		ctx.drawTextWithShadow(this.textRenderer, label, x + (w - lw) / 2, y + 6, textColor);
+		int lw = this.font.width(label);
+		ctx.drawString(this.font, label, x + (w - lw) / 2, y + 6, textColor);
 	}
 
 	/**
 	 * Dedicated HD RGBA sprite assets for the clicked-button chain-and-padlock seal,
 	 * eliminating procedural quad artifacts and keeping every link crisp across all GUI scales.
 	 */
-	private static final Identifier BUTTON_CHAIN_A_TEX = Identifier.of(VoidMod.MOD_ID, "textures/gui/button_chain_a.png");
-	private static final Identifier BUTTON_CHAIN_B_TEX = Identifier.of(VoidMod.MOD_ID, "textures/gui/button_chain_b.png");
-	private static final Identifier BUTTON_PADLOCK_TEX = Identifier.of(VoidMod.MOD_ID, "textures/gui/button_padlock.png");
+	private static final Identifier BUTTON_CHAIN_A_TEX = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/button_chain_a.png");
+	private static final Identifier BUTTON_CHAIN_B_TEX = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/button_chain_b.png");
+	private static final Identifier BUTTON_PADLOCK_TEX = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/button_padlock.png");
 	private static final int CHAIN_TEX_W = 600;
 	private static final int CHAIN_TEX_H = 60;
 	private static final int PADLOCK_TEX_SIZE = 96;
@@ -506,7 +504,7 @@ public class ReturnByDeathScreen extends Screen {
 	 * ornate Void Client padlock in the middle, rendered from dedicated 3x HD RGBA assets.
 	 * lockP goes 1.0 -> 0.0 over 1.4s, so the bindings visibly snap shut and then dissolve.
 	 */
-	private void drawBindingChains(DrawContext ctx, int x, int y, int w, int h, float lockP) {
+	private void drawBindingChains(GuiGraphics ctx, int x, int y, int w, int h, float lockP) {
 		float bind = 1.0F - lockP; // 0.0 = just clicked, 1.0 = fully dissolved
 		float alpha = lockP <= 0.28F ? lockP / 0.28F : 1.0F;
 		float alphaF = Math.max(0.0F, Math.min(1.0F, alpha));
@@ -520,9 +518,9 @@ public class ReturnByDeathScreen extends Screen {
 		if (overlayA > 0) {
 			ctx.fill(x + 1, y + 1, x + w - 1, y + h - 1, (overlayA << 24) | 0x08090E);
 		}
-		ctx.drawStrokedRectangle(x, y, w, h, (a << 24) | 0x94A3B8);
+		ctx.renderOutline(x, y, w, h, (a << 24) | 0x94A3B8);
 		if (w > 4 && h > 4) {
-			ctx.drawStrokedRectangle(x + 1, y + 1, w - 2, h - 2, ((a * 3 / 5) << 24) | 0xF87171);
+			ctx.renderOutline(x + 1, y + 1, w - 2, h - 2, ((a * 3 / 5) << 24) | 0xF87171);
 		}
 
 		int tint = (a << 24) | 0x00FFFFFF;
@@ -532,7 +530,7 @@ public class ReturnByDeathScreen extends Screen {
 		int drawWA = Math.round(w * chainAP);
 		int regWA = Math.round(CHAIN_TEX_W * chainAP);
 		if (drawWA > 1 && regWA > 1) {
-			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BUTTON_CHAIN_A_TEX, x, y,
+			ctx.blit(RenderPipelines.GUI_TEXTURED, BUTTON_CHAIN_A_TEX, x, y,
 					0.0F, 0.0F, drawWA, h, regWA, CHAIN_TEX_H, CHAIN_TEX_W, CHAIN_TEX_H, tint);
 		}
 
@@ -542,7 +540,7 @@ public class ReturnByDeathScreen extends Screen {
 		int regWB = Math.round(CHAIN_TEX_W * chainBP);
 		if (drawWB > 1 && regWB > 1) {
 			float uStart = (float) (CHAIN_TEX_W - regWB);
-			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BUTTON_CHAIN_B_TEX, x + w - drawWB, y,
+			ctx.blit(RenderPipelines.GUI_TEXTURED, BUTTON_CHAIN_B_TEX, x + w - drawWB, y,
 					uStart, 0.0F, drawWB, h, regWB, CHAIN_TEX_H, CHAIN_TEX_W, CHAIN_TEX_H, tint);
 		}
 
@@ -558,7 +556,7 @@ public class ReturnByDeathScreen extends Screen {
 			GuiCompat.push(ctx);
 			GuiCompat.translate(ctx, cx, cy);
 			GuiCompat.scale(ctx, lockScale, lockScale);
-			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BUTTON_PADLOCK_TEX, -halfLock, -halfLock,
+			ctx.blit(RenderPipelines.GUI_TEXTURED, BUTTON_PADLOCK_TEX, -halfLock, -halfLock,
 					0.0F, 0.0F, lockSize, lockSize, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, tint);
 			GuiCompat.pop(ctx);
 		}
@@ -582,7 +580,7 @@ public class ReturnByDeathScreen extends Screen {
 		return 1.0F + c3 * u * u * u + c1 * u * u;
 	}
 
-	private void drawFullScreenGlassCracks(DrawContext ctx, float crackP) {
+	private void drawFullScreenGlassCracks(GuiGraphics ctx, float crackP) {
 		float px = getPhysicalPixelSize();
 
 		GuiVectorRenderer.submitQuads(ctx, false, 0.0F, 0.0F, this.width, this.height, (quads, pose) -> {
@@ -704,7 +702,7 @@ public class ReturnByDeathScreen extends Screen {
 				x2 - ox, y2 - oy, argb);
 	}
 
-	private void renderShatterAndMonochromeRewind(DrawContext ctx, long elapsed, long shatterMs, long rewindStartMs, long act2Ms) {
+	private void renderShatterAndMonochromeRewind(GuiGraphics ctx, long elapsed, long shatterMs, long rewindStartMs, long act2Ms) {
 		int sw = this.width;
 		int sh = this.height;
 		int cx = sw / 2;
@@ -747,15 +745,15 @@ public class ReturnByDeathScreen extends Screen {
 		String topTag = elapsed < rewindStartMs
 				? "\u2726 SHATTERING FATE  \u2022  RECLAIMING SCATTERED SOUL \u2726"
 				: "\u27F2 TEMPORAL REWIND IN PROGRESS";
-		int topW = this.textRenderer.getWidth(topTag);
+		int topW = this.font.width(topTag);
 		int topX = (sw - topW) / 2;
-		ctx.drawTextWithShadow(this.textRenderer, topTag, topX, 14, 0xFFE2E8F0);
+		ctx.drawString(this.font, topTag, topX, 14, 0xFFE2E8F0);
 		ctx.fill(topX - 22, 18, topX - 6, 19, 0x66C4B5FD);
 		ctx.fill(topX + topW + 6, 18, topX + topW + 22, 19, 0x66C4B5FD);
 
 		String timerText = String.format(Locale.ROOT, "-%.1fs  /  -%.0fs", shownRewound, ReturnByDeathClientController.getRewoundSeconds());
-		int timeW = this.textRenderer.getWidth(timerText);
-		ctx.drawTextWithShadow(this.textRenderer, timerText, (sw - timeW) / 2, sh - 36, CrimsonTheme.GOLD);
+		int timeW = this.font.width(timerText);
+		ctx.drawString(this.font, timerText, (sw - timeW) / 2, sh - 36, CrimsonTheme.GOLD);
 
 		// Dual-tone silver-gold progress bar with glowing diamond playhead gliding backward (right -> left)
 		int barW = Math.min(260, sw - 80);
@@ -773,7 +771,7 @@ public class ReturnByDeathScreen extends Screen {
 		ctx.fill(headX - 1, barY - 1, headX + 1, barY + 4, 0xFFFFFFFF);
 	}
 
-	private void drawShatterShockwave(DrawContext ctx, int sw, int sh, float tNorm) {
+	private void drawShatterShockwave(GuiGraphics ctx, int sw, int sh, float tNorm) {
 		float cx = sw * 0.5F;
 		float cy = sh * 0.5F;
 		float maxR = (float) Math.hypot(cx, cy) * 1.05F;
@@ -792,7 +790,7 @@ public class ReturnByDeathScreen extends Screen {
 		}
 	}
 
-	private void drawReverseTimeStreaks(DrawContext ctx, int sw, int sh, long elapsed, double rewindRawP) {
+	private void drawReverseTimeStreaks(GuiGraphics ctx, int sw, int sh, long elapsed, double rewindRawP) {
 		double speedEnv = Math.sin(rewindRawP * Math.PI);
 		if (speedEnv <= 0.04D) {
 			return;
@@ -832,7 +830,7 @@ public class ReturnByDeathScreen extends Screen {
 		});
 	}
 
-	private void drawMonochromeChronometer(DrawContext ctx, int cx, int cy, float radius, long elapsed, double easedP) {
+	private void drawMonochromeChronometer(GuiGraphics ctx, int cx, int cy, float radius, long elapsed, double easedP) {
 		int segs = 80;
 		// 1. Outer silver hairline dial
 		GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy, Math.max(0.0F, radius - 1.5F), radius + 1.5F, segs, 0x54E2E8F0, 0x00E2E8F0);
@@ -884,7 +882,7 @@ public class ReturnByDeathScreen extends Screen {
 		});
 	}
 
-	private void drawTumblingGlassShards(DrawContext ctx, int sw, int sh, float tSec) {
+	private void drawTumblingGlassShards(GuiGraphics ctx, int sw, int sh, float tSec) {
 		float fade = Math.max(0.0F, 1.0F - (tSec / 1.85F));
 		int centerAlphaBase = (int) Math.round(52 * fade);
 		int edgeAlphaBase = (int) Math.round(86 * fade);

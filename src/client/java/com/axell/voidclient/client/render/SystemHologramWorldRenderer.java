@@ -13,35 +13,34 @@ import com.axell.voidclient.client.SystemQuestClientController;
 import com.axell.voidclient.feature.SystemQuestFeature;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
-
+import com.mojang.blaze3d.platform.Window;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
-import net.minecraft.client.render.command.RenderCommandQueue;
-import net.minecraft.client.render.state.CameraRenderState;
-import net.minecraft.client.render.state.WorldRenderState;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.util.Window;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
+import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.CameraRenderState;
+import net.minecraft.client.renderer.state.LevelRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Client-only 3D World-Space Hologram Renderer for the Manhwa Hunter System.
@@ -53,11 +52,11 @@ import net.minecraft.world.RaycastContext;
  */
 public final class SystemHologramWorldRenderer {
 	private static final Identifier HOLO_WHITE_TEX =
-			Identifier.of(VoidMod.MOD_ID, "textures/gui/holo_white.png");
+			Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/holo_white.png");
 	private static final Identifier SYSTEM_ICON_TEX =
-			Identifier.of(VoidMod.MOD_ID, "textures/gui/icons/system_quest.png");
+			Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/icons/system_quest.png");
 
-	private static final int FULLBRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
+	private static final int FULLBRIGHT = LightTexture.FULL_BRIGHT;
 	private static final int MANA_RING_SEGS = 16;
 	private static final float[] MANA_RING_COS = new float[MANA_RING_SEGS + 1];
 	private static final float[] MANA_RING_SIN = new float[MANA_RING_SEGS + 1];
@@ -97,7 +96,7 @@ public final class SystemHologramWorldRenderer {
 	) {
 	}
 
-	private record TextCmd(float x, float y, float pixelW, OrderedText text, int color, boolean dropShadow) {
+	private record TextCmd(float x, float y, float pixelW, FormattedCharSequence text, int color, boolean dropShadow) {
 	}
 
 	@FunctionalInterface
@@ -130,21 +129,21 @@ public final class SystemHologramWorldRenderer {
 		if (Float.isFinite(fovDeg) && fovDeg > 5.0F) {
 			lastRenderedFovDeg = fovDeg;
 		}
-		lastTickDelta = MathHelper.clamp(tickDelta, 0.0F, 1.0F);
+		lastTickDelta = Mth.clamp(tickDelta, 0.0F, 1.0F);
 	}
 
 	public static float getLastRenderedFov() {
 		return lastRenderedFovDeg;
 	}
 
-	private static float computeFovScale(MinecraftClient client) {
+	private static float computeFovScale(Minecraft client) {
 		double baseTan = Math.tan(Math.toRadians(35.0D)); // 70 deg baseline
-		double curTan = Math.tan(Math.toRadians(MathHelper.clamp(lastRenderedFovDeg, 50.0F, 125.0F) * 0.5D));
+		double curTan = Math.tan(Math.toRadians(Mth.clamp(lastRenderedFovDeg, 50.0F, 125.0F) * 0.5D));
 		float raw = (float) Math.pow(curTan / baseTan, 0.62D);
-		boolean firstPerson = client == null || client.options.getPerspective().isFirstPerson();
+		boolean firstPerson = client == null || client.options.getCameraType().isFirstPerson();
 		return firstPerson
-				? MathHelper.clamp(raw, 0.92F, 1.44F)
-				: MathHelper.clamp(raw, 0.95F, 1.20F);
+				? Mth.clamp(raw, 0.92F, 1.44F)
+				: Mth.clamp(raw, 0.95F, 1.20F);
 	}
 
 	public static boolean isCursorOnPanel() {
@@ -173,28 +172,28 @@ public final class SystemHologramWorldRenderer {
 		int tab = SystemQuestClientController.getActiveTab();
 		if (tab == 1) {
 			SystemQuestClientController.setQuestScrollRow(
-					MathHelper.clamp(SystemQuestClientController.getQuestScrollRow() + step, 0, Math.max(0, lastMaxQuestScroll))
+					Mth.clamp(SystemQuestClientController.getQuestScrollRow() + step, 0, Math.max(0, lastMaxQuestScroll))
 			);
 			return true;
 		} else if (tab == 2) {
 			int total = ClientStateSnapshot.INSTANCE.shadowArmy.size();
 			int maxShadowRow = total <= 3 ? 0 : Math.max(0, total - 2);
 			SystemQuestClientController.setShadowScrollRow(
-					MathHelper.clamp(SystemQuestClientController.getShadowScrollRow() + step, 0, maxShadowRow)
+					Mth.clamp(SystemQuestClientController.getShadowScrollRow() + step, 0, maxShadowRow)
 			);
 			return true;
 		} else if (tab == 3) {
 			if (SystemQuestClientController.getSkillsSubTab() == 1) {
 				int maxTitleRow = Math.max(0, SystemQuestFeature.TITLE_DEFS.size() - 3);
 				SystemQuestClientController.setTitleScrollRow(
-						MathHelper.clamp(SystemQuestClientController.getTitleScrollRow() + step, 0, maxTitleRow)
+						Mth.clamp(SystemQuestClientController.getTitleScrollRow() + step, 0, maxTitleRow)
 				);
 			}
 			return true;
 		} else if (tab == 4) {
 			int maxStorePage = Math.max(0, ((SystemQuestFeature.SHOP_ITEMS.size() + 3) / 4) - 1);
 			SystemQuestClientController.setStoreScrollRow(
-					MathHelper.clamp(SystemQuestClientController.getStoreScrollRow() + step, 0, maxStorePage)
+					Mth.clamp(SystemQuestClientController.getStoreScrollRow() + step, 0, maxStorePage)
 			);
 			return true;
 		}
@@ -206,18 +205,18 @@ public final class SystemHologramWorldRenderer {
 	// =========================================================================
 
 	public static void renderWorldHolograms(
-			MatrixStack matrices,
-			WorldRenderState renderStates,
-			OrderedRenderCommandQueue queue
+			PoseStack matrices,
+			LevelRenderState renderStates,
+			SubmitNodeCollector queue
 	) {
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client == null || client.player == null || client.world == null || renderStates == null) {
+		Minecraft client = Minecraft.getInstance();
+		if (client == null || client.player == null || client.level == null || renderStates == null) {
 			ACTIVE_HIT_ZONES.clear();
 			cursorHitsPanel = false;
 			return;
 		}
 		ClientStateSnapshot snap = ClientStateSnapshot.INSTANCE;
-		if (!snap.systemMasterEnabled || client.options.hudHidden || ReturnByDeathClientController.isActive()) {
+		if (!snap.systemMasterEnabled || client.options.hideGui || ReturnByDeathClientController.isActive()) {
 			ACTIVE_HIT_ZONES.clear();
 			cursorHitsPanel = false;
 			return;
@@ -230,7 +229,7 @@ public final class SystemHologramWorldRenderer {
 
 		float winOpenFactor = SystemQuestClientController.getWindowOpenFactor();
 		SystemQuestClientController.BannerRenderSnapshot banner = SystemQuestClientController.getActiveBannerSnapshot();
-		boolean showPin = winOpenFactor <= 0.01F && snap.systemAwakened && snap.systemEnabled && snap.systemPinHud && client.currentScreen == null;
+		boolean showPin = winOpenFactor <= 0.01F && snap.systemAwakened && snap.systemEnabled && snap.systemPinHud && client.screen == null;
 		boolean hasSoulsOrShadows = snap.systemAwakened && snap.systemEnabled
 				&& (!snap.ariseSouls.isEmpty() || (snap.shadowsSummoned && !snap.activeShadowEntityIds.isEmpty()));
 
@@ -243,14 +242,14 @@ public final class SystemHologramWorldRenderer {
 		}
 
 		long nowNs = System.nanoTime();
-		float dt = lastFrameNs == 0L ? 0.016F : MathHelper.clamp((nowNs - lastFrameNs) / 1_000_000_000.0F, 0.001F, 0.08F);
+		float dt = lastFrameNs == 0L ? 0.016F : Mth.clamp((nowNs - lastFrameNs) / 1_000_000_000.0F, 0.001F, 0.08F);
 		lastFrameNs = nowNs;
 		double nowSec = (System.currentTimeMillis() % 1_000_000L) / 1000.0D;
 
-		Vec3d camPos = camState.pos;
-		Vec3d eyePos = client.player.getCameraPosVec(lastTickDelta);
-		float playerYaw = client.player.getYaw(lastTickDelta);
-		float playerPitch = client.player.getPitch(lastTickDelta);
+		Vec3 camPos = camState.pos;
+		Vec3 eyePos = client.player.getEyePosition(lastTickDelta);
+		float playerYaw = client.player.getViewYRot(lastTickDelta);
+		float playerPitch = client.player.getViewXRot(lastTickDelta);
 
 		// Smooth spring orientation for floating banners & pin badge
 		if (!bannerPoseInit) {
@@ -261,7 +260,7 @@ public final class SystemHologramWorldRenderer {
 			float yawLerp = 1.0F - (float) Math.exp(-dt * 8.5F);
 			float pitchLerp = 1.0F - (float) Math.exp(-dt * 8.5F);
 			smoothBannerYaw = lerpAngleDeg(smoothBannerYaw, playerYaw, yawLerp);
-			smoothBannerPitch = MathHelper.lerp(pitchLerp, smoothBannerPitch, playerPitch);
+			smoothBannerPitch = Mth.lerp(pitchLerp, smoothBannerPitch, playerPitch);
 		}
 
 		// 1. 3D Interactive [J] Floating System Hologram Window
@@ -292,18 +291,18 @@ public final class SystemHologramWorldRenderer {
 	}
 
 	private static void render3DAriseSouls(
-			MinecraftClient client,
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
+			Minecraft client,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
 			double nowSec,
 			ClientStateSnapshot snap
 	) {
 		if (snap.ariseSouls.isEmpty() || client.player == null) return;
 		long elapsedSec = Math.max(0L, (System.currentTimeMillis() - snap.systemSyncTimestampMs) / 1000L);
 		String ariseKey = VoidModClient.getKeyLabel(VoidModClient.shadowAriseKey, "Z");
-		Vec3d playerPos = client.player.getLerpedPos(lastTickDelta);
-		TextRenderer tr = client.textRenderer;
+		Vec3 playerPos = client.player.getPosition(lastTickDelta);
+		Font tr = client.font;
 
 		for (ClientStateSnapshot.AriseSoulItem soul : snap.ariseSouls) {
 			int liveSecs = soul.secsLeft - (int) elapsedSec;
@@ -334,13 +333,13 @@ public final class SystemHologramWorldRenderer {
 			double toCamY = camPos.y - cardY;
 			double toCamZ = camPos.z - cardZ;
 			float faceYaw = (float) Math.toDegrees(Math.atan2(-toCamX, toCamZ));
-			float facePitch = MathHelper.clamp((float) Math.toDegrees(Math.atan2(toCamY, Math.hypot(toCamX, toCamZ))) * 0.35F, -18.0F, 18.0F);
+			float facePitch = Mth.clamp((float) Math.toDegrees(Math.atan2(toCamY, Math.hypot(toCamX, toCamZ))) * 0.35F, -18.0F, 18.0F);
 
 			String line1 = inRange ? "SHADOW EXTRACTION" : "SHADOW SOUL";
 			String line2 = "ARISE [" + ariseKey + "] · " + soul.name + " (" + soul.grade + ")";
 			String line3 = soul.chance + "% · " + soul.tries + " Tries · " + liveSecs + "s";
 
-			int boxW = MathHelper.clamp(Math.max(156, Math.max(tr.getWidth(line2) + 20, tr.getWidth(line3) + 20)), 156, 232);
+			int boxW = Mth.clamp(Math.max(156, Math.max(tr.width(line2) + 20, tr.width(line3) + 20)), 156, 232);
 			int boxH = 42;
 			float scale = 0.0060F;
 
@@ -350,38 +349,38 @@ public final class SystemHologramWorldRenderer {
 			c.drawCenteredTrimmed(line2, boxW * 0.5F, 16.5F, boxW - 14.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
 			c.drawCenteredTrimmed(line3, boxW * 0.5F, 28.0F, boxW - 14.0F, SystemQuestClientController.HOLO_CYAN_ICE);
 
-			matrices.push();
+			matrices.pushPose();
 			matrices.translate(cardX - camPos.x, cardY - camPos.y, cardZ - camPos.z);
-			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0F - faceYaw));
-			matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-facePitch));
+			matrices.mulPose(Axis.YP.rotationDegrees(180.0F - faceYaw));
+			matrices.mulPose(Axis.XP.rotationDegrees(-facePitch));
 			matrices.scale(scale, -scale, scale);
 			matrices.translate(-boxW * 0.5F, -boxH * 0.5F, 0.0F);
 			c.flush(matrices, queue);
-			matrices.pop();
+			matrices.popPose();
 		}
 	}
 
 	private static void renderShadowArmyAuras(
-			MinecraftClient client,
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
+			Minecraft client,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
 			double nowSec,
 			ClientStateSnapshot snap
 	) {
-		if (!snap.shadowsSummoned || snap.activeShadowEntityIds.isEmpty() || client.world == null || client.player == null) {
+		if (!snap.shadowsSummoned || snap.activeShadowEntityIds.isEmpty() || client.level == null || client.player == null) {
 			return;
 		}
 		for (Integer entId : snap.activeShadowEntityIds) {
 			if (entId == null) continue;
-			Entity ent = client.world.getEntityById(entId);
-			if (ent == null || !ent.isAlive() || ent.squaredDistanceTo(client.player) > 36.0D * 36.0D) {
+			Entity ent = client.level.getEntity(entId);
+			if (ent == null || !ent.isAlive() || ent.distanceToSqr(client.player) > 36.0D * 36.0D) {
 				continue;
 			}
 			int grade = Math.max(1, ShadowSoldierVisuals.resolveShadowGradeForEntity(ent));
 			int ringColor = ShadowSoldierVisuals.getManaRingColor(grade);
-			Vec3d pos = ent.getLerpedPos(lastTickDelta);
-			float radius = MathHelper.clamp(ent.getWidth() * 0.82F, 0.48F, 1.45F);
+			Vec3 pos = ent.getPosition(lastTickDelta);
+			float radius = Mth.clamp(ent.getBbWidth() * 0.82F, 0.48F, 1.45F);
 
 			// Dark Abyssal Shadow Pool on the floor beneath the Shadow Soldier
 			renderShadowPoolDisc(matrices, queue, camPos, pos.x, pos.y + 0.025D, pos.z, radius * 1.12F, ringColor);
@@ -397,24 +396,24 @@ public final class SystemHologramWorldRenderer {
 	}
 
 	private static void renderShadowPoolDisc(
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
 			double wx,
 			double wy,
 			double wz,
 			float radius,
 			int edgeTint
 	) {
-		RenderLayer poolLayer = RenderLayers.entityTranslucent(HOLO_WHITE_TEX);
+		RenderType poolLayer = RenderTypes.entityTranslucent(HOLO_WHITE_TEX);
 		int centerCol = 0xC8090414;
 		int midCol = 0x8C140929;
 		int rimCol = (0x00 << 24) | (edgeTint & 0x00FFFFFF);
 
-		matrices.push();
+		matrices.pushPose();
 		matrices.translate(wx - camPos.x, wy - camPos.y, wz - camPos.z);
 
-		queue.getBatchingQueue(2).submitCustom(matrices, poolLayer, (entry, vc) -> {
+		queue.order(2).submitCustomGeometry(matrices, poolLayer, (entry, vc) -> {
 			float midR = radius * 0.62F;
 			for (int i = 0; i < MANA_RING_SEGS; i++) {
 				float c0 = MANA_RING_COS[i];
@@ -423,25 +422,25 @@ public final class SystemHologramWorldRenderer {
 				float s1 = MANA_RING_SIN[i + 1];
 
 				// Inner core quad (degenerate triangle fan via center point)
-				vc.vertex(entry, 0.0F, 0.0F, 0.0F).color(centerCol).texture(0.5F, 0.5F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, c0 * midR, 0.0F, s0 * midR).color(midCol).texture(0.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, c1 * midR, 0.0F, s1 * midR).color(midCol).texture(1.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, 0.0F, 0.0F, 0.0F).color(centerCol).texture(0.5F, 0.5F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, 0.0F, 0.0F, 0.0F).setColor(centerCol).setUv(0.5F, 0.5F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, c0 * midR, 0.0F, s0 * midR).setColor(midCol).setUv(0.0F, 1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, c1 * midR, 0.0F, s1 * midR).setColor(midCol).setUv(1.0F, 1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, 0.0F, 0.0F, 0.0F).setColor(centerCol).setUv(0.5F, 0.5F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
 
 				// Feathered outer shadow rim
-				vc.vertex(entry, c0 * midR, 0.0F, s0 * midR).color(midCol).texture(0.0F, 0.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, c0 * radius, 0.0F, s0 * radius).color(rimCol).texture(0.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, c1 * radius, 0.0F, s1 * radius).color(rimCol).texture(1.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, c1 * midR, 0.0F, s1 * midR).color(midCol).texture(1.0F, 0.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, c0 * midR, 0.0F, s0 * midR).setColor(midCol).setUv(0.0F, 0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, c0 * radius, 0.0F, s0 * radius).setColor(rimCol).setUv(0.0F, 1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, c1 * radius, 0.0F, s1 * radius).setColor(rimCol).setUv(1.0F, 1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, c1 * midR, 0.0F, s1 * midR).setColor(midCol).setUv(1.0F, 0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
 			}
 		});
-		matrices.pop();
+		matrices.popPose();
 	}
 
 	private static void renderHorizontalManaRing(
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
 			double wx,
 			double wy,
 			double wz,
@@ -450,15 +449,15 @@ public final class SystemHologramWorldRenderer {
 			int accentColor,
 			float alpha
 	) {
-		RenderLayer glowLayer = RenderLayers.eyes(HOLO_WHITE_TEX);
+		RenderType glowLayer = RenderTypes.eyes(HOLO_WHITE_TEX);
 		int ringCol = withAlpha(accentColor, alpha);
 		int innerCol = withAlpha(SystemQuestClientController.HOLO_CYAN_NEON, alpha * 0.65F);
 
-		matrices.push();
+		matrices.pushPose();
 		matrices.translate(wx - camPos.x, wy - camPos.y, wz - camPos.z);
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(spinDeg));
+		matrices.mulPose(Axis.YP.rotationDegrees(spinDeg));
 
-		queue.getBatchingQueue(3).submitCustom(matrices, glowLayer, (entry, vc) -> {
+		queue.order(3).submitCustomGeometry(matrices, glowLayer, (entry, vc) -> {
 			float innerR = radius * 0.82F;
 			for (int i = 0; i < MANA_RING_SEGS; i++) {
 				float c0 = MANA_RING_COS[i];
@@ -475,13 +474,13 @@ public final class SystemHologramWorldRenderer {
 				float z1In = s1 * innerR;
 
 				int col = (i % 2 == 0) ? ringCol : innerCol;
-				vc.vertex(entry, x0In, 0.0F, z0In).color(col).texture(0.0F, 0.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, x0Out, 0.0F, z0Out).color(col).texture(0.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, x1Out, 0.0F, z1Out).color(col).texture(1.0F, 1.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
-				vc.vertex(entry, x1In, 0.0F, z1In).color(col).texture(1.0F, 0.0F).overlay(OverlayTexture.DEFAULT_UV).light(FULLBRIGHT).normal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, x0In, 0.0F, z0In).setColor(col).setUv(0.0F, 0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, x0Out, 0.0F, z0Out).setColor(col).setUv(0.0F, 1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, x1Out, 0.0F, z1Out).setColor(col).setUv(1.0F, 1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
+				vc.addVertex(entry, x1In, 0.0F, z1In).setColor(col).setUv(1.0F, 0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULLBRIGHT).setNormal(entry, 0.0F, 1.0F, 0.0F);
 			}
 		});
-		matrices.pop();
+		matrices.popPose();
 	}
 
 	// =========================================================================
@@ -489,11 +488,11 @@ public final class SystemHologramWorldRenderer {
 	// =========================================================================
 
 	private static void render3DInteractiveWindow(
-			MinecraftClient client,
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
-			Vec3d eyePos,
+			Minecraft client,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
+			Vec3 eyePos,
 			float playerYaw,
 			float dt,
 			double nowSec,
@@ -501,14 +500,14 @@ public final class SystemHologramWorldRenderer {
 	) {
 		ACTIVE_HIT_ZONES.clear();
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
-		TextRenderer tr = client.textRenderer;
+		Font tr = client.font;
 
 		if (!SystemQuestClientController.isWindowAnchorInitialized()) {
 			SystemQuestClientController.recenterWindowToPlayer(client);
 		}
 
 		float anchorYaw = SystemQuestClientController.getWindowAnchorYaw();
-		float diffYaw = MathHelper.wrapDegrees(playerYaw - anchorYaw);
+		float diffYaw = Mth.wrapDegrees(playerYaw - anchorYaw);
 		if (Math.abs(diffYaw) > 76.0F) {
 			float targetYaw = playerYaw - Math.copySign(72.0F, diffYaw);
 			anchorYaw = lerpAngleDeg(anchorYaw, targetYaw, 1.0F - (float) Math.exp(-dt * 7.0F));
@@ -523,19 +522,19 @@ public final class SystemHologramWorldRenderer {
 		float targetPixelScale = BASE_WIN_PIXEL_SCALE * fovScale;
 
 		double bobY = Math.sin(nowSec * 2.15D) * 0.018D;
-		Vec3d forwardHoriz = yawToForward(anchorYaw);
-		Vec3d baseAnchor = eyePos.add(0.0D, -0.045D + bobY, 0.0D);
+		Vec3 forwardHoriz = yawToForward(anchorYaw);
+		Vec3 baseAnchor = eyePos.add(0.0D, -0.045D + bobY, 0.0D);
 
 		double halfWorldW = (fullW * targetPixelScale) * 0.5D;
 		double clearDist = computeSafeDistance(client, eyePos, forwardHoriz, BASE_WIN_DIST, halfWorldW);
 		float distRatio = (float) (clearDist / BASE_WIN_DIST);
 		float pixelScale = targetPixelScale * distRatio;
 
-		Vec3d panelCenter = baseAnchor.add(forwardHoriz.multiply(clearDist));
+		Vec3 panelCenter = baseAnchor.add(forwardHoriz.scale(clearDist));
 
 		// Compute exact 3D plane basis for raycasting & camera-side orientation
 		PlaneBasis basis = computePlaneBasis(panelCenter, anchorYaw, panelPitch, fullW, fullH, pixelScale);
-		double camSideDot = camPos.subtract(panelCenter).dotProduct(basis.normal);
+		double camSideDot = camPos.subtract(panelCenter).dot(basis.normal);
 		float zSign = camSideDot >= 0.0D ? 1.0F : -1.0F;
 
 		// Update 3D Mouse Raycast against the floating hologram plane
@@ -549,7 +548,7 @@ public final class SystemHologramWorldRenderer {
 
 		float curH = Math.max(2.5F, fullH * openFactor);
 		float winY0 = (fullH - curH) * 0.5F;
-		float alpha = MathHelper.clamp(openFactor * 1.25F, 0.0F, 1.0F);
+		float alpha = Mth.clamp(openFactor * 1.25F, 0.0F, 1.0F);
 		int mainAccent = (!s.systemAwakened || s.penaltySecsLeft == 0)
 				? SystemQuestClientController.HOLO_CYAN_NEON
 				: SystemQuestClientController.HOLO_URGENT_RED;
@@ -587,15 +586,15 @@ public final class SystemHologramWorldRenderer {
 			}
 		}
 
-		matrices.push();
+		matrices.pushPose();
 		matrices.translate(panelCenter.x - camPos.x, panelCenter.y - camPos.y, panelCenter.z - camPos.z);
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0F - anchorYaw));
-		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-panelPitch));
+		matrices.mulPose(Axis.YP.rotationDegrees(180.0F - anchorYaw));
+		matrices.mulPose(Axis.XP.rotationDegrees(-panelPitch));
 		matrices.scale(pixelScale, -pixelScale, pixelScale);
 		matrices.translate(-fullW * 0.5F, -fullH * 0.5F, 0.0F);
 
 		canvas.flush(matrices, queue);
-		matrices.pop();
+		matrices.popPose();
 	}
 
 	// =========================================================================
@@ -603,11 +602,11 @@ public final class SystemHologramWorldRenderer {
 	// =========================================================================
 
 	private static void render3DFloatingBanner(
-			MinecraftClient client,
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
-			Vec3d eyePos,
+			Minecraft client,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
+			Vec3 eyePos,
 			float bannerYaw,
 			float bannerPitch,
 			double nowSec,
@@ -615,7 +614,7 @@ public final class SystemHologramWorldRenderer {
 			double distMult,
 			SystemQuestClientController.BannerRenderSnapshot b
 	) {
-		TextRenderer tr = client.textRenderer;
+		Font tr = client.font;
 		float openFactor = b.openFactor();
 		if (openFactor <= 0.01F) return;
 
@@ -623,32 +622,32 @@ public final class SystemHologramWorldRenderer {
 		String cleanTitle = cleanBannerString(b.title());
 		String cleanSub = cleanBannerString(b.subtitle());
 
-		int headerW = tr.getWidth(cleanHeader) + 28;
-		int titleW = tr.getWidth(cleanTitle) + 30;
-		int subW = cleanSub.isBlank() ? 0 : (tr.getWidth(cleanSub) + 28);
-		int boxW = MathHelper.clamp(Math.max(headerW, Math.max(titleW, subW)), 196, 304);
+		int headerW = tr.width(cleanHeader) + 28;
+		int titleW = tr.width(cleanTitle) + 30;
+		int subW = cleanSub.isBlank() ? 0 : (tr.width(cleanSub) + 28);
+		int boxW = Mth.clamp(Math.max(headerW, Math.max(titleW, subW)), 196, 304);
 		int fullH = cleanSub.isBlank() ? 38 : 50;
 
 		float fovScale = computeFovScale(client);
 		float targetPixelScale = BASE_BANNER_PIXEL_SCALE * fovScale;
 		double targetDist = BASE_BANNER_DIST * distMult;
 
-		float clampedPitch = MathHelper.clamp(bannerPitch * 0.45F, -18.0F, 18.0F);
-		Vec3d forward = yawToForward(bannerYaw);
+		float clampedPitch = Mth.clamp(bannerPitch * 0.45F, -18.0F, 18.0F);
+		Vec3 forward = yawToForward(bannerYaw);
 		double bobY = Math.sin(nowSec * 2.6D + 0.8D) * 0.015D;
 
 		double halfWorldW = (boxW * targetPixelScale) * 0.5D;
 		double clearDist = computeSafeDistance(client, eyePos, forward, targetDist, halfWorldW);
 		float pixelScale = targetPixelScale * (float) (clearDist / targetDist);
 
-		Vec3d center = eyePos.add(0.0D, liftY + bobY, 0.0D).add(forward.multiply(clearDist));
+		Vec3 center = eyePos.add(0.0D, liftY + bobY, 0.0D).add(forward.scale(clearDist));
 		PlaneBasis basis = computePlaneBasis(center, bannerYaw, clampedPitch, boxW, fullH, pixelScale);
-		float zSign = camPos.subtract(center).dotProduct(basis.normal) >= 0.0D ? 1.0F : -1.0F;
+		float zSign = camPos.subtract(center).dot(basis.normal) >= 0.0D ? 1.0F : -1.0F;
 
 		float curH = Math.max(2.2F, fullH * openFactor);
 		float y0 = (fullH - curH) * 0.5F;
 		int accent = b.accentColor();
-		float alpha = MathHelper.clamp(openFactor * 1.35F, 0.0F, 1.0F);
+		float alpha = Mth.clamp(openFactor * 1.35F, 0.0F, 1.0F);
 
 		HoloCanvas3D canvas = new HoloCanvas3D(tr, zSign, boxW);
 
@@ -668,7 +667,7 @@ public final class SystemHologramWorldRenderer {
 		}
 
 		if (openFactor > 0.68F) {
-			float textAlpha = MathHelper.clamp((openFactor - 0.68F) / 0.32F, 0.0F, 1.0F);
+			float textAlpha = Mth.clamp((openFactor - 0.68F) / 0.32F, 0.0F, 1.0F);
 			float cx = boxW * 0.5F;
 			float maxTextW = boxW - 20.0F;
 			canvas.drawCenteredTrimmed(cleanHeader, cx, 6.0F, maxTextW, withAlpha(accent, textAlpha));
@@ -680,15 +679,15 @@ public final class SystemHologramWorldRenderer {
 			}
 		}
 
-		matrices.push();
+		matrices.pushPose();
 		matrices.translate(center.x - camPos.x, center.y - camPos.y, center.z - camPos.z);
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0F - bannerYaw));
-		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-clampedPitch));
+		matrices.mulPose(Axis.YP.rotationDegrees(180.0F - bannerYaw));
+		matrices.mulPose(Axis.XP.rotationDegrees(-clampedPitch));
 		matrices.scale(pixelScale, -pixelScale, pixelScale);
 		matrices.translate(-boxW * 0.5F, -fullH * 0.5F, 0.0F);
 
 		canvas.flush(matrices, queue);
-		matrices.pop();
+		matrices.popPose();
 	}
 
 	private static String cleanBannerString(String raw) {
@@ -701,17 +700,17 @@ public final class SystemHologramWorldRenderer {
 	// =========================================================================
 
 	private static void render3DPinnedBadge(
-			MinecraftClient client,
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
-			Vec3d camPos,
-			Vec3d eyePos,
+			Minecraft client,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
+			Vec3 camPos,
+			Vec3 eyePos,
 			float yaw,
 			float pitch,
 			double nowSec,
 			ClientStateSnapshot s
 	) {
-		TextRenderer tr = client.textRenderer;
+		Font tr = client.font;
 		long elapsedSec = Math.max(0L, (System.currentTimeMillis() - s.systemSyncTimestampMs) / 1000L);
 		int livePenalty = Math.max(0, s.penaltySecsLeft - (int) elapsedSec);
 		int liveUrgent = Math.max(0, s.urgentSecsLeft - (int) elapsedSec);
@@ -752,28 +751,28 @@ public final class SystemHologramWorldRenderer {
 			}
 		}
 
-		String safeLine = tr.trimToWidth(line, 184);
-		int pillW = MathHelper.clamp(tr.getWidth(safeLine) + 16, 84, 204);
+		String safeLine = tr.plainSubstrByWidth(line, 184);
+		int pillW = Mth.clamp(tr.width(safeLine) + 16, 84, 204);
 		int pillH = 18;
 
 		float fovScale = computeFovScale(client);
-		Vec3d forward = yawToForward(yaw);
-		Vec3d right = new Vec3d(-forward.z, 0.0D, forward.x);
+		Vec3 forward = yawToForward(yaw);
+		Vec3 right = new Vec3(-forward.z, 0.0D, forward.x);
 		double bobY = Math.sin(nowSec * 1.9D + 1.7D) * 0.012D;
 
-		Vec3d targetDir = forward.multiply(BASE_PIN_DIST)
-				.add(right.multiply(0.34D * fovScale))
+		Vec3 targetDir = forward.scale(BASE_PIN_DIST)
+				.add(right.scale(0.34D * fovScale))
 				.add(0.0D, 0.21D * fovScale + bobY, 0.0D);
 		double targetLen = targetDir.length();
-		Vec3d unitDir = targetDir.multiply(1.0D / Math.max(0.001D, targetLen));
+		Vec3 unitDir = targetDir.scale(1.0D / Math.max(0.001D, targetLen));
 		double safeLen = computeSafeSingleRay(client, eyePos, unitDir, targetLen);
 		float scale = BASE_PIN_PIXEL_SCALE * fovScale * (float) (safeLen / targetLen);
 
-		Vec3d center = eyePos.add(unitDir.multiply(safeLen));
+		Vec3 center = eyePos.add(unitDir.scale(safeLen));
 		float angledYaw = yaw + 11.0F;
-		float clampedPitch = MathHelper.clamp(pitch * 0.35F, -14.0F, 14.0F);
+		float clampedPitch = Mth.clamp(pitch * 0.35F, -14.0F, 14.0F);
 		PlaneBasis basis = computePlaneBasis(center, angledYaw, clampedPitch, pillW, pillH, scale);
-		float zSign = camPos.subtract(center).dotProduct(basis.normal) >= 0.0D ? 1.0F : -1.0F;
+		float zSign = camPos.subtract(center).dot(basis.normal) >= 0.0D ? 1.0F : -1.0F;
 
 		HoloCanvas3D canvas = new HoloCanvas3D(tr, zSign, pillW);
 		canvas.fillBg(0.0F, 0.0F, pillW, pillH, 0xC4051122);
@@ -783,22 +782,22 @@ public final class SystemHologramWorldRenderer {
 		canvas.fillGlow(0.0F, 0.0F, 2.5F, pillH, 1.25F, withAlpha(accent, 0.45F));
 		canvas.drawTextTrimmed(safeLine, 8.0F, 5.0F, pillW - 14.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
 
-		matrices.push();
+		matrices.pushPose();
 		matrices.translate(center.x - camPos.x, center.y - camPos.y, center.z - camPos.z);
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180.0F - angledYaw));
-		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(-clampedPitch));
+		matrices.mulPose(Axis.YP.rotationDegrees(180.0F - angledYaw));
+		matrices.mulPose(Axis.XP.rotationDegrees(-clampedPitch));
 		matrices.scale(scale, -scale, scale);
 		matrices.translate(-pillW * 0.5F, -pillH * 0.5F, 0.0F);
 
 		canvas.flush(matrices, queue);
-		matrices.pop();
+		matrices.popPose();
 	}
 
 	// =========================================================================
 	// 3D Awakening Prompt & Full [J] System Tabs
 	// =========================================================================
 
-	private static void buildAwakeningPrompt3D(MinecraftClient client, HoloCanvas3D c, int w, int h) {
+	private static void buildAwakeningPrompt3D(Minecraft client, HoloCanvas3D c, int w, int h) {
 		float cx = w * 0.5F;
 		float maxTextW = w - 24.0F;
 		c.drawIcon(cx - 52.0F, 11.0F, 15.0F, 15.0F);
@@ -820,16 +819,16 @@ public final class SystemHologramWorldRenderer {
 		drawInteractiveButton(c, acceptX, btnY, btnW, btnH, "ACCEPT", SystemQuestClientController.HOLO_CYAN_NEON, true, () -> {
 			playChime(client, 1.45F);
 			sendAction("system_awaken", new JsonObject());
-			if (client.currentScreen != null) {
-				client.currentScreen.close();
+			if (client.screen != null) {
+				client.screen.onClose();
 			} else {
 				SystemQuestClientController.notifyWindowClosed();
 			}
 		});
 		drawInteractiveButton(c, closeX, btnY, btnW, btnH, "LATER", SystemQuestClientController.HOLO_TEXT_MUTED, true, () -> {
 			playClick(client, 0.85F);
-			if (client.currentScreen != null) {
-				client.currentScreen.close();
+			if (client.screen != null) {
+				client.screen.onClose();
 			} else {
 				SystemQuestClientController.notifyWindowClosed();
 			}
@@ -837,7 +836,7 @@ public final class SystemHologramWorldRenderer {
 	}
 
 	private static void buildMainSystemWindow3D(
-			MinecraftClient client,
+			Minecraft client,
 			HoloCanvas3D c,
 			ClientStateSnapshot s,
 			int w,
@@ -849,28 +848,28 @@ public final class SystemHologramWorldRenderer {
 		String rankTitle = SystemQuestFeature.RANK_TITLES[rankIdx];
 
 		// Right-side Header Controls: Gold Badge + [⟳] Re-Center + [3D/F5] View + [✕] Close
-		String perspKey = c.tr.trimToWidth(VoidModClient.getPerspectiveKeyLabel(), 20);
-		String perspLabel = client.options.getPerspective().isFirstPerson() ? perspKey : "3D";
+		String perspKey = c.tr.plainSubstrByWidth(VoidModClient.getPerspectiveKeyLabel(), 20);
+		String perspLabel = client.options.getCameraType().isFirstPerson() ? perspKey : "3D";
 		drawInteractiveButton(c, w - 87.0F, 6.0F, 24.0F, 15.0F, "⟳", SystemQuestClientController.HOLO_CYAN_SOFT, true, () -> {
 			playClick(client, 1.20F);
 			SystemQuestClientController.recenterWindowToPlayer(client);
 		});
 		drawInteractiveButton(c, w - 60.0F, 6.0F, 29.0F, 15.0F, perspLabel, SystemQuestClientController.HOLO_VIOLET, true, () -> {
 			playClick(client, 1.15F);
-			Perspective next = client.options.getPerspective().next();
-			client.options.setPerspective(next);
+			CameraType next = client.options.getCameraType().cycle();
+			client.options.setCameraType(next);
 		});
 		drawInteractiveButton(c, w - 28.0F, 6.0F, 18.0F, 15.0F, "✕", SystemQuestClientController.HOLO_URGENT_RED, true, () -> {
 			playClick(client, 0.88F);
-			if (client.currentScreen != null) {
-				client.currentScreen.close();
+			if (client.screen != null) {
+				client.screen.onClose();
 			} else {
 				SystemQuestClientController.notifyWindowClosed();
 			}
 		});
 
 		String goldStr = "◈ " + s.systemCoins + " G";
-		int goldW = c.tr.getWidth(goldStr);
+		int goldW = c.tr.width(goldStr);
 		float goldX = w - 93.0F - goldW;
 		c.drawTextTrimmed(goldStr, goldX, 9.5F, 92.0F, SystemQuestClientController.HOLO_GOLD);
 
@@ -953,11 +952,11 @@ public final class SystemHologramWorldRenderer {
 					sendAction("system_toggle_enabled", new JsonObject());
 				});
 
-		String boxesText = c.tr.trimToWidth("Boxes " + s.systemBlessedBoxes + "B · " + s.systemSovereignBoxes + "S", w - 260);
-		c.drawTextTrimmed(boxesText, w - 12.0F - c.tr.getWidth(boxesText), footY + 3.0F, w - 256.0F, SystemQuestClientController.HOLO_CYAN_ICE);
+		String boxesText = c.tr.plainSubstrByWidth("Boxes " + s.systemBlessedBoxes + "B · " + s.systemSovereignBoxes + "S", w - 260);
+		c.drawTextTrimmed(boxesText, w - 12.0F - c.tr.width(boxesText), footY + 3.0F, w - 256.0F, SystemQuestClientController.HOLO_CYAN_ICE);
 	}
 
-	private static void buildStatusTab3D(MinecraftClient client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w) {
+	private static void buildStatusTab3D(Minecraft client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w) {
 		String playerName = client.player != null ? client.player.getName().getString() : "Hunter";
 		int cp = 100 + s.systemLevel * 45
 				+ (s.statStr - 10) * 18
@@ -972,13 +971,13 @@ public final class SystemHologramWorldRenderer {
 		// 1. Spacious Hunter Overview Card (46px)
 		c.drawCard(x, y, w, 46.0F, SystemQuestClientController.HOLO_CYAN_NEON, false);
 		String cpStr = "CP " + cp;
-		int cpW = c.tr.getWidth(cpStr);
+		int cpW = c.tr.width(cpStr);
 		c.drawTextTrimmed("Lv." + s.systemLevel + " · " + playerName,
 				x + 8.0F, y + 6.0F, w - cpW - 22.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
 		c.drawTextTrimmed(cpStr, x + w - 8.0F - cpW, y + 6.0F, cpW + 4.0F, SystemQuestClientController.HOLO_GOLD);
 
 		String shadowStat = "Shadows " + s.shadowArmy.size() + "/" + s.maxShadows + " · Kills " + s.systemMonstersSlain;
-		int rightStatW = c.tr.getWidth(shadowStat);
+		int rightStatW = c.tr.width(shadowStat);
 		c.drawTextTrimmed("Title: " + curTitle.name(),
 				x + 8.0F, y + 18.0F, Math.max(80.0F, w - rightStatW - 24.0F), SystemQuestClientController.HOLO_CYAN_ICE);
 		c.drawTextTrimmed(shadowStat,
@@ -1020,7 +1019,7 @@ public final class SystemHologramWorldRenderer {
 	}
 
 	private static void drawStatGridCard(
-			MinecraftClient client,
+			Minecraft client,
 			HoloCanvas3D c,
 			ClientStateSnapshot s,
 			float x,
@@ -1035,7 +1034,7 @@ public final class SystemHologramWorldRenderer {
 	) {
 		c.drawCard(x, y, w, h, accent, false);
 		String valStr = String.valueOf(val);
-		int valW = c.tr.getWidth(valStr);
+		int valW = c.tr.width(valStr);
 		c.drawTextTrimmed(title, x + 8.0F, y + 6.0F, w - valW - 20.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
 		c.drawTextTrimmed(valStr, x + w - 8.0F - valW, y + 6.0F, valW + 4.0F, accent);
 
@@ -1058,7 +1057,7 @@ public final class SystemHologramWorldRenderer {
 		});
 	}
 
-	private static void buildQuestsTab3D(MinecraftClient client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
+	private static void buildQuestsTab3D(Minecraft client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
 		long elapsedSec = Math.max(0L, (System.currentTimeMillis() - s.systemSyncTimestampMs) / 1000L);
 		int livePenalty = Math.max(0, s.penaltySecsLeft - (int) elapsedSec);
 		int liveUrgent = Math.max(0, s.urgentSecsLeft - (int) elapsedSec);
@@ -1073,14 +1072,14 @@ public final class SystemHologramWorldRenderer {
 				if (livePenalty > 0) {
 					c.drawCard(x, cy, w, 36.0F, SystemQuestClientController.HOLO_URGENT_RED, false);
 					String timer = SystemQuestClientController.formatSeconds(livePenalty);
-					int tw = c.tr.getWidth(timer);
+					int tw = c.tr.width(timer);
 					c.drawTextTrimmed("PENALTY TRIAL", x + 8.0F, cy + 6.0F, w - tw - 22.0F, SystemQuestClientController.HOLO_URGENT_RED);
 					c.drawTextTrimmed(timer, x + w - 8.0F - tw, cy + 6.0F, tw + 4.0F, SystemQuestClientController.HOLO_URGENT_RED);
 					c.drawTextTrimmed("Survive the Penalty Stalkers!", x + 8.0F, cy + 20.0F, w - 16.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
 				} else {
 					c.drawCard(x, cy, w, 36.0F, SystemQuestClientController.HOLO_URGENT_RED, false);
 					String timer = SystemQuestClientController.formatSeconds(liveUrgent);
-					int tw = c.tr.getWidth(timer);
+					int tw = c.tr.width(timer);
 					c.drawTextTrimmed("URGENT · " + SystemQuestClientController.buildClientUrgentLabel(s),
 							x + 8.0F, cy + 6.0F, w - tw - 22.0F, SystemQuestClientController.HOLO_URGENT_RED);
 					c.drawTextTrimmed(timer, x + w - 8.0F - tw, cy + 6.0F, tw + 4.0F, SystemQuestClientController.HOLO_URGENT_RED);
@@ -1140,7 +1139,7 @@ public final class SystemHologramWorldRenderer {
 			int bountyAcc = bountyDone ? SystemQuestClientController.HOLO_EMERALD : rarityAcc;
 
 			c.drawCard(x, cy, w, 45.0F, bountyAcc, false);
-			String rName = SystemQuestFeature.BOUNTY_RARITY_NAMES[MathHelper.clamp(s.bountyRarity, 0, 3)];
+			String rName = SystemQuestFeature.BOUNTY_RARITY_NAMES[Mth.clamp(s.bountyRarity, 0, 3)];
 			String bHead = "Bounty (" + rName + ") · +" + s.bountyGold + "G +" + s.bountySp + "SP";
 			c.drawTextTrimmed(bHead, x + 8.0F, cy + 5.5F, w - 122.0F, rarityAcc);
 
@@ -1210,7 +1209,7 @@ public final class SystemHologramWorldRenderer {
 		float availH = h - 15.0F;
 		int maxStart = computeMaxQuestScroll(cards, availH);
 		lastMaxQuestScroll = maxStart;
-		int scrollRow = MathHelper.clamp(SystemQuestClientController.getQuestScrollRow(), 0, maxStart);
+		int scrollRow = Mth.clamp(SystemQuestClientController.getQuestScrollRow(), 0, maxStart);
 
 		c.drawTextTrimmed("ACTIVE QUESTS", x + 2.0F, y + 1.5F, w - 68.0F, SystemQuestClientController.HOLO_CYAN_ICE);
 		drawInteractiveButton(c, x + w - 54.0F, y, 24.0F, 12.0F, "▲", SystemQuestClientController.HOLO_CYAN_NEON, scrollRow > 0, () -> {
@@ -1265,14 +1264,14 @@ public final class SystemHologramWorldRenderer {
 			int accent
 	) {
 		String stat = cur + "/" + goal + (unit == null ? "" : unit);
-		int statW = c.tr.getWidth(stat);
+		int statW = c.tr.width(stat);
 		c.drawTextTrimmed("· " + (label == null ? "" : label), x, y, w - statW - 10.0F, SystemQuestClientController.HOLO_TEXT_WHITE);
 		c.drawTextTrimmed(stat, x + w - statW, y, statW + 4.0F, cur >= goal ? SystemQuestClientController.HOLO_EMERALD : SystemQuestClientController.HOLO_CYAN_ICE);
 		float ratio = goal <= 0 ? 1.0F : (cur / (float) goal);
 		c.drawProgressBar(x, y + 10.0F, w, 3.8F, ratio, cur >= goal ? SystemQuestClientController.HOLO_EMERALD : accent);
 	}
 
-	private static void buildShadowsTab3D(MinecraftClient client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
+	private static void buildShadowsTab3D(Minecraft client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
 		String ariseKey = VoidModClient.getKeyLabel(VoidModClient.shadowAriseKey, "Z");
 		long elapsedSec = Math.max(0L, (System.currentTimeMillis() - s.systemSyncTimestampMs) / 1000L);
 
@@ -1305,7 +1304,7 @@ public final class SystemHologramWorldRenderer {
 		boolean needsScroll = s.shadowArmy.size() > 3;
 		int visibleRows = needsScroll ? 2 : 3;
 		int maxStart = needsScroll ? Math.max(0, s.shadowArmy.size() - visibleRows) : 0;
-		int startIdx = MathHelper.clamp(SystemQuestClientController.getShadowScrollRow(), 0, maxStart);
+		int startIdx = Mth.clamp(SystemQuestClientController.getShadowScrollRow(), 0, maxStart);
 
 		if (needsScroll) {
 			c.drawTextTrimmed("Soldiers " + (startIdx + 1) + "-" + Math.min(s.shadowArmy.size(), startIdx + visibleRows) + " of " + s.shadowArmy.size(),
@@ -1362,7 +1361,7 @@ public final class SystemHologramWorldRenderer {
 		}
 	}
 
-	private static void buildSkillsAndTitlesTab3D(MinecraftClient client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
+	private static void buildSkillsAndTitlesTab3D(Minecraft client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
 		String skillKey = VoidModClient.getKeyLabel(VoidModClient.hunterSkillKey, "X");
 		long elapsedSec = Math.max(0L, (System.currentTimeMillis() - s.systemSyncTimestampMs) / 1000L);
 		int liveCd = Math.max(0, s.runeCooldownSecs - (int) elapsedSec);
@@ -1413,7 +1412,7 @@ public final class SystemHologramWorldRenderer {
 
 				c.drawCard(rx, ry, cardW, runeH, acc, false);
 				String cdBadge = r.cooldownSecs() + "s CD";
-				int cdW = c.tr.getWidth(cdBadge);
+				int cdW = c.tr.width(cdBadge);
 				c.drawTextTrimmed(r.name(), rx + 8.0F, ry + 6.5F, cardW - cdW - 20.0F,
 						unlocked ? SystemQuestClientController.HOLO_TEXT_WHITE : SystemQuestClientController.HOLO_TEXT_MUTED);
 				c.drawTextTrimmed(cdBadge, rx + cardW - 8.0F - cdW, ry + 6.5F, cdW + 4.0F, SystemQuestClientController.HOLO_CYAN_ICE);
@@ -1434,7 +1433,7 @@ public final class SystemHologramWorldRenderer {
 		} else {
 			// Spacious 3-Row Scrollable Secret Titles View
 			int maxTitleStart = Math.max(0, titles.size() - 3);
-			int tStart = MathHelper.clamp(SystemQuestClientController.getTitleScrollRow(), 0, maxTitleStart);
+			int tStart = Mth.clamp(SystemQuestClientController.getTitleScrollRow(), 0, maxTitleStart);
 
 			c.drawTextTrimmed("Unlocked Titles (" + s.unlockedTitles.size() + "/" + titles.size() + ")",
 					x + 2.0F, y + 1.5F, w - 64.0F, SystemQuestClientController.HOLO_GOLD);
@@ -1479,11 +1478,11 @@ public final class SystemHologramWorldRenderer {
 		}
 	}
 
-	private static void buildStoreTab3D(MinecraftClient client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
+	private static void buildStoreTab3D(Minecraft client, HoloCanvas3D c, ClientStateSnapshot s, float x, float y, float w, float h) {
 		List<SystemQuestFeature.ShopEntry> entries = SystemQuestFeature.SHOP_ITEMS;
 		int totalPages = Math.max(1, (entries.size() + 3) / 4);
 		int maxPage = totalPages - 1;
-		int page = MathHelper.clamp(SystemQuestClientController.getStoreScrollRow(), 0, maxPage);
+		int page = Mth.clamp(SystemQuestClientController.getStoreScrollRow(), 0, maxPage);
 
 		// Header + Paging Buttons
 		c.drawTextTrimmed("SYSTEM STORE · Page " + (page + 1) + "/" + totalPages,
@@ -1590,11 +1589,11 @@ public final class SystemHologramWorldRenderer {
 	// 3D Plane Basis, Wall-Clearance Raycast & 3D Cursor Unprojection
 	// =========================================================================
 
-	private record PlaneBasis(Vec3d originTopLeft, Vec3d right, Vec3d down, Vec3d normal) {
+	private record PlaneBasis(Vec3 originTopLeft, Vec3 right, Vec3 down, Vec3 normal) {
 	}
 
 	private static PlaneBasis computePlaneBasis(
-			Vec3d center,
+			Vec3 center,
 			float panelYawDeg,
 			float panelPitchDeg,
 			float panelW,
@@ -1608,67 +1607,67 @@ public final class SystemHologramWorldRenderer {
 		double cosA = Math.cos(alpha);
 		double sinA = Math.sin(alpha);
 
-		Vec3d axisRight = new Vec3d(cosT, 0.0D, -sinT);
-		Vec3d axisDown = new Vec3d(-sinA * sinT, -cosA, -sinA * cosT);
-		Vec3d normal = new Vec3d(cosA * sinT, -sinA, cosA * cosT);
+		Vec3 axisRight = new Vec3(cosT, 0.0D, -sinT);
+		Vec3 axisDown = new Vec3(-sinA * sinT, -cosA, -sinA * cosT);
+		Vec3 normal = new Vec3(cosA * sinT, -sinA, cosA * cosT);
 
-		Vec3d originTopLeft = center
-				.subtract(axisRight.multiply(panelW * 0.5D * pixelScale))
-				.subtract(axisDown.multiply(panelH * 0.5D * pixelScale));
+		Vec3 originTopLeft = center
+				.subtract(axisRight.scale(panelW * 0.5D * pixelScale))
+				.subtract(axisDown.scale(panelH * 0.5D * pixelScale));
 
 		return new PlaneBasis(originTopLeft, axisRight, axisDown, normal);
 	}
 
 	private static void updateCursorRaycast(
-			MinecraftClient client,
-			Vec3d camPos,
+			Minecraft client,
+			Vec3 camPos,
 			PlaneBasis basis,
 			float panelW,
 			float panelH,
 			float pixelScale
 	) {
 		Window win = client.getWindow();
-		Camera camera = client.gameRenderer.getCamera();
-		if (win == null || camera == null || win.getWidth() <= 0 || win.getHeight() <= 0) {
+		Camera camera = client.gameRenderer.getMainCamera();
+		if (win == null || camera == null || win.getScreenWidth() <= 0 || win.getScreenHeight() <= 0) {
 			cursorHitsPanel = false;
 			return;
 		}
 
-		double normX = client.mouse.getX() / (double) win.getWidth();
-		double normY = client.mouse.getY() / (double) win.getHeight();
+		double normX = client.mouseHandler.xpos() / (double) win.getScreenWidth();
+		double normY = client.mouseHandler.ypos() / (double) win.getScreenHeight();
 		double ndcX = normX * 2.0D - 1.0D;
 		double ndcY = 1.0D - normY * 2.0D;
 
-		double aspect = (double) win.getFramebufferWidth() / (double) Math.max(1, win.getFramebufferHeight());
+		double aspect = (double) win.getWidth() / (double) Math.max(1, win.getHeight());
 		double tanHalfFov = Math.tan(Math.toRadians(lastRenderedFovDeg * 0.5D));
 
-		Vector3fc f = camera.getHorizontalPlane();
-		Vector3fc u = camera.getVerticalPlane();
-		Vec3d forward = new Vec3d(f.x(), f.y(), f.z());
-		Vec3d up = new Vec3d(u.x(), u.y(), u.z());
-		Vec3d right = forward.crossProduct(up).normalize();
+		Vector3fc f = camera.forwardVector();
+		Vector3fc u = camera.upVector();
+		Vec3 forward = new Vec3(f.x(), f.y(), f.z());
+		Vec3 up = new Vec3(u.x(), u.y(), u.z());
+		Vec3 right = forward.cross(up).normalize();
 
-		Vec3d rayDir = forward
-				.add(right.multiply(ndcX * aspect * tanHalfFov))
-				.add(up.multiply(ndcY * tanHalfFov))
+		Vec3 rayDir = forward
+				.add(right.scale(ndcX * aspect * tanHalfFov))
+				.add(up.scale(ndcY * tanHalfFov))
 				.normalize();
 
-		double denom = rayDir.dotProduct(basis.normal);
+		double denom = rayDir.dot(basis.normal);
 		if (Math.abs(denom) < 1.0E-5D) {
 			cursorHitsPanel = false;
 			return;
 		}
 
-		double t = basis.originTopLeft.subtract(camPos).dotProduct(basis.normal) / denom;
+		double t = basis.originTopLeft.subtract(camPos).dot(basis.normal) / denom;
 		if (t <= 0.03D || t > 16.0D) {
 			cursorHitsPanel = false;
 			return;
 		}
 
-		Vec3d hitPos = camPos.add(rayDir.multiply(t));
-		Vec3d rel = hitPos.subtract(basis.originTopLeft);
-		float uiX = (float) (rel.dotProduct(basis.right) / pixelScale);
-		float uiY = (float) (rel.dotProduct(basis.down) / pixelScale);
+		Vec3 hitPos = camPos.add(rayDir.scale(t));
+		Vec3 rel = hitPos.subtract(basis.originTopLeft);
+		float uiX = (float) (rel.dot(basis.right) / pixelScale);
+		float uiY = (float) (rel.dot(basis.down) / pixelScale);
 
 		hoverUiX = uiX;
 		hoverUiY = uiY;
@@ -1676,50 +1675,50 @@ public final class SystemHologramWorldRenderer {
 	}
 
 	private static double computeSafeDistance(
-			MinecraftClient client,
-			Vec3d eyePos,
-			Vec3d forwardHoriz,
+			Minecraft client,
+			Vec3 eyePos,
+			Vec3 forwardHoriz,
 			double desiredDist,
 			double halfWorldWidth
 	) {
-		Vec3d right = new Vec3d(-forwardHoriz.z, 0.0D, forwardHoriz.x);
+		Vec3 right = new Vec3(-forwardHoriz.z, 0.0D, forwardHoriz.x);
 		double dCenter = computeSafeSingleRay(client, eyePos, forwardHoriz, desiredDist);
 
-		Vec3d leftTarget = forwardHoriz.multiply(desiredDist).subtract(right.multiply(halfWorldWidth * 0.85D));
+		Vec3 leftTarget = forwardHoriz.scale(desiredDist).subtract(right.scale(halfWorldWidth * 0.85D));
 		double leftLen = leftTarget.length();
-		double dLeft = computeSafeSingleRay(client, eyePos, leftTarget.multiply(1.0D / leftLen), leftLen) * (desiredDist / leftLen);
+		double dLeft = computeSafeSingleRay(client, eyePos, leftTarget.scale(1.0D / leftLen), leftLen) * (desiredDist / leftLen);
 
-		Vec3d rightTarget = forwardHoriz.multiply(desiredDist).add(right.multiply(halfWorldWidth * 0.85D));
+		Vec3 rightTarget = forwardHoriz.scale(desiredDist).add(right.scale(halfWorldWidth * 0.85D));
 		double rightLen = rightTarget.length();
-		double dRight = computeSafeSingleRay(client, eyePos, rightTarget.multiply(1.0D / rightLen), rightLen) * (desiredDist / rightLen);
+		double dRight = computeSafeSingleRay(client, eyePos, rightTarget.scale(1.0D / rightLen), rightLen) * (desiredDist / rightLen);
 
-		return MathHelper.clamp(Math.min(dCenter, Math.min(dLeft, dRight)), 0.24D, desiredDist);
+		return Mth.clamp(Math.min(dCenter, Math.min(dLeft, dRight)), 0.24D, desiredDist);
 	}
 
-	private static double computeSafeSingleRay(MinecraftClient client, Vec3d start, Vec3d unitDir, double maxDist) {
-		if (client.world == null || client.player == null) return maxDist;
-		Vec3d end = start.add(unitDir.multiply(maxDist + 0.10D));
-		BlockHitResult hit = client.world.raycast(new RaycastContext(
+	private static double computeSafeSingleRay(Minecraft client, Vec3 start, Vec3 unitDir, double maxDist) {
+		if (client.level == null || client.player == null) return maxDist;
+		Vec3 end = start.add(unitDir.scale(maxDist + 0.10D));
+		BlockHitResult hit = client.level.clip(new ClipContext(
 				start,
 				end,
-				RaycastContext.ShapeType.COLLIDER,
-				RaycastContext.FluidHandling.NONE,
+				ClipContext.Block.COLLIDER,
+				ClipContext.Fluid.NONE,
 				client.player
 		));
 		if (hit.getType() == HitResult.Type.MISS) {
 			return maxDist;
 		}
-		double hitDist = start.distanceTo(hit.getPos());
-		return MathHelper.clamp(hitDist - 0.10D, 0.24D, maxDist);
+		double hitDist = start.distanceTo(hit.getLocation());
+		return Mth.clamp(hitDist - 0.10D, 0.24D, maxDist);
 	}
 
-	private static Vec3d yawToForward(float yawDeg) {
+	private static Vec3 yawToForward(float yawDeg) {
 		double rad = Math.toRadians(yawDeg);
-		return new Vec3d(-Math.sin(rad), 0.0D, Math.cos(rad));
+		return new Vec3(-Math.sin(rad), 0.0D, Math.cos(rad));
 	}
 
 	private static float lerpAngleDeg(float current, float target, float delta) {
-		return current + MathHelper.wrapDegrees(target - current) * MathHelper.clamp(delta, 0.0F, 1.0F);
+		return current + Mth.wrapDegrees(target - current) * Mth.clamp(delta, 0.0F, 1.0F);
 	}
 
 	private static void sendAction(String action, JsonObject payload) {
@@ -1728,15 +1727,15 @@ public final class SystemHologramWorldRenderer {
 		}
 	}
 
-	private static void playClick(MinecraftClient client, float pitch) {
+	private static void playClick(Minecraft client, float pitch) {
 		if (client != null && client.getSoundManager() != null) {
-			client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
+			client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
 		}
 	}
 
-	private static void playChime(MinecraftClient client, float pitch) {
+	private static void playChime(Minecraft client, float pitch) {
 		if (client != null && client.getSoundManager() != null) {
-			client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, pitch));
+			client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, pitch));
 		}
 	}
 
@@ -1749,7 +1748,7 @@ public final class SystemHologramWorldRenderer {
 	// =========================================================================
 
 	private static final class HoloCanvas3D {
-		final TextRenderer tr;
+		final Font tr;
 		final float zSign;
 		final float panelWidth;
 
@@ -1760,7 +1759,7 @@ public final class SystemHologramWorldRenderer {
 		private final List<QuadCmd> iconQuads = new ArrayList<>();
 		private final List<TextCmd> texts = new ArrayList<>();
 
-		HoloCanvas3D(TextRenderer tr, float zSign, float panelWidth) {
+		HoloCanvas3D(Font tr, float zSign, float panelWidth) {
 			this.tr = tr;
 			this.zSign = zSign;
 			this.panelWidth = panelWidth;
@@ -1798,21 +1797,21 @@ public final class SystemHologramWorldRenderer {
 			if (str == null || str.isEmpty()) return;
 			int panelCap = Math.max(8, Math.round(panelWidth - x - 6.0F));
 			int limit = Math.max(8, Math.min(panelCap, Math.round(maxWidth)));
-			String safe = tr.getWidth(str) > limit ? tr.trimToWidth(str, limit) : str;
+			String safe = tr.width(str) > limit ? tr.plainSubstrByWidth(str, limit) : str;
 			if (safe.isEmpty()) return;
-			float pw = tr.getWidth(safe);
-			texts.add(new TextCmd(x, y, pw, Text.literal(safe).asOrderedText(), color, true));
+			float pw = tr.width(safe);
+			texts.add(new TextCmd(x, y, pw, Component.literal(safe).getVisualOrderText(), color, true));
 		}
 
 		void drawCenteredTrimmed(String str, float cx, float y, float maxWidth, int color) {
 			if (str == null || str.isEmpty()) return;
 			int maxAllowedByPanel = Math.max(8, Math.round(Math.min(cx - 6.0F, panelWidth - cx - 6.0F) * 2.0F));
 			int limit = Math.max(8, Math.min(maxAllowedByPanel, Math.round(maxWidth)));
-			String safe = tr.getWidth(str) > limit ? tr.trimToWidth(str, limit) : str;
+			String safe = tr.width(str) > limit ? tr.plainSubstrByWidth(str, limit) : str;
 			if (safe.isEmpty()) return;
-			float pw = tr.getWidth(safe);
+			float pw = tr.width(safe);
 			float x = cx - pw * 0.5F;
-			texts.add(new TextCmd(x, y, pw, Text.literal(safe).asOrderedText(), color, true));
+			texts.add(new TextCmd(x, y, pw, Component.literal(safe).getVisualOrderText(), color, true));
 		}
 
 		void drawWindowFrame(float x, float y, float w, float h, int accentColor, float alpha, boolean scanlines) {
@@ -1891,7 +1890,7 @@ public final class SystemHologramWorldRenderer {
 		}
 
 		void drawProgressBar(float x, float y, float w, float h, float progress, int accentColor) {
-			float clamped = MathHelper.clamp(progress, 0.0F, 1.0F);
+			float clamped = Mth.clamp(progress, 0.0F, 1.0F);
 			fillCard(x, y, x + w, y + h, 0xCC030A15);
 			fillFg(x, y, x + w, y + 0.7F, withAlpha(accentColor, 0.35F));
 			fillFg(x, y + h - 0.7F, x + w, y + h, withAlpha(accentColor, 0.25F));
@@ -1903,29 +1902,29 @@ public final class SystemHologramWorldRenderer {
 			}
 		}
 
-		void flush(MatrixStack matrices, OrderedRenderCommandQueue queue) {
-			RenderLayer glassLayer = RenderLayers.entityTranslucentEmissive(HOLO_WHITE_TEX);
-			RenderLayer glowLayer = RenderLayers.eyes(HOLO_WHITE_TEX);
+		void flush(PoseStack matrices, SubmitNodeCollector queue) {
+			RenderType glassLayer = RenderTypes.entityTranslucentEmissive(HOLO_WHITE_TEX);
+			RenderType glowLayer = RenderTypes.eyes(HOLO_WHITE_TEX);
 
-			submitQuadBatch(queue.getBatchingQueue(0), matrices, glassLayer, bgQuads, zSign);
-			submitQuadBatch(queue.getBatchingQueue(1), matrices, glassLayer, cardQuads, zSign);
-			submitQuadBatch(queue.getBatchingQueue(2), matrices, glassLayer, fgQuads, zSign);
+			submitQuadBatch(queue.order(0), matrices, glassLayer, bgQuads, zSign);
+			submitQuadBatch(queue.order(1), matrices, glassLayer, cardQuads, zSign);
+			submitQuadBatch(queue.order(2), matrices, glassLayer, fgQuads, zSign);
 			if (!iconQuads.isEmpty()) {
 				submitQuadBatch(
-						queue.getBatchingQueue(3),
+						queue.order(3),
 						matrices,
-						RenderLayers.entityTranslucentEmissive(SYSTEM_ICON_TEX),
+						RenderTypes.entityTranslucentEmissive(SYSTEM_ICON_TEX),
 						iconQuads,
 						zSign
 				);
 			}
 			if (!glowQuads.isEmpty()) {
-				submitQuadBatch(queue.getBatchingQueue(3), matrices, glowLayer, glowQuads, zSign);
+				submitQuadBatch(queue.order(3), matrices, glowLayer, glowQuads, zSign);
 			}
 
 			if (!texts.isEmpty()) {
-				RenderCommandQueue textQueue = queue.getBatchingQueue(4);
-				matrices.push();
+				OrderedSubmitNodeCollector textQueue = queue.order(4);
+				matrices.pushPose();
 				matrices.translate(0.0F, 0.0F, 1.48F * zSign);
 				if (zSign < 0.0F) {
 					matrices.translate(panelWidth, 0.0F, 0.0F);
@@ -1939,34 +1938,34 @@ public final class SystemHologramWorldRenderer {
 							tc.y,
 							tc.text,
 							tc.dropShadow,
-							TextRenderer.TextLayerType.NORMAL,
+							Font.DisplayMode.NORMAL,
 							FULLBRIGHT,
 							tc.color,
 							0,
 							0
 					);
 				}
-				matrices.pop();
+				matrices.popPose();
 			}
 		}
 
 		private static void submitQuadBatch(
-				RenderCommandQueue batchQueue,
-				MatrixStack matrices,
-				RenderLayer layer,
+				OrderedSubmitNodeCollector batchQueue,
+				PoseStack matrices,
+				RenderType layer,
 				List<QuadCmd> quads,
 				float zSign
 		) {
 			if (quads.isEmpty()) return;
 			// HoloCanvas3D owns its quad lists and is discarded right after flush(), so no defensive copy is needed.
-			batchQueue.submitCustom(matrices, layer, (entry, vc) -> {
+			batchQueue.submitCustomGeometry(matrices, layer, (entry, vc) -> {
 				for (int i = 0, n = quads.size(); i < n; i++) {
 					emitQuad(entry, vc, quads.get(i), zSign >= 0.0F);
 				}
 			});
 		}
 
-		private static void emitQuad(MatrixStack.Entry entry, VertexConsumer vc, QuadCmd q, boolean frontFacing) {
+		private static void emitQuad(PoseStack.Pose entry, VertexConsumer vc, QuadCmd q, boolean frontFacing) {
 			if (frontFacing) {
 				putVertex(entry, vc, q.x0, q.y0, q.z, q.cTopLeft, q.u0, q.v0, 0.0F, 0.0F, 1.0F);
 				putVertex(entry, vc, q.x0, q.y1, q.z, q.cBottomLeft, q.u0, q.v1, 0.0F, 0.0F, 1.0F);
@@ -1981,7 +1980,7 @@ public final class SystemHologramWorldRenderer {
 		}
 
 		private static void putVertex(
-				MatrixStack.Entry entry,
+				PoseStack.Pose entry,
 				VertexConsumer vc,
 				float x,
 				float y,
@@ -1993,12 +1992,12 @@ public final class SystemHologramWorldRenderer {
 				float ny,
 				float nz
 		) {
-			vc.vertex(entry, x, y, z)
-					.color(argb)
-					.texture(u, v)
-					.overlay(OverlayTexture.DEFAULT_UV)
-					.light(FULLBRIGHT)
-					.normal(entry, nx, ny, nz);
+			vc.addVertex(entry, x, y, z)
+					.setColor(argb)
+					.setUv(u, v)
+					.setOverlay(OverlayTexture.NO_OVERLAY)
+					.setLight(FULLBRIGHT)
+					.setNormal(entry, nx, ny, nz);
 		}
 	}
 }

@@ -8,16 +8,16 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 
 /**
  * Dedicated prompt screen for creating a custom-named Waypoint.
@@ -33,7 +33,7 @@ public class WaypointNameScreen extends Screen {
 	private final Screen parent;
 	private int selectedColor = 0xFFDC1E36;
 
-	private TextFieldWidget nameField;
+	private EditBox nameField;
 	private String pendingName = "";
 	private boolean savePressed = false;
 	private boolean saveSent = false;
@@ -41,7 +41,7 @@ public class WaypointNameScreen extends Screen {
 	private final List<ClickZone> clickZones = new ArrayList<>();
 
 	public WaypointNameScreen(Screen parent) {
-		super(Text.literal("Save Waypoint"));
+		super(Component.literal("Save Waypoint"));
 		this.parent = parent;
 	}
 
@@ -75,25 +75,25 @@ public class WaypointNameScreen extends Screen {
 
 		int fieldY = swY + 32;
 		int fieldW = panelW - 18;
-		this.nameField = new TextFieldWidget(this.textRenderer, panelX + 9, fieldY, fieldW, 20,
-				Text.literal("Waypoint name"));
+		this.nameField = new EditBox(this.font, panelX + 9, fieldY, fieldW, 20,
+				Component.literal("Waypoint name"));
 		this.nameField.setMaxLength(36);
-		this.nameField.setDrawsBackground(false);
-		this.nameField.setEditableColor(0xFFFFFFFF);
-		this.nameField.setPlaceholder(Text.literal("Enter custom name...").formatted(Formatting.DARK_GRAY));
-		this.nameField.setText(this.pendingName);
-		this.nameField.setChangedListener(val -> {
+		this.nameField.setBordered(false);
+		this.nameField.setTextColor(0xFFFFFFFF);
+		this.nameField.setHint(Component.literal("Enter custom name...").withStyle(ChatFormatting.DARK_GRAY));
+		this.nameField.setValue(this.pendingName);
+		this.nameField.setResponder(val -> {
 			this.pendingName = val == null ? "" : val;
 		});
-		this.addSelectableChild(this.nameField);
+		this.addWidget(this.nameField);
 
 		int btnY = fieldY + 32;
 		int cancelW = (panelW - 18) / 2 - 6;
 		int saveW = cancelW;
 
 		addClickZone(panelX, btnY, cancelW, 20, () -> {
-			if (this.client != null) {
-				this.client.setScreen(this.parent);
+			if (this.minecraft != null) {
+				this.minecraft.setScreen(this.parent);
 			}
 		});
 		addClickZone(panelX + cancelW + 12, btnY, saveW, 20, () -> {
@@ -102,7 +102,7 @@ public class WaypointNameScreen extends Screen {
 		});
 
 		// Auto-focus the name field
-		if (this.client != null) {
+		if (this.minecraft != null) {
 			this.nameField.setFocused(true);
 		}
 	}
@@ -123,10 +123,10 @@ public class WaypointNameScreen extends Screen {
 		if (this.saveSent) {
 			return;
 		}
-		String name = this.nameField.getText().trim();
+		String name = this.nameField.getValue().trim();
 		if (name.isEmpty()) {
 			// Allow empty -> server auto-names it, but nudge the user visually
-			if (this.client != null) {
+			if (this.minecraft != null) {
 				this.nameField.setFocused(true);
 			}
 			return;
@@ -136,14 +136,14 @@ public class WaypointNameScreen extends Screen {
 		o.addProperty("name", name);
 		o.addProperty("color", this.selectedColor);
 		sendAction("waypoint_create", o);
-		if (this.client != null) {
-			this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-			this.client.setScreen(this.parent);
+		if (this.minecraft != null) {
+			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+			this.minecraft.setScreen(this.parent);
 		}
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		double mx = click.x();
 		double my = click.y();
 		for (int i = this.clickZones.size() - 1; i >= 0; i--) {
@@ -157,10 +157,10 @@ public class WaypointNameScreen extends Screen {
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (input.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
-			if (this.client != null) {
-				this.client.setScreen(this.parent);
+			if (this.minecraft != null) {
+				this.minecraft.setScreen(this.parent);
 			}
 			return true;
 		}
@@ -171,7 +171,7 @@ public class WaypointNameScreen extends Screen {
 	}
 
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		if (this.nameField.isFocused() && this.nameField.charTyped(input)) {
 			return true;
 		}
@@ -179,15 +179,15 @@ public class WaypointNameScreen extends Screen {
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
 	@Override
-	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-		if (this.client != null && this.client.world != null) {
+	public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		if (this.minecraft != null && this.minecraft.level != null) {
 			try {
-				this.applyBlur(ctx);
+				this.renderBlurredBackground(ctx);
 			} catch (Exception ignored) {
 			}
 		}
@@ -197,7 +197,7 @@ public class WaypointNameScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		this.renderBackground(ctx, mouseX, mouseY, delta);
 
 		int panelW = panelW();
@@ -212,7 +212,7 @@ public class WaypointNameScreen extends Screen {
 				0.7F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON, 140));
 
 		// Title
-		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, panelX, panelY, panelW, "SAVE WAYPOINT");
+		CrimsonTheme.drawSectionHeader(ctx, this.font, panelX, panelY, panelW, "SAVE WAYPOINT");
 
 		// Color swatch row
 		int swY = panelY + 18;
@@ -240,18 +240,18 @@ public class WaypointNameScreen extends Screen {
 		int saveW = cancelW;
 		boolean cancelHov = isHovered(panelX, btnY, cancelW, 20, mouseX, mouseY);
 		boolean saveHov = isHovered(panelX + cancelW + 12, btnY, saveW, 20, mouseX, mouseY);
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, panelX, btnY, cancelW, 20, "Cancel", false, cancelHov);
-		CrimsonTheme.drawButton(ctx, this.textRenderer, panelX + cancelW + 12, btnY, saveW, 20, "Save Waypoint",
+		CrimsonTheme.drawSubtleButton(ctx, this.font, panelX, btnY, cancelW, 20, "Cancel", false, cancelHov);
+		CrimsonTheme.drawButton(ctx, this.font, panelX + cancelW + 12, btnY, saveW, 20, "Save Waypoint",
 				CrimsonTheme.CRIMSON, saveHov);
 
 		// Coordinates hint at bottom
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		String coords = "📍 " + (int) s.posX + ", " + (int) s.posY + ", " + (int) s.posZ
 				+ "  ·  " + s.dimension.replace("minecraft:", "");
-		int hintW = this.textRenderer.getWidth(coords);
+		int hintW = this.font.width(coords);
 		CrimsonTheme.drawRoundedRect(ctx, panelX + (panelW - hintW) / 2 - 10, panelY + 150, hintW + 20, 16, 4.0F,
 				CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 200));
-		ctx.drawTextWithShadow(this.textRenderer, coords,
+		ctx.drawString(this.font, coords,
 				panelX + (panelW - hintW) / 2, panelY + 154, CrimsonTheme.TEXT_SECONDARY);
 
 		this.nameField.render(ctx, mouseX, mouseY, delta);
@@ -264,7 +264,7 @@ public class WaypointNameScreen extends Screen {
 	@Override
 	public void removed() {
 		if (this.nameField != null) {
-			this.nameField.setChangedListener(null);
+			this.nameField.setResponder(null);
 		}
 	}
 

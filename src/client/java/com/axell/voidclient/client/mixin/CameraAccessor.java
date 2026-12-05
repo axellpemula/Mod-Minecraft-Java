@@ -1,10 +1,9 @@
 package com.axell.voidclient.client.mixin;
 
+import net.minecraft.client.Camera;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
-
-import net.minecraft.client.render.Camera;
-import net.minecraft.util.math.Vec3d;
 
 /**
  * Camera#setRotation / setPos / moveBy / clipToSpace are protected on Camera.
@@ -14,12 +13,12 @@ public interface CameraAccessor {
 	@Invoker("setRotation")
 	void void$setRotation(float yaw, float pitch);
 
-	@Invoker("setPos")
-	void void$setPos(Vec3d pos);
+	@Invoker("setPosition")
+	void void$setPos(Vec3 pos);
 
-	@Invoker("moveBy")
+	@Invoker("move")
 	void void$moveBy(float surge, float heave, float sway);
 
-	@Invoker("clipToSpace")
+	@Invoker("getMaxZoom")
 	float void$clipToSpace(float distance);
 }

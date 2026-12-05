@@ -3,9 +3,8 @@ package com.axell.voidclient.autopilot;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-
-import net.minecraft.block.Block;
-import net.minecraft.block.Blocks;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 
 /**
  * Ore families the Auto Pilot miner can hunt. Shared between server (settings validation)

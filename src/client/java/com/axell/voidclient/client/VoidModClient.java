@@ -30,45 +30,40 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.entity.PlayerEntityRenderer;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 
 public class VoidModClient implements ClientModInitializer {
-	public static KeyBinding openDashboardKey;
-	public static KeyBinding toggleFullbrightKey;
-	public static KeyBinding radialWheelKey;
-	public static KeyBinding timeStopKey;
-	public static KeyBinding systemQuestKey;
-	public static KeyBinding shadowAriseKey;
-	public static KeyBinding hunterSkillKey;
-	public static KeyBinding voidBackpackKey;
+	public static KeyMapping openDashboardKey;
+	public static KeyMapping toggleFullbrightKey;
+	public static KeyMapping radialWheelKey;
+	public static KeyMapping timeStopKey;
+	public static KeyMapping systemQuestKey;
+	public static KeyMapping shadowAriseKey;
+	public static KeyMapping hunterSkillKey;
+	public static KeyMapping voidBackpackKey;
 
-	public static KeyBinding getRadialWheelKey() {
+	public static KeyMapping getRadialWheelKey() {
 		return radialWheelKey;
 	}
 
-	public static String getKeyLabel(KeyBinding kb, String fallback) {
+	public static String getKeyLabel(KeyMapping kb, String fallback) {
 		if (kb == null || kb.isUnbound()) {
 			return "NONE";
 		}
-		String raw = kb.getBoundKeyLocalizedText().getString();
+		String raw = kb.getTranslatedKeyMessage().getString();
 		return (raw == null || raw.isBlank()) ? fallback : raw.toUpperCase();
 	}
 
 	public static String getInventoryKeyLabel() {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.inventoryKey, "E") : "E";
+		Minecraft mc = Minecraft.getInstance();
+		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.keyInventory, "E") : "E";
 	}
 
 	public static String getPerspectiveKeyLabel() {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.togglePerspectiveKey, "F5") : "F5";
+		Minecraft mc = Minecraft.getInstance();
+		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.keyTogglePerspective, "F5") : "F5";
 	}
 
 	/**
@@ -231,7 +226,7 @@ public class VoidModClient implements ClientModInitializer {
 		});
 
 		HudElementRegistry.addLast(
-				Identifier.of(VoidMod.MOD_ID, "overlay"),
+				Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "overlay"),
 				(ctx, tickCounter) -> {
 					WaypointWorldRenderer.renderHud(ctx);
 					ReturnByDeathClientController.renderAct3HudOverlay(ctx, tickCounter);
@@ -373,11 +368,11 @@ public class VoidModClient implements ClientModInitializer {
 		});
 	}
 
-	private static void applyClientWorldHardcore(MinecraftClient client) {
-		if (client == null || client.world == null || !ClientStateSnapshot.INSTANCE.hasSyncedWorldHardcore) {
+	private static void applyClientWorldHardcore(Minecraft client) {
+		if (client == null || client.level == null || !ClientStateSnapshot.INSTANCE.hasSyncedWorldHardcore) {
 			return;
 		}
-		if (client.world.getLevelProperties() instanceof ClientWorldPropertiesAccessor accessor) {
+		if (client.level.getLevelData() instanceof ClientWorldPropertiesAccessor accessor) {
 			accessor.void$setHardcore(ClientStateSnapshot.INSTANCE.worldHardcore);
 		}
 	}

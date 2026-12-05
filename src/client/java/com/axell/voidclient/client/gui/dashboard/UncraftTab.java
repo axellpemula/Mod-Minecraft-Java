@@ -1,16 +1,14 @@
 package com.axell.voidclient.client.gui.dashboard;
 
 import java.util.List;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.feature.UncraftFeature;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -22,10 +20,10 @@ final class UncraftTab extends DashboardTab {
 
 	// ==================== TAB 8: UNCRAFTER & ENCHANT BOOK EXTRACTOR ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		var mc = MinecraftClient.getInstance();
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		var mc = Minecraft.getInstance();
 		var clientPlayer = mc.player;
-		var clientWorld = mc.world;
+		var clientWorld = mc.level;
 		List<UncraftFeature.UncraftCandidate> candidates = (clientPlayer == null || clientWorld == null)
 				? List.of()
 				: UncraftFeature.collectUncraftableSlots(clientWorld, clientPlayer.getInventory());
@@ -62,8 +60,8 @@ final class UncraftTab extends DashboardTab {
 		CrimsonTheme.drawCard(ctx, x, y, w, previewCardH, false, plan.canUncraft() ? CrimsonTheme.EMERALD : CrimsonTheme.BORDER_SUBTLE);
 		String cardHdr = active == null
 				? "PREVIEW"
-				: (Math.max(1, plan.requiredInputCount()) + "x " + active.sample().getName().getString());
-		ctx.drawTextWithShadow(textRenderer, trimToWidth(cardHdr, w - 14), x + 8, y + 6, CrimsonTheme.GOLD);
+				: (Math.max(1, plan.requiredInputCount()) + "x " + active.sample().getHoverName().getString());
+		ctx.drawString(textRenderer, trimToWidth(cardHdr, w - 14), x + 8, y + 6, CrimsonTheme.GOLD);
 
 		// Source Item 3D Slot
 		int srcX = x + 8;
@@ -71,17 +69,17 @@ final class UncraftTab extends DashboardTab {
 		drawModernSlotBox(ctx, srcX, srcY, 24, 24, active != null, false, CrimsonTheme.GOLD);
 		if (active != null) {
 			ItemStack inDisp = active.sample().copyWithCount(Math.min(99, Math.max(1, plan.requiredInputCount())));
-			ctx.drawItem(inDisp, srcX + 4, srcY + 4);
-			ctx.drawStackOverlay(textRenderer, inDisp, srcX + 4, srcY + 4);
+			ctx.renderItem(inDisp, srcX + 4, srcY + 4);
+			ctx.renderItemDecorations(textRenderer, inDisp, srcX + 4, srcY + 4);
 			if (inClip(mx, my, clipTop, clipBot) && inRect(mx, my, srcX, srcY, 24, 24)) {
 				dash.hoveredTooltipStack = active.sample();
 			}
 		}
-		ctx.drawTextWithShadow(textRenderer, "➔", x + 36, srcY + 8, CrimsonTheme.EMERALD);
+		ctx.drawString(textRenderer, "➔", x + 36, srcY + 8, CrimsonTheme.EMERALD);
 
 		// Returned Raw Materials + Enchanted Books 3D Slots
 		if (!plan.canUncraft()) {
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(plan.reason(), outAreaW), outAreaX, srcY + 8, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, trimToWidth(plan.reason(), outAreaW), outAreaX, srcY + 8, CrimsonTheme.TEXT_MUTED);
 		} else {
 			for (int i = 0; i < allOutputs.size(); i++) {
 				ItemStack outStack = allOutputs.get(i);
@@ -89,12 +87,12 @@ final class UncraftTab extends DashboardTab {
 				int r = i / outCols;
 				int ox = outAreaX + c * (outCell + outGap);
 				int oy = srcY + r * (outCell + outGap);
-				boolean isBook = outStack.isOf(Items.ENCHANTED_BOOK);
+				boolean isBook = outStack.is(Items.ENCHANTED_BOOK);
 				boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, ox, oy, outCell, outCell);
 
 				drawModernSlotBox(ctx, ox, oy, outCell, outCell, true, hov, isBook ? CrimsonTheme.AMETHYST : CrimsonTheme.EMERALD);
-				ctx.drawItem(outStack, ox + 3, oy + 3);
-				ctx.drawStackOverlay(textRenderer, outStack, ox + 3, oy + 3);
+				ctx.renderItem(outStack, ox + 3, oy + 3);
+				ctx.renderItemDecorations(textRenderer, outStack, ox + 3, oy + 3);
 				if (hov) {
 					dash.hoveredTooltipStack = outStack;
 				}
@@ -148,7 +146,7 @@ final class UncraftTab extends DashboardTab {
 		int cols = Math.max(1, (w + gap) / (cell + gap));
 
 		if (candidates.isEmpty()) {
-			ctx.drawTextWithShadow(textRenderer, "No craftable or enchanted items.", x + 4, y + 4, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, "No craftable or enchanted items.", x + 4, y + 4, CrimsonTheme.TEXT_MUTED);
 			return y + 18;
 		}
 
@@ -162,12 +160,12 @@ final class UncraftTab extends DashboardTab {
 			drawModernSlotBox(ctx, gx, gy, cell, cell, sel, hov, CrimsonTheme.GOLD);
 
 			ItemStack iconSt = cand.sample().copyWithCount(Math.min(99, cand.availableCount()));
-			ctx.drawItem(iconSt, gx + 3, gy + 3);
+			ctx.renderItem(iconSt, gx + 3, gy + 3);
 			if (cand.availableCount() > 1) {
 				String cntStr = cand.availableCount() > 99 ? "99+" : String.valueOf(cand.availableCount());
-				ctx.drawTextWithShadow(textRenderer, cntStr, gx + cell - textRenderer.getWidth(cntStr) - 1, gy + cell - 9, 0xFFFFFFFF);
+				ctx.drawString(textRenderer, cntStr, gx + cell - textRenderer.width(cntStr) - 1, gy + cell - 9, 0xFFFFFFFF);
 			} else if (!cand.slotTag().isEmpty()) {
-				ctx.drawTextWithShadow(textRenderer, cand.slotTag(), gx + 2, gy + 2, sel ? CrimsonTheme.GOLD : 0xFFB8A8B0);
+				ctx.drawString(textRenderer, cand.slotTag(), gx + 2, gy + 2, sel ? CrimsonTheme.GOLD : 0xFFB8A8B0);
 			}
 			if (cand.enchantCount() > 0) {
 				ctx.fill(gx + cell - 4, gy + 2, gx + cell - 2, gy + 4, 0xFFB86BFF);

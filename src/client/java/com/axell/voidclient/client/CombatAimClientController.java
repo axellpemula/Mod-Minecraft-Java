@@ -10,18 +10,18 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.item.TridentItem;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 public final class CombatAimClientController {
 	private static long lastRenderNs = 0L;
@@ -38,16 +38,16 @@ public final class CombatAimClientController {
 	/**
 	 * Runs once per rendered world frame for ultra-smooth FPS-matched Aimbot tracking & target lock preview.
 	 */
-	public static void onBeforeWorldRender(RenderTickCounter tickCounter) {
+	public static void onBeforeWorldRender(DeltaTracker tickCounter) {
 		long nowNs = System.nanoTime();
 		double dtSec = (lastRenderNs == 0L) ? (1.0 / 60.0) : ((nowNs - lastRenderNs) * 1.0e-9);
 		lastRenderNs = nowNs;
-		dtSec = MathHelper.clamp(dtSec, 0.0005, 0.1);
+		dtSec = Mth.clamp(dtSec, 0.0005, 0.1);
 
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (!s.serverModSynced || ReturnByDeathClientController.isActive()
-				|| mc.player == null || mc.world == null || !mc.player.isAlive() || mc.currentScreen != null) {
+				|| mc.player == null || mc.level == null || !mc.player.isAlive() || mc.screen != null) {
 			currentLockedTarget = null;
 			return;
 		}
@@ -56,7 +56,7 @@ public final class CombatAimClientController {
 			return;
 		}
 
-		float tickDelta = tickCounter.getTickProgress(false);
+		float tickDelta = tickCounter.getGameTimeDeltaPartialTick(false);
 		CombatAimFeature.AimConfig cfg = s.toAimConfig();
 		double range = CombatAimFeature.getEffectiveRange(mc.player, cfg);
 		CombatAimFeature.AimTargetResult best = CombatAimFeature.findBestTarget(mc.player, cfg, range, tickDelta);
@@ -66,17 +66,17 @@ public final class CombatAimClientController {
 			return;
 		}
 
-		Vec3d eyePos = mc.player.getCameraPosVec(tickDelta);
-		Vec3d targetPt = best.aimPoint();
+		Vec3 eyePos = mc.player.getEyePosition(tickDelta);
+		Vec3 targetPt = best.aimPoint();
 		if (CombatAimFeature.isRangedWeaponHeld(mc.player)) {
-			double speed = (mc.player.getMainHandStack().getItem() instanceof TridentItem) ? 2.5 : 3.0;
+			double speed = (mc.player.getMainHandItem().getItem() instanceof TridentItem) ? 2.5 : 3.0;
 			targetPt = CombatAimFeature.solveBallisticAimPoint(eyePos, best.entity(), targetPt, speed, 0.05);
 		}
 
 		float[] desired = CombatAimFeature.directionToYawPitch(eyePos, targetPt);
-		float curYaw = mc.player.getYaw();
-		float curPitch = mc.player.getPitch();
-		float dYaw = MathHelper.wrapDegrees(desired[0] - curYaw);
+		float curYaw = mc.player.getYRot();
+		float curPitch = mc.player.getXRot();
+		float dYaw = Mth.wrapDegrees(desired[0] - curYaw);
 		float dPitch = desired[1] - curPitch;
 
 		float alpha;
@@ -85,26 +85,26 @@ public final class CombatAimClientController {
 		} else {
 			double norm = s.aimSmoothSpeed / 100.0;
 			double rate = 2.2 + (norm * norm) * 44.0;
-			alpha = (float) MathHelper.clamp(1.0 - Math.exp(-rate * dtSec), 0.0, 1.0);
+			alpha = (float) Mth.clamp(1.0 - Math.exp(-rate * dtSec), 0.0, 1.0);
 		}
 
 		float nextYaw = curYaw + dYaw * alpha;
-		float nextPitch = MathHelper.clamp(curPitch + dPitch * alpha, -90.0F, 90.0F);
-		mc.player.setYaw(nextYaw);
-		mc.player.setPitch(nextPitch);
-		mc.player.lastYaw = nextYaw;
-		mc.player.lastPitch = nextPitch;
+		float nextPitch = Mth.clamp(curPitch + dPitch * alpha, -90.0F, 90.0F);
+		mc.player.setYRot(nextYaw);
+		mc.player.setXRot(nextPitch);
+		mc.player.yRotO = nextYaw;
+		mc.player.xRotO = nextPitch;
 	}
 
 	/**
 	 * Intercepts left-click attacks on the client when Aim Silent or Mob Protection is active.
 	 * Returns Boolean.TRUE / Boolean.FALSE if handled, or null to fall through to vanilla doAttack().
 	 */
-	public static Boolean handleClientDoAttack(MinecraftClient mc) {
+	public static Boolean handleClientDoAttack(Minecraft mc) {
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
-		ClientPlayerEntity player = mc.player;
+		LocalPlayer player = mc.player;
 		if (!s.serverModSynced || ReturnByDeathClientController.isActive()
-				|| player == null || mc.world == null || !player.isAlive() || player.isSpectator()) {
+				|| player == null || mc.level == null || !player.isAlive() || player.isSpectator()) {
 			return null;
 		}
 		if (!s.aimSilentEnabled && !s.aimbotEnabled) {
@@ -116,7 +116,7 @@ public final class CombatAimClientController {
 			return null;
 		}
 
-		HitResult hit = mc.crosshairTarget;
+		HitResult hit = mc.hitResult;
 		if (hit instanceof EntityHitResult ehr && ehr.getEntity() instanceof LivingEntity hitLiv) {
 			if (CombatAimFeature.isAllowedTarget(player, hitLiv, cfg)) {
 				// Vanilla crosshair is already directly on a valid target — let vanilla attack proceed!
@@ -131,7 +131,7 @@ public final class CombatAimClientController {
 				}
 			}
 			// Shield the protected mob from accidental swing!
-			player.swingHand(Hand.MAIN_HAND);
+			player.swing(InteractionHand.MAIN_HAND);
 			return Boolean.FALSE;
 		}
 
@@ -148,26 +148,26 @@ public final class CombatAimClientController {
 		return null;
 	}
 
-	private static void dispatchSilentMeleeHit(ClientPlayerEntity player, LivingEntity target) {
+	private static void dispatchSilentMeleeHit(LocalPlayer player, LivingEntity target) {
 		if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 			JsonObject o = new JsonObject();
 			o.addProperty("targetId", target.getId());
 			ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("silent_melee_hit", o.toString()));
 		}
-		player.resetTicksSinceLastAttack();
-		player.swingHand(Hand.MAIN_HAND);
+		player.resetOnlyAttackStrengthTicker();
+		player.swing(InteractionHand.MAIN_HAND);
 	}
 
 	/**
 	 * Renders the HUD FOV Circle and Target Lock Reticle when Aimbot or Silent Aim is active.
 	 */
-	public static void renderAimHud(DrawContext ctx, RenderTickCounter tickCounter) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+	public static void renderAimHud(GuiGraphics ctx, DeltaTracker tickCounter) {
+		Minecraft mc = Minecraft.getInstance();
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (!s.serverModSynced || ReturnByDeathClientController.isActive()) {
 			return;
 		}
-		if (mc.player == null || mc.world == null || mc.options.hudHidden || mc.currentScreen != null) {
+		if (mc.player == null || mc.level == null || mc.options.hideGui || mc.screen != null) {
 			return;
 		}
 		if ((!s.aimbotEnabled && !s.aimSilentEnabled) || !s.aimShowFovCircle) {
@@ -177,17 +177,17 @@ public final class CombatAimClientController {
 			return;
 		}
 
-		int sw = ctx.getScaledWindowWidth();
-		int sh = ctx.getScaledWindowHeight();
+		int sw = ctx.guiWidth();
+		int sh = ctx.guiHeight();
 		float cx = sw * 0.5F;
 		float cy = sh * 0.5F;
 
-		double baseFov = mc.options.getFov().getValue();
-		float fovMult = mc.player.getFovMultiplier(
-				mc.options.getPerspective().isFirstPerson(),
-				mc.options.getFovEffectScale().getValue().floatValue()
+		double baseFov = mc.options.fov().get();
+		float fovMult = mc.player.getFieldOfViewModifier(
+				mc.options.getCameraType().isFirstPerson(),
+				mc.options.fovEffectScale().get().floatValue()
 		);
-		double effVertFovDeg = MathHelper.clamp(baseFov * fovMult, 15.0, 150.0);
+		double effVertFovDeg = Mth.clamp(baseFov * fovMult, 15.0, 150.0);
 		double focal = (sh * 0.5) / Math.tan(Math.toRadians(effVertFovDeg * 0.5));
 		double coneDeg = Math.min(82.0, s.aimFovDegrees);
 		float radiusPx = (float) Math.min(Math.max(sw, sh) * 0.70, focal * Math.tan(Math.toRadians(coneDeg)));
@@ -207,23 +207,23 @@ public final class CombatAimClientController {
 
 		if (hasLock) {
 			// Project 3D locked target point onto screen inside the FOV circle
-			Camera cam = mc.gameRenderer.getCamera();
-			Vec3d camPos = cam.getCameraPos();
-			Vec3d forward = Vec3d.fromPolar(cam.getPitch(), cam.getYaw()).normalize();
-			Vec3d worldUp = new Vec3d(0.0, 1.0, 0.0);
-			Vec3d right = forward.crossProduct(worldUp);
-			if (right.lengthSquared() < 1e-6) {
-				right = new Vec3d(1.0, 0.0, 0.0);
+			Camera cam = mc.gameRenderer.getMainCamera();
+			Vec3 camPos = cam.position();
+			Vec3 forward = Vec3.directionFromRotation(cam.xRot(), cam.yRot()).normalize();
+			Vec3 worldUp = new Vec3(0.0, 1.0, 0.0);
+			Vec3 right = forward.cross(worldUp);
+			if (right.lengthSqr() < 1e-6) {
+				right = new Vec3(1.0, 0.0, 0.0);
 			} else {
 				right = right.normalize();
 			}
-			Vec3d up = right.crossProduct(forward).normalize();
+			Vec3 up = right.cross(forward).normalize();
 
-			Vec3d rel = locked.aimPoint().subtract(camPos);
-			double zCam = rel.dotProduct(forward);
+			Vec3 rel = locked.aimPoint().subtract(camPos);
+			double zCam = rel.dot(forward);
 			if (zCam > 0.05) {
-				double xCam = rel.dotProduct(right);
-				double yCam = rel.dotProduct(up);
+				double xCam = rel.dot(right);
+				double yCam = rel.dot(up);
 				float tx = cx + (float) ((xCam / zCam) * focal);
 				float ty = cy - (float) ((yCam / zCam) * focal);
 				drawTargetBracket(ctx, tx, ty, 5.5F, CrimsonTheme.withAlpha(CrimsonTheme.EMERALD, 230));
@@ -235,17 +235,17 @@ public final class CombatAimClientController {
 					modeTag, locked.entity().getName().getString(), locked.distance());
 			GuiCompat.push(ctx);
 			float labelScale = 0.78F;
-			int lw = Math.round(mc.textRenderer.getWidth(label) * labelScale);
+			int lw = Math.round(mc.font.width(label) * labelScale);
 			float lx = cx - lw * 0.5F;
 			float ly = Math.min(sh - 36.0F, cy + radiusPx + 6.0F);
 			GuiCompat.translate(ctx, lx, ly);
 			GuiCompat.scale(ctx, labelScale, labelScale);
-			ctx.drawTextWithShadow(mc.textRenderer, label, 0, 0, CrimsonTheme.EMERALD);
+			ctx.drawString(mc.font, label, 0, 0, CrimsonTheme.EMERALD);
 			GuiCompat.pop(ctx);
 		}
 	}
 
-	private static void drawTargetBracket(DrawContext ctx, float x, float y, float halfSize, int color) {
+	private static void drawTargetBracket(GuiGraphics ctx, float x, float y, float halfSize, int color) {
 		int x1 = Math.round(x - halfSize);
 		int y1 = Math.round(y - halfSize);
 		int x2 = Math.round(x + halfSize);
@@ -267,7 +267,7 @@ public final class CombatAimClientController {
 		ctx.fill(Math.round(x) - 1, Math.round(y) - 1, Math.round(x) + 1, Math.round(y) + 1, color);
 	}
 
-	private static void drawSmoothRing(DrawContext ctx, float cx, float cy, float radius, float thickness, int argb, int segments) {
+	private static void drawSmoothRing(GuiGraphics ctx, float cx, float cy, float radius, float thickness, int argb, int segments) {
 		if (radius < 2.0F || ((argb >>> 24) & 0xFF) == 0) return;
 		float innerR = Math.max(0.5F, radius - thickness * 0.5F);
 		float outerR = radius + thickness * 0.5F;

@@ -1,15 +1,13 @@
 package com.axell.voidclient.client.gui.dashboard;
 
 import java.util.Locale;
-
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -21,7 +19,7 @@ final class WeaponsTab extends DashboardTab {
 
 	// ==================== TAB 4: LIVE WEAPON DAMAGE & COMBAT AIM STUDIO ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		// Top Mode Switcher: [ ⚔ All-Weapons ] | [ 🎒 Bag Forge ] | [ 🎯 Aim & FOV ]
 		int gap = 4;
 		int thirdW = (w - gap * 2) / 3;
@@ -59,7 +57,7 @@ final class WeaponsTab extends DashboardTab {
 		};
 	}
 
-	private int renderWeaponCatalogSubMode(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	private int renderWeaponCatalogSubMode(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		int activeOverrides = 0;
 		for (ClientStateSnapshot.WeaponCatalogItem wc : s.weaponCatalog) {
 			if (wc.overridden) activeOverrides++;
@@ -74,9 +72,9 @@ final class WeaponsTab extends DashboardTab {
 		// 2. Global Weapon Multiplier Strip
 		boolean multChanged = Math.abs(s.globalWeaponMultiplier - 1.0) > 1e-4;
 		CrimsonTheme.drawCard(ctx, x, y, w, 34, false, multChanged ? CrimsonTheme.GOLD : CrimsonTheme.BORDER_SUBTLE);
-		ctx.drawTextWithShadow(textRenderer, "Global Multiplier", x + 8, y + 5, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawString(textRenderer, "Global Multiplier", x + 8, y + 5, CrimsonTheme.TEXT_PRIMARY);
 		String multBadge = String.format(Locale.US, "%.2fx", s.globalWeaponMultiplier).replaceAll("0+x$", "x").replaceAll("\\.x$", ".0x");
-		int mbW = textRenderer.getWidth(multBadge) + 10;
+		int mbW = textRenderer.width(multBadge) + 10;
 		CrimsonTheme.drawBadge(ctx, textRenderer, x + w - mbW - 6, y + 4, multBadge,
 				CrimsonTheme.withAlpha(multChanged ? CrimsonTheme.GOLD : CrimsonTheme.CRIMSON, 48),
 				multChanged ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY,
@@ -183,9 +181,9 @@ final class WeaponsTab extends DashboardTab {
 			// 3D Weapon Icon
 			drawModernSlotBox(ctx, x + 4, y + 3, 20, 20, item.overridden, hov, CrimsonTheme.GOLD);
 			Identifier ident = Identifier.tryParse(item.id);
-			if (ident != null && Registries.ITEM.containsId(ident)) {
-				ItemStack preview = new ItemStack(Registries.ITEM.get(ident));
-				ctx.drawItem(preview, x + 6, y + 5);
+			if (ident != null && BuiltInRegistries.ITEM.containsKey(ident)) {
+				ItemStack preview = new ItemStack(BuiltInRegistries.ITEM.getValue(ident));
+				ctx.renderItem(preview, x + 6, y + 5);
 				if (hov && inRect(mx, my, x + 4, y + 3, 20, 20)) {
 					dash.hoveredTooltipStack = preview;
 				}
@@ -194,7 +192,7 @@ final class WeaponsTab extends DashboardTab {
 			// Right-side Controls: [↺] (if overridden) | [-] | [+] | [Set <val>]
 			int rightX = x + w - 4;
 			String setLabel = "Set " + formatWeaponStat(s.pendingCatalogDamage);
-			int setBtnW = Math.max(44, textRenderer.getWidth(setLabel) + 10);
+			int setBtnW = Math.max(44, textRenderer.width(setLabel) + 10);
 			rightX -= setBtnW;
 			drawActionBtn(ctx, rightX, y + 5, setBtnW, 16, setLabel, CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 				JsonObject o = new JsonObject();
@@ -229,7 +227,7 @@ final class WeaponsTab extends DashboardTab {
 			}
 
 			int availTextW = Math.max(40, rightX - (x + 29) - 4);
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(item.name, availTextW), x + 28, y + 4, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawString(textRenderer, trimToWidth(item.name, availTextW), x + 28, y + 4, CrimsonTheme.TEXT_PRIMARY);
 
 			String statLine = item.overridden
 					? (formatWeaponStat(item.vanillaDamage) + " → " + formatWeaponStat(item.activeDamage) + " DMG")
@@ -239,20 +237,20 @@ final class WeaponsTab extends DashboardTab {
 			int subCol = item.overridden
 					? (s.weaponStudioEnabled ? CrimsonTheme.EMERALD : CrimsonTheme.GOLD)
 					: CrimsonTheme.TEXT_MUTED;
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(statLine, availTextW), x + 28, y + 15, subCol);
+			ctx.drawString(textRenderer, trimToWidth(statLine, availTextW), x + 28, y + 15, subCol);
 
 			y += rowH + 3;
 		}
 
 		if (shown == 0) {
 			CrimsonTheme.drawCard(ctx, x, y, w, 24, false, 0);
-			ctx.drawTextWithShadow(textRenderer, "No matching weapons found.", x + 10, y + 8, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, "No matching weapons found.", x + 10, y + 8, CrimsonTheme.TEXT_MUTED);
 			y += 28;
 		}
 		return y;
 	}
 
-	private int renderBagWeaponForgeSubMode(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	private int renderBagWeaponForgeSubMode(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		ClientStateSnapshot.BagWeaponItem selected = null;
 		for (ClientStateSnapshot.BagWeaponItem bw : s.bagWeapons) {
 			if (bw.slot == s.selectedWeaponSlot) {
@@ -275,25 +273,25 @@ final class WeaponsTab extends DashboardTab {
 		drawModernSlotBox(ctx, x + 6, y + 7, 20, 20, !targetStack.isEmpty(), showHov, CrimsonTheme.GOLD);
 
 		if (selected != null && !targetStack.isEmpty()) {
-			ctx.drawItem(targetStack, x + 8, y + 9);
-			ctx.drawStackOverlay(this.textRenderer, targetStack, x + 8, y + 9);
+			ctx.renderItem(targetStack, x + 8, y + 9);
+			ctx.renderItemDecorations(this.textRenderer, targetStack, x + 8, y + 9);
 			if (showHov && inRect(mx, my, x + 6, y + 7, 20, 20)) {
 				dash.hoveredTooltipStack = targetStack;
 			}
 
 			String badgeTxt = selected.customItem ? "CUSTOM FORGED" : (selected.catalogOverridden ? "CATALOG LIVE" : s.selectedWeaponSlotLabel);
 			int badgeCol = selected.customItem ? CrimsonTheme.AMETHYST : (selected.catalogOverridden ? CrimsonTheme.EMERALD : CrimsonTheme.CRIMSON_BRIGHT);
-			int bw = textRenderer.getWidth(badgeTxt) + 10;
+			int bw = textRenderer.width(badgeTxt) + 10;
 			CrimsonTheme.drawBadge(ctx, textRenderer, x + w - bw - 6, y + 5, badgeTxt,
 					CrimsonTheme.withAlpha(badgeCol, 48), badgeCol, badgeCol);
 
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(selected.name, w - bw - 44), x + 32, y + 6, CrimsonTheme.GOLD);
+			ctx.drawString(textRenderer, trimToWidth(selected.name, w - bw - 44), x + 32, y + 6, CrimsonTheme.GOLD);
 			String statsSub = formatWeaponStat(selected.vanillaDamage) + " → " + formatWeaponStat(selected.currentDamage)
 					+ " DMG  ·  " + formatWeaponStat(selected.currentSpeed) + " SPD";
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(statsSub, w - 40), x + 32, y + 19,
+			ctx.drawString(textRenderer, trimToWidth(statsSub, w - 40), x + 32, y + 19,
 					selected.customItem ? CrimsonTheme.AMETHYST : CrimsonTheme.TEXT_SECONDARY);
 		} else {
-			ctx.drawTextWithShadow(textRenderer, "No item in Hotbar or Bag", x + 32, y + 13, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, "No item in Hotbar or Bag", x + 32, y + 13, CrimsonTheme.TEXT_MUTED);
 		}
 		y += showH + 5;
 
@@ -317,8 +315,8 @@ final class WeaponsTab extends DashboardTab {
 				drawModernSlotBox(ctx, cx, rowY, cellW, cellH, isSel, hov, CrimsonTheme.GOLD);
 				ItemStack slotStack = getClientStackAtSlot(bw.slot);
 				if (!slotStack.isEmpty()) {
-					ctx.drawItem(slotStack, cx + 4, rowY + 4);
-					ctx.drawStackOverlay(this.textRenderer, slotStack, cx + 4, rowY + 4);
+					ctx.renderItem(slotStack, cx + 4, rowY + 4);
+					ctx.renderItemDecorations(this.textRenderer, slotStack, cx + 4, rowY + 4);
 					if (hov) {
 						dash.hoveredTooltipStack = slotStack;
 					}
@@ -336,7 +334,7 @@ final class WeaponsTab extends DashboardTab {
 					s.pendingBagSpeed = clickedItem.currentSpeed;
 					s.lastLoadedBagWeaponSlot = clickedItem.slot;
 					if (dash.primaryInput != null && s.activeTab == 4 && s.weaponStudioSubMode == 1) {
-						dash.primaryInput.setText(formatWeaponStat(s.pendingBagDamage));
+						dash.primaryInput.setValue(formatWeaponStat(s.pendingBagDamage));
 					}
 					JsonObject o = new JsonObject();
 					o.addProperty("slot", clickedItem.slot);
@@ -360,13 +358,13 @@ final class WeaponsTab extends DashboardTab {
 				v -> {
 					s.pendingBagDamage = v;
 					if (dash.primaryInput != null && !dash.primaryInput.isFocused()) {
-						dash.primaryInput.setText(formatWeaponStat(v));
+						dash.primaryInput.setValue(formatWeaponStat(v));
 					}
 				},
 				v -> {
 					s.pendingBagDamage = v;
 					if (dash.primaryInput != null && !dash.primaryInput.isFocused()) {
-						dash.primaryInput.setText(formatWeaponStat(v));
+						dash.primaryInput.setValue(formatWeaponStat(v));
 					}
 				});
 
@@ -384,7 +382,7 @@ final class WeaponsTab extends DashboardTab {
 			addClippedClick(px, y, bw, 15, clipTop, clipBot, () -> {
 				s.pendingBagDamage = val;
 				if (dash.primaryInput != null) {
-					dash.primaryInput.setText(formatWeaponStat(val));
+					dash.primaryInput.setValue(formatWeaponStat(val));
 				}
 			});
 		}
@@ -449,7 +447,7 @@ final class WeaponsTab extends DashboardTab {
 		return y;
 	}
 
-	private int renderCombatAimSubMode(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	private int renderCombatAimSubMode(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "AIM ASSIST");
 		y += 16;
 
@@ -559,7 +557,7 @@ final class WeaponsTab extends DashboardTab {
 
 			String btnLbl = mob.excluded ? "Allow" : "Protect";
 			int btnCol = mob.excluded ? 0xFF2D5B88 : 0xFF245B42;
-			int btnW = Math.max(46, textRenderer.getWidth(btnLbl) + 10);
+			int btnW = Math.max(46, textRenderer.width(btnLbl) + 10);
 			drawActionBtn(ctx, x + w - btnW - 4, y + 3, btnW, 16, btnLbl, btnCol, clipTop, clipBot, mx, my, () -> {
 				JsonObject o = new JsonObject();
 				o.addProperty("id", mob.id);
@@ -570,13 +568,13 @@ final class WeaponsTab extends DashboardTab {
 			int tagCol = mob.excluded ? CrimsonTheme.EMERALD
 					: ("hostile".equals(mob.group) ? CrimsonTheme.CRIMSON_BRIGHT
 							: ("neutral".equals(mob.group) ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY));
-			int tagW = textRenderer.getWidth(statusTag) + 8;
+			int tagW = textRenderer.width(statusTag) + 8;
 			int tagX = x + w - btnW - tagW - 9;
 			CrimsonTheme.drawBadge(ctx, textRenderer, tagX, y + 5, statusTag,
 					CrimsonTheme.withAlpha(tagCol, 40), tagCol, tagCol);
 
 			int nameMaxW = Math.max(40, tagX - (x + 8) - 4);
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(mob.name, nameMaxW), x + 8, y + 7,
+			ctx.drawString(textRenderer, trimToWidth(mob.name, nameMaxW), x + 8, y + 7,
 					mob.excluded ? CrimsonTheme.EMERALD : CrimsonTheme.TEXT_PRIMARY);
 
 			y += rowH + 3;
@@ -584,7 +582,7 @@ final class WeaponsTab extends DashboardTab {
 
 		if (shown == 0) {
 			CrimsonTheme.drawCard(ctx, x, y, w, 22, false, 0);
-			ctx.drawTextWithShadow(textRenderer, "No matching mobs in filter.", x + 8, y + 7, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, "No matching mobs in filter.", x + 8, y + 7, CrimsonTheme.TEXT_MUTED);
 			y += 25;
 		}
 		return y;

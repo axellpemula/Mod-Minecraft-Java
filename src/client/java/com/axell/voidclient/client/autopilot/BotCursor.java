@@ -3,23 +3,21 @@ package com.axell.voidclient.client.autopilot;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.concurrent.ThreadLocalRandom;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.mixin.HandledScreenAccessor;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.screen.slot.SlotActionType;
 
 /**
  * The Auto Pilot's "hand" inside inventory screens: a visible mouse cursor that glides to each
@@ -29,7 +27,7 @@ import net.minecraft.screen.slot.SlotActionType;
  */
 public final class BotCursor {
 	/** One click in the open handled screen. {@code slot == -999} clicks outside the panel. */
-	record Op(int slot, int button, SlotActionType type) {
+	record Op(int slot, int button, ClickType type) {
 	}
 
 	private static final int OUTSIDE = -999;
@@ -92,8 +90,8 @@ public final class BotCursor {
 	}
 
 	/** Called every client tick. Lets go of screens that were closed by something else. */
-	static void tick(MinecraftClient client) {
-		if (owner != null && client.currentScreen != owner) {
+	static void tick(Minecraft client) {
+		if (owner != null && client.screen != owner) {
 			detach();
 		}
 	}
@@ -104,7 +102,7 @@ public final class BotCursor {
 		queue.addLast(op);
 	}
 
-	static void click(int slot, int button, SlotActionType type) {
+	static void click(int slot, int button, ClickType type) {
 		queue.addLast(new Op(slot, button, type));
 	}
 
@@ -118,16 +116,16 @@ public final class BotCursor {
 
 	/** Point the cursor somewhere while waiting (e.g. hover the furnace output). */
 	static void hoverSlot(int slotId) {
-		if (owner instanceof HandledScreen<?> hs) {
+		if (owner instanceof AbstractContainerScreen<?> hs) {
 			float[] p = slotCenter(hs, slotId);
 			if (p != null) moveTo(p[0], p[1]);
 		}
 	}
 
 	/** Executes queued clicks one by one: glide → hover a moment → click → short pause. */
-	static void tickDriver(MinecraftClient client) {
-		ClientPlayerEntity player = client.player;
-		if (!(owner instanceof HandledScreen<?> hs) || player == null || client.interactionManager == null) {
+	static void tickDriver(Minecraft client) {
+		LocalPlayer player = client.player;
+		if (!(owner instanceof AbstractContainerScreen<?> hs) || player == null || client.gameMode == null) {
 			queue.clear();
 			return;
 		}
@@ -142,8 +140,8 @@ public final class BotCursor {
 		}
 		Op op = queue.peekFirst();
 		if (op == null) return;
-		ScreenHandler handler = player.currentScreenHandler;
-		if (handler != hs.getScreenHandler()) {
+		AbstractContainerMenu handler = player.containerMenu;
+		if (handler != hs.getMenu()) {
 			queue.clear();
 			return;
 		}
@@ -158,7 +156,7 @@ public final class BotCursor {
 			return;
 		}
 		if (++dwell < 2) return;
-		client.interactionManager.clickSlot(handler.syncId, op.slot(), op.button(), op.type(), player);
+		client.gameMode.handleInventoryMouseClick(handler.containerId, op.slot(), op.button(), op.type(), player);
 		clickAtMs = System.currentTimeMillis();
 		queue.pollFirst();
 		dwell = 0;
@@ -182,15 +180,15 @@ public final class BotCursor {
 		return Math.abs(cx - tx) < 1.2F && Math.abs(cy - ty) < 1.2F;
 	}
 
-	private static float[] slotCenter(HandledScreen<?> hs, int slotId) {
-		ScreenHandler h = hs.getScreenHandler();
+	private static float[] slotCenter(AbstractContainerScreen<?> hs, int slotId) {
+		AbstractContainerMenu h = hs.getMenu();
 		if (slotId < 0 || slotId >= h.slots.size()) return null;
 		Slot slot = h.getSlot(slotId);
 		HandledScreenAccessor acc = (HandledScreenAccessor) hs;
 		return new float[]{acc.void$getPanelX() + slot.x + 8.0F, acc.void$getPanelY() + slot.y + 8.0F};
 	}
 
-	private static float[] outsidePoint(HandledScreen<?> hs) {
+	private static float[] outsidePoint(AbstractContainerScreen<?> hs) {
 		HandledScreenAccessor acc = (HandledScreenAccessor) hs;
 		return new float[]{Math.max(6.0F, acc.void$getPanelX() - 30.0F), acc.void$getPanelY() + 40.0F};
 	}
@@ -198,36 +196,36 @@ public final class BotCursor {
 	// ------------------------------------------------------------------ slot helpers
 
 	/** Handler slot id showing player inventory index {@code invIndex} (0..35), or -1. */
-	static int slotOf(ScreenHandler handler, PlayerInventory inv, int invIndex) {
+	static int slotOf(AbstractContainerMenu handler, Inventory inv, int invIndex) {
 		for (Slot s : handler.slots) {
-			if (s.inventory == inv && s.getIndex() == invIndex) return s.id;
+			if (s.container == inv && s.getContainerSlot() == invIndex) return s.index;
 		}
 		return -1;
 	}
 
 	/** If something is stuck on the cursor, put it into an empty inventory slot (or drop it). */
-	static void queueCursorCleanup(ScreenHandler handler, PlayerInventory inv) {
-		ItemStack carried = handler.getCursorStack();
+	static void queueCursorCleanup(AbstractContainerMenu handler, Inventory inv) {
+		ItemStack carried = handler.getCarried();
 		if (carried.isEmpty()) return;
 		for (int i = 35; i >= 0; i--) {
-			ItemStack st = inv.getStack(i);
-			if (st.isEmpty() || (ItemStack.areItemsAndComponentsEqual(st, carried) && st.getCount() < st.getMaxCount())) {
+			ItemStack st = inv.getItem(i);
+			if (st.isEmpty() || (ItemStack.isSameItemSameComponents(st, carried) && st.getCount() < st.getMaxStackSize())) {
 				int id = slotOf(handler, inv, i);
 				if (id >= 0) {
-					click(id, 0, SlotActionType.PICKUP);
+					click(id, 0, ClickType.PICKUP);
 					return;
 				}
 			}
 		}
-		click(OUTSIDE, 0, SlotActionType.PICKUP);
+		click(OUTSIDE, 0, ClickType.PICKUP);
 	}
 
 	// ------------------------------------------------------------------ rendering
 
 	private static void hideOsCursor() {
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc == null || mc.getWindow() == null) return;
-		long handle = mc.getWindow().getHandle();
+		long handle = mc.getWindow().handle();
 		// re-check every frame: vanilla may switch the pointer back to NORMAL when screens change
 		if (osCursorHidden && GLFW.glfwGetInputMode(handle, GLFW.GLFW_CURSOR) == GLFW.GLFW_CURSOR_HIDDEN) return;
 		GLFW.glfwSetInputMode(handle, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_HIDDEN);
@@ -237,11 +235,11 @@ public final class BotCursor {
 	private static void restoreOsCursor() {
 		if (!osCursorHidden) return;
 		osCursorHidden = false;
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc == null || mc.getWindow() == null) return;
 		// in-game the mouse is grabbed (DISABLED); only give the pointer back when a menu is still open
-		if (mc.currentScreen != null) {
-			GLFW.glfwSetInputMode(mc.getWindow().getHandle(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+		if (mc.screen != null) {
+			GLFW.glfwSetInputMode(mc.getWindow().handle(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
 		}
 	}
 
@@ -264,7 +262,7 @@ public final class BotCursor {
 	};
 
 	/** Draws the bot's cursor on top of the screen it owns (ScreenEvents.afterRender). */
-	public static void render(Screen screen, DrawContext ctx) {
+	public static void render(Screen screen, GuiGraphics ctx) {
 		if (!owns(screen)) return;
 		hideOsCursor();
 		long now = System.nanoTime();
@@ -286,7 +284,7 @@ public final class BotCursor {
 			}
 		}
 
-		ctx.createNewRootLayer();
+		ctx.nextStratum();
 		long sinceClick = System.currentTimeMillis() - clickAtMs;
 		if (sinceClick < 260L) {
 			float t = sinceClick / 260.0F;

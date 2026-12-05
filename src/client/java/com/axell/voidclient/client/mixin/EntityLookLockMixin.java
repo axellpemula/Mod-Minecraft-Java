@@ -7,9 +7,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.voidclient.client.TimeStopCinematicController;
 import com.axell.voidclient.client.autopilot.AutoPilotController;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
 
 /**
  * Freezes mouse look for the local player during the Time Stop cinematic so the camera can
@@ -17,10 +16,10 @@ import net.minecraft.entity.Entity;
  */
 @Mixin(Entity.class)
 public abstract class EntityLookLockMixin {
-	@Inject(method = "changeLookDirection", at = @At("HEAD"), cancellable = true, require = 0)
+	@Inject(method = "turn", at = @At("HEAD"), cancellable = true, require = 0)
 	private void void$freezeLookDuringCinematic(double cursorDeltaX, double cursorDeltaY, CallbackInfo ci) {
 		if ((TimeStopCinematicController.isInputLocked() || AutoPilotController.isLookLocked())
-				&& (Object) this == MinecraftClient.getInstance().player) {
+				&& (Object) this == Minecraft.getInstance().player) {
 			ci.cancel();
 		}
 	}

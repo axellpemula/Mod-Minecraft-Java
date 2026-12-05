@@ -8,18 +8,17 @@ import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
 import com.axell.voidclient.state.PlayerProfile;
 import com.axell.voidclient.state.VoidStateManager;
-
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.registry.RegistryKey;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.World;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.Level;
 
 /**
  * Chrono Time Stop ("Hentikan Waktu") Server Controller:
@@ -29,7 +28,7 @@ import net.minecraft.world.World;
  *   until Time Stop is toggled off, then unleashes the entire accumulated damage burst simultaneously.
  */
 public final class TimeStopFeature {
-	public record TargetKey(RegistryKey<World> dimension, UUID entityUuid) {
+	public record TargetKey(ResourceKey<Level> dimension, UUID entityUuid) {
 	}
 
 	public static final class DeferredHitEntry {
@@ -76,10 +75,10 @@ public final class TimeStopFeature {
 	}
 
 	public static boolean isInPostResumeGraceWindow(MinecraftServer server, DamageSource source) {
-		if (server == null || server.getTicks() > postResumeGraceUntilTick) {
+		if (server == null || server.getTickCount() > postResumeGraceUntilTick) {
 			return false;
 		}
-		return source != null && (source.getSource() instanceof ProjectileEntity || source.getAttacker() instanceof ServerPlayerEntity);
+		return source != null && (source.getDirectEntity() instanceof Projectile || source.getEntity() instanceof ServerPlayer);
 	}
 
 	public static int getTotalStackedHits() {
@@ -98,7 +97,7 @@ public final class TimeStopFeature {
 		return Math.round(sum * 10.0F) / 10.0F;
 	}
 
-	public static void toggleTimeStopFromKeybind(ServerPlayerEntity player) {
+	public static void toggleTimeStopFromKeybind(ServerPlayer player) {
 		if (player == null || McCompat.server(player) == null) {
 			return;
 		}
@@ -113,7 +112,7 @@ public final class TimeStopFeature {
 			return;
 		}
 
-		if (pendingCasterUuid != null || server.getTicks() < cinematicLockUntilTick) {
+		if (pendingCasterUuid != null || server.getTickCount() < cinematicLockUntilTick) {
 			// A finger-snap cinematic is still playing; ignore repeated presses.
 			return;
 		}
@@ -129,40 +128,40 @@ public final class TimeStopFeature {
 	}
 
 	/** Starts the 0.40s cinematic finger-snap wind-up; the actual freeze happens in {@link #onServerTick}. */
-	public static void beginWindup(MinecraftServer server, ServerPlayerEntity player) {
+	public static void beginWindup(MinecraftServer server, ServerPlayer player) {
 		if (server == null || player == null || timeStopped || pendingCasterUuid != null) {
 			return;
 		}
-		if (ReturnByDeathFeature.isRewinding(player.getUuid())) {
+		if (ReturnByDeathFeature.isRewinding(player.getUUID())) {
 			return;
 		}
-		pendingCasterUuid = player.getUuid();
+		pendingCasterUuid = player.getUUID();
 		pendingIsResume = false;
-		pendingActivateTick = server.getTicks() + WINDUP_TICKS;
-		cinematicLockUntilTick = server.getTicks() + CINEMATIC_LOCK_TICKS;
+		pendingActivateTick = server.getTickCount() + WINDUP_TICKS;
+		cinematicLockUntilTick = server.getTickCount() + CINEMATIC_LOCK_TICKS;
 		int casterId = player.getId();
-		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			VoidNetworking.sendTimeStopEvent(p, false, "windup", 0, 0.0F, casterId);
 		}
 	}
 
 	/** Same 0.40s finger-snap wind-up as the freeze; time restarts on the snap in {@link #onServerTick}. */
-	public static void beginResumeWindup(MinecraftServer server, ServerPlayerEntity player) {
+	public static void beginResumeWindup(MinecraftServer server, ServerPlayer player) {
 		if (server == null || player == null || !timeStopped || pendingCasterUuid != null) {
 			return;
 		}
-		pendingCasterUuid = player.getUuid();
+		pendingCasterUuid = player.getUUID();
 		pendingIsResume = true;
-		pendingActivateTick = server.getTicks() + WINDUP_TICKS;
-		cinematicLockUntilTick = server.getTicks() + CINEMATIC_LOCK_TICKS;
+		pendingActivateTick = server.getTickCount() + WINDUP_TICKS;
+		cinematicLockUntilTick = server.getTickCount() + CINEMATIC_LOCK_TICKS;
 		int casterId = player.getId();
-		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			VoidNetworking.sendTimeStopEvent(p, true, "resume_windup", getTotalStackedHits(), getTotalStackedDamage(), casterId);
 		}
 	}
 
 	public static void onServerTick(MinecraftServer server) {
-		if (server == null || pendingCasterUuid == null || server.getTicks() < pendingActivateTick) {
+		if (server == null || pendingCasterUuid == null || server.getTickCount() < pendingActivateTick) {
 			return;
 		}
 		UUID uuid = pendingCasterUuid;
@@ -171,7 +170,7 @@ public final class TimeStopFeature {
 		pendingIsResume = false;
 		pendingActivateTick = -1L;
 
-		ServerPlayerEntity caster = server.getPlayerManager().getPlayer(uuid);
+		ServerPlayer caster = server.getPlayerList().getPlayer(uuid);
 		if (isResume) {
 			// Time always restarts after a resume wind-up, even if the caster left in the meantime.
 			if (timeStopped) {
@@ -202,32 +201,32 @@ public final class TimeStopFeature {
 		if (server == null) {
 			return;
 		}
-		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			VoidNetworking.sendTimeStopEvent(p, false, "windup_cancel", 0, 0.0F, -1);
 		}
 	}
 
-	public static void activateTimeStop(MinecraftServer server, ServerPlayerEntity player) {
+	public static void activateTimeStop(MinecraftServer server, ServerPlayer player) {
 		if (server == null || player == null) {
 			return;
 		}
-		if (ReturnByDeathFeature.isRewinding(player.getUuid())) {
+		if (ReturnByDeathFeature.isRewinding(player.getUUID())) {
 			return;
 		}
 		timeStopped = true;
-		casterUuid = player.getUuid();
+		casterUuid = player.getUUID();
 		DEFERRED_HITS.clear();
 
-		server.getTickManager().setFrozen(true);
+		server.tickRateManager().setFrozen(true);
 
 		int casterId = player.getId();
-		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 			VoidNetworking.sendTimeStopEvent(p, true, "freeze", 0, 0.0F, casterId);
 			VoidNetworking.sendLightSyncState(p, "", true);
 		}
 	}
 
-	public static void resumeTimeStop(MinecraftServer server, ServerPlayerEntity triggerPlayer, boolean flushHits) {
+	public static void resumeTimeStop(MinecraftServer server, ServerPlayer triggerPlayer, boolean flushHits) {
 		if (server == null) {
 			return;
 		}
@@ -237,10 +236,10 @@ public final class TimeStopFeature {
 		pendingCasterUuid = null;
 		pendingIsResume = false;
 		pendingActivateTick = -1L;
-		postResumeGraceUntilTick = server.getTicks() + 25L;
+		postResumeGraceUntilTick = server.getTickCount() + 25L;
 
-		if (server.getTickManager().isFrozen()) {
-			server.getTickManager().setFrozen(false);
+		if (server.tickRateManager().isFrozen()) {
+			server.tickRateManager().setFrozen(false);
 		}
 
 		int flushedHits = getTotalStackedHits();
@@ -251,7 +250,7 @@ public final class TimeStopFeature {
 
 		if (wasStopped) {
 			int resumerId = triggerPlayer != null ? triggerPlayer.getId() : -1;
-			for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 				VoidNetworking.sendTimeStopEvent(p, false, "resume", flushedHits, flushedDmg, resumerId);
 				VoidNetworking.sendLightSyncState(p, "", true);
 			}
@@ -266,7 +265,7 @@ public final class TimeStopFeature {
 					if (hit.totalDamage <= 0.0F) {
 						continue;
 					}
-					ServerWorld world = server.getWorld(key.dimension());
+					ServerLevel world = server.getLevel(key.dimension());
 					if (world == null) {
 						continue;
 					}
@@ -275,30 +274,30 @@ public final class TimeStopFeature {
 						continue;
 					}
 
-					target.timeUntilRegen = 0;
+					target.invulnerableTime = 0;
 					target.hurtTime = 0;
 
-					ServerPlayerEntity attacker = hit.lastAttackerUuid != null
-							? server.getPlayerManager().getPlayer(hit.lastAttackerUuid)
+					ServerPlayer attacker = hit.lastAttackerUuid != null
+							? server.getPlayerList().getPlayer(hit.lastAttackerUuid)
 							: triggerPlayer;
 					DamageSource burstSource = (attacker != null)
-							? world.getDamageSources().playerAttack(attacker)
-							: world.getDamageSources().generic();
+							? world.damageSources().playerAttack(attacker)
+							: world.damageSources().generic();
 
-					target.damage(world, burstSource, hit.totalDamage);
+					target.hurtServer(world, burstSource, hit.totalDamage);
 
 					if (Math.abs(hit.kbX) > 1.0E-4D || Math.abs(hit.kbY) > 1.0E-4D || Math.abs(hit.kbZ) > 1.0E-4D) {
-						target.addVelocity(hit.kbX, hit.kbY, hit.kbZ);
-						target.knockedBack = true;
+						target.push(hit.kbX, hit.kbY, hit.kbZ);
+						target.hurtMarked = true;
 					}
 
 					double cx = target.getX();
-					double cy = target.getY() + target.getHeight() * 0.55D;
+					double cy = target.getY() + target.getBbHeight() * 0.55D;
 					double cz = target.getZ();
-					world.spawnParticles(ParticleTypes.SWEEP_ATTACK, cx, cy, cz, 2, 0.25D, 0.2D, 0.25D, 0.0D);
-					world.spawnParticles(ParticleTypes.DAMAGE_INDICATOR, cx, cy, cz,
+					world.sendParticles(ParticleTypes.SWEEP_ATTACK, cx, cy, cz, 2, 0.25D, 0.2D, 0.25D, 0.0D);
+					world.sendParticles(ParticleTypes.DAMAGE_INDICATOR, cx, cy, cz,
 							Math.min(18, Math.max(3, hit.hitCount * 2)), 0.32D, 0.35D, 0.32D, 0.12D);
-					world.spawnParticles(ParticleTypes.CRIT, cx, cy, cz,
+					world.sendParticles(ParticleTypes.CRIT, cx, cy, cz,
 							Math.min(24, Math.max(6, hit.hitCount * 3)), 0.35D, 0.35D, 0.35D, 0.28D);
 				}
 			} finally {
@@ -307,47 +306,47 @@ public final class TimeStopFeature {
 		}
 	}
 
-	public static boolean deferDamage(ServerWorld world, LivingEntity target, DamageSource source, float amount) {
+	public static boolean deferDamage(ServerLevel world, LivingEntity target, DamageSource source, float amount) {
 		if (!timeStopped || flushingDeferredDamage || world == null || target == null || source == null || amount <= 0.0F) {
 			return false;
 		}
-		if (casterUuid != null && target.getUuid().equals(casterUuid)) {
+		if (casterUuid != null && target.getUUID().equals(casterUuid)) {
 			return false;
 		}
-		if (target.isDead() || target.isRemoved() || target.isInvulnerableTo(world, source)) {
+		if (target.isDeadOrDying() || target.isRemoved() || target.isInvulnerableTo(world, source)) {
 			return false;
 		}
 
-		TargetKey key = new TargetKey(world.getRegistryKey(), target.getUuid());
+		TargetKey key = new TargetKey(world.dimension(), target.getUUID());
 		DeferredHitEntry entry = DEFERRED_HITS.computeIfAbsent(key, k -> new DeferredHitEntry());
 		entry.totalDamage += amount;
 		entry.hitCount += 1;
 
-		ServerPlayerEntity attackerPlayer = null;
-		if (source.getAttacker() instanceof ServerPlayerEntity sp) {
+		ServerPlayer attackerPlayer = null;
+		if (source.getEntity() instanceof ServerPlayer sp) {
 			attackerPlayer = sp;
-			entry.lastAttackerUuid = sp.getUuid();
+			entry.lastAttackerUuid = sp.getUUID();
 
 			double dx = target.getX() - sp.getX();
 			double dz = target.getZ() - sp.getZ();
 			double len = Math.hypot(dx, dz);
 			if (len > 1.0E-4D) {
-				entry.kbX = MathHelper.clamp(entry.kbX + (dx / len) * 0.24D, -2.4D, 2.4D);
-				entry.kbZ = MathHelper.clamp(entry.kbZ + (dz / len) * 0.24D, -2.4D, 2.4D);
-				entry.kbY = MathHelper.clamp(Math.max(entry.kbY, 0.18D) + 0.035D, 0.0D, 0.62D);
+				entry.kbX = Mth.clamp(entry.kbX + (dx / len) * 0.24D, -2.4D, 2.4D);
+				entry.kbZ = Mth.clamp(entry.kbZ + (dz / len) * 0.24D, -2.4D, 2.4D);
+				entry.kbY = Mth.clamp(Math.max(entry.kbY, 0.18D) + 0.035D, 0.0D, 0.62D);
 			}
 		}
 
 		// Clear invulnerability frames so rapid consecutive hits during frozen time ALWAYS register
-		target.timeUntilRegen = 0;
+		target.invulnerableTime = 0;
 		target.hurtTime = 0;
 
 		// Spawn frozen impact sparks that hang motionless in mid-air until time resumes!
 		double px = target.getX();
-		double py = target.getY() + target.getHeight() * 0.55D;
+		double py = target.getY() + target.getBbHeight() * 0.55D;
 		double pz = target.getZ();
-		world.spawnParticles(ParticleTypes.CRIT, px, py, pz, 5, 0.26D, 0.28D, 0.26D, 0.02D);
-		world.spawnParticles(ParticleTypes.END_ROD, px, py, pz, 2, 0.22D, 0.25D, 0.22D, 0.005D);
+		world.sendParticles(ParticleTypes.CRIT, px, py, pz, 5, 0.26D, 0.28D, 0.26D, 0.02D);
+		world.sendParticles(ParticleTypes.END_ROD, px, py, pz, 2, 0.22D, 0.25D, 0.22D, 0.005D);
 
 		if (attackerPlayer != null) {
 			VoidNetworking.sendTimeStopEvent(
@@ -365,40 +364,40 @@ public final class TimeStopFeature {
 		if (!timeStopped || flushingDeferredDamage || target == null || McCompat.isClient(McCompat.world(target))) {
 			return false;
 		}
-		if (casterUuid != null && target.getUuid().equals(casterUuid)) {
+		if (casterUuid != null && target.getUUID().equals(casterUuid)) {
 			return false;
 		}
-		if (!(McCompat.world(target) instanceof ServerWorld world)) {
+		if (!(McCompat.world(target) instanceof ServerLevel world)) {
 			return false;
 		}
-		TargetKey key = new TargetKey(world.getRegistryKey(), target.getUuid());
+		TargetKey key = new TargetKey(world.dimension(), target.getUUID());
 		DeferredHitEntry entry = DEFERRED_HITS.get(key);
 		if (entry != null && strength > 0.0D) {
 			double len = Math.hypot(x, z);
 			if (len > 1.0E-4D) {
 				double pushScale = Math.min(0.55D, strength * 0.45D);
-				entry.kbX = MathHelper.clamp(entry.kbX - (x / len) * pushScale, -2.4D, 2.4D);
-				entry.kbZ = MathHelper.clamp(entry.kbZ - (z / len) * pushScale, -2.4D, 2.4D);
-				entry.kbY = MathHelper.clamp(Math.max(entry.kbY, 0.22D) + 0.03D, 0.0D, 0.62D);
+				entry.kbX = Mth.clamp(entry.kbX - (x / len) * pushScale, -2.4D, 2.4D);
+				entry.kbZ = Mth.clamp(entry.kbZ - (z / len) * pushScale, -2.4D, 2.4D);
+				entry.kbY = Mth.clamp(Math.max(entry.kbY, 0.22D) + 0.03D, 0.0D, 0.62D);
 			}
 		}
 		return true;
 	}
 
-	public static void syncPlayerOnJoin(MinecraftServer server, ServerPlayerEntity player) {
+	public static void syncPlayerOnJoin(MinecraftServer server, ServerPlayer player) {
 		if (server != null && player != null && timeStopped) {
 			VoidNetworking.sendTimeStopEvent(player, true, "sync", getTotalStackedHits(), getTotalStackedDamage());
 		}
 	}
 
-	public static void onPlayerDisconnect(MinecraftServer server, ServerPlayerEntity player) {
-		if (server != null && player != null && !pendingIsResume && player.getUuid().equals(pendingCasterUuid)) {
+	public static void onPlayerDisconnect(MinecraftServer server, ServerPlayer player) {
+		if (server != null && player != null && !pendingIsResume && player.getUUID().equals(pendingCasterUuid)) {
 			cancelWindup(server);
 		}
 		if (!timeStopped || server == null || player == null) {
 			return;
 		}
-		if (player.getUuid().equals(casterUuid) || server.getPlayerManager().getPlayerList().size() <= 1) {
+		if (player.getUUID().equals(casterUuid) || server.getPlayerList().getPlayers().size() <= 1) {
 			resumeTimeStop(server, null, true);
 		}
 	}
@@ -411,9 +410,9 @@ public final class TimeStopFeature {
 	}
 
 	public static void onServerStopping(MinecraftServer server) {
-		if (server != null && (timeStopped || server.getTickManager().isFrozen())) {
+		if (server != null && (timeStopped || server.tickRateManager().isFrozen())) {
 			if (timeStopped) {
-				server.getTickManager().setFrozen(false);
+				server.tickRateManager().setFrozen(false);
 			}
 		}
 		timeStopped = false;

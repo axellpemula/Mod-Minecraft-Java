@@ -8,16 +8,16 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.screen.ingame.MerchantScreen;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 
 /**
  * Renders the Void Client "Merchant Decree" quick-control dock alongside
@@ -26,7 +26,7 @@ import net.minecraft.util.Identifier;
  */
 public final class MerchantTradeOverlay {
 	private static final Identifier MERCHANT_ICON =
-			Identifier.of(VoidMod.MOD_ID, "textures/gui/icons/merchant.png");
+			Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/icons/merchant.png");
 
 	private static final int VANILLA_MERCHANT_W = 276;
 	private static final int PANEL_W = 92;
@@ -51,11 +51,11 @@ public final class MerchantTradeOverlay {
 	private MerchantTradeOverlay() {
 	}
 
-	public static boolean isTargetScreen(HandledScreen<?> screen) {
+	public static boolean isTargetScreen(AbstractContainerScreen<?> screen) {
 		return ClientStateSnapshot.INSTANCE.serverModSynced && (screen instanceof MerchantScreen);
 	}
 
-	private static int panelX(HandledScreen<?> screen, int leftPos) {
+	private static int panelX(AbstractContainerScreen<?> screen, int leftPos) {
 		int rightSide = leftPos + VANILLA_MERCHANT_W + 4;
 		if (rightSide + PANEL_W + 2 <= screen.width) {
 			return rightSide;
@@ -70,7 +70,7 @@ public final class MerchantTradeOverlay {
 		return topPos;
 	}
 
-	public static boolean isPointOnMerchantUi(HandledScreen<?> screen, double mx, double my, int leftPos, int topPos) {
+	public static boolean isPointOnMerchantUi(AbstractContainerScreen<?> screen, double mx, double my, int leftPos, int topPos) {
 		if (!isTargetScreen(screen)) {
 			return false;
 		}
@@ -80,9 +80,9 @@ public final class MerchantTradeOverlay {
 	}
 
 	public static void renderAfterSlots(
-			HandledScreen<?> screen,
-			DrawContext ctx,
-			TextRenderer tr,
+			AbstractContainerScreen<?> screen,
+			GuiGraphics ctx,
+			Font tr,
 			int leftPos,
 			int topPos,
 			int mouseX,
@@ -105,11 +105,11 @@ public final class MerchantTradeOverlay {
 		CrimsonTheme.drawRoundedOutline(ctx, px, py, PANEL_W, PANEL_H, 6.0F, 0.7F, CrimsonTheme.withAlpha(CrimsonTheme.EMERALD, 175));
 
 		// Header
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, MERCHANT_ICON, px + 6, py + 4, 0.0F, 0.0F, 12, 12, 64, 64, 64, 64);
+		ctx.blit(RenderPipelines.GUI_TEXTURED, MERCHANT_ICON, px + 6, py + 4, 0.0F, 0.0F, 12, 12, 64, 64, 64, 64);
 		GuiCompat.push(ctx);
 		GuiCompat.translate(ctx, px + 21, py + 6.5F);
 		GuiCompat.scale(ctx, 0.80F, 0.80F);
-		ctx.drawTextWithShadow(tr, "DECREE", 0, 0, CrimsonTheme.EMERALD);
+		ctx.drawString(tr, "DECREE", 0, 0, CrimsonTheme.EMERALD);
 		GuiCompat.pop(ctx);
 
 		// 4 Quick Action Buttons
@@ -131,8 +131,8 @@ public final class MerchantTradeOverlay {
 	}
 
 	public static boolean handleMouseClicked(
-			HandledScreen<?> screen,
-			Click click,
+			AbstractContainerScreen<?> screen,
+			MouseButtonEvent click,
 			int leftPos,
 			int topPos
 	) {
@@ -215,21 +215,21 @@ public final class MerchantTradeOverlay {
 		return true;
 	}
 
-	private static void drawCompactBtn(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String label, int color, boolean hov) {
+	private static void drawCompactBtn(GuiGraphics ctx, Font tr, int x, int y, int w, int h, String label, int color, boolean hov) {
 		int fill = hov ? CrimsonTheme.brighten(color, 26) : CrimsonTheme.withAlpha(color, 215);
 		CrimsonTheme.drawRoundedRect(ctx, x, y, w, h, 3.5F, fill);
 		CrimsonTheme.drawRoundedOutline(ctx, x, y, w, h, 3.5F, 0.55F,
 				hov ? 0xFFFFFFFF : CrimsonTheme.withAlpha(CrimsonTheme.brighten(color, 38), 175));
 		GuiCompat.push(ctx);
 		float sc = 0.74F;
-		float tw = tr.getWidth(label) * sc;
+		float tw = tr.width(label) * sc;
 		GuiCompat.translate(ctx, x + (w - tw) * 0.5F, y + (h - 8 * sc) * 0.5F + 0.5F);
 		GuiCompat.scale(ctx, sc, sc);
-		ctx.drawTextWithShadow(tr, label, 0, 0, 0xFFFFFFFF);
+		ctx.drawString(tr, label, 0, 0, 0xFFFFFFFF);
 		GuiCompat.pop(ctx);
 	}
 
-	private static void drawCyclerRow(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String text, int mx, int my) {
+	private static void drawCyclerRow(GuiGraphics ctx, Font tr, int x, int y, int w, int h, String text, int mx, int my) {
 		CrimsonTheme.drawRoundedRect(ctx, x, y, w, h, 3.0F, CrimsonTheme.BG_INPUT);
 		CrimsonTheme.drawRoundedOutline(ctx, x, y, w, h, 3.0F, 0.5F, CrimsonTheme.BORDER_SUBTLE);
 
@@ -239,27 +239,27 @@ public final class MerchantTradeOverlay {
 		float sc = 0.72F;
 		GuiCompat.translate(ctx, x + 4.0F, y + 3.5F);
 		GuiCompat.scale(ctx, sc, sc);
-		ctx.drawTextWithShadow(tr, "◀", 0, 0, hovL ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(tr, "◀", 0, 0, hovL ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
 		GuiCompat.pop(ctx);
 
 		GuiCompat.push(ctx);
 		GuiCompat.translate(ctx, x + w - 9.5F, y + 3.5F);
 		GuiCompat.scale(ctx, sc, sc);
-		ctx.drawTextWithShadow(tr, "▶", 0, 0, hovR ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(tr, "▶", 0, 0, hovR ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
 		GuiCompat.pop(ctx);
 
 		GuiCompat.push(ctx);
-		float tw = tr.getWidth(text) * sc;
+		float tw = tr.width(text) * sc;
 		GuiCompat.translate(ctx, x + (w - tw) * 0.5F, y + 3.5F);
 		GuiCompat.scale(ctx, sc, sc);
-		ctx.drawTextWithShadow(tr, text, 0, 0, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawString(tr, text, 0, 0, CrimsonTheme.TEXT_PRIMARY);
 		GuiCompat.pop(ctx);
 	}
 
 	private static void playClick(float pitch) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc != null) {
-			mc.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
+			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
 		}
 	}
 

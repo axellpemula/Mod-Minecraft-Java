@@ -15,23 +15,23 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Dimensional 5-Page (270-Slot) Void Backpack Screen with Live Cross-Page Search,
@@ -39,7 +39,7 @@ import net.minecraft.util.math.MathHelper;
  */
 public class VoidBackpackScreen extends Screen {
 	private static final Identifier BACKPACK_ICON =
-			Identifier.of(VoidMod.MOD_ID, "textures/gui/icons/backpack.png");
+			Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/icons/backpack.png");
 
 	private static final String[] CAT_EN = { "All", "Gear", "Ores", "Blocks", "Food" };
 	private static final String[] CAT_ID = { "Semua", "Gear", "Tambang", "Blok", "Pangan" };
@@ -59,25 +59,25 @@ public class VoidBackpackScreen extends Screen {
 	private final int headerH = 30;
 	private int leftW;
 
-	private TextFieldWidget searchInput;
+	private EditBox searchInput;
 	private String searchQuery = "";
 	private final List<ClickZone> clickZones = new ArrayList<>();
 	private ItemStack hoveredTooltipStack = ItemStack.EMPTY;
 
 	public VoidBackpackScreen() {
-		super(Text.literal("Void Backpack"));
+		super(Component.literal("Void Backpack"));
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
 	@Override
-	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-		if (this.client != null && this.client.world != null) {
+	public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+		if (this.minecraft != null && this.minecraft.level != null) {
 			try {
-				this.applyBlur(context);
+				this.renderBlurredBackground(context);
 			} catch (Exception ignored) {
 			}
 		}
@@ -99,19 +99,19 @@ public class VoidBackpackScreen extends Screen {
 		int sy = this.panelY + this.headerH + 23;
 		int sw = Math.max(70, this.leftW - 32);
 
-		this.searchInput = new TextFieldWidget(this.textRenderer, sx, sy, sw, 11, Text.literal("Search"));
+		this.searchInput = new EditBox(this.font, sx, sy, sw, 11, Component.literal("Search"));
 		this.searchInput.setMaxLength(64);
-		this.searchInput.setDrawsBackground(false);
-		this.searchInput.setEditableColor(0xFFFFFFFF);
-		this.searchInput.setPlaceholder(Text.literal(langIndonesian ? "Cari..." : "Search...")
-				.formatted(Formatting.DARK_GRAY));
-		this.searchInput.setText(this.searchQuery);
-		this.searchInput.setChangedListener(val -> this.searchQuery = val == null ? "" : val);
-		this.addSelectableChild(this.searchInput);
+		this.searchInput.setBordered(false);
+		this.searchInput.setTextColor(0xFFFFFFFF);
+		this.searchInput.setHint(Component.literal(langIndonesian ? "Cari..." : "Search...")
+				.withStyle(ChatFormatting.DARK_GRAY));
+		this.searchInput.setValue(this.searchQuery);
+		this.searchInput.setResponder(val -> this.searchQuery = val == null ? "" : val);
+		this.addWidget(this.searchInput);
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		this.renderBackground(ctx, mouseX, mouseY, delta);
 		this.clickZones.clear();
 		this.hoveredTooltipStack = ItemStack.EMPTY;
@@ -132,42 +132,42 @@ public class VoidBackpackScreen extends Screen {
 					CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 140));
 
 			CrimsonTheme.drawCircle(ctx, panelX + 18, panelY + 15, 10.5F, 0x34A855F7);
-			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BACKPACK_ICON, panelX + 8, panelY + 5,
+			ctx.blit(RenderPipelines.GUI_TEXTURED, BACKPACK_ICON, panelX + 8, panelY + 5,
 					0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
 
 			String title = "VOID BACKPACK";
 			String sub = s.backpackUsed + " / " + VoidBackpackFeature.TOTAL_SLOTS
 					+ (langIndonesian ? " · 5 Hal" : " · 5 Pages");
-			ctx.drawTextWithShadow(this.textRenderer, title, panelX + 33, panelY + 6, CrimsonTheme.TEXT_PRIMARY);
-			ctx.drawTextWithShadow(this.textRenderer, sub, panelX + 33, panelY + 17, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(this.font, title, panelX + 33, panelY + 6, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawString(this.font, sub, panelX + 33, panelY + 17, CrimsonTheme.TEXT_MUTED);
 
 			// Header Right Controls: [Dashboard] [EN/ID] [✕]
 			int closeX = panelX + panelW - 23;
 			int btnY = panelY + 6;
-			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, closeX, btnY, 17, 17, "✕", false,
+			CrimsonTheme.drawSubtleButton(ctx, this.font, closeX, btnY, 17, 17, "✕", false,
 					inRect(mouseX, mouseY, closeX, btnY, 17, 17));
-			addLeftClick(closeX, btnY, 17, 17, this::close);
+			addLeftClick(closeX, btnY, 17, 17, this::onClose);
 
 			int langW = 26;
 			int langX = closeX - 4 - langW;
-			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, langX, btnY, langW, 17,
+			CrimsonTheme.drawSubtleButton(ctx, this.font, langX, btnY, langW, 17,
 					langIndonesian ? "ID" : "EN", langIndonesian, inRect(mouseX, mouseY, langX, btnY, langW, 17));
 			addLeftClick(langX, btnY, langW, 17, () -> {
 				langIndonesian = !langIndonesian;
 				if (this.searchInput != null) {
-					this.searchInput.setPlaceholder(Text.literal(langIndonesian ? "Cari..." : "Search...")
-							.formatted(Formatting.DARK_GRAY));
+					this.searchInput.setHint(Component.literal(langIndonesian ? "Cari..." : "Search...")
+							.withStyle(ChatFormatting.DARK_GRAY));
 				}
 			});
 
 			String dashLbl = langIndonesian ? "Menu" : "Dashboard";
-			int dashW = this.textRenderer.getWidth(dashLbl) + 12;
+			int dashW = this.font.width(dashLbl) + 12;
 			int dashX = langX - 4 - dashW;
-			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, dashX, btnY, dashW, 17, dashLbl, false,
+			CrimsonTheme.drawSubtleButton(ctx, this.font, dashX, btnY, dashW, 17, dashLbl, false,
 					inRect(mouseX, mouseY, dashX, btnY, dashW, 17));
 			addLeftClick(dashX, btnY, dashW, 17, () -> {
-				if (this.client != null) {
-					this.client.setScreen(new VoidDashboardScreen());
+				if (this.minecraft != null) {
+					this.minecraft.setScreen(new VoidDashboardScreen());
 				}
 			});
 
@@ -180,7 +180,7 @@ public class VoidBackpackScreen extends Screen {
 			renderRightPlayerPane(ctx, s, mouseX, mouseY);
 
 			if (!this.hoveredTooltipStack.isEmpty()) {
-				ctx.drawItemTooltip(this.textRenderer, this.hoveredTooltipStack, mouseX, mouseY);
+				ctx.setTooltipForNextFrame(this.font, this.hoveredTooltipStack, mouseX, mouseY);
 			}
 			renderToastBanner(ctx, s);
 		} catch (Throwable t) {
@@ -188,7 +188,7 @@ public class VoidBackpackScreen extends Screen {
 		}
 	}
 
-	private void renderLeftBackpackPane(DrawContext ctx, ClientStateSnapshot s, int mx, int my, float delta) {
+	private void renderLeftBackpackPane(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my, float delta) {
 		int lx = panelX + 7;
 		int lw = leftW - 13;
 		int curY = panelY + headerH + 4;
@@ -196,7 +196,7 @@ public class VoidBackpackScreen extends Screen {
 		boolean filterActive = !this.searchQuery.trim().isEmpty() || s.backpackCategoryFilter != 0;
 
 		// 1. Page Tabs (Pages 1..5)
-		int pageIdx = MathHelper.clamp(s.backpackActivePage, 0, VoidBackpackFeature.PAGES - 1);
+		int pageIdx = Mth.clamp(s.backpackActivePage, 0, VoidBackpackFeature.PAGES - 1);
 		int tabGap = 2;
 		int tabW = (lw - tabGap * (VoidBackpackFeature.PAGES - 1)) / VoidBackpackFeature.PAGES;
 		for (int p = 0; p < VoidBackpackFeature.PAGES; p++) {
@@ -207,13 +207,13 @@ public class VoidBackpackScreen extends Screen {
 			boolean active = !filterActive && (pageIdx == p);
 			boolean hov = inRect(mx, my, tx, curY, w, 14);
 			String lbl = (langIndonesian ? "Hal " : "P") + (p + 1) + (pUsed > 0 ? ("·" + pUsed) : "");
-			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, tx, curY, w, 14, lbl, active, hov);
+			CrimsonTheme.drawSubtleButton(ctx, this.font, tx, curY, w, 14, lbl, active, hov);
 			addLeftClick(tx, curY, w, 14, () -> {
 				s.backpackActivePage = pNum;
 				s.backpackCategoryFilter = 0;
 				if (this.searchInput != null && !this.searchQuery.isEmpty()) {
 					this.searchQuery = "";
-					this.searchInput.setText("");
+					this.searchInput.setValue("");
 				}
 			});
 		}
@@ -233,10 +233,10 @@ public class VoidBackpackScreen extends Screen {
 			String cLbl = langIndonesian ? CAT_ID[c] : CAT_EN[c];
 			GuiCompat.push(ctx);
 			float sc = 0.72F;
-			float tw = this.textRenderer.getWidth(cLbl) * sc;
+			float tw = this.font.width(cLbl) * sc;
 			GuiCompat.translate(ctx, cx + (w - tw) * 0.5F, curY + 2.8F);
 			GuiCompat.scale(ctx, sc, sc);
-			ctx.drawTextWithShadow(this.textRenderer, cLbl, 0, 0, active ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
+			ctx.drawString(this.font, cLbl, 0, 0, active ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
 			GuiCompat.pop(ctx);
 			addLeftClick(cx, curY, w, 12, () -> s.backpackCategoryFilter = catVal);
 		}
@@ -246,7 +246,7 @@ public class VoidBackpackScreen extends Screen {
 		CrimsonTheme.drawRoundedRect(ctx, lx, curY, lw, 15, 4.0F, CrimsonTheme.BG_INPUT);
 		CrimsonTheme.drawRoundedOutline(ctx, lx, curY, lw, 15, 4.0F, 0.5F,
 				(searchInput != null && searchInput.isFocused()) ? 0xFFC084FC : CrimsonTheme.BORDER_SUBTLE);
-		ctx.drawTextWithShadow(this.textRenderer, "⌕", lx + 4, curY + 3, CrimsonTheme.TEXT_MUTED);
+		ctx.drawString(this.font, "⌕", lx + 4, curY + 3, CrimsonTheme.TEXT_MUTED);
 		if (this.searchInput != null) {
 			this.searchInput.setX(lx + 14);
 			this.searchInput.setY(curY + 3);
@@ -310,15 +310,15 @@ public class VoidBackpackScreen extends Screen {
 					: "L-Click: Take · R-Click: ½";
 			GuiCompat.push(ctx);
 			float sc = 0.72F;
-			float hw = this.textRenderer.getWidth(hint) * sc;
+			float hw = this.font.width(hint) * sc;
 			GuiCompat.translate(ctx, lx + (lw - hw) * 0.5F, hintY);
 			GuiCompat.scale(ctx, sc, sc);
-			ctx.drawTextWithShadow(this.textRenderer, hint, 0, 0, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(this.font, hint, 0, 0, CrimsonTheme.TEXT_MUTED);
 			GuiCompat.pop(ctx);
 		}
 	}
 
-	private void renderRightPlayerPane(DrawContext ctx, ClientStateSnapshot s, int mx, int my) {
+	private void renderRightPlayerPane(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my) {
 		int rx = panelX + leftW + 6;
 		int rw = panelW - leftW - 13;
 		int curY = panelY + headerH + 4;
@@ -328,9 +328,9 @@ public class VoidBackpackScreen extends Screen {
 		// Row 1: [Sort BP] [Sort Bag]
 		String sortBp = langIndonesian ? "⇅ Rapi BP" : "⇅ Sort BP";
 		String sortBag = langIndonesian ? "⇅ Rapi Tas" : "⇅ Sort Bag";
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, half, 16, sortBp, false,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx, curY, half, 16, sortBp, false,
 				inRect(mx, my, rx, curY, half, 16));
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + half + 4, curY, rw - half - 4, 16, sortBag, false,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx + half + 4, curY, rw - half - 4, 16, sortBag, false,
 				inRect(mx, my, rx + half + 4, curY, rw - half - 4, 16));
 		addLeftClick(rx, curY, half, 16, () -> sendAction("backpack_sort", new JsonObject()));
 		addLeftClick(rx + half + 4, curY, rw - half - 4, 16, () -> sendAction("backpack_sort_bag", new JsonObject()));
@@ -339,9 +339,9 @@ public class VoidBackpackScreen extends Screen {
 		// Row 2: [Match] [Deposit Bag]
 		String depMatch = langIndonesian ? "⬆ Cocok" : "⬆ Match";
 		String depAll = langIndonesian ? "⬆ Simpan Tas" : "⬆ Deposit Bag";
-		CrimsonTheme.drawButton(ctx, this.textRenderer, rx, curY, half, 16, depMatch, 0xFF6D28D9,
+		CrimsonTheme.drawButton(ctx, this.font, rx, curY, half, 16, depMatch, 0xFF6D28D9,
 				inRect(mx, my, rx, curY, half, 16));
-		CrimsonTheme.drawButton(ctx, this.textRenderer, rx + half + 4, curY, rw - half - 4, 16, depAll, 0xFF4338CA,
+		CrimsonTheme.drawButton(ctx, this.font, rx + half + 4, curY, rw - half - 4, 16, depAll, 0xFF4338CA,
 				inRect(mx, my, rx + half + 4, curY, rw - half - 4, 16));
 		addLeftClick(rx, curY, half, 16, () -> {
 			JsonObject o = new JsonObject();
@@ -361,9 +361,9 @@ public class VoidBackpackScreen extends Screen {
 		String qsLbl = "📦 Quick-Stack";
 		String ovLbl = "Overflow: " + (s.backpackAutoOverflow ? "ON" : "OFF");
 
-		CrimsonTheme.drawButton(ctx, this.textRenderer, rx, curY, qsW, 16, qsLbl, 0xFF0F766E,
+		CrimsonTheme.drawButton(ctx, this.font, rx, curY, qsW, 16, qsLbl, 0xFF0F766E,
 				inRect(mx, my, rx, curY, qsW, 16));
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + qsW + 4, curY, ovW, 16, ovLbl, s.backpackAutoOverflow,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx + qsW + 4, curY, ovW, 16, ovLbl, s.backpackAutoOverflow,
 				inRect(mx, my, rx + qsW + 4, curY, ovW, 16));
 
 		addLeftClick(rx, curY, qsW, 16, () -> {
@@ -378,9 +378,9 @@ public class VoidBackpackScreen extends Screen {
 		// Row 4: [Refill: ON] [Junk: OFF]
 		String refLbl = (langIndonesian ? "Isi Ulang: " : "Refill: ") + (s.backpackAutoRefill ? "ON" : "OFF");
 		String jnkLbl = (langIndonesian ? "Filter Batu: " : "Junk Filter: ") + (s.backpackFilterJunk ? "ON" : "OFF");
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, half, 15, refLbl, s.backpackAutoRefill,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx, curY, half, 15, refLbl, s.backpackAutoRefill,
 				inRect(mx, my, rx, curY, half, 15));
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + half + 4, curY, rw - half - 4, 15, jnkLbl, s.backpackFilterJunk,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx + half + 4, curY, rw - half - 4, 15, jnkLbl, s.backpackFilterJunk,
 				inRect(mx, my, rx + half + 4, curY, rw - half - 4, 15));
 		addLeftClick(rx, curY, half, 15, () -> sendAction("backpack_toggle_refill", new JsonObject()));
 		addLeftClick(rx + half + 4, curY, rw - half - 4, 15, () -> sendAction("backpack_toggle_junk", new JsonObject()));
@@ -391,12 +391,12 @@ public class VoidBackpackScreen extends Screen {
 		GuiCompat.push(ctx);
 		GuiCompat.translate(ctx, rx + 2, curY);
 		GuiCompat.scale(ctx, 0.74F, 0.74F);
-		ctx.drawTextWithShadow(this.textRenderer, bagHeader, 0, 0, CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(this.font, bagHeader, 0, 0, CrimsonTheme.TEXT_SECONDARY);
 		GuiCompat.pop(ctx);
 		curY += 9;
 
-		PlayerInventory inv = (this.client != null && this.client.player != null)
-				? this.client.player.getInventory() : null;
+		Inventory inv = (this.minecraft != null && this.minecraft.player != null)
+				? this.minecraft.player.getInventory() : null;
 
 		int slotSize = 18;
 		int slotStep = 19;
@@ -409,7 +409,7 @@ public class VoidBackpackScreen extends Screen {
 				int invSlot = 9 + row * 9 + col;
 				int sx = gridX + col * slotStep;
 				int sy = curY + row * slotStep;
-				ItemStack stack = inv != null ? inv.getStack(invSlot) : ItemStack.EMPTY;
+				ItemStack stack = inv != null ? inv.getItem(invSlot) : ItemStack.EMPTY;
 				boolean hov = inRect(mx, my, sx, sy, slotSize, slotSize);
 				drawSlotCell(ctx, sx, sy, slotSize, stack, hov, 0xFF38BDF8);
 
@@ -434,7 +434,7 @@ public class VoidBackpackScreen extends Screen {
 		for (int col = 0; col < 9; col++) {
 			int invSlot = col;
 			int sx = gridX + col * slotStep;
-			ItemStack stack = inv != null ? inv.getStack(invSlot) : ItemStack.EMPTY;
+			ItemStack stack = inv != null ? inv.getItem(invSlot) : ItemStack.EMPTY;
 			boolean hov = inRect(mx, my, sx, hotbarY, slotSize, slotSize);
 			drawSlotCell(ctx, sx, hotbarY, slotSize, stack, hov, CrimsonTheme.GOLD);
 
@@ -454,14 +454,14 @@ public class VoidBackpackScreen extends Screen {
 		}
 	}
 
-	private void drawSlotCell(DrawContext ctx, int x, int y, int size, ItemStack stack, boolean hov, int accent) {
+	private void drawSlotCell(GuiGraphics ctx, int x, int y, int size, ItemStack stack, boolean hov, int accent) {
 		int bg = hov ? CrimsonTheme.withAlpha(accent, 56) : CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 215);
 		int border = hov ? accent : (!stack.isEmpty() ? CrimsonTheme.withAlpha(accent, 110) : CrimsonTheme.BORDER_SUBTLE);
 		CrimsonTheme.drawRoundedRect(ctx, x, y, size, size, 3.5F, bg);
 		CrimsonTheme.drawRoundedOutline(ctx, x, y, size, size, 3.5F, 0.5F, border);
 		if (stack != null && !stack.isEmpty()) {
-			ctx.drawItem(stack, x + 1, y + 1);
-			ctx.drawStackOverlay(this.textRenderer, stack, x + 1, y + 1);
+			ctx.renderItem(stack, x + 1, y + 1);
+			ctx.renderItemDecorations(this.font, stack, x + 1, y + 1);
 		}
 	}
 
@@ -495,8 +495,8 @@ public class VoidBackpackScreen extends Screen {
 				if (!matchCat) continue;
 			}
 			if (!q.isEmpty()) {
-				String name = st.getName().getString().toLowerCase(Locale.ROOT);
-				String reg = Registries.ITEM.getId(st.getItem()).toString().toLowerCase(Locale.ROOT);
+				String name = st.getHoverName().getString().toLowerCase(Locale.ROOT);
+				String reg = BuiltInRegistries.ITEM.getKey(st.getItem()).toString().toLowerCase(Locale.ROOT);
 				if (!name.contains(q) && !reg.contains(q)) continue;
 			}
 			out.add(new FilteredSlot(i, st));
@@ -504,20 +504,20 @@ public class VoidBackpackScreen extends Screen {
 		return out;
 	}
 
-	private void renderToastBanner(DrawContext ctx, ClientStateSnapshot s) {
+	private void renderToastBanner(GuiGraphics ctx, ClientStateSnapshot s) {
 		long rem = s.toastExpireMs - System.currentTimeMillis();
 		if (rem <= 0L || s.toastText == null || s.toastText.isEmpty()) {
 			return;
 		}
 		float alpha = Math.min(1.0F, rem / 320.0F);
 		int a = Math.round(alpha * 235.0F);
-		int tw = this.textRenderer.getWidth(s.toastText) + 22;
+		int tw = this.font.width(s.toastText) + 22;
 		int tx = (this.width - tw) / 2;
 		int ty = Math.max(4, panelY - 21);
 		int border = s.toastOk ? CrimsonTheme.withAlpha(0xFF23D17B, a) : CrimsonTheme.withAlpha(0xFFFF4264, a);
 		CrimsonTheme.drawRoundedRect(ctx, tx, ty, tw, 17, 5.0F, CrimsonTheme.withAlpha(0xFF09131D, a));
 		CrimsonTheme.drawRoundedOutline(ctx, tx, ty, tw, 17, 5.0F, 0.6F, border);
-		ctx.drawTextWithShadow(this.textRenderer, s.toastText, tx + 11, ty + 4,
+		ctx.drawString(this.font, s.toastText, tx + 11, ty + 4,
 				CrimsonTheme.withAlpha(s.toastOk ? 0xFFE6FFF4 : 0xFFFFE6EA, a));
 	}
 
@@ -528,7 +528,7 @@ public class VoidBackpackScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		double mx = click.x();
 		double my = click.y();
 		int btn = click.button();
@@ -546,8 +546,8 @@ public class VoidBackpackScreen extends Screen {
 			for (int i = clickZones.size() - 1; i >= 0; i--) {
 				ClickZone cz = clickZones.get(i);
 				if (cz.contains(mx, my)) {
-					MinecraftClient.getInstance().getSoundManager().play(
-							PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, btn == 1 ? 0.88F : 1.0F));
+					Minecraft.getInstance().getSoundManager().play(
+							SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, btn == 1 ? 0.88F : 1.0F));
 					cz.onButton().accept(btn);
 					return true;
 				}
@@ -557,7 +557,7 @@ public class VoidBackpackScreen extends Screen {
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (this.searchInput != null && this.searchInput.isFocused()) {
 			if (input.key() == 256) {
 				this.searchInput.setFocused(false);
@@ -566,19 +566,19 @@ public class VoidBackpackScreen extends Screen {
 			if (this.searchInput.keyPressed(input)) {
 				return true;
 			}
-			if (this.client != null && this.client.options.inventoryKey.matchesKey(input)) {
+			if (this.minecraft != null && this.minecraft.options.keyInventory.matches(input)) {
 				return true;
 			}
-			if (VoidModClient.voidBackpackKey != null && VoidModClient.voidBackpackKey.matchesKey(input)) {
+			if (VoidModClient.voidBackpackKey != null && VoidModClient.voidBackpackKey.matches(input)) {
 				return true;
 			}
 		} else {
-			if (VoidModClient.voidBackpackKey != null && VoidModClient.voidBackpackKey.matchesKey(input)) {
-				this.close();
+			if (VoidModClient.voidBackpackKey != null && VoidModClient.voidBackpackKey.matches(input)) {
+				this.onClose();
 				return true;
 			}
-			if (this.client != null && this.client.options.inventoryKey.matchesKey(input)) {
-				this.close();
+			if (this.minecraft != null && this.minecraft.options.keyInventory.matches(input)) {
+				this.onClose();
 				return true;
 			}
 		}
@@ -586,7 +586,7 @@ public class VoidBackpackScreen extends Screen {
 	}
 
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		if (this.searchInput != null && this.searchInput.isFocused()) {
 			if (this.searchInput.charTyped(input)) {
 				return true;

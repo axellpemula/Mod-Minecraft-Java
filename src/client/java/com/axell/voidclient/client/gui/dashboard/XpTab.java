@@ -2,8 +2,7 @@ package com.axell.voidclient.client.gui.dashboard;
 
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.*;
-
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.GuiGraphics;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -15,13 +14,13 @@ final class XpTab extends DashboardTab {
 
 	// ==================== TAB 8: XP MANAGER ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		CrimsonTheme.drawCard(ctx, x, y, w, 28, false, CrimsonTheme.EMERALD);
-		ctx.drawTextWithShadow(textRenderer, "Level: " + s.xpLevel, x + 8, y + 6, CrimsonTheme.EMERALD);
-		ctx.drawTextWithShadow(textRenderer, "Total XP: " + s.xpTotal, x + 8, y + 16, CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(textRenderer, "Level: " + s.xpLevel, x + 8, y + 6, CrimsonTheme.EMERALD);
+		ctx.drawString(textRenderer, "Total XP: " + s.xpTotal, x + 8, y + 16, CrimsonTheme.TEXT_SECONDARY);
 		drawActionBtn(ctx, x + w - 78, y + 5, 72, 18, "Set Level", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			try {
-				int lv = Integer.parseInt(dash.primaryInput.getText().trim());
+				int lv = Integer.parseInt(dash.primaryInput.getValue().trim());
 				sendXp("set_level", lv);
 			} catch (NumberFormatException e) {
 				s.toastText = "Enter a valid number.";

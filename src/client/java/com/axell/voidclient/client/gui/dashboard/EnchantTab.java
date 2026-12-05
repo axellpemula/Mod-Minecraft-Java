@@ -1,14 +1,12 @@
 package com.axell.voidclient.client.gui.dashboard;
 
 import java.util.Locale;
-
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.feature.EnchantFeature;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.item.ItemStack;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -20,7 +18,7 @@ final class EnchantTab extends DashboardTab {
 
 	// ==================== TAB 5: ENCHANTMENTS (NATIVE LV. 25) ====================
 	@Override
-	int render(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		y = drawTargetEnchantShowcase(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 
 		// Interactive 3D Equipment & Bag Slot Picker (no need to hold items in mainhand!)
@@ -44,8 +42,8 @@ final class EnchantTab extends DashboardTab {
 
 				ItemStack slotStack = getClientStackAtSlot(gi.slot);
 				if (!slotStack.isEmpty()) {
-					ctx.drawItem(slotStack, cx + 4, rowY + 4);
-					ctx.drawStackOverlay(this.textRenderer, slotStack, cx + 4, rowY + 4);
+					ctx.renderItem(slotStack, cx + 4, rowY + 4);
+					ctx.renderItemDecorations(this.textRenderer, slotStack, cx + 4, rowY + 4);
 					if (hov) {
 						dash.hoveredTooltipStack = slotStack;
 					}
@@ -128,9 +126,9 @@ final class EnchantTab extends DashboardTab {
 			CrimsonTheme.drawCard(ctx, x, y, w, 22, hov, accent);
 
 			int nameColor = item.curse ? 0xFFFF6666 : (item.fitsHeld ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(item.name, w - 120), x + 7, y + 4, nameColor);
+			ctx.drawString(textRenderer, trimToWidth(item.name, w - 120), x + 7, y + 4, nameColor);
 			String sub = "Max " + EnchantFeature.toRoman(item.maxLevel);
-			ctx.drawTextWithShadow(textRenderer, sub, x + 7, y + 13, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, sub, x + 7, y + 13, CrimsonTheme.TEXT_MUTED);
 
 			int rightX = x + w - 4;
 			if (item.currentLevel > 0) {
@@ -146,7 +144,7 @@ final class EnchantTab extends DashboardTab {
 
 			int targetLv = item.maxLevel <= 1 ? 1 : s.customEnchantLevel;
 			String applyLabel = "+ " + EnchantFeature.toRoman(targetLv);
-			int btnW = Math.max(40, textRenderer.getWidth(applyLabel) + 10);
+			int btnW = Math.max(40, textRenderer.width(applyLabel) + 10);
 			rightX -= btnW;
 			drawActionBtn(ctx, rightX, y + 3, btnW, 16, applyLabel,
 					targetLv > item.maxLevel ? 0xFF7B2CBF : CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
@@ -159,7 +157,7 @@ final class EnchantTab extends DashboardTab {
 
 			if (item.currentLevel > 0) {
 				String curTag = item.currentRoman;
-				int tagW = textRenderer.getWidth(curTag) + 8;
+				int tagW = textRenderer.width(curTag) + 8;
 				CrimsonTheme.drawBadge(ctx, textRenderer, rightX - tagW - 4, y + 5, curTag,
 						0x33D86BFF, CrimsonTheme.AMETHYST, CrimsonTheme.AMETHYST);
 			}
@@ -169,32 +167,32 @@ final class EnchantTab extends DashboardTab {
 		return y;
 	}
 
-	private int drawTargetEnchantShowcase(DrawContext ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	private int drawTargetEnchantShowcase(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		ItemStack targetStack = getClientStackAtSlot(s.selectedEnchantSlot);
 		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, 28);
 		CrimsonTheme.drawCard(ctx, x, y, w, 28, hov, targetStack.isEmpty() ? CrimsonTheme.BORDER_SUBTLE : CrimsonTheme.GOLD);
 
 		drawModernSlotBox(ctx, x + 6, y + 4, 20, 20, !targetStack.isEmpty(), hov, CrimsonTheme.GOLD);
 		if (!targetStack.isEmpty()) {
-			ctx.drawItem(targetStack, x + 8, y + 6);
-			ctx.drawStackOverlay(this.textRenderer, targetStack, x + 8, y + 6);
+			ctx.renderItem(targetStack, x + 8, y + 6);
+			ctx.renderItemDecorations(this.textRenderer, targetStack, x + 8, y + 6);
 
-			int slotBadgeW = textRenderer.getWidth(s.targetSlotLabel) + 10;
+			int slotBadgeW = textRenderer.width(s.targetSlotLabel) + 10;
 			CrimsonTheme.drawBadge(ctx, textRenderer, x + w - slotBadgeW - 6, y + 5, s.targetSlotLabel,
 					CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON, 64), CrimsonTheme.CRIMSON_BRIGHT, CrimsonTheme.TEXT_SECONDARY);
 
-			ctx.drawTextWithShadow(textRenderer, trimToWidth(targetStack.getName().getString(), w - slotBadgeW - 46), x + 32, y + 5, CrimsonTheme.GOLD);
-			if (targetStack.isDamageable()) {
-				int rem = targetStack.getMaxDamage() - targetStack.getDamage();
-				ctx.drawTextWithShadow(textRenderer, rem + " / " + targetStack.getMaxDamage() + " Durability", x + 32, y + 16, CrimsonTheme.TEXT_SECONDARY);
+			ctx.drawString(textRenderer, trimToWidth(targetStack.getHoverName().getString(), w - slotBadgeW - 46), x + 32, y + 5, CrimsonTheme.GOLD);
+			if (targetStack.isDamageableItem()) {
+				int rem = targetStack.getMaxDamage() - targetStack.getDamageValue();
+				ctx.drawString(textRenderer, rem + " / " + targetStack.getMaxDamage() + " Durability", x + 32, y + 16, CrimsonTheme.TEXT_SECONDARY);
 			} else {
-				ctx.drawTextWithShadow(textRenderer, "Selected", x + 32, y + 16, CrimsonTheme.TEXT_MUTED);
+				ctx.drawString(textRenderer, "Selected", x + 32, y + 16, CrimsonTheme.TEXT_MUTED);
 			}
 			if (hov && inRect(mx, my, x + 6, y + 4, 20, 20)) {
 				dash.hoveredTooltipStack = targetStack;
 			}
 		} else {
-			ctx.drawTextWithShadow(textRenderer, "No gear in Armor or Bag",
+			ctx.drawString(textRenderer, "No gear in Armor or Bag",
 					x + 32, y + 10, CrimsonTheme.TEXT_MUTED);
 		}
 		return y + 32;

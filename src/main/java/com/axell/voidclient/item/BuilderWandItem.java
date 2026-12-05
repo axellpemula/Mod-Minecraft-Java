@@ -1,86 +1,84 @@
 package com.axell.voidclient.item;
 
 import java.util.function.Consumer;
-
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.HouseBuilderFeature;
 import com.axell.voidclient.network.VoidNetworking;
 import com.axell.voidclient.state.VoidStateManager;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.component.type.TooltipDisplayComponent;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemUsageContext;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-
 public class BuilderWandItem extends Item {
-	public BuilderWandItem(Settings settings) {
+	public BuilderWandItem(Properties settings) {
 		super(settings);
 	}
 
 	@Override
-	public ActionResult useOnBlock(ItemUsageContext context) {
-		World world = context.getWorld();
+	public InteractionResult useOn(UseOnContext context) {
+		Level world = context.getLevel();
 		if (McCompat.isClient(world)) {
-			return ActionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		}
-		if (!(context.getPlayer() instanceof ServerPlayerEntity player)) {
-			return ActionResult.PASS;
+		if (!(context.getPlayer() instanceof ServerPlayer player)) {
+			return InteractionResult.PASS;
 		}
 		if (!VoidStateManager.canUseTools(player)) {
 			VoidNetworking.sendSyncState(player, "Permission denied on this server.", false);
-			return ActionResult.FAIL;
+			return InteractionResult.FAIL;
 		}
 
-		BlockPos clicked = context.getBlockPos();
+		BlockPos clicked = context.getClickedPos();
 		BlockState clickedState = world.getBlockState(clicked);
-		BlockPos anchor = clickedState.isReplaceable() ? clicked : clicked.up();
+		BlockPos anchor = clickedState.canBeReplaced() ? clicked : clicked.above();
 
-		if (player.isSneaking()) {
-			HouseBuilderFeature.ensurePreviewIfUnset(player, anchor, player.getHorizontalFacing());
+		if (player.isShiftKeyDown()) {
+			HouseBuilderFeature.ensurePreviewIfUnset(player, anchor, player.getDirection());
 			VoidNetworking.sendOpenBuilderScreen(player);
-			return ActionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		}
 
-		HouseBuilderFeature.anchorPreview(player, anchor, player.getHorizontalFacing());
-		return ActionResult.SUCCESS;
+		HouseBuilderFeature.anchorPreview(player, anchor, player.getDirection());
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override
-	public ActionResult use(World world, PlayerEntity user, Hand hand) {
+	public InteractionResult use(Level world, Player user, InteractionHand hand) {
 		if (McCompat.isClient(world)) {
-			return ActionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		}
-		if (user instanceof ServerPlayerEntity player) {
+		if (user instanceof ServerPlayer player) {
 			if (!VoidStateManager.canUseTools(player)) {
 				VoidNetworking.sendSyncState(player, "Permission denied on this server.", false);
-				return ActionResult.FAIL;
+				return InteractionResult.FAIL;
 			}
 			VoidNetworking.sendOpenBuilderScreen(player);
-			return ActionResult.SUCCESS;
+			return InteractionResult.SUCCESS;
 		}
-		return ActionResult.PASS;
+		return InteractionResult.PASS;
 	}
 
 	@Override
-	public void appendTooltip(
+	public void appendHoverText(
 			ItemStack stack,
 			TooltipContext context,
-			TooltipDisplayComponent displayComponent,
-			Consumer<Text> textConsumer,
-			TooltipType type
+			TooltipDisplay displayComponent,
+			Consumer<Component> textConsumer,
+			TooltipFlag type
 	) {
-		textConsumer.accept(Text.translatable("item.void_client.builder_wand.desc1").formatted(Formatting.AQUA));
-		textConsumer.accept(Text.translatable("item.void_client.builder_wand.desc2").formatted(Formatting.GRAY));
-		textConsumer.accept(Text.translatable("item.void_client.builder_wand.desc3").formatted(Formatting.DARK_GRAY));
+		textConsumer.accept(Component.translatable("item.void_client.builder_wand.desc1").withStyle(ChatFormatting.AQUA));
+		textConsumer.accept(Component.translatable("item.void_client.builder_wand.desc2").withStyle(ChatFormatting.GRAY));
+		textConsumer.accept(Component.translatable("item.void_client.builder_wand.desc3").withStyle(ChatFormatting.DARK_GRAY));
 	}
 }

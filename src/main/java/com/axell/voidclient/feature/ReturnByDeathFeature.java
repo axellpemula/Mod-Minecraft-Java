@@ -21,47 +21,47 @@ import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityPose;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.ExperienceOrbEntity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.TntEntity;
-import net.minecraft.entity.boss.dragon.EnderDragonPart;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.CreeperEntity;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.player.HungerManager;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.registry.RegistryKey;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.storage.NbtReadView;
-import net.minecraft.storage.NbtWriteView;
-import net.minecraft.util.Clearable;
-import net.minecraft.util.ErrorReporter;
-import net.minecraft.util.collection.DefaultedList;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.world.World;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Clearable;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.food.FoodData;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.phys.AABB;
 
 public final class ReturnByDeathFeature {
 	public static final String GHOST_DROP_TAG = "hc_rbd_ghost_drop";
@@ -85,7 +85,7 @@ public final class ReturnByDeathFeature {
 	private static boolean restoringWorld = false;
 
 	private record CachedRbdObserver(
-			RegistryKey<World> dimension,
+			ResourceKey<Level> dimension,
 			double x,
 			double y,
 			double z,
@@ -106,7 +106,7 @@ public final class ReturnByDeathFeature {
 
 	public record TrajectorySample(
 			long tick,
-			RegistryKey<World> dimension,
+			ResourceKey<Level> dimension,
 			double x,
 			double y,
 			double z,
@@ -118,7 +118,7 @@ public final class ReturnByDeathFeature {
 
 	public record StateCheckpoint(
 			long tick,
-			RegistryKey<World> dimension,
+			ResourceKey<Level> dimension,
 			double x,
 			double y,
 			double z,
@@ -136,7 +136,7 @@ public final class ReturnByDeathFeature {
 			List<ItemStack> mainInv,
 			List<ItemStack> armorInv,
 			List<ItemStack> offHandInv,
-			List<StatusEffectInstance> statusEffects,
+			List<MobEffectInstance> statusEffects,
 			long overworldTimeOfDay,
 			boolean raining,
 			boolean thundering
@@ -145,16 +145,16 @@ public final class ReturnByDeathFeature {
 
 	private record BlockUndoEntry(
 			long tick,
-			RegistryKey<World> dimension,
+			ResourceKey<Level> dimension,
 			BlockPos pos,
 			BlockState oldState,
-			NbtCompound oldBlockEntityNbt
+			CompoundTag oldBlockEntityNbt
 	) {
 	}
 
 	private record EntityTrackSample(
 			long tick,
-			RegistryKey<World> dimension,
+			ResourceKey<Level> dimension,
 			double x,
 			double y,
 			double z,
@@ -167,17 +167,17 @@ public final class ReturnByDeathFeature {
 	private record EntityDeathRecord(
 			long deathTick,
 			UUID uuid,
-			RegistryKey<World> dimension,
+			ResourceKey<Level> dimension,
 			double x,
 			double y,
 			double z,
-			NbtCompound entityNbt
+			CompoundTag entityNbt
 	) {
 	}
 
 	private record GhostScatteredDrop(
 			UUID entityUuid,
-			RegistryKey<World> dimension
+			ResourceKey<Level> dimension
 	) {
 	}
 
@@ -193,7 +193,7 @@ public final class ReturnByDeathFeature {
 		final long deathTick;
 		final long targetTick;
 		final double rewoundSeconds;
-		final RegistryKey<World> deathDimension;
+		final ResourceKey<Level> deathDimension;
 		final double deathX;
 		final double deathY;
 		final double deathZ;
@@ -206,7 +206,7 @@ public final class ReturnByDeathFeature {
 		boolean restoredFinalState = false;
 
 		ActiveRewindSession(UUID playerUuid, long startServerTick, long deathTick, long targetTick,
-							double rewoundSeconds, RegistryKey<World> deathDimension,
+							double rewoundSeconds, ResourceKey<Level> deathDimension,
 							double deathX, double deathY, double deathZ, float deathPitch,
 							StateCheckpoint targetCheckpoint, List<TrajectorySample> reversePath,
 							List<GhostScatteredDrop> ghostDrops,
@@ -254,15 +254,15 @@ public final class ReturnByDeathFeature {
 		restoringWorld = false;
 	}
 
-	public static void onPlayerDisconnect(MinecraftServer server, ServerPlayerEntity player) {
+	public static void onPlayerDisconnect(MinecraftServer server, ServerPlayer player) {
 		if (server == null || player == null) return;
-		ActiveRewindSession session = ACTIVE_REWINDS.remove(player.getUuid());
+		ActiveRewindSession session = ACTIVE_REWINDS.remove(player.getUUID());
 		if (session != null) {
 			discardGhostDrops(server, session);
 			player.setNoGravity(false);
 			if (!session.restoredFinalState) {
 				session.restoredFinalState = true;
-				player.setPose(EntityPose.STANDING);
+				player.setPose(Pose.STANDING);
 				restorePlayerFullCheckpoint(server, player, session.targetCheckpoint);
 			}
 		}
@@ -272,10 +272,10 @@ public final class ReturnByDeathFeature {
 		if (server != null && !ACTIVE_REWINDS.isEmpty()) {
 			for (ActiveRewindSession session : new ArrayList<>(ACTIVE_REWINDS.values())) {
 				discardGhostDrops(server, session);
-				ServerPlayerEntity player = server.getPlayerManager().getPlayer(session.playerUuid);
+				ServerPlayer player = server.getPlayerList().getPlayer(session.playerUuid);
 				if (player != null && !session.restoredFinalState) {
 					session.restoredFinalState = true;
-					player.setPose(EntityPose.STANDING);
+					player.setPose(Pose.STANDING);
 					restorePlayerFullCheckpoint(server, player, session.targetCheckpoint);
 				}
 			}
@@ -297,22 +297,22 @@ public final class ReturnByDeathFeature {
 		return ACTIVE_REWINDS.containsKey(playerUuid);
 	}
 
-	public static boolean isProtectedOrRewinding(ServerPlayerEntity player) {
+	public static boolean isProtectedOrRewinding(ServerPlayer player) {
 		if (player == null) return false;
-		if (ACTIVE_REWINDS.containsKey(player.getUuid())) {
+		if (ACTIVE_REWINDS.containsKey(player.getUUID())) {
 			return true;
 		}
-		PlayerHistory hist = PLAYER_HISTORIES.get(player.getUuid());
+		PlayerHistory hist = PLAYER_HISTORIES.get(player.getUUID());
 		MinecraftServer server = McCompat.server(player);
-		return hist != null && server != null && server.getTicks() < hist.graceUntilTick;
+		return hist != null && server != null && server.getTickCount() < hist.graceUntilTick;
 	}
 
-	public static void captureImmediateBaseline(ServerPlayerEntity player) {
+	public static void captureImmediateBaseline(ServerPlayer player) {
 		if (player == null || !player.isAlive()) return;
 		MinecraftServer server = McCompat.server(player);
 		if (server == null) return;
-		long tick = server.getTicks();
-		PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUuid(), k -> new PlayerHistory());
+		long tick = server.getTickCount();
+		PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUUID(), k -> new PlayerHistory());
 		recordTrajectorySample(player, hist, tick);
 		recordStateCheckpoint(player, hist, tick);
 		refreshObserverSnapshot(server);
@@ -324,11 +324,11 @@ public final class ReturnByDeathFeature {
 			return;
 		}
 		List<CachedRbdObserver> built = null;
-		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			PlayerProfile profile = VoidStateManager.getProfile(player);
 			if (!profile.returnByDeath) continue;
 
-			ActiveRewindSession session = ACTIVE_REWINDS.get(player.getUuid());
+			ActiveRewindSession session = ACTIVE_REWINDS.get(player.getUUID());
 			if (session != null) {
 				if (built == null) built = new ArrayList<>(4);
 				built.add(new CachedRbdObserver(
@@ -344,7 +344,7 @@ public final class ReturnByDeathFeature {
 			if (!player.isAlive() || player.isSpectator()) continue;
 			if (built == null) built = new ArrayList<>(4);
 			built.add(new CachedRbdObserver(
-					McCompat.world(player).getRegistryKey(),
+					McCompat.world(player).dimension(),
 					player.getX(),
 					player.getY(),
 					player.getZ(),
@@ -354,7 +354,7 @@ public final class ReturnByDeathFeature {
 		cachedObservers = built == null ? List.of() : built;
 	}
 
-	public static void recordBlockChange(ServerWorld world, BlockPos pos, BlockState newState) {
+	public static void recordBlockChange(ServerLevel world, BlockPos pos, BlockState newState) {
 		if (restoringWorld || world == null || pos == null || newState == null) {
 			return;
 		}
@@ -370,12 +370,12 @@ public final class ReturnByDeathFeature {
 			return;
 		}
 
-		NbtCompound oldBeNbt = null;
+		CompoundTag oldBeNbt = null;
 		if (oldState.hasBlockEntity()) {
 			BlockEntity be = world.getBlockEntity(pos);
 			if (be != null) {
 				try {
-					oldBeNbt = be.createNbtWithIdentifyingData(world.getRegistryManager());
+					oldBeNbt = be.saveWithFullMetadata(world.registryAccess());
 				} catch (Exception ignored) {
 				}
 			}
@@ -385,26 +385,26 @@ public final class ReturnByDeathFeature {
 			BLOCK_JOURNAL.pollFirst();
 		}
 		BLOCK_JOURNAL.addLast(new BlockUndoEntry(
-				server.getTicks(),
-				world.getRegistryKey(),
-				pos.toImmutable(),
+				server.getTickCount(),
+				world.dimension(),
+				pos.immutable(),
 				oldState,
 				oldBeNbt
 		));
 	}
 
-	public static void recordExplosionBlocks(World world, List<BlockPos> positions) {
-		if (restoringWorld || !(world instanceof ServerWorld serverWorld) || positions == null || positions.isEmpty()) {
+	public static void recordExplosionBlocks(Level world, List<BlockPos> positions) {
+		if (restoringWorld || !(world instanceof ServerLevel serverWorld) || positions == null || positions.isEmpty()) {
 			return;
 		}
 		MinecraftServer server = serverWorld.getServer();
 		if (server == null) {
 			return;
 		}
-		long tick = server.getTicks();
+		long tick = server.getTickCount();
 		for (BlockPos rawPos : positions) {
 			if (rawPos == null) continue;
-			BlockPos pos = rawPos.toImmutable();
+			BlockPos pos = rawPos.immutable();
 			BlockState oldState = serverWorld.getBlockState(pos);
 			if (oldState.isAir()) {
 				continue;
@@ -412,12 +412,12 @@ public final class ReturnByDeathFeature {
 			if (!hasActiveRbdObserverNear(serverWorld, pos)) {
 				continue;
 			}
-			NbtCompound oldBeNbt = null;
+			CompoundTag oldBeNbt = null;
 			if (oldState.hasBlockEntity()) {
 				BlockEntity be = serverWorld.getBlockEntity(pos);
 				if (be != null) {
 					try {
-						oldBeNbt = be.createNbtWithIdentifyingData(serverWorld.getRegistryManager());
+						oldBeNbt = be.saveWithFullMetadata(serverWorld.registryAccess());
 					} catch (Exception ignored) {
 					}
 				}
@@ -427,7 +427,7 @@ public final class ReturnByDeathFeature {
 			}
 			BLOCK_JOURNAL.addLast(new BlockUndoEntry(
 					tick,
-					serverWorld.getRegistryKey(),
+					serverWorld.dimension(),
 					pos,
 					oldState,
 					oldBeNbt
@@ -435,26 +435,26 @@ public final class ReturnByDeathFeature {
 		}
 	}
 
-	public static void recordCreeperPreExplosion(CreeperEntity creeper) {
-		if (restoringWorld || creeper == null || !(McCompat.world(creeper) instanceof ServerWorld serverWorld)) {
+	public static void recordCreeperPreExplosion(Creeper creeper) {
+		if (restoringWorld || creeper == null || !(McCompat.world(creeper) instanceof ServerLevel serverWorld)) {
 			return;
 		}
-		if (!hasActiveRbdObserverNear(serverWorld, creeper.getBlockPos())) {
+		if (!hasActiveRbdObserverNear(serverWorld, creeper.blockPosition())) {
 			return;
 		}
 		try {
-			NbtWriteView writeView = NbtWriteView.create(ErrorReporter.EMPTY, serverWorld.getRegistryManager());
-			if (creeper.saveSelfData(writeView)) {
-				NbtCompound nbt = writeView.getNbt();
+			TagValueOutput writeView = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, serverWorld.registryAccess());
+			if (creeper.saveAsPassenger(writeView)) {
+				CompoundTag nbt = writeView.buildResult();
 				nbt.putFloat("Health", creeper.getMaxHealth());
 				nbt.putShort("DeathTime", (short) 0);
 				nbt.putShort("HurtTime", (short) 0);
 				nbt.putShort("Fuse", (short) 30);
 				nbt.putByte("ignited", (byte) 0);
 				pushEntityDeathRecord(new EntityDeathRecord(
-						serverWorld.getServer().getTicks(),
-						creeper.getUuid(),
-						serverWorld.getRegistryKey(),
+						serverWorld.getServer().getTickCount(),
+						creeper.getUUID(),
+						serverWorld.dimension(),
 						creeper.getX(),
 						creeper.getY(),
 						creeper.getZ(),
@@ -466,17 +466,17 @@ public final class ReturnByDeathFeature {
 	}
 
 	private static void onLivingEntityDied(LivingEntity entity, DamageSource source) {
-		if (restoringWorld || entity == null || entity instanceof PlayerEntity || !(McCompat.world(entity) instanceof ServerWorld serverWorld)) {
+		if (restoringWorld || entity == null || entity instanceof Player || !(McCompat.world(entity) instanceof ServerLevel serverWorld)) {
 			return;
 		}
-		if (!hasActiveRbdObserverNear(serverWorld, entity.getBlockPos())) {
+		if (!hasActiveRbdObserverNear(serverWorld, entity.blockPosition())) {
 			return;
 		}
 		try {
-			NbtWriteView writeView = NbtWriteView.create(ErrorReporter.EMPTY, serverWorld.getRegistryManager());
-			if (entity.saveSelfData(writeView)) {
-				NbtCompound nbt = writeView.getNbt();
-				float restoreHp = LAST_KNOWN_ENTITY_HP.getOrDefault(entity.getUuid(), entity.getMaxHealth());
+			TagValueOutput writeView = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, serverWorld.registryAccess());
+			if (entity.saveAsPassenger(writeView)) {
+				CompoundTag nbt = writeView.buildResult();
+				float restoreHp = LAST_KNOWN_ENTITY_HP.getOrDefault(entity.getUUID(), entity.getMaxHealth());
 				if (restoreHp <= 0.5F) {
 					restoreHp = entity.getMaxHealth();
 				}
@@ -485,9 +485,9 @@ public final class ReturnByDeathFeature {
 				nbt.putShort("HurtTime", (short) 0);
 				nbt.putShort("Fire", (short) 0);
 				pushEntityDeathRecord(new EntityDeathRecord(
-						serverWorld.getServer().getTicks(),
-						entity.getUuid(),
-						serverWorld.getRegistryKey(),
+						serverWorld.getServer().getTickCount(),
+						entity.getUUID(),
+						serverWorld.dimension(),
 						entity.getX(),
 						entity.getY(),
 						entity.getZ(),
@@ -510,7 +510,7 @@ public final class ReturnByDeathFeature {
 		ENTITY_DEATHS.addLast(rec);
 	}
 
-	public static boolean tryTriggerReturnByDeath(ServerPlayerEntity player, DamageSource source) {
+	public static boolean tryTriggerReturnByDeath(ServerPlayer player, DamageSource source) {
 		if (player == null) {
 			return false;
 		}
@@ -522,17 +522,17 @@ public final class ReturnByDeathFeature {
 		if (!profile.returnByDeath) {
 			return false;
 		}
-		if (ACTIVE_REWINDS.containsKey(player.getUuid())) {
+		if (ACTIVE_REWINDS.containsKey(player.getUUID())) {
 			player.setHealth(1.0F);
 			return true;
 		}
 
-		long nowTick = server.getTicks();
+		long nowTick = server.getTickCount();
 		if (nowTick < profile.returnByDeathReadyTick) {
 			return false;
 		}
 
-		PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUuid(), k -> new PlayerHistory());
+		PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUUID(), k -> new PlayerHistory());
 		if (hist.checkpoints.isEmpty()) {
 			return false;
 		}
@@ -558,22 +558,22 @@ public final class ReturnByDeathFeature {
 		long actualTargetTick = chosenCheckpoint.tick;
 		double rewoundSec = Math.max(0.5D, Math.round(((nowTick - actualTargetTick) / 20.0D) * 10.0D) / 10.0D);
 
-		ServerWorld deathWorld = McCompat.world(player);
+		ServerLevel deathWorld = McCompat.world(player);
 		double deathX = player.getX();
 		double deathY = player.getY();
 		double deathZ = player.getZ();
 
-		ServerWorld overworld = server.getOverworld();
-		long skyDeath = overworld != null ? overworld.getTimeOfDay() : 0L;
+		ServerLevel overworld = server.overworld();
+		long skyDeath = overworld != null ? overworld.getDayTime() : 0L;
 		List<TrajectorySample> reversePath = new ArrayList<>();
 		reversePath.add(new TrajectorySample(
 				nowTick,
-				deathWorld.getRegistryKey(),
+				deathWorld.dimension(),
 				deathX,
 				deathY,
 				deathZ,
-				player.getYaw(),
-				player.getPitch(),
+				player.getYRot(),
+				player.getXRot(),
 				skyDeath
 		));
 
@@ -596,48 +596,48 @@ public final class ReturnByDeathFeature {
 		));
 
 		// Authentic Death Collapse: scatter real invulnerable un-pickupable 3D gear onto the ground & empty bag!
-		player.closeHandledScreen();
+		player.closeContainer();
 		List<GhostScatteredDrop> ghostDrops = scatterPlayerInventoryDramatically(player, deathWorld, deathX, deathY, deathZ);
 
 		// Collapse body prone onto ground with white death-poof cloud & death sound (while keeping 1.0F HP so Hardcore never locks!)
 		player.setHealth(1.0F);
-		player.setPos(deathX, deathY, deathZ);
-		player.setPose(EntityPose.SWIMMING);
-		player.setPitch(Math.max(-18.0F, Math.min(18.0F, player.getPitch())));
+		player.setPosRaw(deathX, deathY, deathZ);
+		player.setPose(Pose.SWIMMING);
+		player.setXRot(Math.max(-18.0F, Math.min(18.0F, player.getXRot())));
 		player.setNoGravity(true);
 		player.hurtTime = 10;
-		player.maxHurtTime = 10;
-		player.setVelocity(0.0D, 0.0D, 0.0D);
-		player.knockedBack = true;
+		player.hurtDuration = 10;
+		player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+		player.hurtMarked = true;
 		player.fallDistance = 0.0;
-		player.setFireTicks(0);
+		player.setRemainingFireTicks(0);
 
-		deathWorld.spawnParticles(ParticleTypes.POOF, deathX, deathY + 0.5D, deathZ, 28, 0.45D, 0.25D, 0.45D, 0.04D);
-		deathWorld.playSound(null, deathX, deathY, deathZ, SoundEvents.ENTITY_PLAYER_DEATH, SoundCategory.PLAYERS, 1.0F, 0.92F);
+		deathWorld.sendParticles(ParticleTypes.POOF, deathX, deathY + 0.5D, deathZ, 28, 0.45D, 0.25D, 0.45D, 0.04D);
+		deathWorld.playSound(null, deathX, deathY, deathZ, SoundEvents.PLAYER_DEATH, SoundSource.PLAYERS, 1.0F, 0.92F);
 
 		ActiveRewindSession session = new ActiveRewindSession(
-				player.getUuid(),
+				player.getUUID(),
 				nowTick,
 				nowTick,
 				actualTargetTick,
 				rewoundSec,
-				deathWorld.getRegistryKey(),
+				deathWorld.dimension(),
 				deathX,
 				deathY,
 				deathZ,
-				player.getPitch(),
+				player.getXRot(),
 				chosenCheckpoint,
 				reversePath,
 				ghostDrops,
 				skyDeath,
 				chosenCheckpoint.overworldTimeOfDay
 		);
-		ACTIVE_REWINDS.put(player.getUuid(), session);
+		ACTIVE_REWINDS.put(player.getUUID(), session);
 		refreshObserverSnapshot(server);
 
 		String deathMsg;
 		try {
-			deathMsg = source.getDeathMessage(player).getString();
+			deathMsg = source.getLocalizedDeathMessage(player).getString();
 		} catch (Exception e) {
 			deathMsg = player.getName().getString() + " met a fatal end";
 		}
@@ -646,7 +646,7 @@ public final class ReturnByDeathFeature {
 				true,
 				deathMsg,
 				player.getScore(),
-				server.getSaveProperties().isHardcore(),
+				server.getWorldData().isHardcore(),
 				rewoundSec,
 				reversePath
 		);
@@ -655,14 +655,14 @@ public final class ReturnByDeathFeature {
 		return true;
 	}
 
-	private static List<GhostScatteredDrop> scatterPlayerInventoryDramatically(ServerPlayerEntity player, ServerWorld world,
+	private static List<GhostScatteredDrop> scatterPlayerInventoryDramatically(ServerPlayer player, ServerLevel world,
 																			  double x, double y, double z) {
 		List<GhostScatteredDrop> spawned = new ArrayList<>();
-		PlayerInventory inv = player.getInventory();
-		Random rng = world.getRandom();
+		Inventory inv = player.getInventory();
+		RandomSource rng = world.getRandom();
 
 		List<ItemStack> allStacks = new ArrayList<>();
-		DefaultedList<ItemStack> main = inv.getMainStacks();
+		NonNullList<ItemStack> main = inv.getNonEquipmentItems();
 		for (int i = 0; i < main.size(); i++) {
 			ItemStack s = main.get(i);
 			if (!s.isEmpty()) {
@@ -671,44 +671,44 @@ public final class ReturnByDeathFeature {
 			}
 		}
 		for (int slot = 36; slot < 40; slot++) {
-			ItemStack s = inv.getStack(slot);
+			ItemStack s = inv.getItem(slot);
 			if (!s.isEmpty()) {
 				allStacks.add(s.copy());
-				inv.setStack(slot, ItemStack.EMPTY);
+				inv.setItem(slot, ItemStack.EMPTY);
 			}
 		}
-		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
+		ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
 		if (!off.isEmpty()) {
 			allStacks.add(off.copy());
-			inv.setStack(PlayerInventory.OFF_HAND_SLOT, ItemStack.EMPTY);
+			inv.setItem(Inventory.SLOT_OFFHAND, ItemStack.EMPTY);
 		}
-		player.playerScreenHandler.sendContentUpdates();
+		player.inventoryMenu.broadcastChanges();
 
 		for (ItemStack stack : allStacks) {
 			float speed = rng.nextFloat() * 0.36F + 0.08F;
 			float yawRad = rng.nextFloat() * ((float) Math.PI * 2.0F);
-			double vx = -MathHelper.sin(yawRad) * speed;
-			double vz = MathHelper.cos(yawRad) * speed;
+			double vx = -Mth.sin(yawRad) * speed;
+			double vz = Mth.cos(yawRad) * speed;
 			double vy = 0.22D + rng.nextDouble() * 0.14D;
 
 			ItemEntity drop = new ItemEntity(world, x, y + 0.55D, z, stack, vx, vy, vz);
-			drop.setPickupDelayInfinite();
-			drop.setNeverDespawn();
+			drop.setNeverPickUp();
+			drop.setUnlimitedLifetime();
 			drop.setInvulnerable(true);
-			drop.addCommandTag(GHOST_DROP_TAG);
-			if (world.spawnEntity(drop)) {
-				spawned.add(new GhostScatteredDrop(drop.getUuid(), world.getRegistryKey()));
+			drop.addTag(GHOST_DROP_TAG);
+			if (world.addFreshEntity(drop)) {
+				spawned.add(new GhostScatteredDrop(drop.getUUID(), world.dimension()));
 			}
 		}
 		return spawned;
 	}
 
-	private static void tickScatteredDropsReverseSuction(MinecraftServer server, ServerPlayerEntity player,
+	private static void tickScatteredDropsReverseSuction(MinecraftServer server, ServerPlayer player,
 														 ActiveRewindSession session, long elapsed) {
 		if (session.ghostDrops.isEmpty()) {
 			return;
 		}
-		ServerWorld w = server.getWorld(session.deathDimension);
+		ServerLevel w = server.getLevel(session.deathDimension);
 		if (w == null) {
 			return;
 		}
@@ -720,11 +720,11 @@ public final class ReturnByDeathFeature {
 				Entity ent = w.getEntity(gd.entityUuid);
 				if (ent instanceof ItemEntity item && item.isAlive()) {
 					item.setNoGravity(true);
-					item.setVelocity(item.getVelocity().x * 0.82D, 0.026D, item.getVelocity().z * 0.82D);
-					item.knockedBack = true;
-					item.velocityDirty = true;
+					item.setDeltaMovement(item.getDeltaMovement().x * 0.82D, 0.026D, item.getDeltaMovement().z * 0.82D);
+					item.hurtMarked = true;
+					item.needsSync = true;
 					if (spawnMotes) {
-						w.spawnParticles(ParticleTypes.REVERSE_PORTAL, item.getX(), item.getY() + 0.18D, item.getZ(),
+						w.sendParticles(ParticleTypes.REVERSE_PORTAL, item.getX(), item.getY() + 0.18D, item.getZ(),
 								1, 0.08D, 0.08D, 0.08D, 0.01D);
 					}
 				}
@@ -736,7 +736,7 @@ public final class ReturnByDeathFeature {
 		if (elapsed >= ACT1_TICKS + 30 && elapsed < ACT1_TICKS + 58) {
 			double pullProgress = (elapsed - (ACT1_TICKS + 30)) / 28.0D;
 			double pullFactor = 0.24D + pullProgress * 0.50D;
-			boolean sameDim = player != null && McCompat.world(player).getRegistryKey().equals(session.deathDimension);
+			boolean sameDim = player != null && McCompat.world(player).dimension().equals(session.deathDimension);
 			double targetX = sameDim ? player.getX() : session.deathX;
 			double targetY = (sameDim ? player.getY() : session.deathY) + 0.78D;
 			double targetZ = sameDim ? player.getZ() : session.deathZ;
@@ -755,14 +755,14 @@ public final class ReturnByDeathFeature {
 				double dz = targetZ - item.getZ();
 				double distSq = dx * dx + dy * dy + dz * dz;
 				if (distSq < 0.45D || pullProgress >= 0.96D) {
-					w.spawnParticles(ParticleTypes.REVERSE_PORTAL, item.getX(), item.getY() + 0.15D, item.getZ(),
+					w.sendParticles(ParticleTypes.REVERSE_PORTAL, item.getX(), item.getY() + 0.15D, item.getZ(),
 							4, 0.12D, 0.12D, 0.12D, 0.02D);
 					item.discard();
 					it.remove();
 				} else {
-					item.setVelocity(dx * pullFactor, dy * pullFactor + 0.03D, dz * pullFactor);
-					item.knockedBack = true;
-					item.velocityDirty = true;
+					item.setDeltaMovement(dx * pullFactor, dy * pullFactor + 0.03D, dz * pullFactor);
+					item.hurtMarked = true;
+					item.needsSync = true;
 				}
 			}
 			return;
@@ -775,7 +775,7 @@ public final class ReturnByDeathFeature {
 
 	private static void discardGhostDrops(MinecraftServer server, ActiveRewindSession session) {
 		for (GhostScatteredDrop gd : session.ghostDrops) {
-			ServerWorld w = server.getWorld(gd.dimension);
+			ServerLevel w = server.getLevel(gd.dimension);
 			if (w != null) {
 				Entity ent = w.getEntity(gd.entityUuid);
 				if (ent != null) {
@@ -824,7 +824,7 @@ public final class ReturnByDeathFeature {
 		JsonObject fo = new JsonObject();
 		double rel = Math.max(0.0D, Math.min(1.0D, (startTick - s.tick) / (double) span));
 		fo.addProperty("p", Math.round(rel * 10000.0D) / 10000.0D);
-		fo.addProperty("dim", s.dimension.getValue().toString());
+		fo.addProperty("dim", s.dimension.identifier().toString());
 		fo.addProperty("x", Math.round(s.x * 1000.0D) / 1000.0D);
 		fo.addProperty("y", Math.round(s.y * 1000.0D) / 1000.0D);
 		fo.addProperty("z", Math.round(s.z * 1000.0D) / 1000.0D);
@@ -835,18 +835,18 @@ public final class ReturnByDeathFeature {
 	}
 
 	private static void onServerTick(MinecraftServer server) {
-		long tick = server.getTicks();
+		long tick = server.getTickCount();
 
 		if (!ACTIVE_REWINDS.isEmpty()) {
 			tickActiveRewinds(server, tick);
 		}
 
-		List<ServerPlayerEntity> activeObservers = new ArrayList<>();
+		List<ServerPlayer> activeObservers = new ArrayList<>();
 		List<CachedRbdObserver> builtSnapshot = null;
-		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			PlayerProfile profile = VoidStateManager.getProfile(player);
 			if (profile.returnByDeath) {
-				ActiveRewindSession rew = ACTIVE_REWINDS.get(player.getUuid());
+				ActiveRewindSession rew = ACTIVE_REWINDS.get(player.getUUID());
 				if (rew != null) {
 					if (builtSnapshot == null) builtSnapshot = new ArrayList<>(4);
 					builtSnapshot.add(new CachedRbdObserver(
@@ -859,7 +859,7 @@ public final class ReturnByDeathFeature {
 				} else if (player.isAlive() && !player.isSpectator()) {
 					if (builtSnapshot == null) builtSnapshot = new ArrayList<>(4);
 					builtSnapshot.add(new CachedRbdObserver(
-							McCompat.world(player).getRegistryKey(),
+							McCompat.world(player).dimension(),
 							player.getX(),
 							player.getY(),
 							player.getZ(),
@@ -869,14 +869,14 @@ public final class ReturnByDeathFeature {
 			}
 
 			if (!player.isAlive() || player.isSpectator()) continue;
-			PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUuid(), k -> new PlayerHistory());
+			PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUUID(), k -> new PlayerHistory());
 
 			if (tick < hist.graceUntilTick) {
-				player.setFireTicks(0);
+				player.setRemainingFireTicks(0);
 				player.fallDistance = 0.0;
 			}
 
-			if (!profile.returnByDeath || ACTIVE_REWINDS.containsKey(player.getUuid())) {
+			if (!profile.returnByDeath || ACTIVE_REWINDS.containsKey(player.getUUID())) {
 				continue;
 			}
 			activeObservers.add(player);
@@ -911,7 +911,7 @@ public final class ReturnByDeathFeature {
 		while (it.hasNext()) {
 			Map.Entry<UUID, ActiveRewindSession> entry = it.next();
 			ActiveRewindSession session = entry.getValue();
-			ServerPlayerEntity player = server.getPlayerManager().getPlayer(session.playerUuid);
+			ServerPlayer player = server.getPlayerList().getPlayer(session.playerUuid);
 			if (player == null) {
 				discardGhostDrops(server, session);
 				it.remove();
@@ -919,28 +919,28 @@ public final class ReturnByDeathFeature {
 			}
 
 			long elapsed = nowTick - session.startServerTick;
-			player.setFireTicks(0);
+			player.setRemainingFireTicks(0);
 			player.fallDistance = 0.0;
 
 			if (elapsed <= ACT1_TICKS) {
 				player.setHealth(1.0F);
-				player.setPose(EntityPose.SWIMMING);
-				player.setVelocity(0.0D, 0.0D, 0.0D);
-				player.knockedBack = true;
+				player.setPose(Pose.SWIMMING);
+				player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+				player.hurtMarked = true;
 				player.setNoGravity(true);
 				player.fallDistance = 0.0;
-				if (session.deathDimension.equals(McCompat.world(player).getRegistryKey())) {
-					player.setPosition(session.deathX, session.deathY, session.deathZ);
+				if (session.deathDimension.equals(McCompat.world(player).dimension())) {
+					player.setPos(session.deathX, session.deathY, session.deathZ);
 				}
-				player.setPose(EntityPose.SWIMMING);
-				player.setPitch(Math.max(-18.0F, Math.min(18.0F, session.deathPitch)));
+				player.setPose(Pose.SWIMMING);
+				player.setXRot(Math.max(-18.0F, Math.min(18.0F, session.deathPitch)));
 				player.hurtTime = elapsed < 14L ? 10 : 0;
-				if (elapsed >= 16L && elapsed % 8L == 0L && session.deathDimension.equals(McCompat.world(player).getRegistryKey())) {
-					ServerWorld dw = McCompat.world(player);
-					dw.spawnParticles(ParticleTypes.REVERSE_PORTAL, session.deathX, session.deathY + 0.25D, session.deathZ,
+				if (elapsed >= 16L && elapsed % 8L == 0L && session.deathDimension.equals(McCompat.world(player).dimension())) {
+					ServerLevel dw = McCompat.world(player);
+					dw.sendParticles(ParticleTypes.REVERSE_PORTAL, session.deathX, session.deathY + 0.25D, session.deathZ,
 							3, 0.32D, 0.12D, 0.32D, 0.015D);
 					if (elapsed % 16L == 0L) {
-						dw.spawnParticles(ParticleTypes.POOF, session.deathX, session.deathY + 0.22D, session.deathZ,
+						dw.sendParticles(ParticleTypes.POOF, session.deathX, session.deathY + 0.22D, session.deathZ,
 								1, 0.25D, 0.08D, 0.25D, 0.008D);
 					}
 				}
@@ -954,29 +954,29 @@ public final class ReturnByDeathFeature {
 				int rewindStartTick = ACT1_TICKS + CRACK_SHATTER_TICKS;
 				if (elapsed < rewindStartTick) {
 					if (elapsed >= ACT1_TICKS + 30) {
-						player.setPose(EntityPose.STANDING);
+						player.setPose(Pose.STANDING);
 						player.setNoGravity(false);
 					}
-					player.setVelocity(0.0D, 0.0D, 0.0D);
-					player.knockedBack = true;
+					player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+					player.hurtMarked = true;
 					if (elapsed % 2L == 0L) {
 						freezeNearbyHostiles(player, 36.0D);
 					}
 					continue;
 				}
 
-				player.setPose(EntityPose.STANDING);
+				player.setPose(Pose.STANDING);
 				player.setNoGravity(false);
 				double rawP = (elapsed - rewindStartTick) / (double) REWIND_FLIGHT_TICKS;
 				double easedP = easeInOutSine(rawP);
 				long span = Math.max(1L, session.deathTick - session.targetTick);
 				long currentVirtualTick = Math.round(session.deathTick - easedP * span);
 
-				ServerWorld overworld = server.getOverworld();
+				ServerLevel overworld = server.overworld();
 				if (overworld != null) {
 					long interpSky = Math.round(session.skyTimeAtDeath + (session.skyTimeAtTarget - session.skyTimeAtDeath) * easedP);
 					if (interpSky >= 0L) {
-						overworld.setTimeOfDay(interpSky);
+						overworld.setDayTime(interpSky);
 					}
 				}
 
@@ -984,12 +984,12 @@ public final class ReturnByDeathFeature {
 
 				TrajectorySample sample = sampleReversePath(session.reversePath, currentVirtualTick);
 				if (sample != null) {
-					boolean crossDim = !McCompat.world(player).getRegistryKey().equals(sample.dimension);
+					boolean crossDim = !McCompat.world(player).dimension().equals(sample.dimension);
 					if (crossDim || elapsed % 8L == 0L) {
-						ServerWorld destWorld = server.getWorld(sample.dimension);
+						ServerLevel destWorld = server.getLevel(sample.dimension);
 						if (destWorld != null) {
-							player.teleport(destWorld, sample.x, sample.y, sample.z, Set.of(), sample.yaw, sample.pitch, false);
-							player.setVelocity(0.0D, 0.0D, 0.0D);
+							player.teleportTo(destWorld, sample.x, sample.y, sample.z, Set.of(), sample.yaw, sample.pitch, false);
+							player.setDeltaMovement(0.0D, 0.0D, 0.0D);
 						}
 					}
 				}
@@ -1000,7 +1000,7 @@ public final class ReturnByDeathFeature {
 				if (!session.restoredFinalState) {
 					session.restoredFinalState = true;
 					discardGhostDrops(server, session);
-					player.setPose(EntityPose.STANDING);
+					player.setPose(Pose.STANDING);
 					player.setNoGravity(false);
 					rewindWorldSlice(server, player, session.targetTick);
 					restorePlayerFullCheckpoint(server, player, session.targetCheckpoint);
@@ -1012,7 +1012,7 @@ public final class ReturnByDeathFeature {
 						profile.returnByDeathReadyTick = 0L;
 					}
 
-					PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUuid(), k -> new PlayerHistory());
+					PlayerHistory hist = PLAYER_HISTORIES.computeIfAbsent(player.getUUID(), k -> new PlayerHistory());
 					hist.graceUntilTick = nowTick + GRACE_TICKS;
 					while (!hist.trajectory.isEmpty() && hist.trajectory.peekLast().tick > session.targetTick) {
 						hist.trajectory.pollLast();
@@ -1040,36 +1040,36 @@ public final class ReturnByDeathFeature {
 		}
 	}
 
-	private static void rewindWorldSlice(MinecraftServer server, ServerPlayerEntity player, long virtualTick) {
+	private static void rewindWorldSlice(MinecraftServer server, ServerPlayer player, long virtualTick) {
 		restoringWorld = true;
 		try {
 			int particlesSpawned = 0;
 			while (!BLOCK_JOURNAL.isEmpty() && BLOCK_JOURNAL.peekLast().tick > virtualTick) {
 				BlockUndoEntry b = BLOCK_JOURNAL.pollLast();
-				ServerWorld w = server.getWorld(b.dimension);
+				ServerLevel w = server.getLevel(b.dimension);
 				if (w == null) continue;
 
 				BlockEntity currentBe = w.getBlockEntity(b.pos);
 				if (currentBe != null) {
 					if (currentBe instanceof Clearable clearable) {
-						clearable.clear();
+						clearable.clearContent();
 					}
 					w.removeBlockEntity(b.pos);
 				}
-				w.setBlockState(b.pos, b.oldState, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+				w.setBlock(b.pos, b.oldState, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 				if (b.oldBlockEntityNbt != null && b.oldState.hasBlockEntity()) {
 					BlockEntity restoredBe = w.getBlockEntity(b.pos);
 					if (restoredBe != null) {
 						try {
-							restoredBe.read(NbtReadView.create(ErrorReporter.EMPTY, w.getRegistryManager(), b.oldBlockEntityNbt));
-							restoredBe.markDirty();
+							restoredBe.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, w.registryAccess(), b.oldBlockEntityNbt));
+							restoredBe.setChanged();
 						} catch (Exception ignored) {
 						}
 					}
 				}
 				if (particlesSpawned < 16 && w == McCompat.world(player)) {
 					particlesSpawned++;
-					w.spawnParticles(
+					w.sendParticles(
 							ParticleTypes.REVERSE_PORTAL,
 							b.pos.getX() + 0.5D,
 							b.pos.getY() + 0.5D,
@@ -1085,49 +1085,49 @@ public final class ReturnByDeathFeature {
 
 			while (!ENTITY_DEATHS.isEmpty() && ENTITY_DEATHS.peekLast().deathTick > virtualTick) {
 				EntityDeathRecord rec = ENTITY_DEATHS.pollLast();
-				ServerWorld w = server.getWorld(rec.dimension);
+				ServerLevel w = server.getLevel(rec.dimension);
 				if (w == null) continue;
 				Entity existing = w.getEntity(rec.uuid);
-				if (existing != null && !(existing instanceof PlayerEntity)) {
+				if (existing != null && !(existing instanceof Player)) {
 					existing.discard();
 				}
 				try {
-					Entity loaded = EntityType.loadEntityWithPassengers(rec.entityNbt, w, SpawnReason.LOAD, e -> {
-						e.refreshPositionAndAngles(rec.x, rec.y, rec.z, e.getYaw(), e.getPitch());
+					Entity loaded = EntityType.loadEntityRecursive(rec.entityNbt, w, EntitySpawnReason.LOAD, e -> {
+						e.snapTo(rec.x, rec.y, rec.z, e.getYRot(), e.getXRot());
 						return e;
 					});
 					if (loaded != null) {
-						if (loaded instanceof CreeperEntity creeper) {
-							creeper.setFuseSpeed(-1);
+						if (loaded instanceof Creeper creeper) {
+							creeper.setSwellDir(-1);
 						}
-						if (loaded instanceof MobEntity mob) {
+						if (loaded instanceof Mob mob) {
 							mob.setTarget(null);
 						}
-						w.spawnEntity(loaded);
-						w.spawnParticles(ParticleTypes.PORTAL, rec.x, rec.y + 0.8D, rec.z, 12, 0.3D, 0.4D, 0.3D, 0.05D);
+						w.addFreshEntity(loaded);
+						w.sendParticles(ParticleTypes.PORTAL, rec.x, rec.y + 0.8D, rec.z, 12, 0.3D, 0.4D, 0.3D, 0.05D);
 					}
 				} catch (Exception ignored) {
 				}
 			}
 
-			ServerWorld pw = McCompat.world(player);
-			long serverNow = server.getTicks();
-			Box area = player.getBoundingBox().expand(72.0D);
-			for (Entity ent : pw.getOtherEntities(player, area, e -> e != null && !(e instanceof PlayerEntity) && !(e instanceof EnderDragonPart))) {
-				if (ent.getCommandTags().contains(GHOST_DROP_TAG)) {
+			ServerLevel pw = McCompat.world(player);
+			long serverNow = server.getTickCount();
+			AABB area = player.getBoundingBox().inflate(72.0D);
+			for (Entity ent : pw.getEntities(player, area, e -> e != null && !(e instanceof Player) && !(e instanceof EnderDragonPart))) {
+				if (ent.getTags().contains(GHOST_DROP_TAG)) {
 					continue;
 				}
-				long birthTick = serverNow - ent.age;
+				long birthTick = serverNow - ent.tickCount;
 				boolean transientType = (ent instanceof ItemEntity)
-						|| (ent instanceof ExperienceOrbEntity)
-						|| (ent instanceof ProjectileEntity)
-						|| (ent instanceof TntEntity);
-				if (birthTick > virtualTick && (transientType || !ENTITY_TRACKS.containsKey(ent.getUuid()))) {
+						|| (ent instanceof ExperienceOrb)
+						|| (ent instanceof Projectile)
+						|| (ent instanceof PrimedTnt);
+				if (birthTick > virtualTick && (transientType || !ENTITY_TRACKS.containsKey(ent.getUUID()))) {
 					ent.discard();
 					continue;
 				}
 
-				Deque<EntityTrackSample> track = ENTITY_TRACKS.get(ent.getUuid());
+				Deque<EntityTrackSample> track = ENTITY_TRACKS.get(ent.getUUID());
 				if (track != null && !track.isEmpty()) {
 					EntityTrackSample targetSample = null;
 					Iterator<EntityTrackSample> desc = track.descendingIterator();
@@ -1138,16 +1138,16 @@ public final class ReturnByDeathFeature {
 							break;
 						}
 					}
-					if (targetSample != null && targetSample.dimension.equals(pw.getRegistryKey())) {
-						ent.setPosition(targetSample.x, targetSample.y, targetSample.z);
-						ent.setYaw(targetSample.yaw);
-						ent.setPitch(targetSample.pitch);
-						ent.setVelocity(0.0D, 0.0D, 0.0D);
+					if (targetSample != null && targetSample.dimension.equals(pw.dimension())) {
+						ent.setPos(targetSample.x, targetSample.y, targetSample.z);
+						ent.setYRot(targetSample.yaw);
+						ent.setXRot(targetSample.pitch);
+						ent.setDeltaMovement(0.0D, 0.0D, 0.0D);
 						if (ent instanceof LivingEntity le && le.isAlive()) {
 							le.setHealth(Math.min(le.getMaxHealth(), Math.max(1.0F, targetSample.health)));
 						}
-						if (ent instanceof CreeperEntity cr) {
-							cr.setFuseSpeed(-1);
+						if (ent instanceof Creeper cr) {
+							cr.setSwellDir(-1);
 						}
 					}
 				}
@@ -1157,87 +1157,87 @@ public final class ReturnByDeathFeature {
 		}
 	}
 
-	private static void restorePlayerFullCheckpoint(MinecraftServer server, ServerPlayerEntity player, StateCheckpoint cp) {
+	private static void restorePlayerFullCheckpoint(MinecraftServer server, ServerPlayer player, StateCheckpoint cp) {
 		restoringWorld = true;
 		try {
-			ServerWorld destWorld = server.getWorld(cp.dimension);
+			ServerLevel destWorld = server.getLevel(cp.dimension);
 			if (destWorld == null) {
-				destWorld = server.getOverworld();
+				destWorld = server.overworld();
 			}
 
 			double safeX = cp.x;
 			double safeY = cp.y;
 			double safeZ = cp.z;
-			if (safeY < destWorld.getBottomY() + 1) {
-				safeY = Math.max(destWorld.getBottomY() + 8, 64.0D);
-				BlockPos platCenter = BlockPos.ofFloored(safeX, safeY - 1, safeZ);
+			if (safeY < destWorld.getMinY() + 1) {
+				safeY = Math.max(destWorld.getMinY() + 8, 64.0D);
+				BlockPos platCenter = BlockPos.containing(safeX, safeY - 1, safeZ);
 				for (int dx = -1; dx <= 1; dx++) {
 					for (int dz = -1; dz <= 1; dz++) {
-						BlockPos padPos = platCenter.add(dx, 0, dz);
+						BlockPos padPos = platCenter.offset(dx, 0, dz);
 						if (destWorld.getBlockState(padPos).isAir()) {
-							destWorld.setBlockState(padPos, Blocks.OBSIDIAN.getDefaultState());
+							destWorld.setBlockAndUpdate(padPos, Blocks.OBSIDIAN.defaultBlockState());
 						}
 					}
 				}
 			}
 
-			player.setPose(EntityPose.STANDING);
-			player.teleport(destWorld, safeX, safeY, safeZ, Set.of(), cp.yaw, cp.pitch, false);
-			player.setVelocity(0.0D, 0.0D, 0.0D);
-			player.knockedBack = true;
-			player.setFireTicks(0);
+			player.setPose(Pose.STANDING);
+			player.teleportTo(destWorld, safeX, safeY, safeZ, Set.of(), cp.yaw, cp.pitch, false);
+			player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+			player.hurtMarked = true;
+			player.setRemainingFireTicks(0);
 			player.fallDistance = 0.0;
 
 			// Restore exact Inventory (Main 36 + Armor 4 + Offhand 1 + Selected Hotbar Slot)
-			PlayerInventory inv = player.getInventory();
-			DefaultedList<ItemStack> main = inv.getMainStacks();
+			Inventory inv = player.getInventory();
+			NonNullList<ItemStack> main = inv.getNonEquipmentItems();
 			for (int i = 0; i < main.size(); i++) {
 				main.set(i, i < cp.mainInv.size() ? cp.mainInv.get(i).copy() : ItemStack.EMPTY);
 			}
 			for (int i = 0; i < 4; i++) {
-				inv.setStack(36 + i, i < cp.armorInv.size() ? cp.armorInv.get(i).copy() : ItemStack.EMPTY);
+				inv.setItem(36 + i, i < cp.armorInv.size() ? cp.armorInv.get(i).copy() : ItemStack.EMPTY);
 			}
-			inv.setStack(PlayerInventory.OFF_HAND_SLOT, !cp.offHandInv.isEmpty() ? cp.offHandInv.get(0).copy() : ItemStack.EMPTY);
+			inv.setItem(Inventory.SLOT_OFFHAND, !cp.offHandInv.isEmpty() ? cp.offHandInv.get(0).copy() : ItemStack.EMPTY);
 			if (cp.selectedSlot >= 0 && cp.selectedSlot < 9) {
 				McCompat.setSelectedSlot(inv, cp.selectedSlot);
 			}
-			player.playerScreenHandler.sendContentUpdates();
+			player.inventoryMenu.broadcastChanges();
 
 			// Restore Vitals, Hunger & Air
 			player.setHealth(Math.min(player.getMaxHealth(), Math.max(4.0F, cp.health)));
-			HungerManager hm = player.getHungerManager();
+			FoodData hm = player.getFoodData();
 			hm.setFoodLevel(cp.foodLevel);
-			hm.setSaturationLevel(cp.saturation);
+			hm.setSaturation(cp.saturation);
 			((HungerManagerAccessor) hm).void$setExhaustion(cp.exhaustion);
-			player.setAir(Math.max(60, cp.air));
+			player.setAirSupply(Math.max(60, cp.air));
 
 			// Restore XP accurately
-			player.setExperienceLevel(cp.xpLevel);
+			player.setExperienceLevels(cp.xpLevel);
 			player.experienceProgress = cp.xpProgress;
 			player.totalExperience = cp.totalXp;
 
 			// Restore Status Effects + Chrono Grace Resistance
-			player.clearStatusEffects();
-			for (StatusEffectInstance inst : cp.statusEffects) {
-				player.addStatusEffect(new StatusEffectInstance(inst));
+			player.removeAllEffects();
+			for (MobEffectInstance inst : cp.statusEffects) {
+				player.addEffect(new MobEffectInstance(inst));
 			}
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, GRACE_TICKS, 3, false, false, true));
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.FIRE_RESISTANCE, GRACE_TICKS, 0, false, false, false));
+			player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, GRACE_TICKS, 3, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, GRACE_TICKS, 0, false, false, false));
 
 			// Restore Overworld Sky Time & Weather
-			ServerWorld overworld = server.getOverworld();
+			ServerLevel overworld = server.overworld();
 			if (overworld != null) {
 				if (cp.overworldTimeOfDay >= 0L) {
-					overworld.setTimeOfDay(cp.overworldTimeOfDay);
+					overworld.setDayTime(cp.overworldTimeOfDay);
 				}
 				if (!cp.raining && !cp.thundering) {
-					overworld.setWeather(6000, 0, false, false);
+					overworld.setWeatherParameters(6000, 0, false, false);
 				} else {
-					overworld.setWeather(0, 6000, cp.raining, cp.thundering);
+					overworld.setWeatherParameters(0, 6000, cp.raining, cp.thundering);
 				}
 			}
 
-			destWorld.spawnParticles(
+			destWorld.sendParticles(
 					ParticleTypes.REVERSE_PORTAL,
 					safeX,
 					safeY + 1.0D,
@@ -1248,7 +1248,7 @@ public final class ReturnByDeathFeature {
 					0.48D,
 					0.12D
 			);
-			destWorld.spawnParticles(
+			destWorld.sendParticles(
 					ParticleTypes.TOTEM_OF_UNDYING,
 					safeX,
 					safeY + 1.05D,
@@ -1259,66 +1259,66 @@ public final class ReturnByDeathFeature {
 					0.42D,
 					0.14D
 			);
-			destWorld.playSound(null, safeX, safeY, safeZ, SoundEvents.ITEM_TOTEM_USE, SoundCategory.PLAYERS, 0.42F, 1.28F);
+			destWorld.playSound(null, safeX, safeY, safeZ, SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 0.42F, 1.28F);
 		} finally {
 			restoringWorld = false;
 		}
 	}
 
-	private static void recordTrajectorySample(ServerPlayerEntity player, PlayerHistory hist, long tick) {
-		ServerWorld overworld = McCompat.server(player).getOverworld();
-		long sky = overworld != null ? overworld.getTimeOfDay() : 0L;
+	private static void recordTrajectorySample(ServerPlayer player, PlayerHistory hist, long tick) {
+		ServerLevel overworld = McCompat.server(player).overworld();
+		long sky = overworld != null ? overworld.getDayTime() : 0L;
 		hist.trajectory.addLast(new TrajectorySample(
 				tick,
-				McCompat.world(player).getRegistryKey(),
+				McCompat.world(player).dimension(),
 				player.getX(),
 				player.getY(),
 				player.getZ(),
-				player.getYaw(),
-				player.getPitch(),
+				player.getYRot(),
+				player.getXRot(),
 				sky
 		));
 	}
 
-	private static void recordStateCheckpoint(ServerPlayerEntity player, PlayerHistory hist, long tick) {
-		PlayerInventory inv = player.getInventory();
-		DefaultedList<ItemStack> main = inv.getMainStacks();
+	private static void recordStateCheckpoint(ServerPlayer player, PlayerHistory hist, long tick) {
+		Inventory inv = player.getInventory();
+		NonNullList<ItemStack> main = inv.getNonEquipmentItems();
 		List<ItemStack> mainCopy = new ArrayList<>(main.size());
 		for (ItemStack s : main) {
 			mainCopy.add(s.isEmpty() ? ItemStack.EMPTY : s.copy());
 		}
 		List<ItemStack> armorCopy = new ArrayList<>(4);
 		for (int i = 0; i < 4; i++) {
-			ItemStack s = inv.getStack(36 + i);
+			ItemStack s = inv.getItem(36 + i);
 			armorCopy.add(s.isEmpty() ? ItemStack.EMPTY : s.copy());
 		}
-		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
+		ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
 		List<ItemStack> offCopy = List.of(off.isEmpty() ? ItemStack.EMPTY : off.copy());
 
-		List<StatusEffectInstance> effectsCopy = new ArrayList<>();
-		for (StatusEffectInstance inst : player.getStatusEffects()) {
-			effectsCopy.add(new StatusEffectInstance(inst));
+		List<MobEffectInstance> effectsCopy = new ArrayList<>();
+		for (MobEffectInstance inst : player.getActiveEffects()) {
+			effectsCopy.add(new MobEffectInstance(inst));
 		}
 
-		ServerWorld overworld = McCompat.server(player).getOverworld();
-		long sky = overworld != null ? overworld.getTimeOfDay() : 0L;
+		ServerLevel overworld = McCompat.server(player).overworld();
+		long sky = overworld != null ? overworld.getDayTime() : 0L;
 		boolean rain = overworld != null && overworld.isRaining();
 		boolean thunder = overworld != null && overworld.isThundering();
-		HungerManager hm = player.getHungerManager();
+		FoodData hm = player.getFoodData();
 
 		hist.checkpoints.addLast(new StateCheckpoint(
 				tick,
-				McCompat.world(player).getRegistryKey(),
+				McCompat.world(player).dimension(),
 				player.getX(),
 				player.getY(),
 				player.getZ(),
-				player.getYaw(),
-				player.getPitch(),
+				player.getYRot(),
+				player.getXRot(),
 				player.getHealth(),
 				hm.getFoodLevel(),
 				hm.getSaturationLevel(),
 				((HungerManagerAccessor) hm).void$getExhaustion(),
-				player.getAir(),
+				player.getAirSupply(),
 				player.experienceLevel,
 				player.experienceProgress,
 				player.totalExperience,
@@ -1333,21 +1333,21 @@ public final class ReturnByDeathFeature {
 		));
 	}
 
-	private static void recordNearbyEntities(List<ServerPlayerEntity> observers, long tick) {
-		for (ServerPlayerEntity player : observers) {
-			ServerWorld w = McCompat.world(player);
-			Box box = player.getBoundingBox().expand(ENTITY_TRACK_RADIUS);
-			for (LivingEntity le : w.getEntitiesByClass(LivingEntity.class, box, e -> e != null && e.isAlive() && !(e instanceof PlayerEntity))) {
-				LAST_KNOWN_ENTITY_HP.put(le.getUuid(), le.getHealth());
-				Deque<EntityTrackSample> dq = ENTITY_TRACKS.computeIfAbsent(le.getUuid(), k -> new ArrayDeque<>());
+	private static void recordNearbyEntities(List<ServerPlayer> observers, long tick) {
+		for (ServerPlayer player : observers) {
+			ServerLevel w = McCompat.world(player);
+			AABB box = player.getBoundingBox().inflate(ENTITY_TRACK_RADIUS);
+			for (LivingEntity le : w.getEntitiesOfClass(LivingEntity.class, box, e -> e != null && e.isAlive() && !(e instanceof Player))) {
+				LAST_KNOWN_ENTITY_HP.put(le.getUUID(), le.getHealth());
+				Deque<EntityTrackSample> dq = ENTITY_TRACKS.computeIfAbsent(le.getUUID(), k -> new ArrayDeque<>());
 				dq.addLast(new EntityTrackSample(
 						tick,
-						w.getRegistryKey(),
+						w.dimension(),
 						le.getX(),
 						le.getY(),
 						le.getZ(),
-						le.getYaw(),
-						le.getPitch(),
+						le.getYRot(),
+						le.getXRot(),
 						le.getHealth()
 				));
 				while (dq.size() > 220) {
@@ -1379,15 +1379,15 @@ public final class ReturnByDeathFeature {
 		}
 	}
 
-	private static void freezeNearbyHostiles(ServerPlayerEntity player, double radius) {
-		ServerWorld w = McCompat.world(player);
-		Box box = player.getBoundingBox().expand(radius);
-		for (MobEntity mob : w.getEntitiesByClass(MobEntity.class, box, Entity::isAlive)) {
+	private static void freezeNearbyHostiles(ServerPlayer player, double radius) {
+		ServerLevel w = McCompat.world(player);
+		AABB box = player.getBoundingBox().inflate(radius);
+		for (Mob mob : w.getEntitiesOfClass(Mob.class, box, Entity::isAlive)) {
 			mob.getNavigation().stop();
 			mob.setTarget(null);
-			mob.setVelocity(0.0D, Math.min(0.0D, mob.getVelocity().y), 0.0D);
-			if (mob instanceof CreeperEntity creeper) {
-				creeper.setFuseSpeed(-1);
+			mob.setDeltaMovement(0.0D, Math.min(0.0D, mob.getDeltaMovement().y), 0.0D);
+			if (mob instanceof Creeper creeper) {
+				creeper.setSwellDir(-1);
 			}
 		}
 	}
@@ -1402,12 +1402,12 @@ public final class ReturnByDeathFeature {
 		return reversePath.get(reversePath.size() - 1);
 	}
 
-	private static boolean hasActiveRbdObserverNear(ServerWorld world, BlockPos pos) {
+	private static boolean hasActiveRbdObserverNear(ServerLevel world, BlockPos pos) {
 		List<CachedRbdObserver> obs = cachedObservers;
 		if (obs.isEmpty()) {
 			return false;
 		}
-		RegistryKey<World> dim = world.getRegistryKey();
+		ResourceKey<Level> dim = world.dimension();
 		double px = pos.getX() + 0.5D;
 		double py = pos.getY() + 0.5D;
 		double pz = pos.getZ() + 0.5D;

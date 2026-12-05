@@ -5,37 +5,35 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.BlockModelShaper;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.BlockModelPart;
+import net.minecraft.client.renderer.block.model.BlockStateModel;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.GrassBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.StainedGlassBlock;
+import net.minecraft.world.level.block.StainedGlassPaneBlock;
+import net.minecraft.world.level.block.TransparentBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.WaterlilyBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.builder.HouseBuilderCatalog.StructureEntry;
-
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.FluidBlock;
-import net.minecraft.block.GrassBlock;
-import net.minecraft.block.LeavesBlock;
-import net.minecraft.block.LilyPadBlock;
-import net.minecraft.block.RedstoneWireBlock;
-import net.minecraft.block.StainedGlassBlock;
-import net.minecraft.block.StainedGlassPaneBlock;
-import net.minecraft.block.TransparentBlock;
-import net.minecraft.block.VineBlock;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.block.BlockModels;
-import net.minecraft.client.render.block.BlockRenderManager;
-import net.minecraft.client.render.model.BakedQuad;
-import net.minecraft.client.render.model.BlockModelPart;
-import net.minecraft.client.render.model.BlockStateModel;
-import net.minecraft.client.texture.Sprite;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.random.Random;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
 /**
  * Compiles {@link StructureEntry} blueprints into high-performance textured 3D meshes
@@ -114,7 +112,7 @@ public final class StructureModelMeshBuilder {
 		}
 
 		@Override
-		public void vertex(
+		public void addVertex(
 				float x, float y, float z,
 				int color,
 				float u, float v,
@@ -135,13 +133,13 @@ public final class StructureModelMeshBuilder {
 		}
 
 		@Override
-		public VertexConsumer vertex(MatrixStack.Entry entry, float x, float y, float z) {
+		public VertexConsumer addVertex(PoseStack.Pose entry, float x, float y, float z) {
 			// Identity entry is always used, so no matrix transform is required.
-			return vertex(x, y, z);
+			return addVertex(x, y, z);
 		}
 
 		@Override
-		public VertexConsumer vertex(float x, float y, float z) {
+		public VertexConsumer addVertex(float x, float y, float z) {
 			if (this.idx < 4) {
 				this.vx[this.idx] = x;
 				this.vy[this.idx] = y;
@@ -152,17 +150,17 @@ public final class StructureModelMeshBuilder {
 		}
 
 		@Override
-		public VertexConsumer color(int rgba) {
+		public VertexConsumer setColor(int rgba) {
 			return this;
 		}
 
 		@Override
-		public VertexConsumer color(int red, int green, int blue, int alpha) {
+		public VertexConsumer setColor(int red, int green, int blue, int alpha) {
 			return this;
 		}
 
 		@Override
-		public VertexConsumer texture(float u, float v) {
+		public VertexConsumer setUv(float u, float v) {
 			if (this.idx < 4) {
 				this.vu[this.idx] = u;
 				this.vv[this.idx] = v;
@@ -171,27 +169,27 @@ public final class StructureModelMeshBuilder {
 		}
 
 		@Override
-		public VertexConsumer overlay(int uv) {
+		public VertexConsumer setOverlay(int uv) {
 			return this;
 		}
 
 		@Override
-		public VertexConsumer overlay(int u, int v) {
+		public VertexConsumer setUv1(int u, int v) {
 			return this;
 		}
 
 		@Override
-		public VertexConsumer light(int uv) {
+		public VertexConsumer setLight(int uv) {
 			return this;
 		}
 
 		@Override
-		public VertexConsumer light(int sky, int block) {
+		public VertexConsumer setUv2(int sky, int block) {
 			return this;
 		}
 
 		@Override
-		public VertexConsumer normal(float x, float y, float z) {
+		public VertexConsumer setNormal(float x, float y, float z) {
 			this.nx = x;
 			this.ny = y;
 			this.nz = z;
@@ -199,7 +197,7 @@ public final class StructureModelMeshBuilder {
 		}
 
 		@Override
-		public VertexConsumer normal(MatrixStack.Entry entry, float x, float y, float z) {
+		public VertexConsumer setNormal(PoseStack.Pose entry, float x, float y, float z) {
 			this.nx = x;
 			this.ny = y;
 			this.nz = z;
@@ -207,7 +205,7 @@ public final class StructureModelMeshBuilder {
 		}
 
 		@Override
-		public VertexConsumer lineWidth(float width) {
+		public VertexConsumer setLineWidth(float width) {
 			return this;
 		}
 	}
@@ -249,11 +247,11 @@ public final class StructureModelMeshBuilder {
 	private StructureModelMeshBuilder() {
 	}
 
-	public static TexturedMesh compile(MinecraftClient client, StructureEntry entry, int rot, boolean forStudioOnly) {
-		BlockRenderManager brm = client.getBlockRenderManager();
-		BlockModels models = brm.getModels();
-		Sprite stoneSprite = models.getModelParticleSprite(Blocks.STONE.getDefaultState());
-		Identifier atlasId = stoneSprite.getAtlasId();
+	public static TexturedMesh compile(Minecraft client, StructureEntry entry, int rot, boolean forStudioOnly) {
+		BlockRenderDispatcher brm = client.getBlockRenderer();
+		BlockModelShaper models = brm.getBlockModelShaper();
+		TextureAtlasSprite stoneSprite = models.getParticleIcon(Blocks.STONE.defaultBlockState());
+		Identifier atlasId = stoneSprite.atlasLocation();
 
 		int sx = entry.sizeX;
 		int sy = entry.sizeY;
@@ -310,9 +308,9 @@ public final class StructureModelMeshBuilder {
 		}
 
 		Map<Integer, ExtractedBlockModel> modelCache = new IdentityHashMap<>();
-		MatrixStack.Entry identityEntry = new MatrixStack().peek();
+		PoseStack.Pose identityEntry = new PoseStack().last();
 		QuadCapture capturer = new QuadCapture();
-		Random rng = Random.create(42L);
+		RandomSource rng = RandomSource.create(42L);
 
 		// Pre-extract unique BlockState models used in this blueprint
 		boolean[] opaqueGrid = new boolean[stateGrid.length];
@@ -362,9 +360,9 @@ public final class StructureModelMeshBuilder {
 						if (dirQuads.isEmpty()) continue;
 
 						Direction dir = DIRECTIONS[d];
-						int nx = x + dir.getOffsetX();
-						int ny = y + dir.getOffsetY();
-						int nz = z + dir.getOffsetZ();
+						int nx = x + dir.getStepX();
+						int ny = y + dir.getStepY();
+						int nz = z + dir.getStepZ();
 						if (nx >= 0 && nx < gx && ny >= 0 && ny < gy && nz >= 0 && nz < gz) {
 							int nIdx = nx * strideX + ny * strideY + nz * strideZ;
 							if (opaqueGrid[nIdx] || (ext.translucentBlock && stateGrid[nIdx] == sid)) {
@@ -497,11 +495,11 @@ public final class StructureModelMeshBuilder {
 
 	private static ExtractedBlockModel extractBlockModel(
 			BlockState state,
-			BlockRenderManager brm,
-			BlockModels models,
-			MatrixStack.Entry identityEntry,
+			BlockRenderDispatcher brm,
+			BlockModelShaper models,
+			PoseStack.Pose identityEntry,
 			QuadCapture cap,
-			Random rng
+			RandomSource rng
 	) {
 		if (state == null || state.isAir()) {
 			return new ExtractedBlockModel(false, false);
@@ -509,15 +507,15 @@ public final class StructureModelMeshBuilder {
 		Block block = state.getBlock();
 		boolean translucent = (block instanceof StainedGlassBlock)
 				|| (block instanceof StainedGlassPaneBlock)
-				|| (block instanceof FluidBlock)
-				|| (block instanceof TransparentBlock && !state.isOpaqueFullCube());
+				|| (block instanceof LiquidBlock)
+				|| (block instanceof TransparentBlock && !state.isSolidRender());
 
-		ExtractedBlockModel out = new ExtractedBlockModel(state.isOpaqueFullCube(), translucent);
+		ExtractedBlockModel out = new ExtractedBlockModel(state.isSolidRender(), translucent);
 
 		// Special case for Water & Lava (FluidBlock has empty BlockStateModel)
-		if (block instanceof FluidBlock) {
-			Sprite sp = models.getModelParticleSprite(state);
-			boolean water = state.isOf(Blocks.WATER);
+		if (block instanceof LiquidBlock) {
+			TextureAtlasSprite sp = models.getParticleIcon(state);
+			boolean water = state.is(Blocks.WATER);
 			int tintRgb = water ? 0x3F76E4 : 0xFF8C24;
 			int studioAlpha = water ? 185 : 255;
 			int ghostAlpha = water ? 105 : 130;
@@ -526,8 +524,8 @@ public final class StructureModelMeshBuilder {
 		}
 
 		rng.setSeed(42L);
-		BlockStateModel model = brm.getModel(state);
-		List<BlockModelPart> parts = model.getParts(rng);
+		BlockStateModel model = brm.getBlockModel(state);
+		List<BlockModelPart> parts = model.collectParts(rng);
 		int biomeTintRgb = resolveBiomeTintRgb(block);
 
 		int totalExtracted = 0;
@@ -556,7 +554,7 @@ public final class StructureModelMeshBuilder {
 
 		// Fallback for Entity-rendered blocks (Chests, Beds, Banners, Signs) so they still appear cleanly!
 		if (totalExtracted == 0) {
-			Sprite sp = models.getModelParticleSprite(state);
+			TextureAtlasSprite sp = models.getParticleIcon(state);
 			if (sp != null) {
 				addSyntheticSpriteCube(out, sp, 0xFFFFFF, 255, 114, false);
 			}
@@ -567,18 +565,18 @@ public final class StructureModelMeshBuilder {
 
 	private static RawQuadTemplate captureBakedQuad(
 			BakedQuad quad,
-			MatrixStack.Entry identityEntry,
+			PoseStack.Pose identityEntry,
 			QuadCapture cap,
 			int biomeTintRgb,
 			boolean translucent
 	) {
 		cap.reset();
-		cap.quad(identityEntry, quad, 1.0F, 1.0F, 1.0F, 1.0F, 0x00F000F0, OverlayTexture.DEFAULT_UV);
+		cap.putBulkData(identityEntry, quad, 1.0F, 1.0F, 1.0F, 1.0F, 0x00F000F0, OverlayTexture.NO_OVERLAY);
 		if (cap.idx < 4) {
 			return null;
 		}
 
-		Direction face = quad.face();
+		Direction face = quad.direction();
 		float shade = switch (face) {
 			case UP -> 1.00F;
 			case DOWN -> 0.56F;
@@ -586,21 +584,21 @@ public final class StructureModelMeshBuilder {
 			case EAST, WEST -> 0.72F;
 		};
 
-		int baseRgb = quad.hasTint() ? biomeTintRgb : 0xFFFFFF;
+		int baseRgb = quad.isTinted() ? biomeTintRgb : 0xFFFFFF;
 		int r = Math.round(((baseRgb >>> 16) & 0xFF) * shade);
 		int g = Math.round(((baseRgb >>> 8) & 0xFF) * shade);
 		int b = Math.round((baseRgb & 0xFF) * shade);
 
 		int studioAlpha = translucent ? 175 : 255;
 		int studioArgb = (studioAlpha << 24)
-				| (MathHelper.clamp(r, 0, 255) << 16)
-				| (MathHelper.clamp(g, 0, 255) << 8)
-				| MathHelper.clamp(b, 0, 255);
+				| (Mth.clamp(r, 0, 255) << 16)
+				| (Mth.clamp(g, 0, 255) << 8)
+				| Mth.clamp(b, 0, 255);
 
 		// Litematica Ghost Block: natural block texture with soft translucent alpha (~44%) & subtle cool tint
-		int gr = MathHelper.clamp(Math.round(r * 0.92F), 0, 255);
-		int gg = MathHelper.clamp(Math.round(g * 0.97F), 0, 255);
-		int gb = MathHelper.clamp(Math.round(b * 1.04F), 0, 255);
+		int gr = Mth.clamp(Math.round(r * 0.92F), 0, 255);
+		int gg = Mth.clamp(Math.round(g * 0.97F), 0, 255);
+		int gb = Mth.clamp(Math.round(b * 1.04F), 0, 255);
 		int ghostAlpha = translucent ? 88 : 114;
 		int ghostArgb = (ghostAlpha << 24) | (gr << 16) | (gg << 8) | gb;
 
@@ -609,7 +607,7 @@ public final class StructureModelMeshBuilder {
 				cap.vx[1], cap.vy[1], cap.vz[1], cap.vu[1], cap.vv[1],
 				cap.vx[2], cap.vy[2], cap.vz[2], cap.vu[2], cap.vv[2],
 				cap.vx[3], cap.vy[3], cap.vz[3], cap.vu[3], cap.vv[3],
-				face.getOffsetX(), face.getOffsetY(), face.getOffsetZ(),
+				face.getStepX(), face.getStepY(), face.getStepZ(),
 				studioArgb,
 				ghostArgb,
 				translucent
@@ -618,22 +616,22 @@ public final class StructureModelMeshBuilder {
 
 	private static void addSyntheticSpriteCube(
 			ExtractedBlockModel out,
-			Sprite sp,
+			TextureAtlasSprite sp,
 			int tintRgb,
 			int studioAlpha,
 			int ghostAlpha,
 			boolean fluidHeight
 	) {
-		float u0 = sp.getMinU(), u1 = sp.getMaxU();
-		float v0 = sp.getMinV(), v1 = sp.getMaxV();
+		float u0 = sp.getU0(), u1 = sp.getU1();
+		float v0 = sp.getV0(), v1 = sp.getV1();
 		float topY = fluidHeight ? 0.88F : 1.0F;
 
 		float[] shades = { 0.56F, 1.00F, 0.85F, 0.85F, 0.72F, 0.72F };
 		for (int d = 0; d < 6; d++) {
 			float sh = shades[d];
-			int r = MathHelper.clamp(Math.round(((tintRgb >>> 16) & 0xFF) * sh), 0, 255);
-			int g = MathHelper.clamp(Math.round(((tintRgb >>> 8) & 0xFF) * sh), 0, 255);
-			int b = MathHelper.clamp(Math.round((tintRgb & 0xFF) * sh), 0, 255);
+			int r = Mth.clamp(Math.round(((tintRgb >>> 16) & 0xFF) * sh), 0, 255);
+			int g = Mth.clamp(Math.round(((tintRgb >>> 8) & 0xFF) * sh), 0, 255);
+			int b = Mth.clamp(Math.round((tintRgb & 0xFF) * sh), 0, 255);
 			int sCol = (studioAlpha << 24) | (r << 16) | (g << 8) | b;
 			int gCol = (ghostAlpha << 24) | (r << 16) | (g << 8) | b;
 
@@ -689,17 +687,17 @@ public final class StructureModelMeshBuilder {
 		if (block instanceof GrassBlock) {
 			return 0x79C05A;
 		}
-		if (block instanceof LeavesBlock || block instanceof VineBlock || block instanceof LilyPadBlock) {
-			String path = Registries.BLOCK.getId(block).getPath().toLowerCase(Locale.ROOT);
+		if (block instanceof LeavesBlock || block instanceof VineBlock || block instanceof WaterlilyBlock) {
+			String path = BuiltInRegistries.BLOCK.getKey(block).getPath().toLowerCase(Locale.ROOT);
 			if (path.contains("spruce")) return 0x619961;
 			if (path.contains("birch")) return 0x80A755;
 			if (path.contains("mangrove")) return 0x92C648;
 			return 0x59AE30;
 		}
-		if (block instanceof RedstoneWireBlock) {
+		if (block instanceof RedStoneWireBlock) {
 			return 0xCC1818;
 		}
-		String path = Registries.BLOCK.getId(block).getPath().toLowerCase(Locale.ROOT);
+		String path = BuiltInRegistries.BLOCK.getKey(block).getPath().toLowerCase(Locale.ROOT);
 		if (path.contains("grass") || path.contains("fern") || path.contains("sugar_cane") || path.contains("stem")) {
 			return 0x79C05A;
 		}
