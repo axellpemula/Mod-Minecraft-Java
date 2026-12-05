@@ -22,7 +22,7 @@ loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		"hardcore_tools" {
+		"void_client" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}

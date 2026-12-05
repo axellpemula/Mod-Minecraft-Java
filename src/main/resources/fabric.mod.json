@@ -1,26 +1,27 @@
 {
 	"schemaVersion": 1,
-	"id": "hardcore_tools",
+	"id": "void_client",
 	"version": "${version}",
-	"name": "Void Sovereign",
+	"name": "Void Client",
 	"description": "Suite utilitas Hardcore & Survival Minecraft 1.21.11 dengan Modern Frosted Dashboard GUI (5 Tema), Void Backpack (270 Slot + Quick-Stack), House Builder v2 & Blueprint Scanner (308+ Struktur + Custom Blueprints + Auto-Foundation), 3D System Quest Hologram, Instant Smelt, Chrono Time Stop, dan Return by Death.",
 	"authors": [
 		"xVoid Axell"
 	],
 	"license": "MIT",
+	"icon": "assets/void_client/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"com.axell.hardcoretools.HardcoreToolsMod"
+			"com.axell.voidclient.VoidMod"
 		],
 		"client": [
-			"com.axell.hardcoretools.client.HardcoreToolsClient"
+			"com.axell.voidclient.client.VoidModClient"
 		]
 	},
 	"mixins": [
-		"hardcore_tools.mixins.json",
+		"void_client.mixins.json",
 		{
-			"config": "hardcore_tools.client.mixins.json",
+			"config": "void_client.client.mixins.json",
 			"environment": "client"
 		}
 	],
