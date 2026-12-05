@@ -353,11 +353,20 @@ public final class HardcoreNetworking {
 	}
 
 	public static void sendTimeStopEvent(ServerPlayerEntity player, boolean active, String event, int hits, float damage) {
+		sendTimeStopEvent(player, active, event, hits, damage, -1);
+	}
+
+	/**
+	 * @param casterEntityId network entity id of the player performing the Time Stop / Resume gesture
+	 *                       (drives the cinematic camera + finger-snap pose on clients), or -1 if none.
+	 */
+	public static void sendTimeStopEvent(ServerPlayerEntity player, boolean active, String event, int hits, float damage, int casterEntityId) {
 		JsonObject o = new JsonObject();
 		o.addProperty("active", active);
 		o.addProperty("event", event == null ? "" : event);
 		o.addProperty("hits", hits);
 		o.addProperty("damage", Math.round(damage * 10.0F) / 10.0F);
+		o.addProperty("caster", casterEntityId);
 		ServerPlayNetworking.send(player, new TimeStopEventS2CPayload(GSON.toJson(o)));
 	}
 

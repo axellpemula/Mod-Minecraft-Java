@@ -21,7 +21,6 @@ import com.axell.hardcoretools.network.HardcoreNetworking;
 import com.axell.hardcoretools.sound.HardcoreSounds;
 import com.axell.hardcoretools.state.HardcoreStateManager;
 import com.axell.hardcoretools.state.PlayerProfile;
-import com.axell.hardcoretools.worldgen.HardcoreWorldGen;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -40,7 +39,6 @@ public class HardcoreToolsMod implements ModInitializer {
 		HardcoreItems.register();
 		HardcoreNetworking.registerPayloads();
 		HardcoreNetworking.registerServerReceivers();
-		HardcoreWorldGen.register();
 		HardcoreCommands.register();
 
 		ProtectionHandler.register();
@@ -89,6 +87,7 @@ public class HardcoreToolsMod implements ModInitializer {
 
 		// Flush debounced state writes roughly every 5 seconds (20 ticks * 5).
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			TimeStopFeature.onServerTick(server);
 			if (server.getTicks() % 100 == 0) {
 				HardcoreStateManager.flushPendingSave(server);
 			}

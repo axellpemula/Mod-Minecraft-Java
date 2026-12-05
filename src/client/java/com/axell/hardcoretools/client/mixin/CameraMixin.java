@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.hardcoretools.client.ReturnByDeathClientController;
 import com.axell.hardcoretools.client.SystemQuestClientController;
+import com.axell.hardcoretools.client.TimeStopCinematicController;
 
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
@@ -55,7 +56,10 @@ public abstract class CameraMixin {
 		}
 		this.hardcoreTools$applyingFraming = true;
 		try {
-			SystemQuestClientController.applyCameraOrbit((Camera) (Object) this, thirdPerson, tickProgress);
+			// Time Stop cinematic orbit owns the camera while it plays; otherwise System Quest orbit.
+			if (!TimeStopCinematicController.applyCamera((Camera) (Object) this, tickProgress)) {
+				SystemQuestClientController.applyCameraOrbit((Camera) (Object) this, thirdPerson, tickProgress);
+			}
 		} finally {
 			this.hardcoreTools$applyingFraming = false;
 		}
