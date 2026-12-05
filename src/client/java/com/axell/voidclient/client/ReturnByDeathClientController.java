@@ -680,7 +680,7 @@ public final class ReturnByDeathClientController {
 
 					TextureSetup texSetup = TextureSetup.singleTexture(
 							dstView,
-							RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
+							RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
 					);
 
 					int segs = 72; // even count -> pairs into 36 QUADS

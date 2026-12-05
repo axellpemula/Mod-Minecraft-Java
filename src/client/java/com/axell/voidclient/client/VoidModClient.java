@@ -30,9 +30,14 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 
 public class VoidModClient implements ClientModInitializer {
 	public static KeyMapping openDashboardKey;
@@ -129,7 +134,7 @@ public class VoidModClient implements ClientModInitializer {
 				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
 				applyClientWorldHardcore(context.client());
 				if (!ReturnByDeathClientController.isActive()
-						&& !(context.client().currentScreen instanceof VoidDashboardScreen)) {
+						&& !(context.client().screen instanceof VoidDashboardScreen)) {
 					context.client().setScreen(new VoidDashboardScreen());
 				}
 			});
@@ -140,10 +145,10 @@ public class VoidModClient implements ClientModInitializer {
 				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
 				applyClientWorldHardcore(context.client());
 				if (!ReturnByDeathClientController.isActive()
-						&& !(context.client().currentScreen instanceof BuilderWandScreen)) {
+						&& !(context.client().screen instanceof BuilderWandScreen)) {
 					ClientStateSnapshot.INSTANCE.builderInspectMode = false;
 					context.client().getSoundManager().play(
-							PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.18F));
+							SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.18F));
 					context.client().setScreen(new BuilderWandScreen());
 				}
 			});
@@ -154,9 +159,9 @@ public class VoidModClient implements ClientModInitializer {
 				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
 				applyClientWorldHardcore(context.client());
 				if (!ReturnByDeathClientController.isActive()
-						&& !(context.client().currentScreen instanceof BlueprintScannerScreen)) {
+						&& !(context.client().screen instanceof BlueprintScannerScreen)) {
 					context.client().getSoundManager().play(
-							PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.26F));
+							SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.26F));
 					context.client().setScreen(new BlueprintScannerScreen());
 				}
 			});
@@ -176,9 +181,9 @@ public class VoidModClient implements ClientModInitializer {
 				);
 				if (payload.openScreen()
 						&& !ReturnByDeathClientController.isActive()
-						&& !(context.client().currentScreen instanceof VoidBackpackScreen)) {
+						&& !(context.client().screen instanceof VoidBackpackScreen)) {
 					context.client().getSoundManager().play(
-							PositionedSoundInstance.ui(SoundEvents.ITEM_BUNDLE_DROP_CONTENTS, 1.08F));
+							SimpleSoundInstance.forUI(SoundEvents.BUNDLE_DROP_CONTENTS, 1.08F));
 					context.client().setScreen(new VoidBackpackScreen());
 				}
 			});
@@ -207,7 +212,7 @@ public class VoidModClient implements ClientModInitializer {
 		});
 
 		LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, entityRenderer, registrationHelper, context) -> {
-			if (entityRenderer instanceof PlayerEntityRenderer<?> playerRenderer) {
+			if (entityRenderer instanceof AvatarRenderer<?> playerRenderer) {
 				registrationHelper.register(new WheelOfAdaptationFeatureRenderer(playerRenderer));
 			} else {
 				ShadowSoldierFeatureRenderer.registerFor(registrationHelper, entityRenderer);
@@ -253,37 +258,37 @@ public class VoidModClient implements ClientModInitializer {
 				return;
 			}
 
-			while (openDashboardKey.wasPressed()) {
+			while (openDashboardKey.consumeClick()) {
 				if (client.player == null) continue;
-				if (client.currentScreen instanceof VoidDashboardScreen) {
+				if (client.screen instanceof VoidDashboardScreen) {
 					client.setScreen(null);
 				} else if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 					ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("request_open", "{}"));
 				}
 			}
 
-			while (radialWheelKey.wasPressed()) {
+			while (radialWheelKey.consumeClick()) {
 				if (client.player == null) continue;
-				if (client.currentScreen instanceof RadialWheelScreen) {
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.95F));
+				if (client.screen instanceof RadialWheelScreen) {
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.95F));
 					client.setScreen(null);
-				} else if (client.currentScreen == null) {
+				} else if (client.screen == null) {
 					if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 						ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("refresh", "{}"));
 					}
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.25F));
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.25F));
 					client.setScreen(new RadialWheelScreen());
 				}
 			}
 
-			while (toggleFullbrightKey.wasPressed()) {
+			while (toggleFullbrightKey.consumeClick()) {
 				if (client.player == null) continue;
 				boolean next = !ClientStateSnapshot.INSTANCE.fullbright;
 				ClientStateSnapshot.INSTANCE.fullbright = next;
-				client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, next ? 1.2F : 0.9F));
-				client.inGameHud.setOverlayMessage(
-						Text.literal("☀ Fullbright: ").formatted(Formatting.GOLD)
-								.append(Text.literal(next ? "ON" : "OFF").formatted(next ? Formatting.GREEN : Formatting.RED)),
+				client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, next ? 1.2F : 0.9F));
+				client.gui.setOverlayMessage(
+						Component.literal("☀ Fullbright: ").withStyle(ChatFormatting.GOLD)
+								.append(Component.literal(next ? "ON" : "OFF").withStyle(next ? ChatFormatting.GREEN : ChatFormatting.RED)),
 						false
 				);
 				if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
@@ -293,13 +298,13 @@ public class VoidModClient implements ClientModInitializer {
 				}
 			}
 
-			while (timeStopKey.wasPressed()) {
-				if (client.player == null || client.currentScreen != null) continue;
+			while (timeStopKey.consumeClick()) {
+				if (client.player == null || client.screen != null) continue;
 				if (!ClientStateSnapshot.INSTANCE.timeStopEnabled && !ClientStateSnapshot.INSTANCE.timeStopActive) {
 					String menuKey = getKeyLabel(openDashboardKey, "H");
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.75F));
-					client.inGameHud.setOverlayMessage(
-							Text.literal("⏸ Time Stop is OFF · Enable in [" + menuKey + "] → Protection").formatted(Formatting.GRAY),
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.75F));
+					client.gui.setOverlayMessage(
+							Component.literal("⏸ Time Stop is OFF · Enable in [" + menuKey + "] → Protection").withStyle(ChatFormatting.GRAY),
 							false
 					);
 					continue;
@@ -309,35 +314,35 @@ public class VoidModClient implements ClientModInitializer {
 				}
 			}
 
-			while (systemQuestKey.wasPressed()) {
+			while (systemQuestKey.consumeClick()) {
 				if (client.player == null) continue;
-				if (client.currentScreen instanceof SystemQuestScreen) {
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
+				if (client.screen instanceof SystemQuestScreen) {
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.92F));
 					client.setScreen(null);
 				} else if (!ClientStateSnapshot.INSTANCE.systemMasterEnabled) {
 					String menuKey = getKeyLabel(openDashboardKey, "H");
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.72F));
-					client.inGameHud.setOverlayMessage(
-							Text.literal("⚙ System Quest is OFF · Enable in [" + menuKey + "] → System Quest").formatted(Formatting.GRAY),
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.72F));
+					client.gui.setOverlayMessage(
+							Component.literal("⚙ System Quest is OFF · Enable in [" + menuKey + "] → System Quest").withStyle(ChatFormatting.GRAY),
 							false
 					);
 				} else if (!ClientStateSnapshot.INSTANCE.systemAwakened) {
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.76F));
-					client.inGameHud.setOverlayMessage(
-							Text.literal("« ... » System is still dormant.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC),
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.76F));
+					client.gui.setOverlayMessage(
+							Component.literal("« ... » System is still dormant.").withStyle(ChatFormatting.DARK_AQUA, ChatFormatting.ITALIC),
 							false
 					);
-				} else if (client.currentScreen == null || client.currentScreen instanceof VoidDashboardScreen) {
+				} else if (client.screen == null || client.screen instanceof VoidDashboardScreen) {
 					if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 						ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("refresh", "{}"));
 					}
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.32F));
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.32F));
 					client.setScreen(new SystemQuestScreen());
 				}
 			}
 
-			while (shadowAriseKey.wasPressed()) {
-				if (client.player == null || client.currentScreen != null) continue;
+			while (shadowAriseKey.consumeClick()) {
+				if (client.player == null || client.screen != null) continue;
 				ClientStateSnapshot st = ClientStateSnapshot.INSTANCE;
 				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
 				if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
@@ -345,8 +350,8 @@ public class VoidModClient implements ClientModInitializer {
 				}
 			}
 
-			while (hunterSkillKey.wasPressed()) {
-				if (client.player == null || client.currentScreen != null) continue;
+			while (hunterSkillKey.consumeClick()) {
+				if (client.player == null || client.screen != null) continue;
 				ClientStateSnapshot st = ClientStateSnapshot.INSTANCE;
 				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
 				if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
@@ -354,12 +359,12 @@ public class VoidModClient implements ClientModInitializer {
 				}
 			}
 
-			while (voidBackpackKey.wasPressed()) {
+			while (voidBackpackKey.consumeClick()) {
 				if (client.player == null) continue;
-				if (client.currentScreen instanceof VoidBackpackScreen) {
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
+				if (client.screen instanceof VoidBackpackScreen) {
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.92F));
 					client.setScreen(null);
-				} else if (client.currentScreen == null || client.currentScreen instanceof VoidDashboardScreen) {
+				} else if (client.screen == null || client.screen instanceof VoidDashboardScreen) {
 					if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 						ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("backpack_open", "{}"));
 					}

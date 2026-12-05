@@ -549,7 +549,7 @@ final class CombatBrain {
 
 	private static boolean cellsOccupied(Minecraft client, List<BlockPos> cells) {
 		for (BlockPos c : cells) {
-			if (!client.level.getEntities(null, new AABB(c), e -> e instanceof LivingEntity).isEmpty()) return true;
+			if (!client.level.getEntities((net.minecraft.world.entity.Entity) null, new AABB(c), e -> e instanceof LivingEntity).isEmpty()) return true;
 		}
 		return false;
 	}

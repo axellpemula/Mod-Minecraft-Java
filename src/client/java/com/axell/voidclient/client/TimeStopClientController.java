@@ -410,7 +410,7 @@ public final class TimeStopClientController {
 
 					TextureSetup texSetup = TextureSetup.singleTexture(
 							dstView,
-							RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
+							RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
 					);
 
 					int rByte = Mth.clamp(Math.round(waveFrac * 255.0F), 0, 255);
