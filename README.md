@@ -60,6 +60,8 @@ Buka dashboard → tab **Vein & Tree** → bagian **Auto Pilot**.
   - Naik dengan blok: kalau terjebak di lubang atau ada dinding 2+ blok yang tidak bisa/tidak aman digali,
     AI lompat sambil pasang blok di bawah kaki (*towering*) lalu naik ke atas. Kalau sudah mencoba naik tapi tetap
     nyangkut, AI otomatis menumpuk 1 blok lalu mencari rute ulang.
+  - Ore tinggi di dinding/atap gua: AI menumpuk blok sampai bisa menjangkau ore, menambangnya, lalu turun lagi
+    dengan menggali pillar-nya sendiri (hanya kalau di bawahnya ada lantai aman). Drop yang jatuh ke bawah dipungut.
   - Kabur di terowongan: menutup lorong di belakangnya (2 blok) supaya mob tidak bisa mengejar.
   - Creeper mendesis & tidak bisa kabur: pasang blok penghalang ke arah creeper.
   - Terpojok saat HP rendah: *pillar up* 2 blok, menunggu HP pulih, lalu turun lagi.

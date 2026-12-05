@@ -14,13 +14,15 @@ import net.minecraft.util.math.BlockPos;
  * Incremental weighted A* over "feet positions". Moves can walk, jump up one block, drop
  * down (up to 3 blocks), dig through blocks (cost = estimated break time) and, when the bot
  * carries junk blocks, bridge over gaps or lava by placing a floor block, or tower straight up
- * (jump + place a block under its feet) to climb out of pits / onto 2+ block ledges. The search is
+ * (jump + place a block under its feet) to climb out of pits / onto 2+ block ledges or up to
+ * ores high on cave walls. It can also mine the block under its feet when a safe floor is
+ * directly below (how players take a pillar back down). The search is
  * spread over several ticks ({@link #step(int)}) so it never freezes the game.
  *
  * <p>Costs are expressed in game ticks so digging and walking are directly comparable.
  */
 final class PathFinder {
-	enum MoveType { WALK, ASCEND, DESCEND, FALL, BRIDGE, PILLAR }
+	enum MoveType { WALK, ASCEND, DESCEND, FALL, BRIDGE, PILLAR, DIG_DOWN }
 
 	static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
@@ -225,6 +227,15 @@ final class PathFinder {
 
 	private void expand(Node n) {
 		int x = n.x, y = n.y, z = n.z;
+
+		// --- DIG_DOWN: mine the block we stand on, only when we land on a real floor one block lower
+		if (n.type != MoveType.PILLAR && !w.isPassable(x, y - 1, z) && w.isStandable(x, y - 2, z)
+				&& !w.isLava(x, y - 2, z) && !w.isLava(x, y - 3, z) && !w.nearLava(x, y - 1, z) && w.inWorld(y - 1)) {
+			double c = cell(x, y - 1, z);
+			if (c < WorldModel.INF) {
+				relax(n, x, y - 1, z, WALK_COST + c, MoveType.DIG_DOWN, 0, 0);
+			}
+		}
 
 		// --- PILLAR: jump and place a block under our feet → one block higher, same column
 		if (bridgeBudget > 0 && n.bridges < bridgeBudget && n.type != MoveType.FALL && hasFloor(n)

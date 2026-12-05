@@ -72,6 +72,8 @@ public final class AutoPilotController {
 	private static final BlockSkills blocks = new BlockSkills();
 	private static float scanYaw = Float.NaN;
 	private static boolean rescuePillar;
+	/** Walking down to drops that fell off a high ledge (uses the explore route machinery). */
+	private static boolean fetchingDrops;
 
 	private static Phase phase = Phase.SEARCH;
 	private static int phaseTicks;
@@ -185,6 +187,7 @@ public final class AutoPilotController {
 		blocks.reset();
 		scanYaw = Float.NaN;
 		rescuePillar = false;
+		fetchingDrops = false;
 		stallFeet = null;
 		stallStrikes = 0;
 		eating = false;
@@ -417,6 +420,7 @@ public final class AutoPilotController {
 
 	private static void doSearch(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
 		breakTarget = null;
+		fetchingDrops = false;
 		OreScanner.OreHit hit = pickTarget(client, p, s);
 		if (hit != null) {
 			target = hit;
@@ -536,6 +540,12 @@ public final class AutoPilotController {
 		boolean complete = finder.foundGoal();
 		finder = null;
 		if (path.isEmpty()) {
+			if (fetchingDrops) { // can't reach the drops, forget them
+				fetchingDrops = false;
+				exploring = false;
+				setPhase(Phase.SEARCH);
+				return;
+			}
 			if (exploring) {
 				exploreFails++;
 				exploreYaw += 90.0F;
@@ -584,6 +594,11 @@ public final class AutoPilotController {
 				setPhase(Phase.MINE);
 			} else if (exploring && exploreGoalPos != null && f.getManhattanDistance(exploreGoalPos) <= 2) {
 				exploring = false;
+				if (fetchingDrops) {
+					fetchingDrops = false;
+					setPhase(Phase.COLLECT);
+					return;
+				}
 				scanner.restartPass();
 				setPhase(Phase.SEARCH);
 			} else {
@@ -601,7 +616,7 @@ public final class AutoPilotController {
 			}
 		}
 		// while strip-mining, jump to a real ore as soon as one shows up
-		if (exploring && tick % 40 == 0) {
+		if (exploring && !fetchingDrops && tick % 40 == 0) {
 			OreScanner.OreHit hit = pickTarget(client, p, s);
 			if (hit != null) {
 				exploring = false;
@@ -717,9 +732,14 @@ public final class AutoPilotController {
 		};
 		// right on top of the step point the angle to it is noise → follow the path direction instead
 		boolean vertical = st.dx() == 0 && st.dz() == 0;
-		float yaw = hdist < 0.6 ? (vertical ? p.getYaw() : Motor.yawTo(st.dx(), st.dz())) : Motor.yawTo(dx, dz);
-		motor.look(yaw, pitch, 20.0F);
-		if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
+		if (vertical) {
+			// pillar / dig-down column: just side-step to its middle, camera stays calm
+			if (hdist > 0.12) motor.moveWorld(p, dx, dz);
+		} else {
+			float yaw = hdist < 0.6 ? Motor.yawTo(st.dx(), st.dz()) : Motor.yawTo(dx, dz);
+			motor.look(yaw, pitch, 20.0F);
+			if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
+		}
 		if (st.type() == PathFinder.MoveType.ASCEND && p.isOnGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
 			motor.jump = true;
 		}
@@ -728,7 +748,7 @@ public final class AutoPilotController {
 			motor.jump = true;
 		}
 		motor.sprint = st.type() == PathFinder.MoveType.WALK && clearRunAhead(3);
-		status = exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.squaredDistanceTo(Vec3d.ofCenter(target.pos()))) + "m");
+		status = fetchingDrops ? "Collecting drops below" : exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.squaredDistanceTo(Vec3d.ofCenter(target.pos()))) + "m");
 
 		double progress = hdist + Math.abs(p.getY() - st.to().getY());
 		if (progress < bestProgress - 0.04) {
@@ -772,6 +792,7 @@ public final class AutoPilotController {
 		BlockPos[] cells = switch (st.type()) {
 			case WALK, BRIDGE -> new BlockPos[]{to.up(), to};
 			case PILLAR -> new BlockPos[]{from.up(2)};
+			case DIG_DOWN -> new BlockPos[]{to};
 			case ASCEND -> new BlockPos[]{from.up(2), to.up(), to};
 			case DESCEND -> new BlockPos[]{to.up(2), to.up(), to};
 			case FALL -> new BlockPos[]{new BlockPos(to.getX(), from.getY() + 1, to.getZ()), new BlockPos(to.getX(), from.getY(), to.getZ())};
@@ -887,6 +908,15 @@ public final class AutoPilotController {
 		if (nearest == null) {
 			if (phaseTicks > 8) {
 				target = null;
+				// mined something high up? the drops fell down — go and get them
+				ItemEntity below = droppedBelow(client, p);
+				if (below != null && !fetchingDrops) {
+					fetchingDrops = true;
+					exploring = true;
+					exploreGoalPos = below.getBlockPos();
+					restartRoute();
+					return;
+				}
 				setPhase(Phase.SEARCH);
 			}
 			return;
@@ -895,6 +925,22 @@ public final class AutoPilotController {
 		if (dx * dx + dz * dz < 0.25) return; // basically on it, the pickup will happen
 		motor.look(Motor.yawTo(dx, dz), 30.0F, 18.0F);
 		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(model, motor, p, dx, dz);
+	}
+
+	/** Item lying up to 12 blocks below us (fell from a wall / ceiling ore we just mined). */
+	private static ItemEntity droppedBelow(MinecraftClient client, ClientPlayerEntity p) {
+		Box box = new Box(p.getX() - 6, p.getY() - 12, p.getZ() - 6, p.getX() + 6, p.getY() - 1.0, p.getZ() + 6);
+		ItemEntity best = null;
+		double bestD = Double.MAX_VALUE;
+		for (ItemEntity it : client.world.getEntitiesByClass(ItemEntity.class, box, e -> e.isAlive() && e.isOnGround())) {
+			if (!InventoryBrain.isLoot(it.getStack())) continue; // ore drops (raw iron, diamonds, coal…)
+			double d = p.squaredDistanceTo(it);
+			if (d < bestD) {
+				bestD = d;
+				best = it;
+			}
+		}
+		return best;
 	}
 
 	// =================================================================== maintenance
@@ -1256,12 +1302,19 @@ public final class AutoPilotController {
 				+ (missingTool.isEmpty() ? "" : " · Need better pickaxe");
 		int w = Math.max(tr.getWidth(title) + 10 + tr.getWidth(line), tr.getWidth(sub)) + 16;
 		int x = 6, y = 6;
+		// colours follow the dashboard theme (Crimson / Amethyst / Emerald / Gold / Sapphire)
 		boolean alert = combat.mode() != CombatBrain.Mode.NONE;
-		int accent = alert ? 0xFFFF4D6A : CrimsonTheme.AMETHYST;
-		CrimsonTheme.drawRoundedRect(ctx, x, y, w, 26, 5.0F, 0xD20B0812);
-		CrimsonTheme.drawRoundedOutline(ctx, x, y, w, 26, 5.0F, 0.6F, CrimsonTheme.withAlpha(accent, 0xCC));
-		ctx.drawTextWithShadow(tr, title, x + 8, y + 4, accent);
-		ctx.drawTextWithShadow(tr, line, x + 8 + tr.getWidth(title) + 10, y + 4, 0xFFF2ECFF);
-		ctx.drawTextWithShadow(tr, sub, x + 8, y + 15, 0xFF9C93B5);
+		int accent = CrimsonTheme.CRIMSON;
+		int stateDot = alert ? 0xFFFF4D6A : paused ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD;
+		CrimsonTheme.drawRoundedRect(ctx, x, y, w + 6, 26, 5.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_HEADER_BOT, 0xE0));
+		CrimsonTheme.drawRoundedOutline(ctx, x, y, w + 6, 26, 5.0F, 0.6F,
+				CrimsonTheme.withAlpha(alert ? stateDot : CrimsonTheme.BORDER_OUTER, 0xCC));
+		ctx.fill(x + 3, y + 5, x + 5, y + 21, CrimsonTheme.withAlpha(accent, 0xE6)); // accent strip
+		int tx = x + 10;
+		ctx.drawTextWithShadow(tr, title, tx, y + 4, CrimsonTheme.CRIMSON_BRIGHT);
+		int dx = tx + tr.getWidth(title) + 5;
+		ctx.fill(dx, y + 6, dx + 4, y + 10, stateDot); // live state: green = working, gold = paused, red = combat
+		ctx.drawTextWithShadow(tr, line, dx + 9, y + 4, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawTextWithShadow(tr, sub, tx, y + 15, CrimsonTheme.TEXT_SECONDARY);
 	}
 }

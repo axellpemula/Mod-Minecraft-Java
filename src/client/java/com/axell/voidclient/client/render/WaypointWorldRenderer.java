@@ -222,7 +222,7 @@ public final class WaypointWorldRenderer {
 			String label = wp.name + " · " + distStr;
 			int textW = tr.getWidth(label);
 			float pillW = (textW + 14) * scale;
-			float pillH = (focused ? 20.0F : 13.0F) * scale;
+			float pillH = 13.0F * scale; // single line: name · distance (no coordinates)
 			float px = MathHelper.clamp(tx - pillW * 0.5F, 4.0F, sw - pillW - 4.0F);
 			float py = MathHelper.clamp(ty - pillH - 5.0F, 4.0F, sh - pillH - 4.0F);
 
@@ -241,10 +241,6 @@ public final class WaypointWorldRenderer {
 			ctx.getMatrices().translate(px + 9.0F * scale, py + 2.6F * scale);
 			ctx.getMatrices().scale(scale, scale);
 			ctx.drawTextWithShadow(tr, label, 0, 0, CrimsonTheme.withAlpha(0xFFF5F8FF, textAlpha));
-			if (focused) {
-				String coords = ((int) Math.floor(wp.x)) + ", " + ((int) Math.floor(wp.y)) + ", " + ((int) Math.floor(wp.z));
-				ctx.drawTextWithShadow(tr, coords, 0, 10, CrimsonTheme.withAlpha(baseRgb, 225));
-			}
 			ctx.getMatrices().popMatrix();
 		}
 	}
