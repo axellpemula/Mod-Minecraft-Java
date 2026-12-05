@@ -1,0 +1,29 @@
+# TEMPORARY: one-shot Yarn -> Mojang mappings source migration (removed after use).
+name: migrate-mojmap
+on: push
+
+jobs:
+  migrate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+          cache: 'gradle'
+      - name: merge client sources into main (so cross references resolve)
+        run: cp -r src/client/java/. src/main/java/
+      - name: migrate
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --init-script gradle/maven-central-mirror.init.gradle --no-configuration-cache --stacktrace \
+            migrateMappings --mappings "net.minecraft:mappings:1.21.11" 2>&1 | tee migrate.log
+          ls remappedSrc
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: remapped
+          path: |
+            remappedSrc/
+            migrate.log
