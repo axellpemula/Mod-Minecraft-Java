@@ -11,7 +11,7 @@ dengan dashboard modern, AI Auto Pilot, System Quest ala manhwa, Time Stop sinem
 ![Fabric](https://img.shields.io/badge/Fabric_Loader-0.17.3%2B-DBD0B4?style=for-the-badge)
 ![Java](https://img.shields.io/badge/Java-21%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Version](https://img.shields.io/badge/Versi-2.0.0-A855F7?style=for-the-badge)
-![License](https://img.shields.io/badge/Lisensi-MIT-3DA639?style=for-the-badge)
+![License](https://img.shields.io/badge/Lisensi-GPL--3.0-BD0000?style=for-the-badge&logo=gnu&logoColor=white)
 
 *oleh **xVoid Axell***
 
@@ -368,11 +368,30 @@ Auto Pilot juga pause selama ada menu yang terbuka.
 
 ## 📄 Lisensi
 
-Void Client dirilis di bawah **[Lisensi MIT](LICENSE)** © 2026 xVoid Axell.
+```
+Void Client — Copyright (C) 2026 xVoid Axell
 
-Singkatnya, kamu **boleh** memakai, menyalin, memodifikasi, menggabungkan, menerbitkan, mendistribusikan, dan bahkan
-menjual mod ini, **asalkan** pemberitahuan hak cipta dan teks lisensi tetap disertakan. Mod ini disediakan
-**"apa adanya" (as is)** tanpa jaminan apa pun. Teks lengkap yang berlaku secara hukum ada di file [`LICENSE`](LICENSE).
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See the GNU General Public License for more details.
+```
+
+Void Client dirilis di bawah **[GNU General Public License v3.0](LICENSE)** (GPL-3.0-or-later). Ringkasnya:
+
+| ✅ Boleh | 📌 Wajib | ❌ Tidak ada |
+|---|---|---|
+| Memakai untuk apa saja, termasuk komersial | Menyertakan pemberitahuan hak cipta & teks lisensi | Jaminan apa pun — disediakan "apa adanya" |
+| Memodifikasi kode | Membuka source code saat menyebarkan (asli maupun modifikasi) | Tanggung jawab penulis atas kerugian |
+| Menyebarkan ulang (asli maupun modifikasi) | Memakai lisensi yang sama (**GPL-3.0**) untuk versi modifikasi | |
+| | Menandai bagian yang diubah | |
+
+Artinya, siapa pun yang membuat dan menyebarkan versi modifikasi Void Client (*fork*, *repack*, dll.) **wajib
+merilisnya juga sebagai open source di bawah GPL-3.0**. Mereka tidak boleh menutup kodenya atau menghapus kredit
+penulis asli. Teks lengkap yang berlaku secara hukum ada di file [`LICENSE`](LICENSE).
 
 > Minecraft adalah merek dagang Mojang Studios / Microsoft. Void Client adalah proyek penggemar yang **tidak berafiliasi**
 > dengan, dan tidak didukung oleh, Mojang Studios maupun Microsoft.

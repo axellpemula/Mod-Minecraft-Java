@@ -45,7 +45,7 @@ processResources {
 	}
 }
 
-// ship the MIT license inside the mod jar (as LICENSE_<archivesName>)
+// ship the GPL-3.0 license inside the mod jar (as LICENSE_<archivesName>)
 def licenseName = "LICENSE_" + project.archives_base_name
 jar {
 	from("LICENSE") {
