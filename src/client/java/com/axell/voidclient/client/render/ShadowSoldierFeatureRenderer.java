@@ -80,7 +80,7 @@ public class ShadowSoldierFeatureRenderer<S extends LivingEntityRenderState, M e
 	}
 
 	@Override
-	public void render(
+	public void submit(
 			PoseStack matrices,
 			SubmitNodeCollector queue,
 			int light,

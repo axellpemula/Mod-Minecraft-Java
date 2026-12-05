@@ -66,7 +66,7 @@ public class WheelOfAdaptationFeatureRenderer extends RenderLayer<AvatarRenderSt
 	}
 
 	@Override
-	public void render(
+	public void submit(
 			PoseStack matrices,
 			SubmitNodeCollector queue,
 			int light,

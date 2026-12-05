@@ -6,6 +6,10 @@
 name: build
 on: [pull_request, push]
 
+permissions:
+  contents: read
+  checks: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -36,6 +40,17 @@ jobs:
             done
             exit 1
           }
+      - name: publish full compiler errors (check run "compile-errors")
+        if: failure() && hashFiles('gradle.log') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -E "\.java:[0-9]+: error:" -A2 gradle.log | head -c 60000 > errors.txt || true
+          [ -s errors.txt ] || tail -c 60000 gradle.log > errors.txt
+          jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --rawfile text errors.txt \
+            '{name: "compile-errors", head_sha: $sha, status: "completed", conclusion: "failure",
+              output: {title: "Compiler errors", summary: "Full javac output", text: $text}}' \
+            | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
       - name: capture build artifacts
         uses: actions/upload-artifact@v7
         with:
