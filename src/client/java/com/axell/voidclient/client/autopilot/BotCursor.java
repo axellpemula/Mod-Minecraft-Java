@@ -36,6 +36,8 @@ public final class BotCursor {
 	private static Screen owner;
 	private static float cx = Float.NaN, cy;
 	private static float tx, ty;
+	/** Slot point the current target was derived from (tx/ty = this + a fixed human offset). */
+	private static float rawTx = Float.NaN, rawTy = Float.NaN;
 	private static long lastFrameNanos;
 	private static long lastRenderMs;
 	private static long clickAtMs;
@@ -61,7 +63,11 @@ public final class BotCursor {
 		cy = screen.height * (0.78F + r.nextFloat() * 0.08F);
 		tx = cx;
 		ty = cy;
+		rawTx = Float.NaN;
+		rawTy = Float.NaN;
 		lastFrameNanos = 0L;
+		// a new screen may have re-shown the OS pointer (Mouse.unlockCursor) — hide it again
+		osCursorHidden = false;
 	}
 
 	static void detach() {
@@ -159,11 +165,15 @@ public final class BotCursor {
 	}
 
 	private static void moveTo(float x, float y) {
-		if (Math.abs(x - tx) > 0.01F || Math.abs(y - ty) > 0.01F) {
+		// compare against the raw slot point, not the offset target — otherwise a new random offset
+		// was rolled every tick and the cursor shook around the slot
+		if (Math.abs(x - rawTx) > 0.01F || Math.abs(y - rawTy) > 0.01F || Float.isNaN(rawTx)) {
+			rawTx = x;
+			rawTy = y;
 			ThreadLocalRandom r = ThreadLocalRandom.current();
-			// humans never land on the exact pixel
-			tx = x + (r.nextFloat() - 0.5F) * 5.0F;
-			ty = y + (r.nextFloat() - 0.5F) * 5.0F;
+			// humans never land on the exact pixel — picked once per destination
+			tx = x + (r.nextFloat() - 0.5F) * 4.0F;
+			ty = y + (r.nextFloat() - 0.5F) * 4.0F;
 		}
 	}
 
@@ -214,10 +224,12 @@ public final class BotCursor {
 	// ------------------------------------------------------------------ rendering
 
 	private static void hideOsCursor() {
-		if (osCursorHidden) return;
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc == null || mc.getWindow() == null) return;
-		GLFW.glfwSetInputMode(mc.getWindow().getHandle(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_HIDDEN);
+		long handle = mc.getWindow().getHandle();
+		// re-check every frame: vanilla may switch the pointer back to NORMAL when screens change
+		if (osCursorHidden && GLFW.glfwGetInputMode(handle, GLFW.GLFW_CURSOR) == GLFW.GLFW_CURSOR_HIDDEN) return;
+		GLFW.glfwSetInputMode(handle, GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_HIDDEN);
 		osCursorHidden = true;
 	}
 
@@ -263,7 +275,7 @@ public final class BotCursor {
 		float dx = tx - cx, dy = ty - cy;
 		float dist = (float) Math.sqrt(dx * dx + dy * dy);
 		if (dist > 0.001F) {
-			float step = Math.max(dist * (1.0F - (float) Math.exp(-dt * 13.0F)), 70.0F * dt);
+			float step = Math.max(dist * (1.0F - (float) Math.exp(-dt * 11.0F)), 45.0F * dt);
 			if (step >= dist) {
 				cx = tx;
 				cy = ty;
@@ -275,14 +287,18 @@ public final class BotCursor {
 
 		ctx.createNewRootLayer();
 		long sinceClick = System.currentTimeMillis() - clickAtMs;
-		int x = Math.round(cx), y = Math.round(cy);
 		if (sinceClick < 260L) {
 			float t = sinceClick / 260.0F;
 			float r = 3.0F + t * 7.0F;
 			int a = (int) (200 * (1.0F - t));
-			CrimsonTheme.drawRoundedOutline(ctx, x - r, y - r, r * 2, r * 2, r, 1.0F, CrimsonTheme.withAlpha(CrimsonTheme.AMETHYST, a));
+			CrimsonTheme.drawRoundedOutline(ctx, cx - r, cy - r, r * 2, r * 2, r, 1.0F, CrimsonTheme.withAlpha(CrimsonTheme.AMETHYST, a));
 		}
 		int press = sinceClick < 110L ? 1 : 0;
+		// draw at the exact float position (sub-GUI-pixel) so the glide is smooth at any GUI scale
+		// instead of snapping 2–4 screen pixels at a time
+		ctx.getMatrices().pushMatrix();
+		ctx.getMatrices().translate(cx, cy);
+		int x = 0, y = 0;
 		for (int row = 0; row < ARROW.length; row++) {
 			String line = ARROW[row];
 			for (int col = 0; col < line.length(); col++) {
@@ -293,5 +309,6 @@ public final class BotCursor {
 				ctx.fill(px, py, px + 1, py + 1, color);
 			}
 		}
+		ctx.getMatrices().popMatrix();
 	}
 }
