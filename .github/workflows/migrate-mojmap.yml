@@ -1,6 +1,10 @@
-# TEMPORARY: one-shot Yarn -> Mojang mappings source migration (removed after use).
+# TEMPORARY: one-shot Yarn -> Mojang mappings source migration. Commits the result back to
+# the same branch, then this file is deleted.
 name: migrate-mojmap
 on: push
+
+permissions:
+  contents: write
 
 jobs:
   migrate:
@@ -13,17 +17,30 @@ jobs:
           distribution: 'microsoft'
           cache: 'gradle'
       - name: merge client sources into main (so cross references resolve)
-        run: cp -r src/client/java/. src/main/java/
+        run: |
+          mkdir -p /tmp/orig && cp -r src /tmp/orig/
+          cp -r src/client/java/. src/main/java/
       - name: migrate
         run: |
+          set -o pipefail
           chmod +x ./gradlew
           ./gradlew --init-script gradle/maven-central-mirror.init.gradle --no-configuration-cache --stacktrace \
-            migrateMappings --mappings "net.minecraft:mappings:1.21.11" 2>&1 | tee migrate.log
-          ls remappedSrc
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: remapped
-          path: |
-            remappedSrc/
-            migrate.log
+            migrateMappings --mappings "net.minecraft:mappings:1.21.11" 2>&1 | tee /tmp/migrate.log
+      - name: split back into main/client and commit
+        run: |
+          set -e
+          test -d remappedSrc/com/axell/voidclient/client
+          rm -rf src/main/java src/client/java
+          mkdir -p src/client/java/com/axell/voidclient
+          mv remappedSrc/com/axell/voidclient/client src/client/java/com/axell/voidclient/client
+          mv remappedSrc src/main/java
+          # sanity: same file set as before
+          (cd /tmp/orig/src && find main/java client/java -name '*.java' | sort) > /tmp/before.txt
+          (cd src && find main/java client/java -name '*.java' | sort) > /tmp/after.txt
+          diff /tmp/before.txt /tmp/after.txt
+          grep -c "WARN\|warning" /tmp/migrate.log || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A src
+          git commit -m "refactor: migrate sources from Yarn to Mojang mappings (automated, Loom migrateMappings)"
+          git push origin HEAD:${GITHUB_REF_NAME}
