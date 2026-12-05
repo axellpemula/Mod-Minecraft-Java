@@ -13,4 +13,4 @@ pluginManagement {
 	}
 }
 
-rootProject.name = 'void-sovereign-fabric'
+rootProject.name = 'void-client-fabric'

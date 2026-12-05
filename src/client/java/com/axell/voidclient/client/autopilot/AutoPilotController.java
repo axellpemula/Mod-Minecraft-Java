@@ -1,0 +1,1155 @@
+package com.axell.voidclient.client.autopilot;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.axell.voidclient.autopilot.AutoPilotOre;
+import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.client.ReturnByDeathClientController;
+import com.axell.voidclient.client.TimeStopCinematicController;
+import com.axell.voidclient.client.gui.CrimsonTheme;
+import com.axell.voidclient.client.gui.VoidBackpackScreen;
+import com.axell.voidclient.network.VoidNetworking;
+import com.google.gson.JsonObject;
+
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.block.BlockState;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screen.ingame.InventoryScreen;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Hand;
+import net.minecraft.util.PlayerInput;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec2f;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.LightType;
+
+/**
+ * Auto Pilot: an AI that plays the local player like a real human miner.
+ *
+ * <p>It drives the actual inputs (movement keys, camera, attack/use, inventory clicks), so
+ * everything you see — walking, digging staircases, opening the inventory, eating, fighting —
+ * is the normal game reacting to "key presses". It knows where ores are (scanner) and
+ * plans a route straight to them (A* that can dig), while staying safe from lava, water,
+ * drops and mobs.
+ */
+public final class AutoPilotController {
+	private enum Phase { SEARCH, PLAN, TRAVEL, MINE, COLLECT, EAT, TORCH, TRASH, BACKPACK, CRAFT }
+
+	private static final int BLACKLIST_TICKS = 1200;
+	private static final int AVOID_TICKS = 2400;
+
+	private static boolean running;
+	private static boolean paused;
+	private static boolean localHalt;
+	private static String status = "";
+	private static long tick;
+
+	private static final Motor motor = new Motor();
+	private static final CombatBrain combat = new CombatBrain();
+	private static final OreScanner scanner = new OreScanner();
+	private static WorldModel model;
+	private static final Workshop workshop = new Workshop();
+
+	private static Phase phase = Phase.SEARCH;
+	private static int phaseTicks;
+	private static boolean wasInCombat;
+
+	// mining
+	private static OreScanner.OreHit target;
+	private static boolean exploring;
+	private static float exploreYaw = Float.NaN;
+	private static int exploreFails;
+	private static PathFinder finder;
+	private static List<PathFinder.Step> path = List.of();
+	private static int stepIdx;
+	private static int mined;
+	private static String missingTool = "";
+	private static int fullInventoryTicks;
+
+	// breaking
+	private static BlockPos breakTarget;
+	private static BlockPos lastBreak;
+	private static int breakTicksOnBlock;
+
+	// stall detection
+	private static double bestProgress = Double.MAX_VALUE;
+	private static int stallTicks;
+	private static int replansThisStep;
+
+	private static final Map<Long, Long> blacklist = new HashMap<>();
+	private static final Map<Long, Long> avoidCells = new HashMap<>();
+
+	// maintenance sub-phases
+	private static int subStep;
+	private static int subTimer;
+	private static Screen botScreen;
+	private static Class<?> expectScreenClass;
+	private static long expectScreenUntil;
+	private static long nextCraftTick;
+	private static final Set<Integer> sentSlots = new HashSet<>();
+	private static boolean eating;
+	private static int foodAtStart;
+	private static float trashYaw;
+	private static long nextEatTick, nextTorchTick, nextTrashTick, nextBackpackTick;
+	private static BlockPos lastTorch;
+
+	private AutoPilotController() {
+	}
+
+	// =================================================================== public hooks
+
+	public static boolean isControlling() {
+		return running && !paused;
+	}
+
+	public static boolean isLookLocked() {
+		return isControlling();
+	}
+
+	public static boolean isEating() {
+		return isControlling() && eating;
+	}
+
+	public static PlayerInput playerInput() {
+		return motor.toPlayerInput();
+	}
+
+	public static Vec2f movementVector() {
+		return motor.movementVector();
+	}
+
+	static LivingEntity combatTarget() {
+		return combat.target();
+	}
+
+	public static void reset() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (running && client != null) {
+			stop(client);
+		}
+		running = false;
+		paused = false;
+		localHalt = false;
+		model = null;
+		scanner.reset();
+	}
+
+	/**
+	 * Replaces vanilla {@code handleBlockBreaking} while the bot is in control (vanilla would cancel
+	 * our mining every tick because the physical attack key isn't held).
+	 *
+	 * @return true to cancel vanilla handling
+	 */
+	public static boolean onHandleBlockBreaking(MinecraftClient client) {
+		if (!isControlling() || client.player == null || client.interactionManager == null || client.world == null) {
+			return false;
+		}
+		ClientPlayerEntity p = client.player;
+		BlockPos bt = breakTarget;
+		if (bt != null && !p.isUsingItem() && !client.world.getBlockState(bt).isAir()) {
+			Vec3d eye = p.getEyePos();
+			Vec3d c = Vec3d.ofCenter(bt);
+			boolean inReach = eye.squaredDistanceTo(c) <= Math.pow(p.getBlockInteractionRange() + 0.4, 2);
+			if (inReach && motor.aimError(p) < 22.0F) {
+				Direction side = Direction.getFacing(eye.x - c.x, eye.y - c.y, eye.z - c.z);
+				if (client.interactionManager.updateBlockBreakingProgress(bt, side)) {
+					client.world.spawnBlockBreakingParticle(bt, side);
+					p.swingHand(Hand.MAIN_HAND);
+				}
+				return true;
+			}
+		}
+		if (client.interactionManager.isBreakingBlock()) {
+			client.interactionManager.cancelBlockBreaking();
+		}
+		return true;
+	}
+
+	// =================================================================== lifecycle
+
+	private static void start(MinecraftClient client) {
+		running = true;
+		paused = false;
+		phase = Phase.SEARCH;
+		phaseTicks = 0;
+		target = null;
+		exploring = false;
+		exploreYaw = Float.NaN;
+		exploreFails = 0;
+		finder = null;
+		path = List.of();
+		mined = 0;
+		missingTool = "";
+		breakTarget = null;
+		blacklist.clear();
+		avoidCells.clear();
+		combat.reset();
+		scanner.reset();
+		motor.clearKeys();
+		motor.resetAim();
+		eating = false;
+		botScreen = null;
+		expectScreenClass = null;
+		nextCraftTick = 0;
+		workshop.reset();
+		fullInventoryTicks = 0;
+		status = "Starting";
+		if (client.player != null) {
+			client.player.sendMessage(Text.literal("⛏ Auto Pilot ").formatted(Formatting.LIGHT_PURPLE)
+					.append(Text.literal("engaged").formatted(Formatting.GREEN)), true);
+		}
+	}
+
+	private static void stop(MinecraftClient client) {
+		running = false;
+		paused = false;
+		motor.clearKeys();
+		motor.resetAim();
+		breakTarget = null;
+		stopEating(client);
+		closeBotScreen(client);
+		if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
+			client.interactionManager.cancelBlockBreaking();
+		}
+		if (client.player != null && client.player.isSprinting()) {
+			client.player.setSprinting(false);
+		}
+		status = "";
+	}
+
+	/** Bot decides to stop by itself (target reached, died, no pickaxe...). */
+	private static void halt(MinecraftClient client, String reason) {
+		localHalt = true;
+		JsonObject o = new JsonObject();
+		o.addProperty("reason", reason);
+		sendAction("ap_stop", o);
+		if (client.player != null) {
+			client.player.sendMessage(Text.literal("⛏ Auto Pilot: ").formatted(Formatting.LIGHT_PURPLE)
+					.append(Text.literal(reason).formatted(Formatting.WHITE)), true);
+		}
+		stop(client);
+	}
+
+	// =================================================================== main tick
+
+	public static void onClientTick(MinecraftClient client) {
+		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+		if (!s.autoPilot) localHalt = false;
+		boolean want = s.autoPilot && !localHalt && client.player != null && client.world != null;
+		if (!want) {
+			if (running) stop(client);
+			return;
+		}
+		if (!running) start(client);
+
+		ClientPlayerEntity p = client.player;
+		tick++;
+		motor.clearKeys();
+
+		if (p.isDead() || p.getHealth() <= 0.0F) {
+			halt(client, "stopped (you died)");
+			return;
+		}
+
+		// adopt a menu we asked the server to open (crafting table, furnace, Void Backpack)
+		BotCursor.tick(client);
+		if (expectScreenClass != null) {
+			if (client.currentScreen != null && expectScreenClass.isInstance(client.currentScreen)) {
+				ownScreen(client.currentScreen);
+				expectScreenClass = null;
+			} else if (tick > expectScreenUntil) {
+				expectScreenClass = null;
+			}
+		}
+
+		String pause = null;
+		if (p.isSpectator()) pause = "spectator";
+		else if (ReturnByDeathClientController.isActive() || TimeStopCinematicController.isInputLocked()) pause = "cinematic";
+		else if (client.currentScreen != null && client.currentScreen != botScreen) pause = "menu open";
+		if (pause != null) {
+			if (!paused) {
+				breakTarget = null;
+				stopEating(client);
+				if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
+					client.interactionManager.cancelBlockBreaking();
+				}
+			}
+			if (!paused && phase == Phase.CRAFT) workshop.interrupt();
+			paused = true;
+			status = "Paused · " + pause;
+			return;
+		}
+		if (paused) {
+			paused = false;
+			if (phase == Phase.TRASH || phase == Phase.BACKPACK || phase == Phase.CRAFT) {
+				workshop.interrupt();
+				finishMaintenance();
+			}
+		}
+
+		if (model == null || model.world != client.world || model.player != p) {
+			model = new WorldModel(client.world, p);
+		}
+		if (tick % 40 == 0) model.invalidateToolCache();
+		phaseTicks++;
+
+		if (s.apOreMask == 0) {
+			halt(client, "no ore selected");
+			return;
+		}
+		scanner.tick(client.world, p.getBlockPos(), s.apRadius, s.apOreMask, s.apMinY, s.apMaxY);
+
+		// ---- 1. survival first: fight / flee
+		if (combat.tick(client, model, motor, s.apFight, s.apFleeHp)) {
+			if (botScreen != null || phase == Phase.CRAFT) {
+				workshop.interrupt();
+				closeBotScreen(client);
+				finishMaintenance();
+			}
+			stopEating(client);
+			breakTarget = null;
+			status = combat.status();
+			wasInCombat = true;
+			finishTick(client, p);
+			return;
+		}
+		if (wasInCombat) {
+			wasInCombat = false;
+			if (phase == Phase.EAT) phase = Phase.SEARCH;
+			restartRoute();
+		}
+
+		// ---- 2. maintenance in progress
+		if (botScreen != null && client.currentScreen == botScreen) {
+			BotCursor.tickDriver(client);
+		}
+		switch (phase) {
+			case CRAFT -> tickCraft(client, p, s);
+			case EAT -> tickEat(client, p, s);
+			case TORCH -> tickTorch(client, p);
+			case TRASH -> tickTrash(client, p);
+			case BACKPACK -> tickBackpack(client, p);
+			default -> {
+				if (!maybeStartMaintenance(client, p, s)) {
+					tickMining(client, p, s);
+				}
+			}
+		}
+		finishTick(client, p);
+	}
+
+	private static void finishTick(MinecraftClient client, ClientPlayerEntity p) {
+		motor.applyRotation(p);
+		boolean canSprint = p.getHungerManager().getFoodLevel() > 6 || p.getAbilities().allowFlying;
+		if (motor.sprint && motor.forward && canSprint) {
+			if (!p.isSprinting()) p.setSprinting(true);
+		} else if (p.isSprinting() && !motor.forward) {
+			p.setSprinting(false);
+		}
+	}
+
+	// =================================================================== mining loop
+
+	private static BlockPos feet(ClientPlayerEntity p) {
+		return BlockPos.ofFloored(p.getX(), p.getY() + 0.25, p.getZ());
+	}
+
+	private static void tickMining(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		switch (phase) {
+			case SEARCH -> doSearch(client, p, s);
+			case PLAN -> doPlan(client, p, s);
+			case TRAVEL -> doTravel(client, p, s);
+			case MINE -> doMine(client, p, s);
+			case COLLECT -> doCollect(client, p);
+			default -> phase = Phase.SEARCH;
+		}
+	}
+
+	private static void setPhase(Phase next) {
+		phase = next;
+		phaseTicks = 0;
+	}
+
+	private static void restartRoute() {
+		breakTarget = null;
+		finder = null;
+		path = List.of();
+		if (target != null || exploring) {
+			BlockPos goal = exploring ? exploreGoalPos : target.pos();
+			pendingPlanGoal = goal;
+			setPhase(Phase.PLAN);
+		} else {
+			setPhase(Phase.SEARCH);
+		}
+	}
+
+	private static BlockPos exploreGoalPos;
+	private static BlockPos pendingPlanGoal;
+
+	private static void doSearch(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		breakTarget = null;
+		OreScanner.OreHit hit = pickTarget(client, p, s);
+		if (hit != null) {
+			target = hit;
+			exploring = false;
+			exploreFails = 0;
+			beginPlan(p, hit.pos(), s);
+			return;
+		}
+		if (!scanner.hasFullPass()) {
+			status = "Scanning for ores…";
+			motor.look(p.getYaw() + 2.5F, 15.0F, 4.0F); // slow look-around while "thinking"
+			return;
+		}
+		// nothing in range → strip-mine forward to discover new chunks
+		target = null;
+		if (Float.isNaN(exploreYaw)) {
+			exploreYaw = Math.round(p.getYaw() / 90.0F) * 90.0F;
+		}
+		double rad = Math.toRadians(exploreYaw);
+		BlockPos f = feet(p);
+		int gy = MathHelper.clamp(f.getY(), s.apMinY + 1, Math.max(s.apMinY + 1, s.apMaxY - 1));
+		exploreGoalPos = new BlockPos(
+				MathHelper.floor(f.getX() + 0.5 - Math.sin(rad) * 20.0),
+				gy,
+				MathHelper.floor(f.getZ() + 0.5 + Math.cos(rad) * 20.0));
+		exploring = true;
+		beginPlan(p, exploreGoalPos, s);
+	}
+
+	private static OreScanner.OreHit pickTarget(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		PlayerInventory inv = p.getInventory();
+		BlockPos f = feet(p);
+		OreScanner.OreHit best = null;
+		double bestScore = Double.MAX_VALUE;
+		String missing = "";
+		for (List<OreScanner.OreHit> list : scanner.chunks()) {
+			for (OreScanner.OreHit h : list) {
+				BlockPos pos = h.pos();
+				Long until = blacklist.get(pos.asLong());
+				if (until != null && until > tick) continue;
+				if (Math.abs(pos.getX() - f.getX()) > s.apRadius || Math.abs(pos.getZ() - f.getZ()) > s.apRadius) continue;
+				BlockState st = client.world.getBlockState(pos);
+				AutoPilotOre ore = AutoPilotOre.byBlock(st.getBlock());
+				if (ore == null || !ore.in(s.apOreMask)) continue;
+				if (!InventoryBrain.canHarvest(inv, st)) {
+					missing = ore.label;
+					continue;
+				}
+				if (lavaTouching(pos)) continue;
+				double dx = pos.getX() - f.getX(), dz = pos.getZ() - f.getZ();
+				double dy = pos.getY() - f.getY();
+				double score = Math.sqrt(dx * dx + dz * dz) + Math.abs(dy) * (dy > 0 ? 2.0 : 1.4);
+				if (ore.in(s.apPriorityMask)) score /= 3.0;
+				if (score < bestScore) {
+					bestScore = score;
+					best = h;
+				}
+			}
+		}
+		missingTool = missing;
+		return best;
+	}
+
+	private static String targetLabel() {
+		return target == null ? "ore" : target.ore().label;
+	}
+
+	private static boolean lavaTouching(BlockPos pos) {
+		for (Direction d : Direction.values()) {
+			if (WorldModel.isLavaLike(model.state(pos.offset(d)))) return true;
+		}
+		return false;
+	}
+
+	private static Set<Long> avoidSet() {
+		Set<Long> out = new HashSet<>();
+		Iterator<Map.Entry<Long, Long>> it = avoidCells.entrySet().iterator();
+		while (it.hasNext()) {
+			Map.Entry<Long, Long> e = it.next();
+			if (e.getValue() <= tick) it.remove();
+			else out.add(e.getKey());
+		}
+		return out;
+	}
+
+	private static void beginPlan(ClientPlayerEntity p, BlockPos goal, ClientStateSnapshot s) {
+		BlockPos f = feet(p);
+		if (!exploring && PathFinder.isGoalFor(goal, f)) {
+			setPhase(Phase.MINE);
+			return;
+		}
+		finder = new PathFinder(model, f, goal, s.apRadius + 24, 30000, avoidSet());
+		setPhase(Phase.PLAN);
+	}
+
+	private static void doPlan(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		breakTarget = null;
+		if (finder == null) {
+			BlockPos goal = pendingPlanGoal != null ? pendingPlanGoal : (target != null ? target.pos() : null);
+			pendingPlanGoal = null;
+			if (goal == null) {
+				setPhase(Phase.SEARCH);
+				return;
+			}
+			beginPlan(p, goal, s);
+			if (phase != Phase.PLAN) return;
+		}
+		BlockPos goal = exploring ? exploreGoalPos : (target != null ? target.pos() : null);
+		if (goal != null) motor.lookAt(p, Vec3d.ofCenter(goal), 6.0F);
+		status = exploring ? "Exploring · planning" : ("Planning route → " + targetLabel());
+		if (!finder.step(2500)) return;
+
+		path = finder.buildPath(true);
+		boolean complete = finder.foundGoal();
+		finder = null;
+		if (path.isEmpty()) {
+			if (exploring) {
+				exploreFails++;
+				exploreYaw += 90.0F;
+				if (exploreFails >= 4) {
+					halt(client, "no reachable ores nearby");
+					return;
+				}
+			} else if (target != null) {
+				blacklist.put(target.pos().asLong(), tick + BLACKLIST_TICKS);
+				target = null;
+			}
+			setPhase(Phase.SEARCH);
+			return;
+		}
+		if (!complete && !exploring && target != null) {
+			status = "Partial route → " + targetLabel();
+		}
+		stepIdx = 0;
+		resetStall();
+		setPhase(Phase.TRAVEL);
+	}
+
+	private static void resetStall() {
+		bestProgress = Double.MAX_VALUE;
+		stallTicks = 0;
+		replansThisStep = 0;
+	}
+
+	private static void doTravel(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		BlockPos f = feet(p);
+		if (stepIdx >= path.size()) {
+			breakTarget = null;
+			if (!exploring && target != null && PathFinder.isGoalFor(target.pos(), f)) {
+				setPhase(Phase.MINE);
+			} else if (exploring && exploreGoalPos != null && f.getManhattanDistance(exploreGoalPos) <= 2) {
+				exploring = false;
+				scanner.restartPass();
+				setPhase(Phase.SEARCH);
+			} else {
+				restartRoute();
+			}
+			return;
+		}
+		if (!exploring && target != null && tick % 20 == 0) {
+			AutoPilotOre still = AutoPilotOre.byBlock(client.world.getBlockState(target.pos()).getBlock());
+			if (still == null) {
+				scanner.forget(target.pos());
+				target = null;
+				setPhase(Phase.SEARCH);
+				return;
+			}
+		}
+		// while strip-mining, jump to a real ore as soon as one shows up
+		if (exploring && tick % 40 == 0) {
+			OreScanner.OreHit hit = pickTarget(client, p, s);
+			if (hit != null) {
+				exploring = false;
+				target = hit;
+				beginPlan(p, hit.pos(), s);
+				return;
+			}
+		}
+
+		PathFinder.Step st = path.get(stepIdx);
+		double tx = st.to().getX() + 0.5, tz = st.to().getZ() + 0.5;
+		double dx = tx - p.getX(), dz = tz - p.getZ();
+		double hdist = Math.sqrt(dx * dx + dz * dz);
+
+		boolean straightNext = stepIdx + 1 < path.size()
+				&& path.get(stepIdx + 1).dx() == st.dx() && path.get(stepIdx + 1).dz() == st.dz();
+		if (f.getX() == st.to().getX() && f.getZ() == st.to().getZ() && Math.abs(p.getY() - st.to().getY()) < 0.6
+				&& (hdist < 0.42 || (straightNext && hdist < 0.8))
+				&& (p.isOnGround() || p.isTouchingWater())) {
+			stepIdx++;
+			resetStall();
+			breakTarget = null;
+			doTravel(client, p, s);
+			return;
+		}
+		if (f.getManhattanDistance(st.from()) > 3 && f.getManhattanDistance(st.to()) > 3) {
+			restartRoute(); // knocked off the path (mob hit, water...)
+			return;
+		}
+
+		// 1. dig what is in the way (top first so gravel can't bury us)
+		BlockPos dig = nextCellToClear(st);
+		if (dig != null) {
+			if (!model.isBreakable(dig.getX(), dig.getY(), dig.getZ())
+					|| model.isDangerousToBreak(dig.getX(), dig.getY(), dig.getZ())) {
+				avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+				restartRoute();
+				return;
+			}
+			beginBreak(client, p, dig);
+			status = exploring ? "Strip mining" : ("Digging → " + targetLabel());
+			if (!trackBreakProgress(dig)) {
+				avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+				restartRoute();
+			}
+			return;
+		}
+		breakTarget = null;
+
+		// 2. never step into fresh lava or off a cliff
+		if (!CombatBrain.stepSafe(model, st.to().getX(), st.to().getY(), st.to().getZ())) {
+			avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+			restartRoute();
+			return;
+		}
+
+		// 3. walk
+		float pitch = switch (st.type()) {
+			case ASCEND -> -5.0F;
+			case DESCEND, FALL -> 32.0F;
+			default -> 14.0F;
+		};
+		motor.look(Motor.yawTo(dx, dz), pitch, 20.0F);
+		if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
+		if (st.type() == PathFinder.MoveType.ASCEND && p.isOnGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
+			motor.jump = true;
+		}
+		if (p.isTouchingWater()) motor.jump = true;
+		if (p.horizontalCollision && p.isOnGround() && st.type() == PathFinder.MoveType.WALK && stallTicks > 8) {
+			motor.jump = true;
+		}
+		motor.sprint = st.type() == PathFinder.MoveType.WALK && clearRunAhead(3);
+		status = exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.squaredDistanceTo(Vec3d.ofCenter(target.pos()))) + "m");
+
+		double progress = hdist + Math.abs(p.getY() - st.to().getY());
+		if (progress < bestProgress - 0.04) {
+			bestProgress = progress;
+			stallTicks = 0;
+		} else if (++stallTicks == 30) {
+			motor.jump = true;
+		} else if (stallTicks > 70) {
+			if (++replansThisStep >= 2) avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+			stallTicks = 0;
+			restartRoute();
+		}
+	}
+
+	private static boolean clearRunAhead(int n) {
+		for (int i = stepIdx; i < Math.min(path.size(), stepIdx + n); i++) {
+			PathFinder.Step st = path.get(i);
+			if (st.type() != PathFinder.MoveType.WALK || nextCellToClear(st) != null) return false;
+			if (i > stepIdx && (st.dx() != path.get(stepIdx).dx() || st.dz() != path.get(stepIdx).dz())) return false;
+		}
+		return stepIdx + n <= path.size();
+	}
+
+	private static BlockPos nextCellToClear(PathFinder.Step st) {
+		BlockPos from = st.from(), to = st.to();
+		BlockPos[] cells = switch (st.type()) {
+			case WALK -> new BlockPos[]{to.up(), to};
+			case ASCEND -> new BlockPos[]{from.up(2), to.up(), to};
+			case DESCEND -> new BlockPos[]{to.up(2), to.up(), to};
+			case FALL -> new BlockPos[]{new BlockPos(to.getX(), from.getY() + 1, to.getZ()), new BlockPos(to.getX(), from.getY(), to.getZ())};
+		};
+		for (BlockPos c : cells) {
+			if (!model.isPassable(c.getX(), c.getY(), c.getZ())) return c;
+		}
+		return null;
+	}
+
+	private static void beginBreak(MinecraftClient client, ClientPlayerEntity p, BlockPos pos) {
+		BlockState st = client.world.getBlockState(pos);
+		PlayerInventory inv = p.getInventory();
+		int tool = InventoryBrain.bestToolFor(inv, st);
+		if (tool >= 0 && tool != inv.getSelectedSlot()) {
+			int sel = inv.getSelectedSlot();
+			ItemStack held = inv.getStack(sel);
+			boolean heldIsTool = !held.isEmpty() && (held.isDamageable());
+			InventoryBrain.selectSlot(client, tool, heldIsTool ? sel : InventoryBrain.spareHotbarSlot(inv, -1));
+		}
+		Vec3d eye = p.getEyePos();
+		Vec3d c = Vec3d.ofCenter(pos);
+		Direction side = Direction.getFacing(eye.x - c.x, eye.y - c.y, eye.z - c.z);
+		Vec3d face = c.add(side.getOffsetX() * 0.45, side.getOffsetY() * 0.45, side.getOffsetZ() * 0.45);
+		motor.lookAt(p, face, 16.0F);
+		breakTarget = pos;
+	}
+
+	/** @return false when a block refuses to break for far too long. */
+	private static boolean trackBreakProgress(BlockPos pos) {
+		if (pos.equals(lastBreak)) {
+			breakTicksOnBlock++;
+		} else {
+			lastBreak = pos;
+			breakTicksOnBlock = 0;
+		}
+		int expected = model.breakTicks(pos.getX(), pos.getY(), pos.getZ());
+		return breakTicksOnBlock <= Math.min(600, expected * 2 + 80);
+	}
+
+	private static void doMine(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		if (target == null) {
+			setPhase(Phase.SEARCH);
+			return;
+		}
+		BlockPos pos = target.pos();
+		AutoPilotOre ore = AutoPilotOre.byBlock(client.world.getBlockState(pos).getBlock());
+		if (ore == null) {
+			breakTarget = null;
+			int gone = 1 + scanner.sweepGone(client.world, pos, 6);
+			mined += gone;
+			scanner.forget(pos);
+			if (s.apTarget > 0 && mined >= s.apTarget) {
+				halt(client, "target reached ✓ (" + mined + " ores)");
+				return;
+			}
+			setPhase(Phase.COLLECT);
+			return;
+		}
+		if (!PathFinder.isGoalFor(pos, feet(p))) {
+			if (phaseTicks > 15) {
+				breakTarget = null;
+				restartRoute();
+			}
+			return;
+		}
+		if (lavaTouching(pos)) {
+			blacklist.put(pos.asLong(), tick + BLACKLIST_TICKS);
+			target = null;
+			setPhase(Phase.SEARCH);
+			return;
+		}
+		beginBreak(client, p, pos);
+		status = "Mining " + ore.label;
+		if (phaseTicks > 600) {
+			blacklist.put(pos.asLong(), tick + BLACKLIST_TICKS);
+			target = null;
+			breakTarget = null;
+			setPhase(Phase.SEARCH);
+		}
+	}
+
+	private static void doCollect(MinecraftClient client, ClientPlayerEntity p) {
+		breakTarget = null;
+		status = "Collecting drops";
+		if (phaseTicks > 50) {
+			target = null;
+			setPhase(Phase.SEARCH);
+			return;
+		}
+		Box box = p.getBoundingBox().expand(5.0, 2.0, 5.0);
+		ItemEntity nearest = null;
+		double bestD = Double.MAX_VALUE;
+		for (ItemEntity it : client.world.getEntitiesByClass(ItemEntity.class, box, e -> e.isAlive())) {
+			double d = p.squaredDistanceTo(it);
+			if (Math.abs(it.getY() - p.getY()) > 1.6) continue;
+			if (d < bestD) {
+				bestD = d;
+				nearest = it;
+			}
+		}
+		if (nearest == null) {
+			if (phaseTicks > 8) {
+				target = null;
+				setPhase(Phase.SEARCH);
+			}
+			return;
+		}
+		double dx = nearest.getX() - p.getX(), dz = nearest.getZ() - p.getZ();
+		motor.look(Motor.yawTo(dx, dz), 30.0F, 18.0F);
+		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(model, motor, p, dx, dz);
+	}
+
+	// =================================================================== maintenance
+
+	private static boolean maybeStartMaintenance(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		PlayerInventory inv = p.getInventory();
+
+		// --- crafting: urgent when the pickaxe is gone, otherwise a periodic check (upgrade, torches)
+		if (s.apCraft && !p.getAbilities().creativeMode && tick >= nextCraftTick && p.isOnGround()) {
+			boolean urgent = !InventoryBrain.hasPickaxe(inv);
+			boolean idleMoment = phase != Phase.MINE && breakTarget == null && tick % 40 == 0;
+			if ((urgent || idleMoment) && combat.isSafe(10.0)) {
+				if (workshop.wantsWork(client, p, s)) {
+					breakTarget = null;
+					workshop.begin();
+					setPhase(Phase.CRAFT);
+					return true;
+				}
+				if (urgent) {
+					halt(client, "no pickaxe · " + workshop.failReason());
+					return true;
+				}
+				nextCraftTick = tick + 40;
+			}
+		}
+
+		if (phase == Phase.MINE || breakTarget != null || !p.isOnGround()) return false;
+
+		// --- eat
+		int food = p.getHungerManager().getFoodLevel();
+		boolean emergency = p.getHealth() <= s.apFleeHp + 2;
+		if (s.apEat && tick >= nextEatTick && combat.isSafe(10.0) && !p.getAbilities().creativeMode
+				&& (food <= 14 || (emergency && food < 20))) {
+			int idx = InventoryBrain.bestFood(inv, emergency);
+			if (idx >= 0) {
+				InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
+				foodAtStart = food;
+				eating = false;
+				setPhase(Phase.EAT);
+				return true;
+			}
+			nextEatTick = tick + 600;
+		}
+
+		// --- torches in dark caves
+		if (s.apTorch && tick >= nextTorchTick && !p.isTouchingWater()) {
+			BlockPos f = feet(p);
+			boolean dark = client.world.getLightLevel(LightType.BLOCK, f) <= 1
+					&& client.world.getLightLevel(LightType.SKY, f) <= 3;
+			boolean farFromLast = lastTorch == null || lastTorch.getSquaredDistance(f) >= 81;
+			if (dark && farFromLast && model.state(f).isAir()
+					&& model.state(f.down()).isSideSolidFullSquare(client.world, f.down(), Direction.UP)) {
+				int idx = InventoryBrain.findTorch(inv);
+				if (idx >= 0) {
+					InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
+					setPhase(Phase.TORCH);
+					return true;
+				}
+				nextTorchTick = tick + 600;
+			} else {
+				nextTorchTick = tick + 10;
+			}
+		}
+
+		int empty = InventoryBrain.emptyMainSlots(inv);
+		// --- trash junk
+		if (s.apTrash && tick >= nextTrashTick && empty <= 4 && combat.isSafe(12.0)
+				&& countThrowable(inv, s) > 0) {
+			subStep = 0;
+			trashYaw = p.getYaw() + 180.0F;
+			setPhase(Phase.TRASH);
+			return true;
+		}
+		// --- stash loot in the Void Backpack
+		int loot = countDepositable(inv, s);
+		if (s.apBackpack && tick >= nextBackpackTick && combat.isSafe(12.0)
+				&& (loot >= 8 || (empty <= 2 && loot > 0))) {
+			subStep = 0;
+			sentSlots.clear();
+			botScreen = null;
+			setPhase(Phase.BACKPACK);
+			return true;
+		}
+		// --- truly full
+		if (empty == 0) {
+			if (++fullInventoryTicks > 600) {
+				halt(client, "inventory full");
+				return true;
+			}
+		} else {
+			fullInventoryTicks = 0;
+		}
+		return false;
+	}
+
+	private static int countThrowable(PlayerInventory inv, ClientStateSnapshot s) {
+		int n = 0;
+		for (int i = 0; i < 36; i++) {
+			if (InventoryBrain.isJunk(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)) n++;
+		}
+		return n;
+	}
+
+	private static int countDepositable(PlayerInventory inv, ClientStateSnapshot s) {
+		int n = 0;
+		for (int i = 0; i < 36; i++) {
+			if (InventoryBrain.isLoot(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)) n++;
+		}
+		return n;
+	}
+
+	private static void tickCraft(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		breakTarget = null;
+		Workshop.Result r = workshop.tick(client, p, s);
+		status = workshop.status();
+		if (r == Workshop.Result.RUNNING) return;
+		closeBotScreen(client);
+		if (model != null) model.invalidateToolCache();
+		if (r == Workshop.Result.FAILED) {
+			nextCraftTick = tick + 1200;
+			if (!InventoryBrain.hasPickaxe(p.getInventory())) {
+				halt(client, "no pickaxe · " + workshop.failReason());
+				return;
+			}
+		} else {
+			nextCraftTick = tick + 60;
+		}
+		finishMaintenance();
+	}
+
+	private static void finishMaintenance() {
+		subStep = 0;
+		subTimer = 0;
+		closeBotScreen(MinecraftClient.getInstance());
+		eating = false;
+		restartRoute();
+	}
+
+	private static void tickEat(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		breakTarget = null;
+		status = "Eating";
+		motor.look(p.getYaw(), 28.0F, 8.0F);
+		if (phaseTicks >= 3) {
+			eating = true;
+			client.options.useKey.setPressed(true);
+		}
+		boolean ate = p.getHungerManager().getFoodLevel() > foodAtStart;
+		if (phaseTicks > 90 || (phaseTicks > 12 && !p.isUsingItem() && (ate || phaseTicks > 25))) {
+			stopEating(client);
+			nextEatTick = tick + (ate ? 30 : 400);
+			finishMaintenance();
+		}
+	}
+
+	private static void stopEating(MinecraftClient client) {
+		if (eating && client.options != null) {
+			client.options.useKey.setPressed(false);
+		}
+		eating = false;
+	}
+
+	private static void tickTorch(MinecraftClient client, ClientPlayerEntity p) {
+		breakTarget = null;
+		status = "Placing torch";
+		BlockPos f = feet(p);
+		BlockPos floor = f.down();
+		motor.lookAt(p, new Vec3d(f.getX() + 0.5, f.getY() + 0.02, f.getZ() + 0.5), 14.0F);
+		ItemStack held = p.getMainHandStack();
+		if ((motor.aimError(p) < 8.0F || phaseTicks > 14) && InventoryBrain.isTorch(held)) {
+			BlockHitResult hit = new BlockHitResult(new Vec3d(f.getX() + 0.5, f.getY(), f.getZ() + 0.5), Direction.UP, floor, false);
+			client.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit);
+			p.swingHand(Hand.MAIN_HAND);
+			lastTorch = f;
+			nextTorchTick = tick + 60;
+			finishMaintenance();
+		} else if (phaseTicks > 30) {
+			nextTorchTick = tick + 200;
+			finishMaintenance();
+		}
+	}
+
+	private static void tickTrash(MinecraftClient client, ClientPlayerEntity p) {
+		breakTarget = null;
+		status = "Trashing junk";
+		PlayerInventory inv = p.getInventory();
+		if (phaseTicks > 260) {
+			closeBotScreen(client);
+			nextTrashTick = tick + 200;
+			finishMaintenance();
+			return;
+		}
+		switch (subStep) {
+			case 0 -> { // turn around so the junk lands behind us, not on the path
+				motor.look(trashYaw, -8.0F, 20.0F);
+				if (motor.aimError(p) < 10.0F || phaseTicks > 18) {
+					InventoryScreen scr = new InventoryScreen(p);
+					client.setScreen(scr);
+					ownScreen(scr);
+					subStep = 1;
+					subTimer = 10;
+				}
+			}
+			case 1 -> {
+				if (client.currentScreen != botScreen) {
+					nextTrashTick = tick + 200;
+					finishMaintenance();
+					return;
+				}
+				if (--subTimer > 0) return;
+				ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+				for (int i = 35; i >= 0; i--) {
+					if (InventoryBrain.isJunk(inv.getStack(i)) && i != inv.getSelectedSlot()
+							&& !Workshop.isReserved(inv, i, s.apCraft)) {
+						int slot = BotCursor.slotOf(p.playerScreenHandler, inv, i);
+						if (slot >= 0) BotCursor.click(slot, 1, SlotActionType.THROW); // Ctrl+Q on the hovered stack
+					}
+				}
+				subStep = 2;
+			}
+			case 2 -> {
+				if (client.currentScreen != botScreen) {
+					nextTrashTick = tick + 200;
+					finishMaintenance();
+					return;
+				}
+				if (!BotCursor.idle()) return;
+				subStep = 3;
+				subTimer = 8;
+			}
+			default -> {
+				if (--subTimer > 0) return;
+				closeBotScreen(client);
+				nextTrashTick = tick + 200;
+				finishMaintenance();
+			}
+		}
+	}
+
+	private static void tickBackpack(MinecraftClient client, ClientPlayerEntity p) {
+		breakTarget = null;
+		status = "Stashing loot → Backpack";
+		PlayerInventory inv = p.getInventory();
+		if (phaseTicks > 400) {
+			closeBotScreen(client);
+			nextBackpackTick = tick + 900;
+			finishMaintenance();
+			return;
+		}
+		switch (subStep) {
+			case 0 -> {
+				sendAction("backpack_open", new JsonObject());
+				expectScreen(VoidBackpackScreen.class, 60);
+				subStep = 1;
+				subTimer = 40;
+			}
+			case 1 -> {
+				if (botScreen != null || --subTimer <= 0) {
+					subStep = 2;
+					subTimer = 10;
+				}
+			}
+			case 2 -> {
+				if (--subTimer > 0) return;
+				int idx = -1;
+				for (int i = 0; i < 36; i++) {
+					if (!sentSlots.contains(i) && InventoryBrain.isLoot(inv.getStack(i))
+							&& !Workshop.isReserved(inv, i, ClientStateSnapshot.INSTANCE.apCraft)) {
+						idx = i;
+						break;
+					}
+				}
+				if (idx >= 0) {
+					JsonObject o = new JsonObject();
+					o.addProperty("slot", idx);
+					o.addProperty("page", 0);
+					o.addProperty("half", false);
+					sendAction("backpack_deposit_slot", o);
+					sentSlots.add(idx);
+					subTimer = 4;
+				} else {
+					subStep = 3;
+					subTimer = 12;
+				}
+			}
+			default -> {
+				if (--subTimer > 0) return;
+				closeBotScreen(client);
+				nextBackpackTick = tick + 900;
+				finishMaintenance();
+			}
+		}
+	}
+
+	static void closeBotScreen(MinecraftClient client) {
+		BotCursor.clearQueue();
+		if (client != null && botScreen != null && client.currentScreen == botScreen) {
+			if (botScreen instanceof HandledScreen<?> && client.player != null) {
+				client.player.closeHandledScreen();
+			} else {
+				client.setScreen(null);
+			}
+		}
+		botScreen = null;
+		BotCursor.detach();
+	}
+
+	// ---- small API for Workshop
+	static Screen botScreen() {
+		return botScreen;
+	}
+
+	static void ownScreen(Screen screen) {
+		botScreen = screen;
+		if (screen instanceof HandledScreen<?>) BotCursor.attach(screen);
+	}
+
+	static void expectScreen(Class<?> screenClass, int ticks) {
+		expectScreenClass = screenClass;
+		expectScreenUntil = tick + ticks;
+	}
+
+	static Motor motor() {
+		return motor;
+	}
+
+	static WorldModel model() {
+		return model;
+	}
+
+	static void breakBlock(MinecraftClient client, ClientPlayerEntity p, BlockPos pos) {
+		beginBreak(client, p, pos);
+	}
+
+	private static void sendAction(String action, JsonObject obj) {
+		if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
+			ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload(action, obj.toString()));
+		}
+	}
+
+	// =================================================================== HUD
+
+	public static void renderHud(DrawContext ctx) {
+		if (!running) return;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc == null || mc.player == null || mc.options.hudHidden || mc.currentScreen != null && mc.currentScreen != botScreen) {
+			return;
+		}
+		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+		TextRenderer tr = mc.textRenderer;
+		String title = "⛏ AUTO PILOT";
+		String line = status == null || status.isEmpty() ? "…" : status;
+		String sub = "Mined " + mined + (s.apTarget > 0 ? "/" + s.apTarget : "") + " · Known " + scanner.knownCount()
+				+ (missingTool.isEmpty() ? "" : " · Need better pickaxe");
+		int w = Math.max(tr.getWidth(title) + 10 + tr.getWidth(line), tr.getWidth(sub)) + 16;
+		int x = 6, y = 6;
+		boolean alert = combat.mode() != CombatBrain.Mode.NONE;
+		int accent = alert ? 0xFFFF4D6A : CrimsonTheme.AMETHYST;
+		CrimsonTheme.drawRoundedRect(ctx, x, y, w, 26, 5.0F, 0xD20B0812);
+		CrimsonTheme.drawRoundedOutline(ctx, x, y, w, 26, 5.0F, 0.6F, CrimsonTheme.withAlpha(accent, 0xCC));
+		ctx.drawTextWithShadow(tr, title, x + 8, y + 4, accent);
+		ctx.drawTextWithShadow(tr, line, x + 8 + tr.getWidth(title) + 10, y + 4, 0xFFF2ECFF);
+		ctx.drawTextWithShadow(tr, sub, x + 8, y + 15, 0xFF9C93B5);
+	}
+}

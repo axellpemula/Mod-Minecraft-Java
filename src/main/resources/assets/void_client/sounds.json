@@ -1,0 +1,74 @@
+{
+  "wheel_spin": {
+    "subtitle": "subtitles.void_client.wheel_spin",
+    "sounds": [
+      {
+        "name": "void_client:wheel/wheel_spin",
+        "volume": 0.72
+      }
+    ]
+  },
+  "wheel_first": {
+    "subtitle": "subtitles.void_client.wheel_first",
+    "sounds": [
+      {
+        "name": "void_client:wheel/wheel_first",
+        "volume": 0.85
+      }
+    ]
+  },
+  "wheel_fast": {
+    "subtitle": "subtitles.void_client.wheel_fast",
+    "sounds": [
+      {
+        "name": "void_client:wheel/wheel_fast",
+        "volume": 0.9
+      }
+    ]
+  },
+  "wheel_adapted": {
+    "subtitle": "subtitles.void_client.wheel_adapted",
+    "sounds": [
+      {
+        "name": "void_client:wheel/wheel_adapted",
+        "volume": 0.85
+      }
+    ]
+  },
+  "wheel_nullify": {
+    "subtitle": "subtitles.void_client.wheel_nullify",
+    "sounds": [
+      {
+        "name": "void_client:wheel/wheel_nullify",
+        "volume": 0.72
+      }
+    ]
+  },
+  "wheel_undying": {
+    "subtitle": "subtitles.void_client.wheel_undying",
+    "sounds": [
+      {
+        "name": "void_client:wheel/wheel_undying",
+        "volume": 0.78
+      }
+    ]
+  },
+  "wheel_heal": {
+    "subtitle": "subtitles.void_client.wheel_heal",
+    "sounds": [
+      {
+        "name": "void_client:wheel/heal",
+        "volume": 0.68
+      }
+    ]
+  },
+  "wheel_purify": {
+    "subtitle": "subtitles.void_client.wheel_purify",
+    "sounds": [
+      {
+        "name": "void_client:wheel/purify",
+        "volume": 0.7
+      }
+    ]
+  }
+}

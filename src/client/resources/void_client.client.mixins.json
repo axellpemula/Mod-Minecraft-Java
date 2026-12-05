@@ -1,0 +1,29 @@
+{
+	"required": true,
+	"package": "com.axell.voidclient.client.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"BipedEntityModelMixin",
+		"CameraAccessor",
+		"CameraMixin",
+		"ClientFireRenderMixin",
+		"ClientWorldPropertiesAccessor",
+		"EntityLookLockMixin",
+		"EyesFeatureRendererMixin",
+		"FeatureRendererMixin",
+		"GameRendererMixin",
+		"HandledScreenMixin",
+		"HandledScreenAccessor",
+		"KeyboardInputMixin",
+		"LightmapTextureManagerMixin",
+		"LivingEntityRendererMixin",
+		"LivingEntityRenderStateMixin",
+		"MinecraftClientAimMixin",
+		"MinecraftClientAutoPilotMixin",
+		"ModelPartAccessor",
+		"WorldRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
