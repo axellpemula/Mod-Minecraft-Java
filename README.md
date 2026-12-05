@@ -293,6 +293,10 @@ Hasilnya ada di `build/libs/void-client-fabric-2.0.0+1.21.11.jar`.
 Setiap push dan pull request otomatis di-build oleh GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
 dan file `.jar`-nya bisa diunduh dari halaman run tersebut.
 
+> **Aturan compat:** API Minecraft yang berubah antar versi 1.21.x (mis. `getEntityWorld()`, `getMatrices().pushMatrix()`,
+> `KeyBinding.Category`) hanya boleh dipanggil dari `compat/` — kode lain memakai `McCompat` / `GuiCompat` / `ClientCompat`.
+> CI menjalankan [`.github/scripts/check-compat.sh`](.github/scripts/check-compat.sh) dan gagal kalau aturan ini dilanggar.
+
 <details>
 <summary><b>📂 Struktur project</b></summary>
 
@@ -303,11 +307,12 @@ src/
 │   ├── feature/                         #   Logika setiap fitur (Protection, Vein Miner, Time Stop, …)
 │   ├── autopilot/  builder/  item/      #   Data Auto Pilot, House Builder, item kustom
 │   ├── command/    network/  state/     #   /vc, sinkronisasi client-server, penyimpanan data per world
-│   ├── compat/                          #   Migrasi dari Hardcore Tools
+│   ├── compat/                          #   McCompat (API Minecraft yang beda antar versi) + migrasi Hardcore Tools
 │   └── mixin/                           #   Mixin server
 ├── client/java/com/axell/voidclient/client/
 │   ├── VoidModClient.java               #   Entrypoint client & keybind
 │   ├── autopilot/                       #   AI Auto Pilot (pathfinding, combat, crafting, kursor palsu)
+│   ├── compat/                          #   GuiCompat, ClientCompat (API client yang beda antar versi)
 │   ├── gui/                             #   Tema & layar-layar GUI (Backpack, Radial Wheel, System Quest, …)
 │   │   └── dashboard/                   #   Dashboard: VoidDashboardScreen (kerangka) + 1 kelas per tab
 │   ├── render/                          #   Hologram & efek visual
