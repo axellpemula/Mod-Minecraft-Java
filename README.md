@@ -35,6 +35,13 @@ File `.jar` siap pakai akan dihasilkan di:
 - Ketik command **`/vc`**, **`/vc config`**, atau **`/vc:config`** *(langsung jalan di dunia **Hardcore** maupun **Survival** tanpa perlu menyalakan Cheat / Open to LAN!)*.
 - Shortcut cepat kustomisasi damage senjata di tangan: **`/vc damage <angka> [speed]`** atau **`/vc damage reset`**.
 
+## Auto Critical
+Dashboard → tab **Weapons** → **🎯 Aim & FOV** → toggle **Auto Critical**.
+- Setiap pukulan melee ke mob/pemain jadi **critical hit** (damage ×1.5, suara & partikel crit) tanpa perlu lompat.
+- Berlaku juga untuk pukulan spam-klik (damage-nya tetap kecil karena cooldown belum penuh, tapi tetap ×1.5).
+- Seperti vanilla, pukulan critical tidak memicu *sweep attack* pedang.
+- Diproses di server: jalan di singleplayer & LAN (host), dan di server yang memasang mod ini.
+
 ## Auto Pilot (AI Miner)
 
 Buka dashboard → tab **Vein & Tree** → bagian **Auto Pilot**.

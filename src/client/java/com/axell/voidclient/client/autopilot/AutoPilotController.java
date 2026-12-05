@@ -329,6 +329,7 @@ public final class AutoPilotController {
 		}
 
 		// ---- 1. survival first: fight / flee (may pillar up / wall off with blocks)
+		combat.autoCrit = s.autoCritEnabled;
 		if (combat.tick(client, model, motor, blocks, s.apFight, s.apFleeHp)) {
 			if (blocks.pillaring() && !blocks.pillarForCombat()) {
 				blocks.cancelPillar(); // a route climb gets interrupted by the fight

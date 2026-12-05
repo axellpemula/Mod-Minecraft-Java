@@ -98,6 +98,8 @@ final class CombatBrain {
 	private int coverTicks;
 	private LivingEntity coverFrom;
 	private MinecraftClient mc;
+	/** Auto Critical is on: every hit crits anyway, no need to jump for it. */
+	boolean autoCrit;
 
 	Mode mode() {
 		return mode;
@@ -686,7 +688,7 @@ final class CombatBrain {
 		if (canHit && cooldown >= 0.92F) {
 			// (the shield drops this tick; strike() waits until it is really down)
 			boolean crit = crowd <= 1 && p.isOnGround() && !p.isTouchingWater() && eyeDist < reach - 0.4
-					&& target.getHealth() > 3.0F && !p.isUsingItem();
+					&& target.getHealth() > 3.0F && !p.isUsingItem() && !autoCrit;
 			if (crit) {
 				motor.jump = true;
 				critJump = true;

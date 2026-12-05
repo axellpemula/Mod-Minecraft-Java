@@ -73,6 +73,7 @@ public class PlayerProfile {
 	public boolean aimShowFovCircle = true;
 	public boolean aimVisibleOnly = true;
 	public boolean aimWeaponOnly = true;
+	public boolean autoCritEnabled = false; // every melee hit is a critical hit
 	public int aimFovDegrees = 30;   // 5..90 degrees half-angle cone
 	public int aimSmoothSpeed = 50;  // 5..100 (100 = instant lock)
 	public int aimMaxReach = 6;      // 3..16 blocks melee reach (ranged auto up to 48m)

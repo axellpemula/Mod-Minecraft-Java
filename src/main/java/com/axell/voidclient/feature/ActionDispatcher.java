@@ -392,6 +392,11 @@ public final class ActionDispatcher {
 				VoidStateManager.save(server);
 				toast = "Visible Target Only: " + (profile.aimVisibleOnly ? "ON" : "OFF");
 			}
+			case "toggle_auto_crit" -> {
+				profile.autoCritEnabled = !profile.autoCritEnabled;
+				VoidStateManager.save(server);
+				toast = "⚡ Auto Critical: " + (profile.autoCritEnabled ? "ON" : "OFF");
+			}
 			case "toggle_aim_weapon_only" -> {
 				profile.aimWeaponOnly = !profile.aimWeaponOnly;
 				VoidStateManager.save(server);
