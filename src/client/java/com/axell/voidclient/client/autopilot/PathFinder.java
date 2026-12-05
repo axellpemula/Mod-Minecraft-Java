@@ -12,13 +12,14 @@ import net.minecraft.util.math.BlockPos;
 
 /**
  * Incremental weighted A* over "feet positions". Moves can walk, jump up one block, drop
- * down (up to 3 blocks), and dig through blocks (cost = estimated break time). The search is
+ * down (up to 3 blocks), dig through blocks (cost = estimated break time) and, when the bot
+ * carries junk blocks, bridge over gaps or lava by placing a floor block. The search is
  * spread over several ticks ({@link #step(int)}) so it never freezes the game.
  *
  * <p>Costs are expressed in game ticks so digging and walking are directly comparable.
  */
 final class PathFinder {
-	enum MoveType { WALK, ASCEND, DESCEND, FALL }
+	enum MoveType { WALK, ASCEND, DESCEND, FALL, BRIDGE }
 
 	static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
@@ -26,6 +27,8 @@ final class PathFinder {
 	static final double JUMP_COST = 6.0;
 	static final double LAVA_NEAR_PENALTY = 30.0;
 	static final double HEURISTIC_WEIGHT = 1.35;
+	static final double BRIDGE_COST = 14.0;
+	static final int MAX_BRIDGE = 10;
 
 	/** One step of a finished path. {@code to} is the feet position after the move. */
 	record Step(BlockPos from, BlockPos to, MoveType type, int dx, int dz) {
@@ -37,6 +40,7 @@ final class PathFinder {
 		Node parent;
 		MoveType type;
 		int dx, dz;
+		int bridges;
 		boolean closed;
 
 		Node(int x, int y, int z) {
@@ -54,6 +58,7 @@ final class PathFinder {
 	private final Map<Long, Node> nodes = new HashMap<>();
 	private final PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(a.f, b.f));
 	private final int maxNodes;
+	private int bridgeBudget;
 	private Node best;
 	private Node goal;
 	private boolean finished;
@@ -72,6 +77,12 @@ final class PathFinder {
 		s.f = s.h * HEURISTIC_WEIGHT;
 		open.add(s);
 		best = s;
+	}
+
+	/** How many floor blocks the planner may place along the route (0 = no bridging). */
+	PathFinder withBridgeBlocks(int blocks) {
+		this.bridgeBudget = Math.min(MAX_BRIDGE, Math.max(0, blocks - 4));
+		return this;
 	}
 
 	boolean isFinished() {
@@ -195,6 +206,7 @@ final class PathFinder {
 			n.type = type;
 			n.dx = dx;
 			n.dz = dz;
+			n.bridges = from.bridges + (type == MoveType.BRIDGE ? 1 : 0);
 			open.add(n);
 		}
 	}
@@ -231,6 +243,15 @@ final class PathFinder {
 				lavaPen = w.nearLava(cx, y, cz) ? LAVA_NEAR_PENALTY : 0.0;
 				relax(n, cx, y, cz, WALK_COST + body + lavaPen, MoveType.WALK, d[0], d[1]);
 				continue;
+			}
+
+			// --- BRIDGE: place a floor block over a gap / lava and walk onto it
+			if (bridgeBudget > 0 && n.bridges < bridgeBudget && n.type != MoveType.FALL
+					&& (n.type == MoveType.BRIDGE || w.isStandable(x, y - 1, z))
+					&& w.isBridgeable(cx, y - 1, cz) && !w.isLava(cx, y, cz) && !w.isLava(cx, y + 1, cz)) {
+				double pen = w.isLava(cx, y - 1, cz) ? 10.0 : 0.0;
+				if (w.nearLava(cx, y, cz)) pen += LAVA_NEAR_PENALTY * 0.5;
+				relax(n, cx, y, cz, WALK_COST + BRIDGE_COST + body + pen, MoveType.BRIDGE, d[0], d[1]);
 			}
 
 			// --- DESCEND one block (dig the step if needed => staircase down)

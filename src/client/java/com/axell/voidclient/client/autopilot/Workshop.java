@@ -139,6 +139,7 @@ final class Workshop {
 	/** Abort the current step (combat, menu opened...). The plan is rebuilt next time. */
 	void interrupt() {
 		step = null;
+		invKeyWait = 0;
 		BotCursor.clearQueue();
 	}
 
@@ -417,6 +418,7 @@ final class Workshop {
 			sub = 0;
 			timer = 0;
 			tries = 0;
+			invKeyWait = 0;
 		}
 		stepTicks++;
 		int r = switch (step.kind()) {
@@ -460,6 +462,8 @@ final class Workshop {
 
 	// ------------------------------------------------------------------ crafting
 
+	private int invKeyWait;
+
 	private int doCraft(MinecraftClient client, ClientPlayerEntity p, Recipe recipe, int times) {
 		status = "Crafting " + recipe.label;
 		switch (sub) {
@@ -469,11 +473,19 @@ final class Workshop {
 					if (table == null) return ABORT;
 					int o = openStation(client, p, table, CraftingScreen.class);
 					if (o != OK) return o;
-				} else {
-					InventoryScreen scr = new InventoryScreen(p);
-					client.setScreen(scr);
-					AutoPilotController.ownScreen(scr);
+				} else if (!(AutoPilotController.botScreen() instanceof InventoryScreen && screenStillOurs(client))) {
+					// press E like a player and wait for the inventory to open
+					if (invKeyWait <= 0) {
+						if (client.currentScreen != null) return ABORT;
+						Hands.tapInventory(client);
+						AutoPilotController.expectScreen(InventoryScreen.class, 20);
+						invKeyWait = 24;
+						return RUN;
+					}
+					if (--invKeyWait <= 0) return bad("couldn't open inventory");
+					return RUN;
 				}
+				invKeyWait = 0;
 				sub = 1;
 				timer = 8;
 			}
@@ -574,9 +586,9 @@ final class Workshop {
 			Vec3d hit = c.add(face.getOffsetX() * 0.5, face.getOffsetY() * 0.5, face.getOffsetZ() * 0.5);
 			Motor motor = AutoPilotController.motor();
 			motor.lookAt(p, hit, 14.0F);
-			if (motor.aimError(p) > 7.0F && stepTicks < 40) return RUN;
-			client.interactionManager.interactBlock(p, Hand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
-			p.swingHand(Hand.MAIN_HAND);
+			boolean onIt = motor.aimError(p) < 5.0F && Hands.lookingAt(p, pos, null);
+			if (!onIt && stepTicks < 40) return RUN;
+			if (onIt) Hands.tapUse(client); // right click the table / furnace
 			AutoPilotController.expectScreen(screenClass, 40);
 			timer = 40;
 			return RUN;
@@ -622,13 +634,12 @@ final class Workshop {
 				Vec3d hit = new Vec3d(placeSupport.getX() + 0.5, placeSupport.getY() + 1.0, placeSupport.getZ() + 0.5);
 				Motor motor = AutoPilotController.motor();
 				motor.lookAt(p, hit, 14.0F);
-				if ((motor.aimError(p) > 6.0F && stepTicks < 30) || stepTicks < 5) return RUN;
+				boolean onIt = motor.aimError(p) < 5.0F && Hands.lookingAt(p, placeSupport, Direction.UP);
+				if ((!onIt && stepTicks < 30) || stepTicks < 5) return RUN;
 				if (!p.getMainHandStack().isOf(item)) {
 					return ++tries > 2 ? bad("can't hold " + name) : resetSub();
 				}
-				client.interactionManager.interactBlock(p, Hand.MAIN_HAND,
-						new BlockHitResult(hit, Direction.UP, placeSupport, false));
-				p.swingHand(Hand.MAIN_HAND);
+				if (onIt) Hands.tapUse(client); // right click the floor to place it
 				sub = 2;
 				timer = 6;
 			}
@@ -733,6 +744,7 @@ final class Workshop {
 		}
 		Motor motor = AutoPilotController.motor();
 		double dx = nearest.getX() - p.getX(), dz = nearest.getZ() - p.getZ();
+		if (dx * dx + dz * dz < 0.25) return RUN; // standing on it — no frantic spinning
 		motor.look(Motor.yawTo(dx, dz), 30.0F, 18.0F);
 		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(AutoPilotController.model(), motor, p, dx, dz);
 		return RUN;

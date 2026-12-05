@@ -69,6 +69,8 @@ public final class AutoPilotController {
 	private static final OreScanner scanner = new OreScanner();
 	private static WorldModel model;
 	private static final Workshop workshop = new Workshop();
+	private static final BlockSkills blocks = new BlockSkills();
+	private static float scanYaw = Float.NaN;
 
 	private static Phase phase = Phase.SEARCH;
 	private static int phaseTicks;
@@ -154,37 +156,6 @@ public final class AutoPilotController {
 		scanner.reset();
 	}
 
-	/**
-	 * Replaces vanilla {@code handleBlockBreaking} while the bot is in control (vanilla would cancel
-	 * our mining every tick because the physical attack key isn't held).
-	 *
-	 * @return true to cancel vanilla handling
-	 */
-	public static boolean onHandleBlockBreaking(MinecraftClient client) {
-		if (!isControlling() || client.player == null || client.interactionManager == null || client.world == null) {
-			return false;
-		}
-		ClientPlayerEntity p = client.player;
-		BlockPos bt = breakTarget;
-		if (bt != null && !p.isUsingItem() && !client.world.getBlockState(bt).isAir()) {
-			Vec3d eye = p.getEyePos();
-			Vec3d c = Vec3d.ofCenter(bt);
-			boolean inReach = eye.squaredDistanceTo(c) <= Math.pow(p.getBlockInteractionRange() + 0.4, 2);
-			if (inReach && motor.aimError(p) < 22.0F) {
-				Direction side = Direction.getFacing(eye.x - c.x, eye.y - c.y, eye.z - c.z);
-				if (client.interactionManager.updateBlockBreakingProgress(bt, side)) {
-					client.world.spawnBlockBreakingParticle(bt, side);
-					p.swingHand(Hand.MAIN_HAND);
-				}
-				return true;
-			}
-		}
-		if (client.interactionManager.isBreakingBlock()) {
-			client.interactionManager.cancelBlockBreaking();
-		}
-		return true;
-	}
-
 	// =================================================================== lifecycle
 
 	private static void start(MinecraftClient client) {
@@ -207,6 +178,8 @@ public final class AutoPilotController {
 		scanner.reset();
 		motor.clearKeys();
 		motor.resetAim();
+		blocks.reset();
+		scanYaw = Float.NaN;
 		eating = false;
 		botScreen = null;
 		expectScreenClass = null;
@@ -226,7 +199,9 @@ public final class AutoPilotController {
 		motor.clearKeys();
 		motor.resetAim();
 		breakTarget = null;
+		blocks.reset();
 		stopEating(client);
+		Hands.releaseAll(client);
 		closeBotScreen(client);
 		if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
 			client.interactionManager.cancelBlockBreaking();
@@ -290,6 +265,8 @@ public final class AutoPilotController {
 			if (!paused) {
 				breakTarget = null;
 				stopEating(client);
+				Hands.releaseAll(client);
+				motor.resetAim();
 				if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
 					client.interactionManager.cancelBlockBreaking();
 				}
@@ -319,8 +296,22 @@ public final class AutoPilotController {
 		}
 		scanner.tick(client.world, p.getBlockPos(), s.apRadius, s.apOreMask, s.apMinY, s.apMaxY);
 
-		// ---- 1. survival first: fight / flee
-		if (combat.tick(client, model, motor, s.apFight, s.apFleeHp)) {
+		// ---- 0. falling to our death? water bucket save (always on)
+		if (blocks.tickMlg(client, p, motor)) {
+			if (botScreen != null) {
+				workshop.interrupt();
+				closeBotScreen(client);
+				finishMaintenance();
+			}
+			stopEating(client);
+			breakTarget = null;
+			status = blocks.status();
+			finishTick(client, p);
+			return;
+		}
+
+		// ---- 1. survival first: fight / flee (may pillar up / wall off with blocks)
+		if (combat.tick(client, model, motor, blocks, s.apFight, s.apFleeHp)) {
 			if (botScreen != null || phase == Phase.CRAFT) {
 				workshop.interrupt();
 				closeBotScreen(client);
@@ -366,6 +357,11 @@ public final class AutoPilotController {
 		} else if (p.isSprinting() && !motor.forward) {
 			p.setSprinting(false);
 		}
+		// press the real keys: WASD / jump, left click held while the crosshair is on the block
+		// being mined, right click held while eating
+		if (breakTarget != null) Hands.wantBreak(breakTarget);
+		Hands.wantHoldUse(eating);
+		Hands.commit(client, motor);
 	}
 
 	// =================================================================== mining loop
@@ -386,6 +382,7 @@ public final class AutoPilotController {
 	}
 
 	private static void setPhase(Phase next) {
+		if (next != phase) scanYaw = Float.NaN;
 		phase = next;
 		phaseTicks = 0;
 	}
@@ -418,7 +415,9 @@ public final class AutoPilotController {
 		}
 		if (!scanner.hasFullPass()) {
 			status = "Scanning for ores…";
-			motor.look(p.getYaw() + 2.5F, 15.0F, 4.0F); // slow look-around while "thinking"
+			if (Float.isNaN(scanYaw)) scanYaw = p.getYaw();
+			// calm look-around (left/right sweep) while "thinking", never a full spin
+			motor.look(scanYaw + MathHelper.sin(phaseTicks * 0.045F) * 35.0F, 12.0F, 5.0F);
 			return;
 		}
 		// nothing in range → strip-mine forward to discover new chunks
@@ -499,7 +498,8 @@ public final class AutoPilotController {
 			setPhase(Phase.MINE);
 			return;
 		}
-		finder = new PathFinder(model, f, goal, s.apRadius + 24, 30000, avoidSet());
+		finder = new PathFinder(model, f, goal, s.apRadius + 24, 30000, avoidSet())
+				.withBridgeBlocks(p.getAbilities().creativeMode ? 0 : BlockSkills.countBlocks(p.getInventory()));
 		setPhase(Phase.PLAN);
 	}
 
@@ -627,20 +627,46 @@ public final class AutoPilotController {
 		}
 		breakTarget = null;
 
-		// 2. never step into fresh lava or off a cliff
+		// 2. bridge: sneak to the edge and place a floor block over the gap / lava
+		if (st.type() == PathFinder.MoveType.BRIDGE) {
+			BlockPos floor = st.to().down();
+			if (!model.isStandable(floor.getX(), floor.getY(), floor.getZ())) {
+				motor.sneak = true;
+				int r = blocks.place(client, p, motor, floor, 14.0F, 90);
+				if (r == BlockSkills.FAIL) {
+					avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+					restartRoute();
+					return;
+				}
+				if (!blocks.hadSpot()) {
+					// creep forward (sneaking can't fall off) until the edge face is visible
+					motor.look(Motor.yawTo(st.dx(), st.dz()), 62.0F, 12.0F);
+					if (motor.yawError(p) < 30.0F && p.isSneaking() && p.isOnGround()) {
+						motor.forward = true;
+					}
+				}
+				resetStall();
+				status = "Bridging";
+				return;
+			}
+		}
+
+		// 3. never step into fresh lava or off a cliff
 		if (!CombatBrain.stepSafe(model, st.to().getX(), st.to().getY(), st.to().getZ())) {
 			avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
 			restartRoute();
 			return;
 		}
 
-		// 3. walk
+		// 4. walk
 		float pitch = switch (st.type()) {
 			case ASCEND -> -5.0F;
 			case DESCEND, FALL -> 32.0F;
 			default -> 14.0F;
 		};
-		motor.look(Motor.yawTo(dx, dz), pitch, 20.0F);
+		// right on top of the step point the angle to it is noise → follow the path direction instead
+		float yaw = hdist < 0.6 ? Motor.yawTo(st.dx(), st.dz()) : Motor.yawTo(dx, dz);
+		motor.look(yaw, pitch, 20.0F);
 		if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
 		if (st.type() == PathFinder.MoveType.ASCEND && p.isOnGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
 			motor.jump = true;
@@ -677,7 +703,7 @@ public final class AutoPilotController {
 	private static BlockPos nextCellToClear(PathFinder.Step st) {
 		BlockPos from = st.from(), to = st.to();
 		BlockPos[] cells = switch (st.type()) {
-			case WALK -> new BlockPos[]{to.up(), to};
+			case WALK, BRIDGE -> new BlockPos[]{to.up(), to};
 			case ASCEND -> new BlockPos[]{from.up(2), to.up(), to};
 			case DESCEND -> new BlockPos[]{to.up(2), to.up(), to};
 			case FALL -> new BlockPos[]{new BlockPos(to.getX(), from.getY() + 1, to.getZ()), new BlockPos(to.getX(), from.getY(), to.getZ())};
@@ -704,6 +730,17 @@ public final class AutoPilotController {
 		Vec3d face = c.add(side.getOffsetX() * 0.45, side.getOffsetY() * 0.45, side.getOffsetZ() * 0.45);
 		motor.lookAt(p, face, 16.0F);
 		breakTarget = pos;
+		// something else in front of the crosshair? a player would just mine through it
+		if (motor.aimError(p) < 2.5F) {
+			BlockHitResult hit = Hands.blockUnderCrosshair(p);
+			if (hit != null && !hit.getBlockPos().equals(pos)) {
+				BlockPos in = hit.getBlockPos();
+				if (!in.equals(feet(p).down()) && model.isBreakable(in.getX(), in.getY(), in.getZ())
+						&& !model.isDangerousToBreak(in.getX(), in.getY(), in.getZ())) {
+					breakTarget = in;
+				}
+			}
+		}
 	}
 
 	/** @return false when a block refuses to break for far too long. */
@@ -787,6 +824,7 @@ public final class AutoPilotController {
 			return;
 		}
 		double dx = nearest.getX() - p.getX(), dz = nearest.getZ() - p.getZ();
+		if (dx * dx + dz * dz < 0.25) return; // basically on it, the pickup will happen
 		motor.look(Motor.yawTo(dx, dz), 30.0F, 18.0F);
 		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(model, motor, p, dx, dz);
 	}
@@ -844,6 +882,7 @@ public final class AutoPilotController {
 				int idx = InventoryBrain.findTorch(inv);
 				if (idx >= 0) {
 					InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
+					subTimer = 0;
 					setPhase(Phase.TORCH);
 					return true;
 				}
@@ -887,7 +926,8 @@ public final class AutoPilotController {
 	private static int countThrowable(PlayerInventory inv, ClientStateSnapshot s) {
 		int n = 0;
 		for (int i = 0; i < 36; i++) {
-			if (InventoryBrain.isJunk(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)) n++;
+			if (InventoryBrain.isJunk(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)
+					&& !BlockSkills.isBuildReserve(inv, i)) n++;
 		}
 		return n;
 	}
@@ -932,8 +972,7 @@ public final class AutoPilotController {
 		status = "Eating";
 		motor.look(p.getYaw(), 28.0F, 8.0F);
 		if (phaseTicks >= 3) {
-			eating = true;
-			client.options.useKey.setPressed(true);
+			eating = true; // finishTick holds the real right-click key while this is set
 		}
 		boolean ate = p.getHungerManager().getFoodLevel() > foodAtStart;
 		if (phaseTicks > 90 || (phaseTicks > 12 && !p.isUsingItem() && (ate || phaseTicks > 25))) {
@@ -957,14 +996,19 @@ public final class AutoPilotController {
 		BlockPos floor = f.down();
 		motor.lookAt(p, new Vec3d(f.getX() + 0.5, f.getY() + 0.02, f.getZ() + 0.5), 14.0F);
 		ItemStack held = p.getMainHandStack();
-		if ((motor.aimError(p) < 8.0F || phaseTicks > 14) && InventoryBrain.isTorch(held)) {
-			BlockHitResult hit = new BlockHitResult(new Vec3d(f.getX() + 0.5, f.getY(), f.getZ() + 0.5), Direction.UP, floor, false);
-			client.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit);
-			p.swingHand(Hand.MAIN_HAND);
-			lastTorch = f;
+		if (!client.world.getBlockState(f).isAir()) {
+			lastTorch = f; // placed ✓
 			nextTorchTick = tick + 60;
 			finishMaintenance();
-		} else if (phaseTicks > 30) {
+			return;
+		}
+		if (subTimer > 0) {
+			subTimer--;
+		} else if (InventoryBrain.isTorch(held) && motor.aimError(p) < 6.0F && Hands.lookingAt(p, floor, Direction.UP)) {
+			Hands.tapUse(client); // right click on the floor
+			subTimer = 5;
+		}
+		if (phaseTicks > 40) {
 			nextTorchTick = tick + 200;
 			finishMaintenance();
 		}
@@ -984,15 +1028,15 @@ public final class AutoPilotController {
 			case 0 -> { // turn around so the junk lands behind us, not on the path
 				motor.look(trashYaw, -8.0F, 20.0F);
 				if (motor.aimError(p) < 10.0F || phaseTicks > 18) {
-					InventoryScreen scr = new InventoryScreen(p);
-					client.setScreen(scr);
-					ownScreen(scr);
+					Hands.tapInventory(client); // press E
+					expectScreen(InventoryScreen.class, 20);
 					subStep = 1;
 					subTimer = 10;
 				}
 			}
 			case 1 -> {
-				if (client.currentScreen != botScreen) {
+				if (botScreen == null && expectScreenClass != null) return; // waiting for E to open it
+				if (client.currentScreen != botScreen || botScreen == null) {
 					nextTrashTick = tick + 200;
 					finishMaintenance();
 					return;
@@ -1001,7 +1045,7 @@ public final class AutoPilotController {
 				ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 				for (int i = 35; i >= 0; i--) {
 					if (InventoryBrain.isJunk(inv.getStack(i)) && i != inv.getSelectedSlot()
-							&& !Workshop.isReserved(inv, i, s.apCraft)) {
+							&& !Workshop.isReserved(inv, i, s.apCraft) && !BlockSkills.isBuildReserve(inv, i)) {
 						int slot = BotCursor.slotOf(p.playerScreenHandler, inv, i);
 						if (slot >= 0) BotCursor.click(slot, 1, SlotActionType.THROW); // Ctrl+Q on the hovered stack
 					}
