@@ -37,7 +37,7 @@ final class WaypointsTab extends DashboardTab {
 		drawActionBtn(ctx, x + w - 74, y + 4, 70, 18, "+ Save", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
 			if (this.client != null) {
 				// Open the dedicated waypoint-name prompt so players can type a custom name & pick a color
-				this.client.setScreen(new WaypointNameScreen(this));
+				this.client.setScreen(new WaypointNameScreen(dash));
 			}
 		});
 		y += 30;

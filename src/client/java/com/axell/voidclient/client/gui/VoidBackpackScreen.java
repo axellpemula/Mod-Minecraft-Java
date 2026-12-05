@@ -10,6 +10,7 @@ import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.feature.VoidBackpackFeature;
 import com.axell.voidclient.network.VoidNetworking;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
