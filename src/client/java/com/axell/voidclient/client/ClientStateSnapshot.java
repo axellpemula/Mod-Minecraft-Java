@@ -230,6 +230,7 @@ public class ClientStateSnapshot {
 	public boolean aimShowFovCircle = true;
 	public boolean aimVisibleOnly = true;
 	public boolean aimWeaponOnly = true;
+	public boolean autoCritEnabled = false;
 	public int aimFovDegrees = 30;
 	public int aimSmoothSpeed = 50;
 	public int aimMaxReach = 6;
@@ -347,6 +348,7 @@ public class ClientStateSnapshot {
 		this.builderLastUndoName = "";
 		this.aimbotEnabled = false;
 		this.aimSilentEnabled = false;
+		this.autoCritEnabled = false;
 		this.timeStopActive = false;
 		this.wheelEquipped = false;
 		this.wheelFireAdapted = false;
@@ -718,6 +720,7 @@ public class ClientStateSnapshot {
 			this.aimShowFovCircle = bool(r, "aimShowFovCircle", aimShowFovCircle);
 			this.aimVisibleOnly = bool(r, "aimVisibleOnly", aimVisibleOnly);
 			this.aimWeaponOnly = bool(r, "aimWeaponOnly", aimWeaponOnly);
+			this.autoCritEnabled = bool(r, "autoCritEnabled", autoCritEnabled);
 			this.aimFovDegrees = numInt(r, "aimFovDegrees", aimFovDegrees);
 			this.aimSmoothSpeed = numInt(r, "aimSmoothSpeed", aimSmoothSpeed);
 			this.aimMaxReach = numInt(r, "aimMaxReach", aimMaxReach);

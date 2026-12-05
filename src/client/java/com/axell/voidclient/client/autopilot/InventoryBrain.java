@@ -14,6 +14,8 @@ import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.screen.slot.SlotActionType;
 
@@ -92,6 +94,72 @@ final class InventoryBrain {
 
 	static boolean isWeapon(ItemStack st) {
 		return st.isIn(ItemTags.SWORDS) || st.isIn(ItemTags.AXES);
+	}
+
+	// ------------------------------------------------------------------ armour & shield
+
+	/** Armour slot index for an armour piece: 0 head, 1 chest, 2 legs, 3 feet; -1 = not armour. */
+	static int armorSlot(ItemStack st) {
+		if (st.isEmpty()) return -1;
+		if (st.isIn(ItemTags.HEAD_ARMOR)) return 0;
+		if (st.isIn(ItemTags.CHEST_ARMOR)) return 1;
+		if (st.isIn(ItemTags.LEG_ARMOR)) return 2;
+		if (st.isIn(ItemTags.FOOT_ARMOR)) return 3;
+		return -1;
+	}
+
+	static EquipmentSlot equipmentSlot(int armorSlot) {
+		return switch (armorSlot) {
+			case 0 -> EquipmentSlot.HEAD;
+			case 1 -> EquipmentSlot.CHEST;
+			case 2 -> EquipmentSlot.LEGS;
+			default -> EquipmentSlot.FEET;
+		};
+	}
+
+	/** Protection tier of an armour piece (0 = none / about to break). Elytra & pumpkins are not armour. */
+	static int armorRank(ItemStack st) {
+		if (armorSlot(st) < 0 || isNearlyBroken(st)) return 0;
+		String path = Registries.ITEM.getId(st.getItem()).getPath();
+		if (path.startsWith("netherite_")) return 6;
+		if (path.startsWith("diamond_")) return 5;
+		if (path.startsWith("iron_")) return 4;
+		if (path.startsWith("chainmail_") || path.startsWith("turtle_") || path.startsWith("copper_")) return 3;
+		if (path.startsWith("golden_")) return 2;
+		return 1;
+	}
+
+	/** Inventory index of an armour piece that beats what is worn in its slot, or -1. */
+	static int armorUpgrade(PlayerInventory inv) {
+		int best = -1, bestGain = 0;
+		for (int i = 0; i < 36; i++) {
+			ItemStack st = inv.getStack(i);
+			int slot = armorSlot(st);
+			if (slot < 0 || st.contains(DataComponentTypes.CUSTOM_NAME)) continue;
+			int worn = armorRank(inv.player.getEquippedStack(equipmentSlot(slot)));
+			int gain = armorRank(st) - worn;
+			if (gain > bestGain) {
+				bestGain = gain;
+				best = i;
+			}
+		}
+		return best;
+	}
+
+	static int findShield(PlayerInventory inv) {
+		for (int i = 0; i < 36; i++) {
+			ItemStack st = inv.getStack(i);
+			if (st.isOf(Items.SHIELD) && !isNearlyBroken(st)) return i;
+		}
+		return -1;
+	}
+
+	/** A shield waits in the inventory while the off hand is free (a totem of undying is never replaced). */
+	static boolean wantsShieldEquipped(PlayerInventory inv) {
+		ItemStack off = inv.player.getOffHandStack();
+		if (off.isOf(Items.SHIELD) && !isNearlyBroken(off)) return false;
+		if (off.isOf(Items.TOTEM_OF_UNDYING)) return false;
+		return findShield(inv) >= 0;
 	}
 
 	// ------------------------------------------------------------------ queries
@@ -215,7 +283,8 @@ final class InventoryBrain {
 	/**
 	 * Ensures the item at {@code invIndex} is on the hotbar and selected. Items in the main
 	 * inventory are swapped into {@code preferredHotbar} using the same packet a number-key
-	 * swap in the inventory screen sends.
+	 * swap in the inventory screen sends; the hotbar slot is then chosen by pressing the real
+	 * hotbar key, so the selection becomes active on the next tick.
 	 */
 	static void selectSlot(MinecraftClient client, int invIndex, int preferredHotbar) {
 		ClientPlayerEntity p = client.player;
@@ -228,7 +297,11 @@ final class InventoryBrain {
 					SlotActionType.SWAP, p);
 		}
 		if (inv.getSelectedSlot() != hotbar) {
-			inv.setSelectedSlot(hotbar);
+			if (client.currentScreen == null) {
+				Hands.tapHotbar(client, hotbar); // press the real 1-9 key (applied next tick)
+			} else {
+				inv.setSelectedSlot(hotbar); // keys aren't processed while a menu is open
+			}
 		}
 	}
 
@@ -250,7 +323,8 @@ final class InventoryBrain {
 		}
 		for (int i = 8; i >= 0; i--) {
 			ItemStack st = inv.getStack(i);
-			if (i != avoid && !st.isIn(ItemTags.PICKAXES) && !isWeapon(st) && !isEdible(st, true) && !isTorch(st)) return i;
+			if (i != avoid && !st.isIn(ItemTags.PICKAXES) && !isWeapon(st) && !isEdible(st, true) && !isTorch(st)
+					&& !st.isOf(Items.SHIELD) && armorSlot(st) < 0) return i;
 		}
 		return avoid == 8 ? 7 : 8;
 	}

@@ -66,7 +66,8 @@ final class OreScanner {
 		}
 		int ccx = center.getX() >> 4;
 		int ccz = center.getZ() >> 4;
-		for (int n = 0; n < CHUNKS_PER_TICK && !order.isEmpty(); n++) {
+		long deadline = System.nanoTime() + 1_200_000L; // ≤ ~1.2 ms per tick (at least one chunk)
+		for (int n = 0; n < CHUNKS_PER_TICK && !order.isEmpty() && (n == 0 || System.nanoTime() < deadline); n++) {
 			long[] off = order.get(cursor);
 			scanChunk(world, ccx + (int) off[0], ccz + (int) off[1], mask, minY, maxY);
 			cursor++;

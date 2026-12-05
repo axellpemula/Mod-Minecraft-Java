@@ -14,8 +14,12 @@ import net.minecraft.util.PlayerInput;
 import net.minecraft.util.math.Vec2f;
 
 /**
- * Locks WASD / jump / sneak / sprint while the local player performs the Time Stop cinematic gesture,
- * and hands the movement keys to the Auto Pilot AI while it is in control.
+ * Locks WASD / jump / sneak / sprint while the local player performs the Time Stop cinematic gesture.
+ *
+ * <p>While the Auto Pilot plays it presses the real movement keys itself ({@code Hands}); this hook
+ * only keeps the final input identical to what the bot pressed, so stray physical key presses from
+ * the user can't leak in, and applies sneak / sprint (those can be "toggle" keys in the player's
+ * settings, so they aren't pressed programmatically).
  */
 @Mixin(KeyboardInput.class)
 public abstract class KeyboardInputMixin extends Input {

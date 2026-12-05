@@ -538,6 +538,7 @@ public final class VoidNetworking {
 		root.addProperty("aimShowFovCircle", profile.aimShowFovCircle);
 		root.addProperty("aimVisibleOnly", profile.aimVisibleOnly);
 		root.addProperty("aimWeaponOnly", profile.aimWeaponOnly);
+		root.addProperty("autoCritEnabled", profile.autoCritEnabled);
 		root.addProperty("aimFovDegrees", profile.aimFovDegrees);
 		root.addProperty("aimSmoothSpeed", profile.aimSmoothSpeed);
 		root.addProperty("aimMaxReach", profile.aimMaxReach);

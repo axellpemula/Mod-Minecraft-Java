@@ -98,6 +98,15 @@ final class WorldModel {
 		return !s.getCollisionShape(world, m).isEmpty() && s.getCollisionShape(world, m).getMax(Direction.Axis.Y) >= 0.5;
 	}
 
+	/** Air / plants / lava where a placed block would become a new floor (water is swum instead). */
+	boolean isBridgeable(int x, int y, int z) {
+		BlockState s = state(x, y, z);
+		if (s.isAir()) return true;
+		FluidState f = s.getFluidState();
+		if (f.isIn(FluidTags.WATER)) return false;
+		return s.isReplaceable() && (f.isEmpty() || f.isIn(FluidTags.LAVA));
+	}
+
 	boolean isFallingBlock(int x, int y, int z) {
 		return state(x, y, z).getBlock() instanceof FallingBlock;
 	}

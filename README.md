@@ -1,60 +1,397 @@
-# Void Client — Fabric 1.21.11 Edition
+<div align="center">
 
-Mod **Void Client v2.0.0** (*oleh xVoid Axell*) untuk **Minecraft Java Edition `1.21.11` (Fabric)** dengan **Modern Frosted Dashboard GUI (5 Tema, Ultra-Thin Borders)**, **True 3D World-Space Manhwa System Quest (`J` — Surprise Auto-Awakening, `Z` Shadow Extraction `« ARISE »`, `X` Rune Skills, Secret `[ TITLES ]`, Hunter Rank, Stat Allocation, Randomized Multi-Tier Daily Quests + Reroll, Rotating Hunter Bounty Contracts, Multi-Branch Main Scenarios, Dynamic Urgent World Anomalies & System Store)**, **Wheel of Adaptation (3D Halo + Expandable Helmet Sub-Slot)**, **Chrono Time Stop (`V` — Hybrid Shockwave + Monochrome World Freeze)**, **Live Weapon Damage & Combat Aim Studio**, **Transparent Quick Radial Wheel (`R`)**, **Arcane Gacha Spin Item Upgrader + Divine Pity**, dan **Return by Death (`60s` True Chrono World Rewind)**.
+<img src="src/main/resources/assets/void_client/icon.png" alt="Void Client" width="128" height="128">
 
-## Persyaratan
-- **Minecraft Java Edition**: `1.21.11`
-- **Java**: `JDK / JRE 21+`
-- **Fabric Loader**: `0.17.3+` (kompatibel di `0.17.3`, `0.18.x`, `0.19.x`, `0.20.1+`)
-- **Fabric API**: `0.141.6+1.21.11` (atau versi Fabric API `1.21.11` apa pun)
+# Void Client
 
-## Cara Build `.jar`
-Jalankan perintah berikut dari root repository ini:
+**Kumpulan fitur Survival & Hardcore lengkap untuk Minecraft Java 1.21.11 (Fabric) —
+dengan dashboard modern, AI Auto Pilot, System Quest ala manhwa, Time Stop sinematik, dan banyak lagi.**
 
-- **Windows (PowerShell / CMD)**:
-  ```bat
-  .\gradlew.bat build
-  ```
-- **Linux / macOS**:
-  ```bash
-  ./gradlew build
-  ```
+![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11-62B47A?style=for-the-badge&logo=minecraft&logoColor=white)
+![Fabric](https://img.shields.io/badge/Fabric_Loader-0.17.3%2B-DBD0B4?style=for-the-badge)
+![Java](https://img.shields.io/badge/Java-21%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
+![Version](https://img.shields.io/badge/Versi-2.0.0-A855F7?style=for-the-badge)
+![License](https://img.shields.io/badge/Lisensi-GPL--3.0-BD0000?style=for-the-badge&logo=gnu&logoColor=white)
 
-File `.jar` siap pakai akan dihasilkan di:
-`build/libs/void-client-fabric-2.0.0+1.21.11.jar`
-*(Salin file `.jar` tersebut — bukan yang berakhiran `-sources.jar` — ke dalam folder `.minecraft/mods/` bersama `fabric-api`).*
+*oleh **xVoid Axell***
 
-## Cara Membuka Menu di Dalam Game
-- Tekan tombol **`H`** untuk membuka **Dashboard Utama** *(bisa diubah kapan saja di `Options → Controls → Key Binds → Void Client`)*,
-- Tekan tombol **`J`** untuk membuka **Jendela Hologram 3D System Quest (`[ ! ] SYSTEM`)** *(setelah System bangkit otomatis! Berisi 5 Tab: `STATUS`, `QUESTS`, `SHADOWS`, `SKILLS` [Rune Stones & Secret Titles], dan `STORE` — juga bisa dimatikan 100% ke Vanilla lewat Master Toggle di `H → System Quest`)*,
-- Tekan tombol **`Z`** di dekat roh monster yang baru dikalahkan untuk mengekstrak prajurit bayangan (**`« ARISE »`**) **atau** memanggil / menyimpan **Shadow Army**,
-- Tekan tombol **`X`** untuk melancarkan **Active Hunter Rune Skill** (*`Bloodlust`, `Quicksilver Dash`, `Shadow Stealth`, `Ruler's Authority`*),
-- Tekan tombol **`R`** sekali (tanpa ditahan) untuk membuka **Quick Radial Wheel**,
-- Tekan tombol **`V`** untuk **Hentikan / Jalankan Waktu Dunia (*Time Stop*)** setelah menyalakan toggle **Time Stop** di menu **Protection**,
-- Tekan tombol **`G`** untuk toggle **Fullbright**, **atau**
-- Ketik command **`/vc`**, **`/vc config`**, atau **`/vc:config`** *(langsung jalan di dunia **Hardcore** maupun **Survival** tanpa perlu menyalakan Cheat / Open to LAN!)*.
-- Shortcut cepat kustomisasi damage senjata di tangan: **`/vc damage <angka> [speed]`** atau **`/vc damage reset`**.
+</div>
 
-## Auto Pilot (AI Miner)
+---
 
-Buka dashboard → tab **Vein & Tree** → bagian **Auto Pilot**.
+## 📑 Daftar Isi
 
-- AI menggerakkan karakter seperti pemain asli: jalan, gali tangga, lihat-lihat, buka inventory, makan.
-- Tahu lokasi ore di chunk yang sudah termuat, lalu cari rute pintar (pakai gua bila ada, gali bila perlu).
-- Menghindari lava, air, dan lubang. Melawan mob, kabur saat HP rendah, *kiting* saat dikeroyok / ada creeper.
-- Buang sampah (cobble, dirt, gravel…) dan simpan loot ke **Void Backpack**.
-- Ore: klik sekali = ON, klik lagi = ★ Prioritas, klik lagi = OFF.
-- Kamera bebas (F5 tetap jalan). Matikan toggle untuk berhenti. Pause otomatis saat menu dibuka.
-- **Auto Craft:** kalau pickaxe rusak/habis, AI membuat yang baru sendiri: kayu → planks → stick → crafting table → pickaxe.
-  Kalau ada raw iron, AI membuat furnace, melebur iron, lalu membuat iron pickaxe. 3 diamond langsung dijadikan diamond pickaxe.
-  Obor juga dibuat sendiri dari coal + stick. Table dan furnace diambil lagi setelah dipakai.
-  Semua dilakukan lewat menu asli dengan kursor yang terlihat bergerak. Tekan **Esc** untuk menginterupsi.
-  Bawa beberapa **log/planks** — di bawah tanah tidak ada kayu.
+- [Sekilas](#-sekilas)
+- [Persyaratan](#-persyaratan)
+- [Instalasi](#-instalasi)
+- [Kontrol & Command](#-kontrol--command)
+- [Fitur](#-fitur)
+  - [Dashboard](#-dashboard)
+  - [Protection](#️-protection)
+  - [Vein & Tree, Sneak Grow, Ore Plus+](#️-vein--tree-sneak-grow-ore-plus)
+  - [Auto Pilot — AI Miner](#-auto-pilot--ai-miner)
+  - [Weapons, Aim Assist & Auto Critical](#️-weapons-aim-assist--auto-critical)
+  - [Gear & Magic](#-gear--magic)
+  - [Navigasi](#-navigasi)
+  - [System Quest](#-system-quest)
+  - [Wheel of Adaptation](#️-wheel-of-adaptation)
+  - [House Builder](#-house-builder)
+  - [Void Backpack](#-void-backpack)
+  - [Merchant Decree](#-merchant-decree)
+- [Multiplayer & Izin](#-multiplayer--izin)
+- [Build dari Source](#️-build-dari-source)
+- [Migrasi dari Versi Lama](#-migrasi-dari-hardcore-tools--void-sovereign)
+- [FAQ](#-faq)
+- [Lisensi](#-lisensi)
 
-## Migrasi dari Void Sovereign / Hardcore Tools
-Sejak v2.0.0 mod ID berubah dari `hardcore_tools` menjadi `void_client`. World lama tetap aman:
+---
+
+## ✨ Sekilas
+
+Void Client adalah mod Fabric "all-in-one" yang mengumpulkan puluhan fitur dalam **satu dashboard** (tombol `H`).
+Semua fitur bisa dinyalakan atau dimatikan satu per satu, dan pengaturannya tersimpan per pemain di setiap world.
+
+| | |
+|---|---|
+| 🖥️ **Dashboard modern** | GUI *frosted glass* dengan 21 tab, 5 tema warna, dan teks dua bahasa (Indonesia / English). |
+| 🤖 **Auto Pilot** | AI yang menambang sendiri seperti pemain asli: mencari rute, bertarung, crafting, lalu menyimpan loot. |
+| ⏳ **Time Stop & Return by Death** | Bekukan waktu dunia dengan animasi sinematik, atau putar balik dunia saat kamu mati. |
+| 📜 **System Quest** | Hologram 3D ala manhwa: Hunter Rank, quest harian, Shadow Army (`« ARISE »`), dan Rune Skill. |
+| 🏠 **House Builder** | Pratinjau dan bangun otomatis 308+ struktur, atau scan bangunanmu sendiri jadi blueprint. |
+| 🎒 **Void Backpack** | Tas 270 slot (5 halaman) dengan Sort, Quick-Stack ke peti, dan penampung hasil tambang. |
+
+> [!NOTE]
+> Void Client dibuat untuk **singleplayer dan LAN bersama teman** — untuk seru-seruan, eksperimen, atau ngerjain teman.
+> Banyak fiturnya (Immortal, Aimbot, Auto Pilot, Teleport, dll.) **termasuk cheat**. Jangan dipakai di server publik:
+> melanggar aturan server dan bisa membuat akunmu di-ban.
+
+---
+
+## 📋 Persyaratan
+
+| Komponen | Versi |
+|---|---|
+| Minecraft Java Edition | `1.21.11` |
+| Java | `21` atau lebih baru |
+| [Fabric Loader](https://fabricmc.net/use/installer/) | `0.17.3+` (teruji di `0.17.3`, `0.18.x`, `0.19.x`, `0.20.1+`) |
+| [Fabric API](https://modrinth.com/mod/fabric-api) | `0.141.6+1.21.11` atau versi lain untuk `1.21.11` |
+
+---
+
+## 📦 Instalasi
+
+1. Install **Fabric Loader** untuk Minecraft `1.21.11` lewat [Fabric Installer](https://fabricmc.net/use/installer/).
+2. Unduh **Fabric API** untuk `1.21.11`.
+3. Ambil file `.jar` Void Client. Kamu bisa [build sendiri](#️-build-dari-source) atau mengunduhnya dari tab
+   **Actions** di GitHub (artifact **Artifacts** dari build terbaru).
+4. Salin `void-client-fabric-2.0.0+1.21.11.jar` dan `fabric-api-*.jar` ke folder `.minecraft/mods/`.
+   Pakai file yang **tidak** berakhiran `-sources.jar`.
+5. Jalankan Minecraft dengan profil **Fabric**, masuk ke world, lalu tekan **`H`**.
+
+---
+
+## 🎮 Kontrol & Command
+
+### Keybind
+
+Semua tombol bisa diganti di **Options → Controls → Key Binds → Void Client**.
+
+| Tombol | Fungsi |
+|:---:|---|
+| `H` | Buka **Dashboard** utama |
+| `R` | Buka **Quick Radial Wheel** (tekan sekali, tidak perlu ditahan) |
+| `B` | Buka **Void Backpack** |
+| `G` | Toggle **Fullbright** |
+| `V` | **Time Stop**: bekukan / jalankan lagi waktu dunia (nyalakan dulu toggle-nya di tab *Protection*) |
+| `J` | Buka jendela hologram **System Quest** |
+| `Z` | **`« ARISE »`**: ekstrak prajurit bayangan dari mob yang baru dikalahkan, atau panggil / simpan Shadow Army |
+| `X` | Pakai **Rune Skill** aktif (*Bloodlust*, *Quicksilver Dash*, *Shadow Stealth*, *Ruler's Authority*) |
+
+### Command
+
+Command bisa dipakai di world **Survival maupun Hardcore tanpa menyalakan cheat** (izin level 0).
+
+| Command | Fungsi |
+|---|---|
+| `/vc` · `/vc config` · `/vc:config` | Buka dashboard |
+| `/vc back` | Kembali ke lokasi sebelum teleport terakhir |
+| `/vc damage <angka> [speed]` | Atur damage (dan attack speed) item di tangan |
+| `/vc damage reset` | Kembalikan damage item di tangan ke bawaan |
+| `/vc gamemode <mode>` · `/vc gm <mode>` | Ganti gamemode: `survival`, `creative`, `adventure`, `spectator`, `hardcore` |
+| `/gamemode hardcore` | Tambahan untuk command vanilla: pindah ke mode Hardcore |
+
+---
+
+## 🧩 Fitur
+
+### 🖥 Dashboard
+
+- **21 tab** dengan ikon, bisa di-scroll, plus tab **Info** yang merangkum semua fitur.
+- **5 tema**: Crimson Obsidian, Witch's Amethyst, Cyber Emerald, Solar Gold, Arctic Sapphire.
+- Teks dashboard tersedia dalam **Bahasa Indonesia & English**. Nama item dan keybind diterjemahkan ke 31 bahasa.
+- **Quick Radial Wheel** (`R`): menu roda transparan berisi pintasan ke fitur utama.
+
+### 🛡️ Protection
+
+| Fitur | Keterangan |
+|---|---|
+| **Immortal** | Kebal semua damage, lapar selalu penuh, dan otomatis diselamatkan saat jatuh ke Void. |
+| **Fullbright** | Terang penuh di gua dan Nether tanpa kabut (`G`). |
+| **Auto-Totem** | Totem of Undying dipakai otomatis dari slot mana pun di tas saat terkena serangan mematikan. Ada **Auto-Refill** dan **Low-HP Panic Saver** dengan batas HP yang bisa diatur. |
+| **Return by Death** | Mencegah mati permanen lalu memutar balik dunia (pemain, mob, blok) ke kondisi aman sampai **60 detik** sebelumnya. Durasi dan cooldown bisa diatur. |
+| **Time Stop** | `V` membekukan waktu dunia dengan animasi sinematik: kamera mengorbit, karakter menjentikkan jari, lalu muncul gelombang kejut dan dunia jadi monokrom. Serangan ke mob yang membeku akan menumpuk, lalu meledak bersamaan saat waktu berjalan lagi. Animasi *resume* sama panjangnya, dan gerakan dikunci selama animasi berjalan. |
+
+### ⛏️ Vein & Tree, Sneak Grow, Ore Plus+
+
+- **Vein Miner & Tree Capitator**: tambang satu urat bijih atau tebang satu pohon sekaligus. Jumlah blok maksimal bisa diatur.
+- **Auto-Collect**: hasil langsung masuk ke inventory. **Instant Smelt** melebur hasil tambang langsung. **Fast Leaf Decay** membuat daun cepat rontok.
+- **Sneak Grow**: jongkok di dekat tanaman atau bibit untuk mempercepat tumbuhnya. Radius, kecepatan, *Instant Maturity*, dan partikel bisa diatur.
+- **Ore Plus+**: lipatgandakan drop bijih mentah, dengan filter per jenis bijih.
+
+### 🤖 Auto Pilot — AI Miner
+
+Ada di dashboard → tab **Vein & Tree** → bagian **Auto Pilot**. AI ini mengendalikan karakter seperti pemain sungguhan,
+lewat **keybind asli** (WASD, lompat, klik kiri/kanan, tombol 1–9, `E`) dan **kamera yang bergerak natural**.
+
+<details>
+<summary><b>🧭 Navigasi & menambang</b></summary>
+
+- Mengetahui lokasi bijih di chunk yang sudah termuat, lalu mencari rute (A*): lewat gua bila ada, menggali bila perlu.
+- Menghindari lava, air, dan lubang. Mencari rute dibagi beberapa tick dengan batas waktu supaya FPS tidak drop.
+- Pilihan bijih: klik sekali = **ON**, klik lagi = **★ Prioritas**, klik lagi = **OFF**. Radius dan batas Y bisa diatur.
+- Kamera bebas: F5 tetap jalan. Gerak kamera punya akselerasi dan pengereman (maks ±180°/detik) dan tidak berputar-putar.
+- Klik mouse kamu sendiri diabaikan selama AI bermain. Matikan toggle untuk berhenti. AI otomatis pause saat kamu membuka menu.
+
+</details>
+
+<details>
+<summary><b>🧱 Skill blok (otomatis)</b></summary>
+
+Memakai blok sampah (cobble, dirt, netherrack, deepslate…). Satu stack selalu disimpan, tidak ikut dibuang.
+
+- **Jembatan**: jongkok di tepi lalu memasang blok untuk menyeberangi lubang atau lava.
+- **Towering**: terjebak di lubang atau di depan dinding 2+ blok → lompat sambil memasang blok di bawah kaki.
+- **Ore tinggi**: menumpuk blok sampai bisa menjangkau bijih di dinding/atap gua, lalu turun dengan menggali pilarnya sendiri.
+- **Kabur di terowongan**: menutup lorong di belakangnya. **Creeper mendesis**: memasang blok penghalang.
+- **Terpojok saat HP rendah**: *pillar up* 2 blok, menunggu HP pulih, lalu turun lagi.
+- **MLG water bucket**: saat jatuh dari ketinggian berbahaya, memasang air tepat sebelum mendarat lalu mengambilnya lagi (tidak berlaku di Nether).
+
+</details>
+
+<details>
+<summary><b>⚔️ Combat & keamanan</b></summary>
+
+- Melawan mob, kabur saat HP rendah, dan *kiting* saat dikeroyok. Arah kabur dipilih yang tertutup dari pandangan skeleton/creeper.
+- **Shield**: dibuat sendiri setelah punya iron, dipasang di off hand, dan diangkat saat creeper mendesis atau skeleton menarik busur. Totem di off hand tidak pernah diganti.
+- **Armor**: membuat armor iron sendiri dan memakai armor yang lebih bagus dari inventory.
+- **Creeper**: dipukul sambil sprint lalu mundur. Kalau mendesis, AI mengangkat shield atau berlindung di balik dinding.
+- **Skeleton**: AI bergerak menyamping saat busur ditarik, menghindari panah dengan *side-step*, lalu mendekat saat skeleton reload.
+- Makan lebih awal saat terluka (food < 18) supaya HP beregenerasi.
+
+</details>
+
+<details>
+<summary><b>🛠️ Auto Craft & inventory</b></summary>
+
+- Pickaxe rusak/habis → AI membuat sendiri: kayu → planks → stick → crafting table → pickaxe.
+  Ada raw iron → membuat furnace, melebur iron, lalu membuat iron pickaxe. 3 diamond → diamond pickaxe.
+- Obor dibuat sendiri dari coal + stick. Crafting table dan furnace diambil lagi setelah dipakai.
+- Semua dilakukan lewat **menu asli** dengan **kursor palsu** yang bergerak mulus. Mouse asli kamu tidak digerakkan dan disembunyikan selama AI memakai menu. Tekan **Esc** untuk menginterupsi.
+- Membuang sampah (cobble, dirt, gravel…) dan memindahkan loot ke **Void Backpack**.
+- 💡 Bawa beberapa log/planks: di bawah tanah tidak ada kayu.
+
+</details>
+
+### ⚔️ Weapons, Aim Assist & Auto Critical
+
+Tab **Weapons** punya tiga mode:
+
+- **⚔ All-Weapons**: atur Attack Damage dan Attack Speed setiap senjata (bisa juga lewat `/vc damage`).
+- **🎒 Bag Forge**: atur damage senjata yang ada di tas.
+- **🎯 Aim & FOV**:
+  - **Aimbot** dan **Silent Aim**, dengan FOV, jangkauan, dan kehalusan yang bisa diatur, plus lingkaran FOV di layar.
+  - Opsi *Visible Targets Only* dan *Weapons & Tools Only*.
+  - **Target Protection**: abaikan peliharaan, villager & golem, hewan pasif, mob netral, mob bernama, atau pemain.
+  - **Auto Critical**: setiap pukulan melee jadi *critical hit* (×1.5, suara & partikel crit) tanpa perlu lompat. Seperti vanilla, critical tidak memicu *sweep attack*. Diproses di server.
+
+### 🔮 Gear & Magic
+
+| Tab | Keterangan |
+|---|---|
+| **Enchants** | Pasang enchant sampai Lv. 25, *Max Vanilla* sekali klik, dan **God Stack** untuk menggabungkan enchant yang biasanya bentrok. |
+| **Ench. Books** | Ambil Enchanted Book apa pun secara instan. |
+| **Repair** | Pulihkan durability item di tangan, armor, hotbar, atau seluruh inventory tanpa biaya XP. |
+| **Item Upgrader** | Gacha tempa: korbankan item untuk peluang mendapat item target, enchant ikut diwariskan, dengan jaminan **Divine Pity 100%**. |
+| **Uncraft** | Urai item kembali ke bahan dasarnya, dan pisahkan enchant menjadi buku. |
+| **Effects** | Berikan efek potion apa pun (tier & durasi bebas, bisa tak terbatas), hapus efek buruk, atau hapus semua efek. |
+| **XP Manager** | Atur level XP secara instan. |
+
+### 🧭 Navigasi
+
+- **Teleport**: ke biome, struktur, pemain lain, atau koordinat X Y Z, lintas dimensi (Overworld / Nether / End). `/vc back` untuk kembali.
+- **Waypoints**: simpan lokasi favorit dengan label 3D di dunia (nama · jarak), lalu teleport ke sana kapan saja.
+- **Console**: ganti gamemode (termasuk Hardcore), atur waktu & cuaca, *Heal & Feed*, *Clear Drops*, toggle gamerule
+  (*Keep Inventory*, *Mob Griefing*, *Daylight/Weather Cycle*, *PvP*, *Immediate Respawn*), dan jalankan command bebas.
+
+### 📜 System Quest
+
+Sistem RPG ala manhwa *Solo Leveling* yang muncul sebagai **hologram 3D di dunia**. Buka dengan `J` setelah System
+"bangkit" secara otomatis.
+
+- 5 tab: **STATUS**, **QUESTS**, **SHADOWS**, **SKILLS**, **STORE**.
+- Hunter Rank, alokasi stat, quest harian acak bertingkat (bisa di-*reroll*), kontrak bounty, skenario utama, dan anomali dunia.
+- **Shadow Army** (`Z` — `« ARISE »`), **Rune Skill** (`X`), dan gelar rahasia `[ TITLES ]`.
+- Bisa dimatikan total (kembali ke vanilla) lewat *Master Toggle* di tab **System Quest**.
+
+### ☸️ Wheel of Adaptation
+
+Item **Wheel of Adaptation**, roda dharma delapan gagang yang tampil sebagai halo 3D di atas kepala. Pasang di
+**Sub-Slot Kepala** di inventory (atau klik kanan). Roda ini beradaptasi otomatis terhadap jenis serangan, proyektil,
+efek buruk, dan armor lawan. Ada pengaturan *stance*, jumlah slot adaptasi, dan *Keep on Death*.
+
+### 🏠 House Builder
+
+- Pratinjau hologram 3D dan bangun otomatis **308+ struktur** pakai **Builder Wand**.
+- **Blueprint Scanner**: scan bangunanmu sendiri untuk dijadikan blueprint kustom.
+- **Auto-Foundation**, *Clear Air*, partikel, dan kecepatan bangun yang bisa diatur.
+- Blok bisa diambil dari tas, Void Backpack, dan peti di sekitar.
+
+### 🎒 Void Backpack
+
+Tekan `B` untuk membuka **270 slot** (5 halaman) dengan **Sort** dan **Quick-Stack** ke peti terdekat.
+Opsi tambahan: *Mining Overflow* (hasil tambang masuk backpack saat inventory penuh), *Hotbar Auto-Refill*,
+*Mining Junk Filter*, dan *Builder Material Pull*.
+
+### 🏘 Merchant Decree
+
+Untuk villager: *reroll* trade instan, **diskon 1 Emerald**, **restock tanpa batas**, *sniper* buku Mending, dan breeding instan.
+
+---
+
+## 👥 Multiplayer & Izin
+
+- Mod ini dipasang di **client** (untuk dashboard, HUD, dan Auto Pilot) dan juga di **server / host** (untuk fitur yang mengubah dunia).
+- Di **singleplayer** dan **LAN** (sebagai host) semua fitur langsung jalan.
+- Di dedicated server yang memasang mod ini, hanya **operator** yang boleh memakai Void Client, kecuali server mengizinkan semua pemain.
+
+---
+
+## 🛠️ Build dari Source
+
+Butuh **JDK 21+**. Jalankan dari root repository:
+
+```bash
+# Linux / macOS
+./gradlew build
+
+# Windows (PowerShell / CMD)
+.\gradlew.bat build
+```
+
+Hasilnya ada di `build/libs/void-client-fabric-2.0.0+1.21.11.jar`.
+
+Setiap push dan pull request otomatis di-build oleh GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
+dan file `.jar`-nya bisa diunduh dari halaman run tersebut.
+
+<details>
+<summary><b>📂 Struktur project</b></summary>
+
+```
+src/
+├── main/java/com/axell/voidclient/      # Kode server & bersama
+│   ├── VoidMod.java                     #   Entrypoint utama
+│   ├── feature/                         #   Logika setiap fitur (Protection, Vein Miner, Time Stop, …)
+│   ├── autopilot/  builder/  item/      #   Data Auto Pilot, House Builder, item kustom
+│   ├── command/    network/  state/     #   /vc, sinkronisasi client-server, penyimpanan data per world
+│   ├── compat/                          #   Migrasi dari Hardcore Tools
+│   └── mixin/                           #   Mixin server
+├── client/java/com/axell/voidclient/client/
+│   ├── VoidModClient.java               #   Entrypoint client & keybind
+│   ├── autopilot/                       #   AI Auto Pilot (pathfinding, combat, crafting, kursor palsu)
+│   ├── gui/                             #   Dashboard, tema, layar-layar GUI
+│   ├── render/                          #   Hologram & efek visual
+│   └── mixin/                           #   Mixin client
+└── main/resources/
+    ├── fabric.mod.json
+    └── assets/void_client/              #   Ikon, tekstur, model, shader, suara, terjemahan
+```
+
+</details>
+
+---
+
+## 🔄 Migrasi dari Hardcore Tools / Void Sovereign
+
+Sejak **v2.0.0**, mod ID berubah dari `hardcore_tools` menjadi `void_client`. World lama tetap aman:
+
 - Item lama (`hardcore_tools:wheel_of_adaptation`, `builder_wand`, `blueprint_scanner`) otomatis dialihkan ke ID baru.
-- File state world `hardcore_tools_state.json` otomatis di-rename menjadi `void_client_state.json` saat world dibuka.
-- Folder `config/hardcore_tools/custom_blueprints` otomatis dipindah ke `config/void_client/custom_blueprints`.
-- Command lama `/vs` dan `/hc` diganti dengan **`/vc`**.
-- Keybind perlu diatur ulang satu kali (kategori kontrol sekarang bernama **Void Client**).
+- `hardcore_tools_state.json` otomatis diganti namanya menjadi `void_client_state.json` saat world dibuka.
+- `config/hardcore_tools/custom_blueprints` otomatis dipindah ke `config/void_client/custom_blueprints`.
+- Command lama `/vs` dan `/hc` sekarang diganti **`/vc`**.
+- Keybind perlu diatur ulang **satu kali** (kategori kontrolnya sekarang bernama **Void Client**).
+
+---
+
+## ❓ FAQ
+
+<details>
+<summary><b>Apakah bisa dipakai di Minecraft Bedrock / Pocket Edition?</b></summary>
+
+Tidak. Void Client adalah mod **Fabric untuk Java Edition** dan hanya jalan di Minecraft Java `1.21.11`.
+
+</details>
+
+<details>
+<summary><b>Tombol <code>H</code> tidak membuka apa-apa.</b></summary>
+
+Cek apakah Fabric API sudah terpasang, lalu cek bentrok tombol di *Options → Controls → Key Binds → Void Client*.
+Kamu juga bisa membuka dashboard dengan `/vc`.
+
+</details>
+
+<details>
+<summary><b>Auto Pilot diam saja / tidak menambang.</b></summary>
+
+Pastikan minimal satu jenis bijih aktif dan masih ada dalam radius serta batas Y. Bawa pickaxe, atau bahan untuk membuatnya.
+Auto Pilot juga pause selama ada menu yang terbuka.
+
+</details>
+
+<details>
+<summary><b>Apakah aman dipakai di server publik?</b></summary>
+
+**Tidak.** Banyak fitur termasuk cheat dan bisa membuat akunmu di-ban. Pakai di singleplayer atau LAN bersama teman.
+
+</details>
+
+---
+
+## 📄 Lisensi
+
+```
+Void Client — Copyright (C) 2026 xVoid Axell
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See the GNU General Public License for more details.
+```
+
+Void Client dirilis di bawah **[GNU General Public License v3.0](LICENSE)** (GPL-3.0-or-later). Ringkasnya:
+
+| ✅ Boleh | 📌 Wajib | ❌ Tidak ada |
+|---|---|---|
+| Memakai untuk apa saja, termasuk komersial | Menyertakan pemberitahuan hak cipta & teks lisensi | Jaminan apa pun — disediakan "apa adanya" |
+| Memodifikasi kode | Membuka source code saat menyebarkan (asli maupun modifikasi) | Tanggung jawab penulis atas kerugian |
+| Menyebarkan ulang (asli maupun modifikasi) | Memakai lisensi yang sama (**GPL-3.0**) untuk versi modifikasi | |
+| | Menandai bagian yang diubah | |
+
+Artinya, siapa pun yang membuat dan menyebarkan versi modifikasi Void Client (*fork*, *repack*, dll.) **wajib
+merilisnya juga sebagai open source di bawah GPL-3.0**. Mereka tidak boleh menutup kodenya atau menghapus kredit
+penulis asli. Teks lengkap yang berlaku secara hukum ada di file [`LICENSE`](LICENSE).
+
+> Minecraft adalah merek dagang Mojang Studios / Microsoft. Void Client adalah proyek penggemar yang **tidak berafiliasi**
+> dengan, dan tidak didukung oleh, Mojang Studios maupun Microsoft.

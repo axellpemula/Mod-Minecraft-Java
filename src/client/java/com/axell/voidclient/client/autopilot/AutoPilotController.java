@@ -53,7 +53,7 @@ import net.minecraft.world.LightType;
  * drops and mobs.
  */
 public final class AutoPilotController {
-	private enum Phase { SEARCH, PLAN, TRAVEL, MINE, COLLECT, EAT, TORCH, TRASH, BACKPACK, CRAFT }
+	private enum Phase { SEARCH, PLAN, TRAVEL, MINE, COLLECT, EAT, TORCH, TRASH, BACKPACK, CRAFT, EQUIP }
 
 	private static final int BLACKLIST_TICKS = 1200;
 	private static final int AVOID_TICKS = 2400;
@@ -69,6 +69,11 @@ public final class AutoPilotController {
 	private static final OreScanner scanner = new OreScanner();
 	private static WorldModel model;
 	private static final Workshop workshop = new Workshop();
+	private static final BlockSkills blocks = new BlockSkills();
+	private static float scanYaw = Float.NaN;
+	private static boolean rescuePillar;
+	/** Walking down to drops that fell off a high ledge (uses the explore route machinery). */
+	private static boolean fetchingDrops;
 
 	private static Phase phase = Phase.SEARCH;
 	private static int phaseTicks;
@@ -95,6 +100,9 @@ public final class AutoPilotController {
 	private static double bestProgress = Double.MAX_VALUE;
 	private static int stallTicks;
 	private static int replansThisStep;
+	/** Stalls in a row at the same spot (survives re-planning, unlike replansThisStep). */
+	private static BlockPos stallFeet;
+	private static int stallStrikes;
 
 	private static final Map<Long, Long> blacklist = new HashMap<>();
 	private static final Map<Long, Long> avoidCells = new HashMap<>();
@@ -112,6 +120,10 @@ public final class AutoPilotController {
 	private static float trashYaw;
 	private static long nextEatTick, nextTorchTick, nextTrashTick, nextBackpackTick;
 	private static BlockPos lastTorch;
+	private static long nextEquipTick;
+	private static int equipTries;
+	/** Combat wants the real right click held this tick (shield raised). */
+	private static boolean combatShield;
 
 	private AutoPilotController() {
 	}
@@ -154,37 +166,6 @@ public final class AutoPilotController {
 		scanner.reset();
 	}
 
-	/**
-	 * Replaces vanilla {@code handleBlockBreaking} while the bot is in control (vanilla would cancel
-	 * our mining every tick because the physical attack key isn't held).
-	 *
-	 * @return true to cancel vanilla handling
-	 */
-	public static boolean onHandleBlockBreaking(MinecraftClient client) {
-		if (!isControlling() || client.player == null || client.interactionManager == null || client.world == null) {
-			return false;
-		}
-		ClientPlayerEntity p = client.player;
-		BlockPos bt = breakTarget;
-		if (bt != null && !p.isUsingItem() && !client.world.getBlockState(bt).isAir()) {
-			Vec3d eye = p.getEyePos();
-			Vec3d c = Vec3d.ofCenter(bt);
-			boolean inReach = eye.squaredDistanceTo(c) <= Math.pow(p.getBlockInteractionRange() + 0.4, 2);
-			if (inReach && motor.aimError(p) < 22.0F) {
-				Direction side = Direction.getFacing(eye.x - c.x, eye.y - c.y, eye.z - c.z);
-				if (client.interactionManager.updateBlockBreakingProgress(bt, side)) {
-					client.world.spawnBlockBreakingParticle(bt, side);
-					p.swingHand(Hand.MAIN_HAND);
-				}
-				return true;
-			}
-		}
-		if (client.interactionManager.isBreakingBlock()) {
-			client.interactionManager.cancelBlockBreaking();
-		}
-		return true;
-	}
-
 	// =================================================================== lifecycle
 
 	private static void start(MinecraftClient client) {
@@ -207,10 +188,19 @@ public final class AutoPilotController {
 		scanner.reset();
 		motor.clearKeys();
 		motor.resetAim();
+		blocks.reset();
+		scanYaw = Float.NaN;
+		rescuePillar = false;
+		fetchingDrops = false;
+		stallFeet = null;
+		stallStrikes = 0;
 		eating = false;
 		botScreen = null;
 		expectScreenClass = null;
 		nextCraftTick = 0;
+		nextEquipTick = 0;
+		equipTries = 0;
+		combatShield = false;
 		workshop.reset();
 		fullInventoryTicks = 0;
 		status = "Starting";
@@ -226,7 +216,10 @@ public final class AutoPilotController {
 		motor.clearKeys();
 		motor.resetAim();
 		breakTarget = null;
+		blocks.reset();
+		rescuePillar = false;
 		stopEating(client);
+		Hands.releaseAll(client);
 		closeBotScreen(client);
 		if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
 			client.interactionManager.cancelBlockBreaking();
@@ -290,6 +283,8 @@ public final class AutoPilotController {
 			if (!paused) {
 				breakTarget = null;
 				stopEating(client);
+				Hands.releaseAll(client);
+				motor.resetAim();
 				if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
 					client.interactionManager.cancelBlockBreaking();
 				}
@@ -319,8 +314,27 @@ public final class AutoPilotController {
 		}
 		scanner.tick(client.world, p.getBlockPos(), s.apRadius, s.apOreMask, s.apMinY, s.apMaxY);
 
-		// ---- 1. survival first: fight / flee
-		if (combat.tick(client, model, motor, s.apFight, s.apFleeHp)) {
+		// ---- 0. falling to our death? water bucket save (always on)
+		if (blocks.tickMlg(client, p, motor)) {
+			if (botScreen != null) {
+				workshop.interrupt();
+				closeBotScreen(client);
+				finishMaintenance();
+			}
+			stopEating(client);
+			breakTarget = null;
+			status = blocks.status();
+			finishTick(client, p);
+			return;
+		}
+
+		// ---- 1. survival first: fight / flee (may pillar up / wall off with blocks)
+		combat.autoCrit = s.autoCritEnabled;
+		if (combat.tick(client, model, motor, blocks, s.apFight, s.apFleeHp)) {
+			if (blocks.pillaring() && !blocks.pillarForCombat()) {
+				blocks.cancelPillar(); // a route climb gets interrupted by the fight
+				rescuePillar = false;
+			}
 			if (botScreen != null || phase == Phase.CRAFT) {
 				workshop.interrupt();
 				closeBotScreen(client);
@@ -329,6 +343,7 @@ public final class AutoPilotController {
 			stopEating(client);
 			breakTarget = null;
 			status = combat.status();
+			combatShield = combat.wantsShield();
 			wasInCombat = true;
 			finishTick(client, p);
 			return;
@@ -346,6 +361,7 @@ public final class AutoPilotController {
 		switch (phase) {
 			case CRAFT -> tickCraft(client, p, s);
 			case EAT -> tickEat(client, p, s);
+			case EQUIP -> tickEquip(client, p);
 			case TORCH -> tickTorch(client, p);
 			case TRASH -> tickTrash(client, p);
 			case BACKPACK -> tickBackpack(client, p);
@@ -366,6 +382,12 @@ public final class AutoPilotController {
 		} else if (p.isSprinting() && !motor.forward) {
 			p.setSprinting(false);
 		}
+		// press the real keys: WASD / jump, left click held while the crosshair is on the block
+		// being mined, right click held while eating
+		if (breakTarget != null) Hands.wantBreak(breakTarget);
+		Hands.wantHoldUse(eating || combatShield);
+		combatShield = false;
+		Hands.commit(client, motor);
 	}
 
 	// =================================================================== mining loop
@@ -386,6 +408,7 @@ public final class AutoPilotController {
 	}
 
 	private static void setPhase(Phase next) {
+		if (next != phase) scanYaw = Float.NaN;
 		phase = next;
 		phaseTicks = 0;
 	}
@@ -408,6 +431,7 @@ public final class AutoPilotController {
 
 	private static void doSearch(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
 		breakTarget = null;
+		fetchingDrops = false;
 		OreScanner.OreHit hit = pickTarget(client, p, s);
 		if (hit != null) {
 			target = hit;
@@ -418,7 +442,9 @@ public final class AutoPilotController {
 		}
 		if (!scanner.hasFullPass()) {
 			status = "Scanning for ores…";
-			motor.look(p.getYaw() + 2.5F, 15.0F, 4.0F); // slow look-around while "thinking"
+			if (Float.isNaN(scanYaw)) scanYaw = p.getYaw();
+			// calm look-around (left/right sweep) while "thinking", never a full spin
+			motor.look(scanYaw + MathHelper.sin(phaseTicks * 0.045F) * 35.0F, 12.0F, 5.0F);
 			return;
 		}
 		// nothing in range → strip-mine forward to discover new chunks
@@ -499,7 +525,8 @@ public final class AutoPilotController {
 			setPhase(Phase.MINE);
 			return;
 		}
-		finder = new PathFinder(model, f, goal, s.apRadius + 24, 30000, avoidSet());
+		finder = new PathFinder(model, f, goal, s.apRadius + 24, 30000, avoidSet())
+				.withBridgeBlocks(p.getAbilities().creativeMode ? 0 : BlockSkills.countBlocks(p.getInventory()));
 		setPhase(Phase.PLAN);
 	}
 
@@ -518,12 +545,19 @@ public final class AutoPilotController {
 		BlockPos goal = exploring ? exploreGoalPos : (target != null ? target.pos() : null);
 		if (goal != null) motor.lookAt(p, Vec3d.ofCenter(goal), 6.0F);
 		status = exploring ? "Exploring · planning" : ("Planning route → " + targetLabel());
-		if (!finder.step(2500)) return;
+		// ~3 ms of planning per tick: long searches take a few more ticks instead of dropping frames
+		if (!finder.step(8000, 3_000_000L)) return;
 
 		path = finder.buildPath(true);
 		boolean complete = finder.foundGoal();
 		finder = null;
 		if (path.isEmpty()) {
+			if (fetchingDrops) { // can't reach the drops, forget them
+				fetchingDrops = false;
+				exploring = false;
+				setPhase(Phase.SEARCH);
+				return;
+			}
 			if (exploring) {
 				exploreFails++;
 				exploreYaw += 90.0F;
@@ -554,12 +588,29 @@ public final class AutoPilotController {
 
 	private static void doTravel(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
 		BlockPos f = feet(p);
+		// stuck at a wall / pit edge we couldn't climb: tower up one block, then plan again
+		if (rescuePillar) {
+			breakTarget = null;
+			int r = blocks.tickPillar(client, model, p, motor);
+			status = "Stuck · building up";
+			if (r != BlockSkills.RUN) {
+				rescuePillar = false;
+				if (r == BlockSkills.DONE) stallFeet = null; // we're somewhere new now
+				restartRoute();
+			}
+			return;
+		}
 		if (stepIdx >= path.size()) {
 			breakTarget = null;
 			if (!exploring && target != null && PathFinder.isGoalFor(target.pos(), f)) {
 				setPhase(Phase.MINE);
 			} else if (exploring && exploreGoalPos != null && f.getManhattanDistance(exploreGoalPos) <= 2) {
 				exploring = false;
+				if (fetchingDrops) {
+					fetchingDrops = false;
+					setPhase(Phase.COLLECT);
+					return;
+				}
 				scanner.restartPass();
 				setPhase(Phase.SEARCH);
 			} else {
@@ -577,7 +628,7 @@ public final class AutoPilotController {
 			}
 		}
 		// while strip-mining, jump to a real ore as soon as one shows up
-		if (exploring && tick % 40 == 0) {
+		if (exploring && !fetchingDrops && tick % 40 == 0) {
 			OreScanner.OreHit hit = pickTarget(client, p, s);
 			if (hit != null) {
 				exploring = false;
@@ -627,21 +678,80 @@ public final class AutoPilotController {
 		}
 		breakTarget = null;
 
-		// 2. never step into fresh lava or off a cliff
+		// 2. bridge: sneak to the edge and place a floor block over the gap / lava
+		if (st.type() == PathFinder.MoveType.BRIDGE) {
+			BlockPos floor = st.to().down();
+			if (!model.isStandable(floor.getX(), floor.getY(), floor.getZ())) {
+				motor.sneak = true;
+				int r = blocks.place(client, p, motor, floor, 14.0F, 90);
+				if (r == BlockSkills.FAIL) {
+					avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+					restartRoute();
+					return;
+				}
+				if (!blocks.hadSpot()) {
+					// creep forward (sneaking can't fall off) until the edge face is visible
+					motor.look(Motor.yawTo(st.dx(), st.dz()), 62.0F, 12.0F);
+					if (motor.yawError(p) < 30.0F && p.isSneaking() && p.isOnGround()) {
+						motor.forward = true;
+					}
+				}
+				resetStall();
+				status = "Bridging";
+				return;
+			}
+		}
+
+		// 2b. pillar: centre on the column, jump and place a block under our feet
+		if (st.type() == PathFinder.MoveType.PILLAR) {
+			BlockPos under = st.from();
+			if (!model.isStandable(under.getX(), under.getY(), under.getZ())) {
+				if (!blocks.pillaring()) {
+					double cx = under.getX() + 0.5 - p.getX(), cz = under.getZ() + 0.5 - p.getZ();
+					if (!f.equals(under) || cx * cx + cz * cz > 0.09) {
+						motor.sneak = true; // careful steps to the middle of the column
+						motor.moveWorld(p, cx, cz);
+						resetStall();
+						status = "Climbing up (block)";
+						return;
+					}
+					blocks.startPillar(1, false);
+				}
+				int r = blocks.tickPillar(client, model, p, motor);
+				if (r == BlockSkills.FAIL) {
+					avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+					restartRoute();
+					return;
+				}
+				resetStall();
+				status = "Climbing up (block)";
+				return;
+			}
+		}
+
+		// 3. never step into fresh lava or off a cliff
 		if (!CombatBrain.stepSafe(model, st.to().getX(), st.to().getY(), st.to().getZ())) {
 			avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
 			restartRoute();
 			return;
 		}
 
-		// 3. walk
+		// 4. walk
 		float pitch = switch (st.type()) {
 			case ASCEND -> -5.0F;
 			case DESCEND, FALL -> 32.0F;
 			default -> 14.0F;
 		};
-		motor.look(Motor.yawTo(dx, dz), pitch, 20.0F);
-		if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
+		// right on top of the step point the angle to it is noise → follow the path direction instead
+		boolean vertical = st.dx() == 0 && st.dz() == 0;
+		if (vertical) {
+			// pillar / dig-down column: just side-step to its middle, camera stays calm
+			if (hdist > 0.12) motor.moveWorld(p, dx, dz);
+		} else {
+			float yaw = hdist < 0.6 ? Motor.yawTo(st.dx(), st.dz()) : Motor.yawTo(dx, dz);
+			motor.look(yaw, pitch, 20.0F);
+			if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
+		}
 		if (st.type() == PathFinder.MoveType.ASCEND && p.isOnGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
 			motor.jump = true;
 		}
@@ -650,7 +760,7 @@ public final class AutoPilotController {
 			motor.jump = true;
 		}
 		motor.sprint = st.type() == PathFinder.MoveType.WALK && clearRunAhead(3);
-		status = exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.squaredDistanceTo(Vec3d.ofCenter(target.pos()))) + "m");
+		status = fetchingDrops ? "Collecting drops below" : exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.squaredDistanceTo(Vec3d.ofCenter(target.pos()))) + "m");
 
 		double progress = hdist + Math.abs(p.getY() - st.to().getY());
 		if (progress < bestProgress - 0.04) {
@@ -659,7 +769,22 @@ public final class AutoPilotController {
 		} else if (++stallTicks == 30) {
 			motor.jump = true;
 		} else if (stallTicks > 70) {
-			if (++replansThisStep >= 2) avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+			if (f.equals(stallFeet)) {
+				stallStrikes++;
+			} else {
+				stallFeet = f;
+				stallStrikes = 1;
+			}
+			// already re-planned once here and still can't get up there → build our way up
+			if (stallStrikes >= 2 && st.to().getY() > f.getY() && p.isOnGround() && !p.isTouchingWater()
+					&& !p.getAbilities().creativeMode && BlockSkills.countBlocks(p.getInventory()) >= 1
+					&& model.isPassable(f.getX(), f.getY() + 2, f.getZ())) {
+				stallTicks = 0;
+				rescuePillar = true;
+				blocks.startPillar(1, false);
+				return;
+			}
+			if (++replansThisStep >= 2 || stallStrikes >= 3) avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
 			stallTicks = 0;
 			restartRoute();
 		}
@@ -677,7 +802,9 @@ public final class AutoPilotController {
 	private static BlockPos nextCellToClear(PathFinder.Step st) {
 		BlockPos from = st.from(), to = st.to();
 		BlockPos[] cells = switch (st.type()) {
-			case WALK -> new BlockPos[]{to.up(), to};
+			case WALK, BRIDGE -> new BlockPos[]{to.up(), to};
+			case PILLAR -> new BlockPos[]{from.up(2)};
+			case DIG_DOWN -> new BlockPos[]{to};
 			case ASCEND -> new BlockPos[]{from.up(2), to.up(), to};
 			case DESCEND -> new BlockPos[]{to.up(2), to.up(), to};
 			case FALL -> new BlockPos[]{new BlockPos(to.getX(), from.getY() + 1, to.getZ()), new BlockPos(to.getX(), from.getY(), to.getZ())};
@@ -704,6 +831,17 @@ public final class AutoPilotController {
 		Vec3d face = c.add(side.getOffsetX() * 0.45, side.getOffsetY() * 0.45, side.getOffsetZ() * 0.45);
 		motor.lookAt(p, face, 16.0F);
 		breakTarget = pos;
+		// something else in front of the crosshair? a player would just mine through it
+		if (motor.aimError(p) < 2.5F) {
+			BlockHitResult hit = Hands.blockUnderCrosshair(p);
+			if (hit != null && !hit.getBlockPos().equals(pos)) {
+				BlockPos in = hit.getBlockPos();
+				if (!in.equals(feet(p).down()) && model.isBreakable(in.getX(), in.getY(), in.getZ())
+						&& !model.isDangerousToBreak(in.getX(), in.getY(), in.getZ())) {
+					breakTarget = in;
+				}
+			}
+		}
 	}
 
 	/** @return false when a block refuses to break for far too long. */
@@ -782,13 +920,39 @@ public final class AutoPilotController {
 		if (nearest == null) {
 			if (phaseTicks > 8) {
 				target = null;
+				// mined something high up? the drops fell down — go and get them
+				ItemEntity below = droppedBelow(client, p);
+				if (below != null && !fetchingDrops) {
+					fetchingDrops = true;
+					exploring = true;
+					exploreGoalPos = below.getBlockPos();
+					restartRoute();
+					return;
+				}
 				setPhase(Phase.SEARCH);
 			}
 			return;
 		}
 		double dx = nearest.getX() - p.getX(), dz = nearest.getZ() - p.getZ();
+		if (dx * dx + dz * dz < 0.25) return; // basically on it, the pickup will happen
 		motor.look(Motor.yawTo(dx, dz), 30.0F, 18.0F);
 		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(model, motor, p, dx, dz);
+	}
+
+	/** Item lying up to 12 blocks below us (fell from a wall / ceiling ore we just mined). */
+	private static ItemEntity droppedBelow(MinecraftClient client, ClientPlayerEntity p) {
+		Box box = new Box(p.getX() - 6, p.getY() - 12, p.getZ() - 6, p.getX() + 6, p.getY() - 1.0, p.getZ() + 6);
+		ItemEntity best = null;
+		double bestD = Double.MAX_VALUE;
+		for (ItemEntity it : client.world.getEntitiesByClass(ItemEntity.class, box, e -> e.isAlive() && e.isOnGround())) {
+			if (!InventoryBrain.isLoot(it.getStack())) continue; // ore drops (raw iron, diamonds, coal…)
+			double d = p.squaredDistanceTo(it);
+			if (d < bestD) {
+				bestD = d;
+				best = it;
+			}
+		}
+		return best;
 	}
 
 	// =================================================================== maintenance
@@ -817,11 +981,23 @@ public final class AutoPilotController {
 
 		if (phase == Phase.MINE || breakTarget != null || !p.isOnGround()) return false;
 
-		// --- eat
+		// --- put on better armour / move a shield into the off hand (real right click / F key)
+		if (tick >= nextEquipTick && combat.isSafe(8.0) && !p.getAbilities().creativeMode) {
+			nextEquipTick = tick + 20;
+			if (InventoryBrain.armorUpgrade(inv) >= 0 || InventoryBrain.wantsShieldEquipped(inv)) {
+				subTimer = 0;
+				equipTries = 0;
+				setPhase(Phase.EQUIP);
+				return true;
+			}
+		}
+
+		// --- eat (also tops the food bar up after damage: health only regenerates at 18+ food)
 		int food = p.getHungerManager().getFoodLevel();
 		boolean emergency = p.getHealth() <= s.apFleeHp + 2;
+		boolean hurt = p.getHealth() <= p.getMaxHealth() - 4.0F && food < 18;
 		if (s.apEat && tick >= nextEatTick && combat.isSafe(10.0) && !p.getAbilities().creativeMode
-				&& (food <= 14 || (emergency && food < 20))) {
+				&& (food <= 14 || hurt || (emergency && food < 20))) {
 			int idx = InventoryBrain.bestFood(inv, emergency);
 			if (idx >= 0) {
 				InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
@@ -844,6 +1020,7 @@ public final class AutoPilotController {
 				int idx = InventoryBrain.findTorch(inv);
 				if (idx >= 0) {
 					InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
+					subTimer = 0;
 					setPhase(Phase.TORCH);
 					return true;
 				}
@@ -887,7 +1064,8 @@ public final class AutoPilotController {
 	private static int countThrowable(PlayerInventory inv, ClientStateSnapshot s) {
 		int n = 0;
 		for (int i = 0; i < 36; i++) {
-			if (InventoryBrain.isJunk(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)) n++;
+			if (InventoryBrain.isJunk(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)
+					&& !BlockSkills.isBuildReserve(inv, i)) n++;
 		}
 		return n;
 	}
@@ -932,8 +1110,7 @@ public final class AutoPilotController {
 		status = "Eating";
 		motor.look(p.getYaw(), 28.0F, 8.0F);
 		if (phaseTicks >= 3) {
-			eating = true;
-			client.options.useKey.setPressed(true);
+			eating = true; // finishTick holds the real right-click key while this is set
 		}
 		boolean ate = p.getHungerManager().getFoodLevel() > foodAtStart;
 		if (phaseTicks > 90 || (phaseTicks > 12 && !p.isUsingItem() && (ate || phaseTicks > 25))) {
@@ -941,6 +1118,45 @@ public final class AutoPilotController {
 			nextEatTick = tick + (ate ? 30 : 400);
 			finishMaintenance();
 		}
+	}
+
+	/** Wears a better armour piece (right click with it) or puts the shield in the off hand (F). */
+	private static void tickEquip(MinecraftClient client, ClientPlayerEntity p) {
+		breakTarget = null;
+		PlayerInventory inv = p.getInventory();
+		int armor = InventoryBrain.armorUpgrade(inv);
+		boolean shield = armor < 0 && InventoryBrain.wantsShieldEquipped(inv);
+		if ((armor < 0 && !shield) || phaseTicks > 200 || equipTries > 6) {
+			if (armor >= 0 || shield) nextEquipTick = tick + 1200; // e.g. a cursed piece won't come off
+			finishMaintenance();
+			return;
+		}
+		int idx = armor >= 0 ? armor : InventoryBrain.findShield(inv);
+		status = armor >= 0 ? "Putting on armour" : "Equipping shield";
+		motor.look(p.getYaw(), 62.0F, 10.0F); // eyes on the floor: the click must not open anything
+		if (subTimer > 0) {
+			subTimer--;
+			return;
+		}
+		if (idx >= 9 || inv.getSelectedSlot() != idx) {
+			InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
+			subTimer = 3;
+			return;
+		}
+		if (armor >= 0) {
+			BlockHitResult b = Hands.blockUnderCrosshair(p);
+			if (b != null && BlockSkills.isInteractive(client.world.getBlockState(b.getBlockPos()))) {
+				nextEquipTick = tick + 100; // standing on a chest / table: try again elsewhere
+				finishMaintenance();
+				return;
+			}
+			if (motor.aimError(p) > 8.0F) return;
+			Hands.tapUse(client);
+		} else {
+			Hands.tapSwapHands(client);
+		}
+		equipTries++;
+		subTimer = 6;
 	}
 
 	private static void stopEating(MinecraftClient client) {
@@ -957,14 +1173,19 @@ public final class AutoPilotController {
 		BlockPos floor = f.down();
 		motor.lookAt(p, new Vec3d(f.getX() + 0.5, f.getY() + 0.02, f.getZ() + 0.5), 14.0F);
 		ItemStack held = p.getMainHandStack();
-		if ((motor.aimError(p) < 8.0F || phaseTicks > 14) && InventoryBrain.isTorch(held)) {
-			BlockHitResult hit = new BlockHitResult(new Vec3d(f.getX() + 0.5, f.getY(), f.getZ() + 0.5), Direction.UP, floor, false);
-			client.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit);
-			p.swingHand(Hand.MAIN_HAND);
-			lastTorch = f;
+		if (!client.world.getBlockState(f).isAir()) {
+			lastTorch = f; // placed ✓
 			nextTorchTick = tick + 60;
 			finishMaintenance();
-		} else if (phaseTicks > 30) {
+			return;
+		}
+		if (subTimer > 0) {
+			subTimer--;
+		} else if (InventoryBrain.isTorch(held) && motor.aimError(p) < 6.0F && Hands.lookingAt(p, floor, Direction.UP)) {
+			Hands.tapUse(client); // right click on the floor
+			subTimer = 5;
+		}
+		if (phaseTicks > 40) {
 			nextTorchTick = tick + 200;
 			finishMaintenance();
 		}
@@ -984,15 +1205,15 @@ public final class AutoPilotController {
 			case 0 -> { // turn around so the junk lands behind us, not on the path
 				motor.look(trashYaw, -8.0F, 20.0F);
 				if (motor.aimError(p) < 10.0F || phaseTicks > 18) {
-					InventoryScreen scr = new InventoryScreen(p);
-					client.setScreen(scr);
-					ownScreen(scr);
+					Hands.tapInventory(client); // press E
+					expectScreen(InventoryScreen.class, 20);
 					subStep = 1;
 					subTimer = 10;
 				}
 			}
 			case 1 -> {
-				if (client.currentScreen != botScreen) {
+				if (botScreen == null && expectScreenClass != null) return; // waiting for E to open it
+				if (client.currentScreen != botScreen || botScreen == null) {
 					nextTrashTick = tick + 200;
 					finishMaintenance();
 					return;
@@ -1001,7 +1222,7 @@ public final class AutoPilotController {
 				ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 				for (int i = 35; i >= 0; i--) {
 					if (InventoryBrain.isJunk(inv.getStack(i)) && i != inv.getSelectedSlot()
-							&& !Workshop.isReserved(inv, i, s.apCraft)) {
+							&& !Workshop.isReserved(inv, i, s.apCraft) && !BlockSkills.isBuildReserve(inv, i)) {
 						int slot = BotCursor.slotOf(p.playerScreenHandler, inv, i);
 						if (slot >= 0) BotCursor.click(slot, 1, SlotActionType.THROW); // Ctrl+Q on the hovered stack
 					}
@@ -1144,12 +1365,19 @@ public final class AutoPilotController {
 				+ (missingTool.isEmpty() ? "" : " · Need better pickaxe");
 		int w = Math.max(tr.getWidth(title) + 10 + tr.getWidth(line), tr.getWidth(sub)) + 16;
 		int x = 6, y = 6;
+		// colours follow the dashboard theme (Crimson / Amethyst / Emerald / Gold / Sapphire)
 		boolean alert = combat.mode() != CombatBrain.Mode.NONE;
-		int accent = alert ? 0xFFFF4D6A : CrimsonTheme.AMETHYST;
-		CrimsonTheme.drawRoundedRect(ctx, x, y, w, 26, 5.0F, 0xD20B0812);
-		CrimsonTheme.drawRoundedOutline(ctx, x, y, w, 26, 5.0F, 0.6F, CrimsonTheme.withAlpha(accent, 0xCC));
-		ctx.drawTextWithShadow(tr, title, x + 8, y + 4, accent);
-		ctx.drawTextWithShadow(tr, line, x + 8 + tr.getWidth(title) + 10, y + 4, 0xFFF2ECFF);
-		ctx.drawTextWithShadow(tr, sub, x + 8, y + 15, 0xFF9C93B5);
+		int accent = CrimsonTheme.CRIMSON;
+		int stateDot = alert ? 0xFFFF4D6A : paused ? CrimsonTheme.GOLD : CrimsonTheme.EMERALD;
+		CrimsonTheme.drawRoundedRect(ctx, x, y, w + 6, 26, 5.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_HEADER_BOT, 0xE0));
+		CrimsonTheme.drawRoundedOutline(ctx, x, y, w + 6, 26, 5.0F, 0.6F,
+				CrimsonTheme.withAlpha(alert ? stateDot : CrimsonTheme.BORDER_OUTER, 0xCC));
+		ctx.fill(x + 3, y + 5, x + 5, y + 21, CrimsonTheme.withAlpha(accent, 0xE6)); // accent strip
+		int tx = x + 10;
+		ctx.drawTextWithShadow(tr, title, tx, y + 4, CrimsonTheme.CRIMSON_BRIGHT);
+		int dx = tx + tr.getWidth(title) + 5;
+		ctx.fill(dx, y + 6, dx + 4, y + 10, stateDot); // live state: green = working, gold = paused, red = combat
+		ctx.drawTextWithShadow(tr, line, dx + 9, y + 4, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawTextWithShadow(tr, sub, tx, y + 15, CrimsonTheme.TEXT_SECONDARY);
 	}
 }

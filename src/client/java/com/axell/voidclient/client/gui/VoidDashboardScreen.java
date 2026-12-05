@@ -1576,6 +1576,8 @@ public class VoidDashboardScreen extends Screen {
 				s.aimVisibleOnly, clipTop, clipBot, mx, my, () -> sendAction("toggle_aim_visible", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Weapons & Tools Only",
 				s.aimWeaponOnly, clipTop, clipBot, mx, my, () -> sendAction("toggle_aim_weapon_only", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Auto Critical",
+				s.autoCritEnabled, clipTop, clipBot, mx, my, () -> sendAction("toggle_auto_crit", new JsonObject()));
 
 		y += 3;
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "TUNING");

@@ -59,7 +59,15 @@ final class Workshop {
 		PICK_IRON("iron pickaxe", true, new int[]{1, 2, 3, 5, 8}, ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.STICK, Ing.STICK)),
 		PICK_DIAMOND("diamond pickaxe", true, new int[]{1, 2, 3, 5, 8}, ings(Ing.DIAMOND, Ing.DIAMOND, Ing.DIAMOND, Ing.STICK, Ing.STICK)),
 		FURNACE("furnace", true, new int[]{1, 2, 3, 4, 6, 7, 8, 9},
-				ings(Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE));
+				ings(Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE)),
+		SHIELD("shield", true, new int[]{1, 2, 3, 4, 5, 6, 8},
+				ings(Ing.PLANK, Ing.IRON, Ing.PLANK, Ing.PLANK, Ing.PLANK, Ing.PLANK, Ing.PLANK)),
+		CHESTPLATE("iron chestplate", true, new int[]{1, 3, 4, 5, 6, 7, 8, 9},
+				ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON)),
+		LEGGINGS("iron leggings", true, new int[]{1, 2, 3, 4, 6, 7, 9},
+				ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON)),
+		HELMET("iron helmet", true, new int[]{1, 2, 3, 4, 6}, ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON)),
+		BOOTS("iron boots", true, new int[]{1, 3, 4, 6}, ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON));
 
 		final String label;
 		final boolean needsTable;
@@ -139,6 +147,7 @@ final class Workshop {
 	/** Abort the current step (combat, menu opened...). The plan is rebuilt next time. */
 	void interrupt() {
 		step = null;
+		invKeyWait = 0;
 		BotCursor.clearQueue();
 	}
 
@@ -233,7 +242,9 @@ final class Workshop {
 		if (matches(Ing.STONE, st)) return idx == largest(inv, Ing.STONE);
 		if (matches(Ing.COAL, st)) return idx == largest(inv, Ing.COAL);
 		int tier = currentTier(inv);
-		if (tier < 3 && (st.isOf(Items.RAW_IRON) || st.isOf(Items.IRON_INGOT))) return idx == find(inv, st.getItem());
+		if ((tier < 3 || nextGear(inv) != null) && (st.isOf(Items.RAW_IRON) || st.isOf(Items.IRON_INGOT))) {
+			return idx == find(inv, st.getItem()); // iron for the pickaxe, then shield & armour
+		}
 		if (tier < 4 && st.isOf(Items.DIAMOND)) return idx == find(inv, Items.DIAMOND);
 		return false;
 	}
@@ -248,6 +259,35 @@ final class Workshop {
 			}
 		}
 		return best;
+	}
+
+	// =================================================================== protection gear
+
+	/**
+	 * Next piece of protection worth crafting: a shield first (blocks arrows, creeper blasts and
+	 * melee hits), then iron armour, biggest protection first. Pieces that are already worn or
+	 * carried at iron tier or better are skipped.
+	 */
+	static Recipe nextGear(PlayerInventory inv) {
+		boolean shield = inv.player.getOffHandStack().isOf(Items.SHIELD) || InventoryBrain.findShield(inv) >= 0;
+		if (!shield) return Recipe.SHIELD;
+		Recipe[] bySlot = {Recipe.HELMET, Recipe.CHESTPLATE, Recipe.LEGGINGS, Recipe.BOOTS};
+		int[] order = {1, 2, 0, 3}; // chest, legs, head, feet
+		for (int slot : order) {
+			int have = InventoryBrain.armorRank(inv.player.getEquippedStack(InventoryBrain.equipmentSlot(slot)));
+			for (int i = 0; i < 36 && have < 4; i++) {
+				ItemStack st = inv.getStack(i);
+				if (InventoryBrain.armorSlot(st) == slot) have = Math.max(have, InventoryBrain.armorRank(st));
+			}
+			if (have < 4) return bySlot[slot];
+		}
+		return null;
+	}
+
+	private static int ironCost(Recipe r) {
+		int n = 0;
+		for (Ing i : r.ings) if (i == Ing.IRON) n++;
+		return n;
 	}
 
 	// =================================================================== stations
@@ -384,6 +424,36 @@ final class Workshop {
 			}
 		}
 
+		// ---- protection: shield, then iron armour (only after the iron pickaxe, never blocking it)
+		Recipe gear = cur >= 3 ? nextGear(inv) : null;
+		if (gear != null) {
+			int needIron = ironCost(gear);
+			int needPlanks = gear == Recipe.SHIELD ? 6 : 0;
+			int tableWood = haveTable ? 0 : 4;
+			int smelt = Math.max(0, needIron - iron);
+			int batch = Math.min(8, smelt);
+			boolean furnaceOk = furnace != null || furnaceItems > 0 || stone >= 8;
+			int fuelWood = (batch > 0 && coal == 0) ? (int) Math.ceil(batch / 1.5) : 0;
+			boolean feasible = iron + raw >= needIron && wood >= needPlanks + tableWood + fuelWood
+					&& (smelt == 0 || furnaceOk);
+			if (feasible) {
+				if (smelt > 0) {
+					if (furnace == null) {
+						if (furnaceItems > 0) return Step.of(Kind.PLACE_FURNACE, null, 0);
+						if (table == null) return tableStep(tableItems, planks, logs);
+						return Step.craft(Recipe.FURNACE, 1);
+					}
+					return Step.of(Kind.SMELT, furnace, batch);
+				}
+				if (planks < needPlanks) {
+					if (logs > 0) return Step.craft(Recipe.PLANKS, 1);
+				} else {
+					if (table == null) return tableStep(tableItems, planks, logs);
+					return Step.craft(gear, 1);
+				}
+			}
+		}
+
 		// ---- tidy up: take our crafting table / furnace back
 		for (BlockPos pos : placed) {
 			BlockState st = w.getBlockState(pos);
@@ -417,6 +487,7 @@ final class Workshop {
 			sub = 0;
 			timer = 0;
 			tries = 0;
+			invKeyWait = 0;
 		}
 		stepTicks++;
 		int r = switch (step.kind()) {
@@ -460,6 +531,8 @@ final class Workshop {
 
 	// ------------------------------------------------------------------ crafting
 
+	private int invKeyWait;
+
 	private int doCraft(MinecraftClient client, ClientPlayerEntity p, Recipe recipe, int times) {
 		status = "Crafting " + recipe.label;
 		switch (sub) {
@@ -469,11 +542,19 @@ final class Workshop {
 					if (table == null) return ABORT;
 					int o = openStation(client, p, table, CraftingScreen.class);
 					if (o != OK) return o;
-				} else {
-					InventoryScreen scr = new InventoryScreen(p);
-					client.setScreen(scr);
-					AutoPilotController.ownScreen(scr);
+				} else if (!(AutoPilotController.botScreen() instanceof InventoryScreen && screenStillOurs(client))) {
+					// press E like a player and wait for the inventory to open
+					if (invKeyWait <= 0) {
+						if (client.currentScreen != null) return ABORT;
+						Hands.tapInventory(client);
+						AutoPilotController.expectScreen(InventoryScreen.class, 20);
+						invKeyWait = 24;
+						return RUN;
+					}
+					if (--invKeyWait <= 0) return bad("couldn't open inventory");
+					return RUN;
 				}
+				invKeyWait = 0;
 				sub = 1;
 				timer = 8;
 			}
@@ -574,9 +655,9 @@ final class Workshop {
 			Vec3d hit = c.add(face.getOffsetX() * 0.5, face.getOffsetY() * 0.5, face.getOffsetZ() * 0.5);
 			Motor motor = AutoPilotController.motor();
 			motor.lookAt(p, hit, 14.0F);
-			if (motor.aimError(p) > 7.0F && stepTicks < 40) return RUN;
-			client.interactionManager.interactBlock(p, Hand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
-			p.swingHand(Hand.MAIN_HAND);
+			boolean onIt = motor.aimError(p) < 5.0F && Hands.lookingAt(p, pos, null);
+			if (!onIt && stepTicks < 40) return RUN;
+			if (onIt) Hands.tapUse(client); // right click the table / furnace
 			AutoPilotController.expectScreen(screenClass, 40);
 			timer = 40;
 			return RUN;
@@ -622,13 +703,12 @@ final class Workshop {
 				Vec3d hit = new Vec3d(placeSupport.getX() + 0.5, placeSupport.getY() + 1.0, placeSupport.getZ() + 0.5);
 				Motor motor = AutoPilotController.motor();
 				motor.lookAt(p, hit, 14.0F);
-				if ((motor.aimError(p) > 6.0F && stepTicks < 30) || stepTicks < 5) return RUN;
+				boolean onIt = motor.aimError(p) < 5.0F && Hands.lookingAt(p, placeSupport, Direction.UP);
+				if ((!onIt && stepTicks < 30) || stepTicks < 5) return RUN;
 				if (!p.getMainHandStack().isOf(item)) {
 					return ++tries > 2 ? bad("can't hold " + name) : resetSub();
 				}
-				client.interactionManager.interactBlock(p, Hand.MAIN_HAND,
-						new BlockHitResult(hit, Direction.UP, placeSupport, false));
-				p.swingHand(Hand.MAIN_HAND);
+				if (onIt) Hands.tapUse(client); // right click the floor to place it
 				sub = 2;
 				timer = 6;
 			}
@@ -733,6 +813,7 @@ final class Workshop {
 		}
 		Motor motor = AutoPilotController.motor();
 		double dx = nearest.getX() - p.getX(), dz = nearest.getZ() - p.getZ();
+		if (dx * dx + dz * dz < 0.25) return RUN; // standing on it — no frantic spinning
 		motor.look(Motor.yawTo(dx, dz), 30.0F, 18.0F);
 		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(AutoPilotController.model(), motor, p, dx, dz);
 		return RUN;

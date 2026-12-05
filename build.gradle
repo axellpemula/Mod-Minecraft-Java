@@ -45,6 +45,14 @@ processResources {
 	}
 }
 
+// ship the GPL-3.0 license inside the mod jar (as LICENSE_<archivesName>)
+def licenseName = "LICENSE_" + project.archives_base_name
+jar {
+	from("LICENSE") {
+		rename { String ignored -> licenseName }
+	}
+}
+
 tasks.withType(JavaCompile).configureEach {
 	it.options.encoding = "UTF-8"
 	it.options.release = 21
