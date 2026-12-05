@@ -11,7 +11,7 @@ import java.util.Set;
 import com.axell.voidclient.client.gui.BlueprintScannerScreen;
 import com.axell.voidclient.client.gui.BuilderWandScreen;
 import com.axell.voidclient.client.gui.CrimsonTheme;
-import com.axell.voidclient.client.gui.VoidDashboardScreen;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
 import com.axell.voidclient.feature.CombatAimFeature;
 import com.axell.voidclient.feature.UncraftFeature;

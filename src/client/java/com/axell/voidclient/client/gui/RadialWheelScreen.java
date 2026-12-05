@@ -5,6 +5,7 @@ import org.lwjgl.glfw.GLFW;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 

@@ -9,7 +9,7 @@ import com.axell.voidclient.client.autopilot.BotCursor;
 import com.axell.voidclient.client.gui.BlueprintScannerScreen;
 import com.axell.voidclient.client.gui.BuilderWandScreen;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
-import com.axell.voidclient.client.gui.VoidDashboardScreen;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.client.gui.RadialWheelScreen;
 import com.axell.voidclient.client.gui.SystemQuestScreen;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
