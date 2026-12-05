@@ -394,24 +394,32 @@ public final class BuilderPreviewWorldRenderer {
 			distScratch = dist;
 		}
 
-		// Compute center distances and populate per-bucket linked lists
-		java.util.Arrays.fill(BUCKET_HEAD, -1);
+		if (bucketNext.length < n) {
+			bucketNext = new int[Math.max(bucketNext.length * 2, n + 16)];
+		}
+
+		// Pass 1: quad-center → camera distances (center = midpoint of diagonal v0..v2)
+		float maxD = 0.0F;
 		for (int q = 0; q < n; q++) {
 			int cx = q * 12;
-			float dx = (xyz[cx] + xyz[cx + 6]) - camX;
-			float dy = (xyz[cx + 1] + xyz[cx + 7]) - camY;
-			float dz = (xyz[cx + 2] + xyz[cx + 8]) - camZ;
-			float d = MathHelper.clamp(MathHelper.sqrt(dx * dx + dy * dy + dz * dz) * 0.5F, 0.0F, 2600.0F);
+			float dx = (xyz[cx] + xyz[cx + 6]) * 0.5F - camX;
+			float dy = (xyz[cx + 1] + xyz[cx + 7]) * 0.5F - camY;
+			float dz = (xyz[cx + 2] + xyz[cx + 8]) * 0.5F - camZ;
+			float d = MathHelper.sqrt(dx * dx + dy * dy + dz * dz);
 			dist[q] = d;
+			if (d > maxD) maxD = d;
+		}
+		float bucketScale = maxD > 1.0E-4F ? (DEPTH_BUCKETS - 1) / maxD : 0.0F;
 
-			int bucket = (int) ((d * (float) (DEPTH_BUCKETS - 1)) / 2600.0F);
+		// Pass 2: populate per-bucket linked lists.
+		// BOTH head and tail must be reset every frame — a stale/zero tail made every bucket
+		// look "non-empty", so no head was ever assigned and zero ghost quads were emitted.
+		java.util.Arrays.fill(BUCKET_HEAD, -1);
+		java.util.Arrays.fill(BUCKET_TAIL, -1);
+		for (int q = 0; q < n; q++) {
+			int bucket = (int) (dist[q] * bucketScale);
 			if (bucket < 0) bucket = 0;
 			if (bucket >= DEPTH_BUCKETS) bucket = DEPTH_BUCKETS - 1;
-			if (q >= bucketNext.length) {
-				int[] bigger = new int[Math.max(bucketNext.length * 2, n + 16)];
-				System.arraycopy(bucketNext, 0, bigger, 0, bucketNext.length);
-				bucketNext = bigger;
-			}
 			int prevTail = BUCKET_TAIL[bucket];
 			if (prevTail < 0) {
 				BUCKET_HEAD[bucket] = q;

@@ -46,6 +46,14 @@ public final class TimeStopFeature {
 	private static long postResumeGraceUntilTick = 0L;
 	private static final Map<TargetKey, DeferredHitEntry> DEFERRED_HITS = new LinkedHashMap<>();
 
+	/**
+	 * Cinematic finger-snap wind-up: the caster raises a hand and snaps; the world only freezes
+	 * on the snap (8 ticks = 0.40s later) so the camera orbit + pose on the client line up perfectly.
+	 */
+	private static final int WINDUP_TICKS = 8;
+	private static UUID pendingCasterUuid = null;
+	private static long pendingActivateTick = -1L;
+
 	private TimeStopFeature() {
 	}
 
@@ -99,10 +107,69 @@ public final class TimeStopFeature {
 			return;
 		}
 
+		if (pendingCasterUuid != null) {
+			// A finger-snap wind-up is already in progress; ignore repeated presses.
+			return;
+		}
 		if (timeStopped) {
 			resumeTimeStop(server, player, true);
 		} else {
-			activateTimeStop(server, player);
+			beginWindup(server, player);
+		}
+	}
+
+	public static boolean isWindingUp() {
+		return pendingCasterUuid != null;
+	}
+
+	/** Starts the 0.40s cinematic finger-snap wind-up; the actual freeze happens in {@link #onServerTick}. */
+	public static void beginWindup(MinecraftServer server, ServerPlayerEntity player) {
+		if (server == null || player == null || timeStopped || pendingCasterUuid != null) {
+			return;
+		}
+		if (ReturnByDeathFeature.isRewinding(player.getUuid())) {
+			return;
+		}
+		pendingCasterUuid = player.getUuid();
+		pendingActivateTick = server.getTicks() + WINDUP_TICKS;
+		int casterId = player.getId();
+		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+			HardcoreNetworking.sendTimeStopEvent(p, false, "windup", 0, 0.0F, casterId);
+		}
+	}
+
+	public static void onServerTick(MinecraftServer server) {
+		if (server == null || pendingCasterUuid == null || server.getTicks() < pendingActivateTick) {
+			return;
+		}
+		UUID uuid = pendingCasterUuid;
+		pendingCasterUuid = null;
+		pendingActivateTick = -1L;
+
+		ServerPlayerEntity caster = server.getPlayerManager().getPlayer(uuid);
+		if (caster == null || !caster.isAlive() || timeStopped || ReturnByDeathFeature.isRewinding(uuid)
+				|| !HardcoreStateManager.getProfile(caster).timeStopEnabled) {
+			broadcastWindupCancel(server);
+			return;
+		}
+		activateTimeStop(server, caster);
+	}
+
+	private static void cancelWindup(MinecraftServer server) {
+		if (pendingCasterUuid == null) {
+			return;
+		}
+		pendingCasterUuid = null;
+		pendingActivateTick = -1L;
+		broadcastWindupCancel(server);
+	}
+
+	private static void broadcastWindupCancel(MinecraftServer server) {
+		if (server == null) {
+			return;
+		}
+		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+			HardcoreNetworking.sendTimeStopEvent(p, false, "windup_cancel", 0, 0.0F, -1);
 		}
 	}
 
@@ -119,8 +186,9 @@ public final class TimeStopFeature {
 
 		server.getTickManager().setFrozen(true);
 
+		int casterId = player.getId();
 		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-			HardcoreNetworking.sendTimeStopEvent(p, true, "freeze", 0, 0.0F);
+			HardcoreNetworking.sendTimeStopEvent(p, true, "freeze", 0, 0.0F, casterId);
 			HardcoreNetworking.sendLightSyncState(p, "", true);
 		}
 	}
@@ -145,8 +213,9 @@ public final class TimeStopFeature {
 		DEFERRED_HITS.clear();
 
 		if (wasStopped) {
+			int resumerId = triggerPlayer != null ? triggerPlayer.getId() : -1;
 			for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-				HardcoreNetworking.sendTimeStopEvent(p, false, "resume", flushedHits, flushedDmg);
+				HardcoreNetworking.sendTimeStopEvent(p, false, "resume", flushedHits, flushedDmg, resumerId);
 				HardcoreNetworking.sendLightSyncState(p, "", true);
 			}
 		}
@@ -286,6 +355,9 @@ public final class TimeStopFeature {
 	}
 
 	public static void onPlayerDisconnect(MinecraftServer server, ServerPlayerEntity player) {
+		if (server != null && player != null && player.getUuid().equals(pendingCasterUuid)) {
+			cancelWindup(server);
+		}
 		if (!timeStopped || server == null || player == null) {
 			return;
 		}
@@ -295,6 +367,7 @@ public final class TimeStopFeature {
 	}
 
 	public static void forceResumeOnEmergency(MinecraftServer server) {
+		cancelWindup(server);
 		if (timeStopped && server != null) {
 			resumeTimeStop(server, null, false);
 		}
@@ -308,6 +381,8 @@ public final class TimeStopFeature {
 		}
 		timeStopped = false;
 		casterUuid = null;
+		pendingCasterUuid = null;
+		pendingActivateTick = -1L;
 		flushingDeferredDamage = false;
 		postResumeGraceUntilTick = 0L;
 		DEFERRED_HITS.clear();

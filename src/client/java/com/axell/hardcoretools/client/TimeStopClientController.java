@@ -70,6 +70,7 @@ public final class TimeStopClientController {
 		freezeAudioStep = 99;
 		resumeAudioStep = 99;
 		pendingFlushedHits = 0;
+		TimeStopCinematicController.reset();
 	}
 
 	// =========================================================================
@@ -150,11 +151,19 @@ public final class TimeStopClientController {
 			String event = obj.has("event") ? obj.get("event").getAsString() : "";
 			int hits = obj.has("hits") ? obj.get("hits").getAsInt() : 0;
 			float dmg = obj.has("damage") ? obj.get("damage").getAsFloat() : 0.0F;
+			int casterId = obj.has("caster") ? obj.get("caster").getAsInt() : -1;
 
 			long now = System.currentTimeMillis();
 			ClientStateSnapshot.INSTANCE.timeStopActive = newActive;
 
-			if ("freeze".equals(event)) {
+			if ("windup".equals(event)) {
+				// Finger-snap wind-up: cinematic camera + gesture; the world freezes on the snap.
+				TimeStopCinematicController.onWindup(casterId);
+				return;
+			} else if ("windup_cancel".equals(event)) {
+				TimeStopCinematicController.onWindupCancel();
+				return;
+			} else if ("freeze".equals(event)) {
 				active = true;
 				collapsing = false;
 				transitionStartMs = now;
@@ -188,6 +197,7 @@ public final class TimeStopClientController {
 
 				// 0ms Resume: First winding clockwork tick
 				playSound("ui.button.click", 0.78F, 0.55F);
+				TimeStopCinematicController.onResume(casterId);
 			} else if ("sync".equals(event)) {
 				active = newActive;
 				collapsing = false;
@@ -200,6 +210,7 @@ public final class TimeStopClientController {
 	}
 
 	public static void onClientTick(MinecraftClient client) {
+		TimeStopCinematicController.onClientTick(client);
 		if (client == null || client.player == null) {
 			return;
 		}
