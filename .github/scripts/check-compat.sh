@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Guards the compat layer: Minecraft APIs that differ between 1.21.x versions may only be called
+# Guards the compat layer (names are Mojang mappings): Minecraft APIs that differ between 1.21.x versions may only be called
 # from compat/ (McCompat, client/compat/*). Everywhere else must use the helpers, so porting to
 # another Minecraft version stays a change in a handful of files.
 set -euo pipefail
@@ -7,15 +7,13 @@ cd "$(dirname "$0")/../.."
 
 # pattern => helper to use instead
 rules=(
-  '\.getEntityWorld\(\) => McCompat.world(e) / McCompat.server(e)'
-  '\.getEntityPos\(\) => McCompat.pos(e)'
   '\.getSelectedSlot\(\) => McCompat.selectedSlot(inv)'
   '(?<!McCompat)\.setSelectedSlot\( => McCompat.setSelectedSlot(inv, slot)'
-  '\.isClient\(\) => McCompat.isClient(world)'
-  'DefaultPermissions => McCompat.isOperator(player)'
-  'getPlayerConfigEntry\(\) => McCompat.isHost(server, player)'
-  'getMatrices\(\)\.(pushMatrix|popMatrix|translate|scale|rotate)\( => GuiCompat.push/pop/translate/scale/rotate'
-  'KeyBinding\.Category => ClientCompat.registerKey(...)'
+  '\.isClientSide\(\) => McCompat.isClient(level)'
+  'Permissions\.COMMANDS_|\.permissions\(\)\.hasPermission => McCompat.isOperator(player)'
+  '\.nameAndId\(\)|isSingleplayerOwner\( => McCompat.isHost(server, player)'
+  '\.pose\(\)\.(pushMatrix|popMatrix|translate|scale|rotate)\( => GuiCompat.push/pop/translate/scale/rotate'
+  'KeyMapping\.Category => ClientCompat.registerKey(...)'
 )
 
 fail=0
