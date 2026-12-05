@@ -45,12 +45,11 @@ processResources {
 	}
 }
 
+// ship the MIT license inside the mod jar (as LICENSE_<archivesName>)
+def licenseName = "LICENSE_" + project.archives_base_name
 jar {
-	inputs.property "archivesName", project.base.archivesName
-
-	// ship the MIT license inside the mod jar
 	from("LICENSE") {
-		rename { "${it}_${inputs.properties.archivesName}" }
+		rename { String ignored -> licenseName }
 	}
 }
 
