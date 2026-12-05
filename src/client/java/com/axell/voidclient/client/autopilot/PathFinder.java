@@ -13,13 +13,14 @@ import net.minecraft.util.math.BlockPos;
 /**
  * Incremental weighted A* over "feet positions". Moves can walk, jump up one block, drop
  * down (up to 3 blocks), dig through blocks (cost = estimated break time) and, when the bot
- * carries junk blocks, bridge over gaps or lava by placing a floor block. The search is
+ * carries junk blocks, bridge over gaps or lava by placing a floor block, or tower straight up
+ * (jump + place a block under its feet) to climb out of pits / onto 2+ block ledges. The search is
  * spread over several ticks ({@link #step(int)}) so it never freezes the game.
  *
  * <p>Costs are expressed in game ticks so digging and walking are directly comparable.
  */
 final class PathFinder {
-	enum MoveType { WALK, ASCEND, DESCEND, FALL, BRIDGE }
+	enum MoveType { WALK, ASCEND, DESCEND, FALL, BRIDGE, PILLAR }
 
 	static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
@@ -28,6 +29,7 @@ final class PathFinder {
 	static final double LAVA_NEAR_PENALTY = 30.0;
 	static final double HEURISTIC_WEIGHT = 1.35;
 	static final double BRIDGE_COST = 14.0;
+	static final double PILLAR_COST = 12.0;
 	static final int MAX_BRIDGE = 10;
 
 	/** One step of a finished path. {@code to} is the feet position after the move. */
@@ -81,7 +83,7 @@ final class PathFinder {
 
 	/** How many floor blocks the planner may place along the route (0 = no bridging). */
 	PathFinder withBridgeBlocks(int blocks) {
-		this.bridgeBudget = Math.min(MAX_BRIDGE, Math.max(0, blocks - 4));
+		this.bridgeBudget = Math.min(MAX_BRIDGE, Math.max(0, blocks - 2)); // keep 2 for emergencies
 		return this;
 	}
 
@@ -206,7 +208,7 @@ final class PathFinder {
 			n.type = type;
 			n.dx = dx;
 			n.dz = dz;
-			n.bridges = from.bridges + (type == MoveType.BRIDGE ? 1 : 0);
+			n.bridges = from.bridges + (type == MoveType.BRIDGE || type == MoveType.PILLAR ? 1 : 0);
 			open.add(n);
 		}
 	}
@@ -216,8 +218,22 @@ final class PathFinder {
 		return w.clearCost(x, y, z);
 	}
 
+	/** Our floor is real, or a block the plan already placed (bridge / pillar). */
+	private boolean hasFloor(Node n) {
+		return n.type == MoveType.BRIDGE || n.type == MoveType.PILLAR || w.isStandable(n.x, n.y - 1, n.z);
+	}
+
 	private void expand(Node n) {
 		int x = n.x, y = n.y, z = n.z;
+
+		// --- PILLAR: jump and place a block under our feet → one block higher, same column
+		if (bridgeBudget > 0 && n.bridges < bridgeBudget && n.type != MoveType.FALL && hasFloor(n)
+				&& !w.isWater(x, y, z) && w.inWorld(y + 2) && !w.isLava(x, y + 2, z) && !w.isLava(x, y + 3, z)) {
+			double head = cell(x, y + 2, z);
+			if (head < WorldModel.INF) {
+				relax(n, x, y + 1, z, JUMP_COST + PILLAR_COST + head, MoveType.PILLAR, 0, 0);
+			}
+		}
 		for (int[] d : DIRS) {
 			int cx = x + d[0], cz = z + d[1];
 			double lavaPen = 0.0;
@@ -247,7 +263,7 @@ final class PathFinder {
 
 			// --- BRIDGE: place a floor block over a gap / lava and walk onto it
 			if (bridgeBudget > 0 && n.bridges < bridgeBudget && n.type != MoveType.FALL
-					&& (n.type == MoveType.BRIDGE || w.isStandable(x, y - 1, z))
+					&& hasFloor(n)
 					&& w.isBridgeable(cx, y - 1, cz) && !w.isLava(cx, y, cz) && !w.isLava(cx, y + 1, cz)) {
 				double pen = w.isLava(cx, y - 1, cz) ? 10.0 : 0.0;
 				if (w.nearLava(cx, y, cz)) pen += LAVA_NEAR_PENALTY * 0.5;

@@ -78,6 +78,7 @@ final class BlockSkills {
 	private int pillarGoal;
 	private int pillarDone;
 	private int pillarTicks;
+	private boolean pillarCombat;
 	private BlockPos pillarCell;
 
 	// MLG
@@ -264,7 +265,7 @@ final class BlockSkills {
 	// =================================================================== barriers
 
 	boolean busyBuilding() {
-		return !queue.isEmpty() || pillarGoal > 0;
+		return !queue.isEmpty();
 	}
 
 	void queueBarrier(List<BlockPos> cells) {
@@ -312,7 +313,9 @@ final class BlockSkills {
 
 	// =================================================================== pillar
 
-	void startPillar(int blocks) {
+	/** @param combat true for the "cornered" escape (combat brain), false for climbing on the route */
+	void startPillar(int blocks, boolean combat) {
+		pillarCombat = combat;
 		pillarGoal = blocks;
 		pillarDone = 0;
 		pillarTicks = 0;
@@ -323,9 +326,17 @@ final class BlockSkills {
 		return pillarGoal > 0;
 	}
 
+	boolean pillarForCombat() {
+		return pillarGoal > 0 && pillarCombat;
+	}
+
+	void cancelPillar() {
+		endPillar(FAIL);
+	}
+
 	/** Jump-place under its own feet ("towering up") until {@code pillarGoal} blocks are down. */
 	int tickPillar(MinecraftClient c, WorldModel w, ClientPlayerEntity p, Motor m) {
-		status = "Pillaring up";
+		status = pillarCombat ? "Pillaring up" : "Climbing up (block)";
 		if (++pillarTicks > 240) return endPillar(pillarDone > 0 ? DONE : FAIL);
 		if (pillarCell != null) {
 			int r = place(c, p, m, pillarCell, 26.0F, 40);

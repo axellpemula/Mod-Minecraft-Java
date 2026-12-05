@@ -71,6 +71,7 @@ public final class AutoPilotController {
 	private static final Workshop workshop = new Workshop();
 	private static final BlockSkills blocks = new BlockSkills();
 	private static float scanYaw = Float.NaN;
+	private static boolean rescuePillar;
 
 	private static Phase phase = Phase.SEARCH;
 	private static int phaseTicks;
@@ -97,6 +98,9 @@ public final class AutoPilotController {
 	private static double bestProgress = Double.MAX_VALUE;
 	private static int stallTicks;
 	private static int replansThisStep;
+	/** Stalls in a row at the same spot (survives re-planning, unlike replansThisStep). */
+	private static BlockPos stallFeet;
+	private static int stallStrikes;
 
 	private static final Map<Long, Long> blacklist = new HashMap<>();
 	private static final Map<Long, Long> avoidCells = new HashMap<>();
@@ -180,6 +184,9 @@ public final class AutoPilotController {
 		motor.resetAim();
 		blocks.reset();
 		scanYaw = Float.NaN;
+		rescuePillar = false;
+		stallFeet = null;
+		stallStrikes = 0;
 		eating = false;
 		botScreen = null;
 		expectScreenClass = null;
@@ -200,6 +207,7 @@ public final class AutoPilotController {
 		motor.resetAim();
 		breakTarget = null;
 		blocks.reset();
+		rescuePillar = false;
 		stopEating(client);
 		Hands.releaseAll(client);
 		closeBotScreen(client);
@@ -312,6 +320,10 @@ public final class AutoPilotController {
 
 		// ---- 1. survival first: fight / flee (may pillar up / wall off with blocks)
 		if (combat.tick(client, model, motor, blocks, s.apFight, s.apFleeHp)) {
+			if (blocks.pillaring() && !blocks.pillarForCombat()) {
+				blocks.cancelPillar(); // a route climb gets interrupted by the fight
+				rescuePillar = false;
+			}
 			if (botScreen != null || phase == Phase.CRAFT) {
 				workshop.interrupt();
 				closeBotScreen(client);
@@ -554,6 +566,18 @@ public final class AutoPilotController {
 
 	private static void doTravel(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
 		BlockPos f = feet(p);
+		// stuck at a wall / pit edge we couldn't climb: tower up one block, then plan again
+		if (rescuePillar) {
+			breakTarget = null;
+			int r = blocks.tickPillar(client, model, p, motor);
+			status = "Stuck · building up";
+			if (r != BlockSkills.RUN) {
+				rescuePillar = false;
+				if (r == BlockSkills.DONE) stallFeet = null; // we're somewhere new now
+				restartRoute();
+			}
+			return;
+		}
 		if (stepIdx >= path.size()) {
 			breakTarget = null;
 			if (!exploring && target != null && PathFinder.isGoalFor(target.pos(), f)) {
@@ -651,6 +675,33 @@ public final class AutoPilotController {
 			}
 		}
 
+		// 2b. pillar: centre on the column, jump and place a block under our feet
+		if (st.type() == PathFinder.MoveType.PILLAR) {
+			BlockPos under = st.from();
+			if (!model.isStandable(under.getX(), under.getY(), under.getZ())) {
+				if (!blocks.pillaring()) {
+					double cx = under.getX() + 0.5 - p.getX(), cz = under.getZ() + 0.5 - p.getZ();
+					if (!f.equals(under) || cx * cx + cz * cz > 0.09) {
+						motor.sneak = true; // careful steps to the middle of the column
+						motor.moveWorld(p, cx, cz);
+						resetStall();
+						status = "Climbing up (block)";
+						return;
+					}
+					blocks.startPillar(1, false);
+				}
+				int r = blocks.tickPillar(client, model, p, motor);
+				if (r == BlockSkills.FAIL) {
+					avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+					restartRoute();
+					return;
+				}
+				resetStall();
+				status = "Climbing up (block)";
+				return;
+			}
+		}
+
 		// 3. never step into fresh lava or off a cliff
 		if (!CombatBrain.stepSafe(model, st.to().getX(), st.to().getY(), st.to().getZ())) {
 			avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
@@ -665,7 +716,8 @@ public final class AutoPilotController {
 			default -> 14.0F;
 		};
 		// right on top of the step point the angle to it is noise → follow the path direction instead
-		float yaw = hdist < 0.6 ? Motor.yawTo(st.dx(), st.dz()) : Motor.yawTo(dx, dz);
+		boolean vertical = st.dx() == 0 && st.dz() == 0;
+		float yaw = hdist < 0.6 ? (vertical ? p.getYaw() : Motor.yawTo(st.dx(), st.dz())) : Motor.yawTo(dx, dz);
 		motor.look(yaw, pitch, 20.0F);
 		if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
 		if (st.type() == PathFinder.MoveType.ASCEND && p.isOnGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
@@ -685,7 +737,22 @@ public final class AutoPilotController {
 		} else if (++stallTicks == 30) {
 			motor.jump = true;
 		} else if (stallTicks > 70) {
-			if (++replansThisStep >= 2) avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
+			if (f.equals(stallFeet)) {
+				stallStrikes++;
+			} else {
+				stallFeet = f;
+				stallStrikes = 1;
+			}
+			// already re-planned once here and still can't get up there → build our way up
+			if (stallStrikes >= 2 && st.to().getY() > f.getY() && p.isOnGround() && !p.isTouchingWater()
+					&& !p.getAbilities().creativeMode && BlockSkills.countBlocks(p.getInventory()) >= 1
+					&& model.isPassable(f.getX(), f.getY() + 2, f.getZ())) {
+				stallTicks = 0;
+				rescuePillar = true;
+				blocks.startPillar(1, false);
+				return;
+			}
+			if (++replansThisStep >= 2 || stallStrikes >= 3) avoidCells.put(st.to().asLong(), tick + AVOID_TICKS);
 			stallTicks = 0;
 			restartRoute();
 		}
@@ -704,6 +771,7 @@ public final class AutoPilotController {
 		BlockPos from = st.from(), to = st.to();
 		BlockPos[] cells = switch (st.type()) {
 			case WALK, BRIDGE -> new BlockPos[]{to.up(), to};
+			case PILLAR -> new BlockPos[]{from.up(2)};
 			case ASCEND -> new BlockPos[]{from.up(2), to.up(), to};
 			case DESCEND -> new BlockPos[]{to.up(2), to.up(), to};
 			case FALL -> new BlockPos[]{new BlockPos(to.getX(), from.getY() + 1, to.getZ()), new BlockPos(to.getX(), from.getY(), to.getZ())};

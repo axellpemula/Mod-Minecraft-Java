@@ -57,6 +57,9 @@ Buka dashboard → tab **Vein & Tree** → bagian **Auto Pilot**.
   tidak gonta-ganti target, dan diam saat sudah pas.
 - **Skill blok (otomatis, tanpa toggle baru):** memakai blok sampah (cobble, dirt, netherrack, deepslate…).
   - Jembatan: jongkok di tepi lalu pasang blok untuk menyeberangi lubang/lava di rute.
+  - Naik dengan blok: kalau terjebak di lubang atau ada dinding 2+ blok yang tidak bisa/tidak aman digali,
+    AI lompat sambil pasang blok di bawah kaki (*towering*) lalu naik ke atas. Kalau sudah mencoba naik tapi tetap
+    nyangkut, AI otomatis menumpuk 1 blok lalu mencari rute ulang.
   - Kabur di terowongan: menutup lorong di belakangnya (2 blok) supaya mob tidak bisa mengejar.
   - Creeper mendesis & tidak bisa kabur: pasang blok penghalang ke arah creeper.
   - Terpojok saat HP rendah: *pillar up* 2 blok, menunggu HP pulih, lalu turun lagi.

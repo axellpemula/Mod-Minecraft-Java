@@ -136,7 +136,7 @@ final class CombatBrain {
 		if (buildCooldown > 0) buildCooldown--;
 
 		// --- a build started earlier (pillar / barrier) is finished first
-		if (blocks.pillaring()) {
+		if (blocks.pillarForCombat()) {
 			int r = blocks.tickPillar(client, w, p, motor);
 			status = blocks.status();
 			if (r == BlockSkills.DONE) {
@@ -189,7 +189,7 @@ final class CombatBrain {
 				&& !p.isTouchingWater() && BlockSkills.countBlocks(p.getInventory()) >= 2;
 		// cornered at low HP: tower up out of melee reach and wait to heal
 		if (lowHp && canBuild && (cornered || (stuckTicks > 10 && nearestDist < 3.0))) {
-			blocks.startPillar(2);
+			blocks.startPillar(2, true);
 			blocks.tickPillar(client, w, p, motor);
 			status = blocks.status();
 			mode = Mode.FLEE;
