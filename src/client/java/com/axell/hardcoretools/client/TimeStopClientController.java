@@ -160,6 +160,10 @@ public final class TimeStopClientController {
 				// Finger-snap wind-up: cinematic camera + gesture; the world freezes on the snap.
 				TimeStopCinematicController.onWindup(casterId);
 				return;
+			} else if ("resume_windup".equals(event)) {
+				// Same finger-snap cinematic as the freeze; time restarts on the snap ("resume" packet).
+				TimeStopCinematicController.onResumeWindup(casterId);
+				return;
 			} else if ("windup_cancel".equals(event)) {
 				TimeStopCinematicController.onWindupCancel();
 				return;

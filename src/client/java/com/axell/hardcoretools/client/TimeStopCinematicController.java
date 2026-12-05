@@ -27,9 +27,9 @@ import net.minecraft.util.math.Vec3d;
  *  1.02 ─ 1.40s  camera whips back into the eyes, perspective is restored seamlessly
  * </pre>
  *
- * <h2>RESUME (0.80s)</h2>
- * Short swing to the caster's front-left while the right arm sweeps outward ("release"),
- * then the camera snaps back as color and the stacked damage burst return.
+ * <h2>RESUME (identical 1.50s cinematic, anchored to the server {@code resume_windup} packet)</h2>
+ * Exactly the same camera orbit, finger-snap gesture and snap sound — time restarts on the snap
+ * (server waits the same 8 ticks), so the existing color-return / damage-burst FX erupt from it.
  *
  * <p>While the local player is the caster, movement + mouse look are locked (see KeyboardInputMixin /
  * EntityLookLockMixin). All timing is wall-clock based so it keeps animating while the
@@ -40,10 +40,9 @@ public final class TimeStopCinematicController {
 
 	/** Must match {@code TimeStopFeature.WINDUP_TICKS} (8 ticks = 0.40s). */
 	private static final float SNAP_AT = 0.40F;
-	private static final float FREEZE_TOTAL = 1.50F;
-	private static final float FREEZE_RETURN_START = 1.02F;
-	private static final float RESUME_TOTAL = 0.80F;
-	private static final float RESUME_RETURN_START = 0.50F;
+	/** Shared by freeze AND resume; must match {@code TimeStopFeature.CINEMATIC_LOCK_TICKS} (30 ticks). */
+	private static final float CINEMATIC_TOTAL = 1.50F;
+	private static final float RETURN_START = 1.02F;
 
 	private static Kind kind = Kind.NONE;
 	private static long startMs = 0L;
@@ -56,7 +55,6 @@ public final class TimeStopCinematicController {
 	private static boolean perspectiveForced = false;
 
 	private static boolean snapPlayed = false;
-	private static boolean sweepPlayed = false;
 
 	private TimeStopCinematicController() {
 	}
@@ -67,26 +65,25 @@ public final class TimeStopCinematicController {
 
 	public static void onWindup(int casterId) {
 		start(Kind.FREEZE, casterId);
-		if (localCaster) {
-			// Soft rising crystalline swell while the hand comes up
-			playSound("block.amethyst_block.resonate", 1.55F, 0.45F);
-			playSound("item.armor.equip_chain", 1.35F, 0.35F);
-		}
+	}
+
+	public static void onResumeWindup(int casterId) {
+		start(Kind.RESUME, casterId);
 	}
 
 	public static void onWindupCancel() {
 		stop();
 	}
 
+	/**
+	 * Server "resume" packet. A normal resume arrives on the snap of the already-playing RESUME
+	 * cinematic, so nothing changes here; an instant resume (dashboard toggle off, disconnect,
+	 * emergency) simply cancels a freeze cinematic that might still be on screen.
+	 */
 	public static void onResume(int casterId) {
-		if (casterId < 0) {
-			// Emergency / disconnect resume: no gesture, just make sure nothing is left hanging.
-			if (kind == Kind.FREEZE) {
-				stop();
-			}
-			return;
+		if (kind == Kind.FREEZE) {
+			stop();
 		}
-		start(Kind.RESUME, casterId);
 	}
 
 	public static void reset() {
@@ -104,7 +101,6 @@ public final class TimeStopCinematicController {
 		casterEntityId = casterId;
 		localCaster = mc.player.getId() == casterId;
 		snapPlayed = false;
-		sweepPlayed = false;
 
 		if (localCaster) {
 			lockedYaw = mc.player.getYaw();
@@ -115,6 +111,9 @@ public final class TimeStopCinematicController {
 				perspectiveForced = true;
 				mc.options.setPerspective(Perspective.THIRD_PERSON_BACK);
 			}
+			// Soft rising crystalline swell while the hand comes up
+			playSound("block.amethyst_block.resonate", 1.55F, 0.45F);
+			playSound("item.armor.equip_chain", 1.35F, 0.35F);
 		}
 	}
 
@@ -146,16 +145,11 @@ public final class TimeStopCinematicController {
 		}
 		float t = elapsedSec();
 
-		if (localCaster && kind == Kind.FREEZE && !snapPlayed && t >= SNAP_AT - 0.03F) {
+		if (localCaster && !snapPlayed && t >= SNAP_AT - 0.03F) {
 			snapPlayed = true;
-			// Crisp finger SNAP (the freeze impact sounds follow from the server "freeze" packet)
+			// Crisp finger SNAP (freeze / resume impact sounds follow from the server packet on the same beat)
 			playSound("block.note_block.hat", 1.85F, 0.95F);
 			playSound("block.tripwire.click_on", 1.95F, 0.70F);
-		}
-		if (localCaster && kind == Kind.RESUME && !sweepPlayed && t >= 0.16F) {
-			sweepPlayed = true;
-			playSound("entity.player.attack.sweep", 1.35F, 0.55F);
-			playSound("block.note_block.hat", 1.55F, 0.70F);
 		}
 
 		if (perspectiveForced && t >= returnStart() && cameraOut(t) <= 0.03F) {
@@ -188,22 +182,17 @@ public final class TimeStopCinematicController {
 	}
 
 	private static float total() {
-		return kind == Kind.RESUME ? RESUME_TOTAL : FREEZE_TOTAL;
+		return CINEMATIC_TOTAL;
 	}
 
 	private static float returnStart() {
-		return kind == Kind.RESUME ? RESUME_RETURN_START : FREEZE_RETURN_START;
+		return RETURN_START;
 	}
 
 	/** 0 = camera at its normal home (eyes), 1 = fully out on the cinematic orbit. */
 	private static float cameraOut(float t) {
-		if (kind == Kind.RESUME) {
-			return sampleKeyframes(t,
-					new float[]{0.00F, 0.20F, RESUME_RETURN_START, 0.76F},
-					new float[]{0.00F, 1.00F, 1.00F, 0.00F});
-		}
 		return sampleKeyframes(t,
-				new float[]{0.00F, 0.36F, FREEZE_RETURN_START, 1.40F},
+				new float[]{0.00F, 0.36F, RETURN_START, 1.40F},
 				new float[]{0.00F, 1.00F, 1.00F, 0.00F});
 	}
 
@@ -249,31 +238,17 @@ public final class TimeStopCinematicController {
 		}
 
 		// 2. Orbit pose: camera faces the caster's front (yaw + 180) offset by orbitDeg, at a low hero angle.
-		float orbitDeg;
-		float orbitPitch;
-		float dist;
-		if (kind == Kind.FREEZE) {
-			orbitDeg = sampleKeyframes(t,
-					new float[]{0.00F, SNAP_AT, FREEZE_RETURN_START},
-					new float[]{42.0F, 30.0F, 14.0F});
-			orbitPitch = sampleKeyframes(t,
-					new float[]{0.00F, SNAP_AT, FREEZE_RETURN_START},
-					new float[]{-14.0F, -11.0F, -6.0F});
-			// Dolly punch-in right on the snap
-			dist = sampleKeyframes(t,
-					new float[]{0.00F, 0.36F, 0.41F, 0.48F, 0.70F, FREEZE_RETURN_START},
-					new float[]{3.40F, 3.20F, 3.20F, 2.55F, 2.85F, 3.00F});
-		} else {
-			orbitDeg = sampleKeyframes(t,
-					new float[]{0.00F, RESUME_RETURN_START},
-					new float[]{-58.0F, -74.0F});
-			orbitPitch = sampleKeyframes(t,
-					new float[]{0.00F, RESUME_RETURN_START},
-					new float[]{-6.0F, -3.0F});
-			dist = sampleKeyframes(t,
-					new float[]{0.00F, 0.20F, RESUME_RETURN_START},
-					new float[]{3.00F, 2.70F, 2.90F});
-		}
+		// (identical for freeze & resume)
+		float orbitDeg = sampleKeyframes(t,
+				new float[]{0.00F, SNAP_AT, RETURN_START},
+				new float[]{42.0F, 30.0F, 14.0F});
+		float orbitPitch = sampleKeyframes(t,
+				new float[]{0.00F, SNAP_AT, RETURN_START},
+				new float[]{-14.0F, -11.0F, -6.0F});
+		// Dolly punch-in right on the snap
+		float dist = sampleKeyframes(t,
+				new float[]{0.00F, 0.36F, 0.41F, 0.48F, 0.70F, RETURN_START},
+				new float[]{3.40F, 3.20F, 3.20F, 2.55F, 2.85F, 3.00F});
 
 		Vec3d target = eye.add(0.0D, -0.30D, 0.0D);
 		float orbitYaw = lockedYaw + 180.0F + orbitDeg;
@@ -308,49 +283,30 @@ public final class TimeStopCinematicController {
 		}
 		float t = elapsedSec();
 
-		if (kind == Kind.FREEZE) {
-			float w = sampleKeyframes(t,
-					new float[]{0.00F, 0.16F, 0.98F, 1.32F},
-					new float[]{0.00F, 1.00F, 1.00F, 0.00F});
-			if (w <= 0.001F) {
-				return;
-			}
-			// Right arm: rises high in front -> SNAP flick down at 0.40s -> held out while the world freezes
-			float[] raTimes = {0.00F, 0.26F, 0.37F, 0.41F, 0.47F, 0.62F, 1.00F};
-			blendPart(model.rightArm, w,
-					sampleKeyframes(t, raTimes, new float[]{0.00F, -1.90F, -2.05F, -1.50F, -1.62F, -1.58F, -1.58F}),
-					sampleKeyframes(t, raTimes, new float[]{0.00F, -0.30F, -0.34F, -0.62F, -0.55F, -0.48F, -0.48F}),
-					sampleKeyframes(t, raTimes, new float[]{0.00F, 0.06F, 0.06F, 0.00F, 0.00F, 0.00F, 0.00F}));
-			// Left arm: relaxed, slightly back & out
-			float[] laTimes = {0.00F, 0.30F};
-			blendPart(model.leftArm, w,
-					sampleKeyframes(t, laTimes, new float[]{0.00F, 0.30F}),
-					model.leftArm.yaw,
-					sampleKeyframes(t, laTimes, new float[]{0.00F, -0.18F}));
-			// Head: chin lifts with confidence right after the snap
-			float headPitch = sampleKeyframes(t,
-					new float[]{0.00F, 0.30F, 0.44F, 0.75F},
-					new float[]{-0.05F, -0.05F, -0.24F, -0.16F});
-			model.head.pitch = MathHelper.lerp(w * 0.85F, model.head.pitch, headPitch);
+		// Same finger-snap gesture for freeze & resume
+		float w = sampleKeyframes(t,
+				new float[]{0.00F, 0.16F, 0.98F, 1.32F},
+				new float[]{0.00F, 1.00F, 1.00F, 0.00F});
+		if (w <= 0.001F) {
 			return;
 		}
-
-		if (kind == Kind.RESUME) {
-			float w = sampleKeyframes(t,
-					new float[]{0.00F, 0.10F, 0.55F, 0.78F},
-					new float[]{0.00F, 1.00F, 1.00F, 0.00F});
-			if (w <= 0.001F) {
-				return;
-			}
-			// Right arm: comes up across the body, then sweeps outward ("release time")
-			float[] raTimes = {0.00F, 0.12F, 0.18F, 0.34F, 0.55F};
-			blendPart(model.rightArm, w,
-					sampleKeyframes(t, raTimes, new float[]{-0.30F, -1.50F, -1.52F, -1.45F, -1.40F}),
-					sampleKeyframes(t, raTimes, new float[]{-0.60F, -0.75F, -0.75F, 0.85F, 0.95F}),
-					sampleKeyframes(t, raTimes, new float[]{0.00F, 0.00F, 0.00F, 0.10F, 0.10F}));
-			blendPart(model.leftArm, w, 0.25F, model.leftArm.yaw, -0.12F);
-			model.head.pitch = MathHelper.lerp(w * 0.8F, model.head.pitch, -0.10F);
-		}
+		// Right arm: rises high in front -> SNAP flick down at 0.40s -> held out while the world freezes
+		float[] raTimes = {0.00F, 0.26F, 0.37F, 0.41F, 0.47F, 0.62F, 1.00F};
+		blendPart(model.rightArm, w,
+				sampleKeyframes(t, raTimes, new float[]{0.00F, -1.90F, -2.05F, -1.50F, -1.62F, -1.58F, -1.58F}),
+				sampleKeyframes(t, raTimes, new float[]{0.00F, -0.30F, -0.34F, -0.62F, -0.55F, -0.48F, -0.48F}),
+				sampleKeyframes(t, raTimes, new float[]{0.00F, 0.06F, 0.06F, 0.00F, 0.00F, 0.00F, 0.00F}));
+		// Left arm: relaxed, slightly back & out
+		float[] laTimes = {0.00F, 0.30F};
+		blendPart(model.leftArm, w,
+				sampleKeyframes(t, laTimes, new float[]{0.00F, 0.30F}),
+				model.leftArm.yaw,
+				sampleKeyframes(t, laTimes, new float[]{0.00F, -0.18F}));
+		// Head: chin lifts with confidence right after the snap
+		float headPitch = sampleKeyframes(t,
+				new float[]{0.00F, 0.30F, 0.44F, 0.75F},
+				new float[]{-0.05F, -0.05F, -0.24F, -0.16F});
+		model.head.pitch = MathHelper.lerp(w * 0.85F, model.head.pitch, headPitch);
 	}
 
 	private static void blendPart(ModelPart part, float w, float pitch, float yaw, float roll) {
