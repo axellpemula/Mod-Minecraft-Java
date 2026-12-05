@@ -308,7 +308,8 @@ src/
 ├── client/java/com/axell/voidclient/client/
 │   ├── VoidModClient.java               #   Entrypoint client & keybind
 │   ├── autopilot/                       #   AI Auto Pilot (pathfinding, combat, crafting, kursor palsu)
-│   ├── gui/                             #   Dashboard, tema, layar-layar GUI
+│   ├── gui/                             #   Tema & layar-layar GUI (Backpack, Radial Wheel, System Quest, …)
+│   │   └── dashboard/                   #   Dashboard: VoidDashboardScreen (kerangka) + 1 kelas per tab
 │   ├── render/                          #   Hologram & efek visual
 │   └── mixin/                           #   Mixin client
 └── main/resources/
