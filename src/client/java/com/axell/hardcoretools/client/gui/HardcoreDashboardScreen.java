@@ -3910,7 +3910,7 @@ public class HardcoreDashboardScreen extends Screen {
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, CrimsonTheme.EMERALD);
 		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon("merchant"), x + 9, y + 11,
 				0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
-		ctx.drawTextWithShadow(textRenderer, s.nearbyVillagers.size() + " Villagers Nearby (28m)",
+		ctx.drawTextWithShadow(textRenderer, s.nearbyVillagers.size() + " Villagers Nearby",
 				x + 35, y + 8, CrimsonTheme.TEXT_PRIMARY);
 		ctx.drawTextWithShadow(textRenderer, "Side dock also active inside any Villager trade window",
 				x + 35, y + 21, CrimsonTheme.TEXT_SECONDARY);
@@ -3940,16 +3940,16 @@ public class HardcoreDashboardScreen extends Screen {
 		int profIdx = Math.floorMod(s.merchantProfIdx, MerchantFeature.PROFESSIONS.length);
 		String selectedProf = MerchantFeature.PROFESSIONS[profIdx];
 		String selectedProfLabel = MerchantFeature.formatProfessionName(selectedProf);
-		drawActionBtn(ctx, x, y, w, 18, "Target Job: " + selectedProfLabel + " (Click to cycle)", 0xFF1E293B, clipTop, clipBot, mx, my,
+		drawActionBtn(ctx, x, y, w, 18, "Target Job: " + selectedProfLabel + "", 0xFF1E293B, clipTop, clipBot, mx, my,
 				() -> s.merchantProfIdx = Math.floorMod(s.merchantProfIdx + 1, MerchantFeature.PROFESSIONS.length));
 		y += 24;
 
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "VILLAGE AURAS");
 		y += 18;
-		y = drawToggleCard(ctx, x, y, w, "Infinite Restock Aura (20m)",
+		y = drawToggleCard(ctx, x, y, w, "Infinite Restock",
 				s.merchantInfiniteRestock, clipTop, clipBot, mx, my,
 				() -> sendAction("merchant_toggle_restock_aura", new JsonObject()));
-		y = drawToggleCard(ctx, x, y, w, "1-Emerald Discount Aura (20m)",
+		y = drawToggleCard(ctx, x, y, w, "1-Emerald Discount",
 				s.merchantDiscountAura, clipTop, clipBot, mx, my,
 				() -> sendAction("merchant_toggle_discount_aura", new JsonObject()));
 		y += 6;
@@ -3958,7 +3958,7 @@ public class HardcoreDashboardScreen extends Screen {
 		y += 16;
 		if (s.nearbyVillagers.isEmpty()) {
 			CrimsonTheme.drawCard(ctx, x, y, w, 24, false, CrimsonTheme.BORDER_SUBTLE);
-			ctx.drawTextWithShadow(textRenderer, "Stand near Villagers (28m) to inspect & customize",
+			ctx.drawTextWithShadow(textRenderer, "Stand near Villagers to inspect & customize",
 					x + 8, y + 8, CrimsonTheme.TEXT_MUTED);
 			return y + 30;
 		}
