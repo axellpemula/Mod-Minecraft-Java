@@ -166,7 +166,7 @@ final class BlockSkills {
 
 	// =================================================================== placement core
 
-	private static boolean isInteractive(BlockState s) {
+	static boolean isInteractive(BlockState s) {
 		return s.hasBlockEntity() || INTERACTIVE.contains(s.getBlock());
 	}
 

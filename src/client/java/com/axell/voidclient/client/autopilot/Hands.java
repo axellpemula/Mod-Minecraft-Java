@@ -68,6 +68,11 @@ public final class Hands {
 		if (slot >= 0 && slot < 9) tap(c.options.hotbarKeys[slot]);
 	}
 
+	/** F: swap main hand and off hand. */
+	static void tapSwapHands(MinecraftClient c) {
+		tap(c.options.swapHandsKey);
+	}
+
 	static void tapInventory(MinecraftClient c) {
 		tap(c.options.inventoryKey);
 	}
@@ -122,6 +127,7 @@ public final class Hands {
 		clearTaps(o.attackKey);
 		clearTaps(o.useKey);
 		clearTaps(o.inventoryKey);
+		clearTaps(o.swapHandsKey);
 		for (KeyBinding k : o.hotbarKeys) clearTaps(k);
 		holding = false;
 	}

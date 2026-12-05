@@ -59,7 +59,15 @@ final class Workshop {
 		PICK_IRON("iron pickaxe", true, new int[]{1, 2, 3, 5, 8}, ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.STICK, Ing.STICK)),
 		PICK_DIAMOND("diamond pickaxe", true, new int[]{1, 2, 3, 5, 8}, ings(Ing.DIAMOND, Ing.DIAMOND, Ing.DIAMOND, Ing.STICK, Ing.STICK)),
 		FURNACE("furnace", true, new int[]{1, 2, 3, 4, 6, 7, 8, 9},
-				ings(Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE));
+				ings(Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE, Ing.STONE)),
+		SHIELD("shield", true, new int[]{1, 2, 3, 4, 5, 6, 8},
+				ings(Ing.PLANK, Ing.IRON, Ing.PLANK, Ing.PLANK, Ing.PLANK, Ing.PLANK, Ing.PLANK)),
+		CHESTPLATE("iron chestplate", true, new int[]{1, 3, 4, 5, 6, 7, 8, 9},
+				ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON)),
+		LEGGINGS("iron leggings", true, new int[]{1, 2, 3, 4, 6, 7, 9},
+				ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON)),
+		HELMET("iron helmet", true, new int[]{1, 2, 3, 4, 6}, ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON)),
+		BOOTS("iron boots", true, new int[]{1, 3, 4, 6}, ings(Ing.IRON, Ing.IRON, Ing.IRON, Ing.IRON));
 
 		final String label;
 		final boolean needsTable;
@@ -234,7 +242,9 @@ final class Workshop {
 		if (matches(Ing.STONE, st)) return idx == largest(inv, Ing.STONE);
 		if (matches(Ing.COAL, st)) return idx == largest(inv, Ing.COAL);
 		int tier = currentTier(inv);
-		if (tier < 3 && (st.isOf(Items.RAW_IRON) || st.isOf(Items.IRON_INGOT))) return idx == find(inv, st.getItem());
+		if ((tier < 3 || nextGear(inv) != null) && (st.isOf(Items.RAW_IRON) || st.isOf(Items.IRON_INGOT))) {
+			return idx == find(inv, st.getItem()); // iron for the pickaxe, then shield & armour
+		}
 		if (tier < 4 && st.isOf(Items.DIAMOND)) return idx == find(inv, Items.DIAMOND);
 		return false;
 	}
@@ -249,6 +259,35 @@ final class Workshop {
 			}
 		}
 		return best;
+	}
+
+	// =================================================================== protection gear
+
+	/**
+	 * Next piece of protection worth crafting: a shield first (blocks arrows, creeper blasts and
+	 * melee hits), then iron armour, biggest protection first. Pieces that are already worn or
+	 * carried at iron tier or better are skipped.
+	 */
+	static Recipe nextGear(PlayerInventory inv) {
+		boolean shield = inv.player.getOffHandStack().isOf(Items.SHIELD) || InventoryBrain.findShield(inv) >= 0;
+		if (!shield) return Recipe.SHIELD;
+		Recipe[] bySlot = {Recipe.HELMET, Recipe.CHESTPLATE, Recipe.LEGGINGS, Recipe.BOOTS};
+		int[] order = {1, 2, 0, 3}; // chest, legs, head, feet
+		for (int slot : order) {
+			int have = InventoryBrain.armorRank(inv.player.getEquippedStack(InventoryBrain.equipmentSlot(slot)));
+			for (int i = 0; i < 36 && have < 4; i++) {
+				ItemStack st = inv.getStack(i);
+				if (InventoryBrain.armorSlot(st) == slot) have = Math.max(have, InventoryBrain.armorRank(st));
+			}
+			if (have < 4) return bySlot[slot];
+		}
+		return null;
+	}
+
+	private static int ironCost(Recipe r) {
+		int n = 0;
+		for (Ing i : r.ings) if (i == Ing.IRON) n++;
+		return n;
 	}
 
 	// =================================================================== stations
@@ -382,6 +421,36 @@ final class Workshop {
 			if (wood >= 2 + baseWood + 2) {
 				if (planks >= 2) return Step.craft(Recipe.STICKS, 1);
 				if (logs > 0) return Step.craft(Recipe.PLANKS, 1);
+			}
+		}
+
+		// ---- protection: shield, then iron armour (only after the iron pickaxe, never blocking it)
+		Recipe gear = cur >= 3 ? nextGear(inv) : null;
+		if (gear != null) {
+			int needIron = ironCost(gear);
+			int needPlanks = gear == Recipe.SHIELD ? 6 : 0;
+			int tableWood = haveTable ? 0 : 4;
+			int smelt = Math.max(0, needIron - iron);
+			int batch = Math.min(8, smelt);
+			boolean furnaceOk = furnace != null || furnaceItems > 0 || stone >= 8;
+			int fuelWood = (batch > 0 && coal == 0) ? (int) Math.ceil(batch / 1.5) : 0;
+			boolean feasible = iron + raw >= needIron && wood >= needPlanks + tableWood + fuelWood
+					&& (smelt == 0 || furnaceOk);
+			if (feasible) {
+				if (smelt > 0) {
+					if (furnace == null) {
+						if (furnaceItems > 0) return Step.of(Kind.PLACE_FURNACE, null, 0);
+						if (table == null) return tableStep(tableItems, planks, logs);
+						return Step.craft(Recipe.FURNACE, 1);
+					}
+					return Step.of(Kind.SMELT, furnace, batch);
+				}
+				if (planks < needPlanks) {
+					if (logs > 0) return Step.craft(Recipe.PLANKS, 1);
+				} else {
+					if (table == null) return tableStep(tableItems, planks, logs);
+					return Step.craft(gear, 1);
+				}
 			}
 		}
 

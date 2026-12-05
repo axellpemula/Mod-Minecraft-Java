@@ -66,6 +66,21 @@ Buka dashboard → tab **Vein & Tree** → bagian **Auto Pilot**.
   - Creeper mendesis & tidak bisa kabur: pasang blok penghalang ke arah creeper.
   - Terpojok saat HP rendah: *pillar up* 2 blok, menunggu HP pulih, lalu turun lagi.
   - Satu stack blok bangunan selalu disimpan (tidak ikut dibuang sebagai sampah).
+- **Keamanan combat (otomatis, tanpa toggle baru):**
+  - **Shield:** setelah punya iron pickaxe, AI membuat shield (6 planks + 1 iron) dan memasangnya di off hand (tombol **F**).
+    Shield diangkat (klik kanan ditahan) saat creeper mendesis di dekatnya (ledakan diblok penuh), saat skeleton menarik
+    busur, dan di sela pukulan melawan zombie dkk. Shield diturunkan 1 tick sebelum memukul, sama seperti pemain.
+    Totem of Undying di off hand tidak pernah diganti.
+  - **Armor:** AI membuat armor iron (chestplate → leggings → helmet → boots) dari iron yang ditambang, dan otomatis
+    memakai armor yang lebih bagus dari inventory (klik kanan). Iron disimpan untuk ini, tidak dimasukkan ke backpack.
+  - **Creeper:** dipukul sambil sprint (knockback jauh) lalu mundur sampai jarak aman. Kalau mendesis: angkat shield,
+    atau lari — sebisa mungkin ke balik dinding/tikungan (creeper yang kehilangan pandangan batal meledak).
+    Tanpa shield dan HP rendah, creeper tidak dilawan, hanya dijaga jaraknya. Tidak pernah *pillar up* dekat creeper.
+  - **Skeleton:** saat busur ditarik AI bergerak menyamping terus (skeleton tidak memprediksi gerakan), lalu sprint
+    mendekat saat skeleton reload. Panah yang sudah meluncur ke arah AI dihindari dengan *side-step*. Skeleton yang
+    tidak bisa didekati (di tebing, seberang jurang) dihindari dengan bersembunyi dari pandangannya.
+  - Kabur saat HP rendah memilih arah yang tertutup dari pandangan skeleton/creeper.
+  - Makan lebih awal saat terluka (food < 18) supaya HP beregenerasi.
 - **MLG water bucket:** kalau jatuh dari ketinggian berbahaya dan punya ember air, AI menunduk, memasang air tepat
   sebelum mendarat, lalu mengambil airnya lagi. (Tidak di Nether.)
 

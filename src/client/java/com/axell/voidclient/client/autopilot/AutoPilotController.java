@@ -53,7 +53,7 @@ import net.minecraft.world.LightType;
  * drops and mobs.
  */
 public final class AutoPilotController {
-	private enum Phase { SEARCH, PLAN, TRAVEL, MINE, COLLECT, EAT, TORCH, TRASH, BACKPACK, CRAFT }
+	private enum Phase { SEARCH, PLAN, TRAVEL, MINE, COLLECT, EAT, TORCH, TRASH, BACKPACK, CRAFT, EQUIP }
 
 	private static final int BLACKLIST_TICKS = 1200;
 	private static final int AVOID_TICKS = 2400;
@@ -120,6 +120,10 @@ public final class AutoPilotController {
 	private static float trashYaw;
 	private static long nextEatTick, nextTorchTick, nextTrashTick, nextBackpackTick;
 	private static BlockPos lastTorch;
+	private static long nextEquipTick;
+	private static int equipTries;
+	/** Combat wants the real right click held this tick (shield raised). */
+	private static boolean combatShield;
 
 	private AutoPilotController() {
 	}
@@ -194,6 +198,9 @@ public final class AutoPilotController {
 		botScreen = null;
 		expectScreenClass = null;
 		nextCraftTick = 0;
+		nextEquipTick = 0;
+		equipTries = 0;
+		combatShield = false;
 		workshop.reset();
 		fullInventoryTicks = 0;
 		status = "Starting";
@@ -335,6 +342,7 @@ public final class AutoPilotController {
 			stopEating(client);
 			breakTarget = null;
 			status = combat.status();
+			combatShield = combat.wantsShield();
 			wasInCombat = true;
 			finishTick(client, p);
 			return;
@@ -352,6 +360,7 @@ public final class AutoPilotController {
 		switch (phase) {
 			case CRAFT -> tickCraft(client, p, s);
 			case EAT -> tickEat(client, p, s);
+			case EQUIP -> tickEquip(client, p);
 			case TORCH -> tickTorch(client, p);
 			case TRASH -> tickTrash(client, p);
 			case BACKPACK -> tickBackpack(client, p);
@@ -375,7 +384,8 @@ public final class AutoPilotController {
 		// press the real keys: WASD / jump, left click held while the crosshair is on the block
 		// being mined, right click held while eating
 		if (breakTarget != null) Hands.wantBreak(breakTarget);
-		Hands.wantHoldUse(eating);
+		Hands.wantHoldUse(eating || combatShield);
+		combatShield = false;
 		Hands.commit(client, motor);
 	}
 
@@ -969,11 +979,23 @@ public final class AutoPilotController {
 
 		if (phase == Phase.MINE || breakTarget != null || !p.isOnGround()) return false;
 
-		// --- eat
+		// --- put on better armour / move a shield into the off hand (real right click / F key)
+		if (tick >= nextEquipTick && combat.isSafe(8.0) && !p.getAbilities().creativeMode) {
+			nextEquipTick = tick + 20;
+			if (InventoryBrain.armorUpgrade(inv) >= 0 || InventoryBrain.wantsShieldEquipped(inv)) {
+				subTimer = 0;
+				equipTries = 0;
+				setPhase(Phase.EQUIP);
+				return true;
+			}
+		}
+
+		// --- eat (also tops the food bar up after damage: health only regenerates at 18+ food)
 		int food = p.getHungerManager().getFoodLevel();
 		boolean emergency = p.getHealth() <= s.apFleeHp + 2;
+		boolean hurt = p.getHealth() <= p.getMaxHealth() - 4.0F && food < 18;
 		if (s.apEat && tick >= nextEatTick && combat.isSafe(10.0) && !p.getAbilities().creativeMode
-				&& (food <= 14 || (emergency && food < 20))) {
+				&& (food <= 14 || hurt || (emergency && food < 20))) {
 			int idx = InventoryBrain.bestFood(inv, emergency);
 			if (idx >= 0) {
 				InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
@@ -1094,6 +1116,45 @@ public final class AutoPilotController {
 			nextEatTick = tick + (ate ? 30 : 400);
 			finishMaintenance();
 		}
+	}
+
+	/** Wears a better armour piece (right click with it) or puts the shield in the off hand (F). */
+	private static void tickEquip(MinecraftClient client, ClientPlayerEntity p) {
+		breakTarget = null;
+		PlayerInventory inv = p.getInventory();
+		int armor = InventoryBrain.armorUpgrade(inv);
+		boolean shield = armor < 0 && InventoryBrain.wantsShieldEquipped(inv);
+		if ((armor < 0 && !shield) || phaseTicks > 200 || equipTries > 6) {
+			if (armor >= 0 || shield) nextEquipTick = tick + 1200; // e.g. a cursed piece won't come off
+			finishMaintenance();
+			return;
+		}
+		int idx = armor >= 0 ? armor : InventoryBrain.findShield(inv);
+		status = armor >= 0 ? "Putting on armour" : "Equipping shield";
+		motor.look(p.getYaw(), 62.0F, 10.0F); // eyes on the floor: the click must not open anything
+		if (subTimer > 0) {
+			subTimer--;
+			return;
+		}
+		if (idx >= 9 || inv.getSelectedSlot() != idx) {
+			InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
+			subTimer = 3;
+			return;
+		}
+		if (armor >= 0) {
+			BlockHitResult b = Hands.blockUnderCrosshair(p);
+			if (b != null && BlockSkills.isInteractive(client.world.getBlockState(b.getBlockPos()))) {
+				nextEquipTick = tick + 100; // standing on a chest / table: try again elsewhere
+				finishMaintenance();
+				return;
+			}
+			if (motor.aimError(p) > 8.0F) return;
+			Hands.tapUse(client);
+		} else {
+			Hands.tapSwapHands(client);
+		}
+		equipTries++;
+		subTimer = 6;
 	}
 
 	private static void stopEating(MinecraftClient client) {
