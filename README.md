@@ -35,6 +35,17 @@ File `.jar` siap pakai akan dihasilkan di:
 - Ketik command **`/vc`**, **`/vc config`**, atau **`/vc:config`** *(langsung jalan di dunia **Hardcore** maupun **Survival** tanpa perlu menyalakan Cheat / Open to LAN!)*.
 - Shortcut cepat kustomisasi damage senjata di tangan: **`/vc damage <angka> [speed]`** atau **`/vc damage reset`**.
 
+## Auto Pilot (AI Miner)
+
+Buka dashboard → tab **Vein & Tree** → bagian **Auto Pilot**.
+
+- AI menggerakkan karakter seperti pemain asli: jalan, gali tangga, lihat-lihat, buka inventory, makan.
+- Tahu lokasi ore di chunk yang sudah termuat, lalu cari rute pintar (pakai gua bila ada, gali bila perlu).
+- Menghindari lava, air, dan lubang. Melawan mob, kabur saat HP rendah, *kiting* saat dikeroyok / ada creeper.
+- Buang sampah (cobble, dirt, gravel…) dan simpan loot ke **Void Backpack**.
+- Ore: klik sekali = ON, klik lagi = ★ Prioritas, klik lagi = OFF.
+- Kamera bebas (F5 tetap jalan). Matikan toggle untuk berhenti. Pause otomatis saat menu dibuka.
+
 ## Migrasi dari Void Sovereign / Hardcore Tools
 Sejak v2.0.0 mod ID berubah dari `hardcore_tools` menjadi `void_client`. World lama tetap aman:
 - Item lama (`hardcore_tools:wheel_of_adaptation`, `builder_wand`, `blueprint_scanner`) otomatis dialihkan ke ID baru.

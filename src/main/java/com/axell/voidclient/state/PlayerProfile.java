@@ -35,6 +35,21 @@ public class PlayerProfile {
 	public boolean veinAutoSmelt = false;
 	public boolean fastLeafDecay = true;
 
+	// Auto Pilot (AI miner driven on the client). The ON flag is never persisted.
+	public transient boolean autoPilot = false;
+	public int apOreMask = com.axell.voidclient.autopilot.AutoPilotOre.DEFAULT_MASK;
+	public int apPriorityMask = com.axell.voidclient.autopilot.AutoPilotOre.DEFAULT_PRIORITY;
+	public int apRadius = 32;   // 16..64 blocks
+	public int apMinY = -64;    // -64..320
+	public int apMaxY = 64;     // -64..320
+	public int apTarget = 0;    // 0 = unlimited, 1..256 ores
+	public int apFleeHp = 8;    // 2..16 HP
+	public boolean apFight = true;
+	public boolean apEat = true;
+	public boolean apTorch = true;
+	public boolean apTrash = true;
+	public boolean apBackpack = true;
+
 	// Sneak Grow
 	public boolean sneakGrow = false;
 	public boolean sneakGrowInstant = false;
@@ -282,6 +297,19 @@ public class PlayerProfile {
 		if (returnByDeathCooldown > 300) returnByDeathCooldown = 300;
 		if (veinMaxBlocks < 4) veinMaxBlocks = 4;
 		if (veinMaxBlocks > 128) veinMaxBlocks = 128;
+		apOreMask &= com.axell.voidclient.autopilot.AutoPilotOre.ALL_MASK;
+		apPriorityMask &= apOreMask;
+		if (apRadius < 16) apRadius = 16;
+		if (apRadius > 64) apRadius = 64;
+		if (apMinY < -64) apMinY = -64;
+		if (apMinY > 320) apMinY = 320;
+		if (apMaxY < -64) apMaxY = -64;
+		if (apMaxY > 320) apMaxY = 320;
+		if (apMaxY < apMinY) apMaxY = apMinY;
+		if (apTarget < 0) apTarget = 0;
+		if (apTarget > 256) apTarget = 256;
+		if (apFleeHp < 2) apFleeHp = 2;
+		if (apFleeHp > 16) apFleeHp = 16;
 		if (sneakGrowRadius < 1) sneakGrowRadius = 1;
 		if (sneakGrowRadius > 10) sneakGrowRadius = 10;
 		if (sneakGrowSpeed < 1) sneakGrowSpeed = 1;

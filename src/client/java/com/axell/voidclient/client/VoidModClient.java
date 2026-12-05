@@ -4,6 +4,7 @@ import org.lwjgl.glfw.GLFW;
 
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.builder.HouseBuilderCatalog;
+import com.axell.voidclient.client.autopilot.AutoPilotController;
 import com.axell.voidclient.client.gui.BlueprintScannerScreen;
 import com.axell.voidclient.client.gui.BuilderWandScreen;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
@@ -265,6 +266,7 @@ public class VoidModClient implements ClientModInitializer {
 			client.execute(() -> {
 				ReturnByDeathClientController.reset();
 				TimeStopClientController.reset();
+				AutoPilotController.reset();
 				CombatAimClientController.reset();
 				SystemQuestClientController.reset();
 				ClientStateSnapshot.INSTANCE.resetOnDisconnect();
@@ -280,6 +282,7 @@ public class VoidModClient implements ClientModInitializer {
 					CombatAimClientController.renderAimHud(ctx, tickCounter);
 					SystemQuestClientController.renderHud(ctx, tickCounter);
 					BuilderPreviewWorldRenderer.renderHud(ctx);
+					AutoPilotController.renderHud(ctx);
 				}
 		);
 
@@ -287,6 +290,7 @@ public class VoidModClient implements ClientModInitializer {
 			applyClientWorldHardcore(client);
 			ReturnByDeathClientController.onClientTick(client);
 			TimeStopClientController.onClientTick(client);
+			AutoPilotController.onClientTick(client);
 			SystemQuestClientController.onClientTick(client);
 			ShadowSoldierVisuals.tickClientShadowParticles(client);
 			if (ReturnByDeathClientController.isActive()) {

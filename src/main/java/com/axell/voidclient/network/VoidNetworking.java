@@ -457,6 +457,21 @@ public final class VoidNetworking {
 		root.addProperty("instantSmelt", VoidStateManager.isInstantSmeltEnabled(server));
 		root.addProperty("fastLeafDecay", profile.fastLeafDecay);
 
+		// Auto Pilot
+		root.addProperty("autoPilot", profile.autoPilot);
+		root.addProperty("apOreMask", profile.apOreMask);
+		root.addProperty("apPriorityMask", profile.apPriorityMask);
+		root.addProperty("apRadius", profile.apRadius);
+		root.addProperty("apMinY", profile.apMinY);
+		root.addProperty("apMaxY", profile.apMaxY);
+		root.addProperty("apTarget", profile.apTarget);
+		root.addProperty("apFleeHp", profile.apFleeHp);
+		root.addProperty("apFight", profile.apFight);
+		root.addProperty("apEat", profile.apEat);
+		root.addProperty("apTorch", profile.apTorch);
+		root.addProperty("apTrash", profile.apTrash);
+		root.addProperty("apBackpack", profile.apBackpack);
+
 		// Sneak Grow
 		root.addProperty("sneakGrow", profile.sneakGrow);
 		root.addProperty("sneakGrowInstant", profile.sneakGrowInstant);

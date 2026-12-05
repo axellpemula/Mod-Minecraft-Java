@@ -60,6 +60,7 @@ public class VoidMod implements ModInitializer {
 			ServerPlayerEntity player = handler.getPlayer();
 			server.execute(() -> {
 				PlayerProfile profile = VoidStateManager.getProfile(player);
+				profile.autoPilot = false; // Auto Pilot never resumes by itself after (re)joining
 				WeaponDamageFeature.syncPlayerInventory(player, VoidStateManager.get(server));
 				if (profile.returnByDeath) {
 					ReturnByDeathFeature.captureImmediateBaseline(player);

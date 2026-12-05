@@ -334,6 +334,7 @@ public class ClientStateSnapshot {
 
 	public synchronized void resetOnDisconnect() {
 		this.serverModSynced = false;
+		this.autoPilot = false;
 		this.backpackItems.clear();
 		this.backpackUsed = 0;
 		this.builderPreviewActive = false;
@@ -505,6 +506,20 @@ public class ClientStateSnapshot {
 	public boolean instantSmelt = false;
 	public boolean fastLeafDecay = true;
 
+	public boolean autoPilot = false;
+	public int apOreMask = com.axell.voidclient.autopilot.AutoPilotOre.DEFAULT_MASK;
+	public int apPriorityMask = com.axell.voidclient.autopilot.AutoPilotOre.DEFAULT_PRIORITY;
+	public int apRadius = 32;
+	public int apMinY = -64;
+	public int apMaxY = 64;
+	public int apTarget = 0;
+	public int apFleeHp = 8;
+	public boolean apFight = true;
+	public boolean apEat = true;
+	public boolean apTorch = true;
+	public boolean apTrash = true;
+	public boolean apBackpack = true;
+
 	public boolean sneakGrow;
 	public boolean sneakGrowInstant;
 	public int sneakGrowRadius = 4;
@@ -609,6 +624,20 @@ public class ClientStateSnapshot {
 			this.veinAutoCollect = bool(r, "veinAutoCollect", veinAutoCollect);
 			this.instantSmelt = bool(r, "instantSmelt", bool(r, "veinAutoSmelt", instantSmelt));
 			this.fastLeafDecay = bool(r, "fastLeafDecay", fastLeafDecay);
+
+			this.autoPilot = bool(r, "autoPilot", autoPilot);
+			this.apOreMask = numInt(r, "apOreMask", apOreMask);
+			this.apPriorityMask = numInt(r, "apPriorityMask", apPriorityMask);
+			this.apRadius = numInt(r, "apRadius", apRadius);
+			this.apMinY = numInt(r, "apMinY", apMinY);
+			this.apMaxY = numInt(r, "apMaxY", apMaxY);
+			this.apTarget = numInt(r, "apTarget", apTarget);
+			this.apFleeHp = numInt(r, "apFleeHp", apFleeHp);
+			this.apFight = bool(r, "apFight", apFight);
+			this.apEat = bool(r, "apEat", apEat);
+			this.apTorch = bool(r, "apTorch", apTorch);
+			this.apTrash = bool(r, "apTrash", apTrash);
+			this.apBackpack = bool(r, "apBackpack", apBackpack);
 
 			this.sneakGrow = bool(r, "sneakGrow", sneakGrow);
 			this.sneakGrowInstant = bool(r, "sneakGrowInstant", sneakGrowInstant);

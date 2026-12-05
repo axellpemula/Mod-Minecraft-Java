@@ -77,6 +77,12 @@ public final class ActionDispatcher {
 		String toast = "";
 		boolean ok = true;
 
+		if (AutoPilotFeature.handles(action)) {
+			toast = AutoPilotFeature.handleAction(player, profile, action, obj);
+			VoidNetworking.sendSyncState(player, toast, !toast.startsWith("Unknown"));
+			return;
+		}
+
 		switch (action) {
 			case "refresh" -> toast = "";
 			case "set_ui_theme" -> {

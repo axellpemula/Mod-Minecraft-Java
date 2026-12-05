@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.voidclient.client.TimeStopCinematicController;
+import com.axell.voidclient.client.autopilot.AutoPilotController;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
@@ -18,7 +19,8 @@ import net.minecraft.entity.Entity;
 public abstract class EntityLookLockMixin {
 	@Inject(method = "changeLookDirection", at = @At("HEAD"), cancellable = true, require = 0)
 	private void void$freezeLookDuringCinematic(double cursorDeltaX, double cursorDeltaY, CallbackInfo ci) {
-		if (TimeStopCinematicController.isInputLocked() && (Object) this == MinecraftClient.getInstance().player) {
+		if ((TimeStopCinematicController.isInputLocked() || AutoPilotController.isLookLocked())
+				&& (Object) this == MinecraftClient.getInstance().player) {
 			ci.cancel();
 		}
 	}
