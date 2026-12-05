@@ -4,6 +4,8 @@ import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Set;
 
+import com.axell.voidclient.compat.McCompat;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -156,7 +158,7 @@ final class BlockSkills {
 	}
 
 	private static int find(PlayerInventory inv, Item item) {
-		int sel = inv.getSelectedSlot();
+		int sel = McCompat.selectedSlot(inv);
 		if (inv.getStack(sel).isOf(item)) return sel;
 		for (int i = 0; i < 36; i++) {
 			if (inv.getStack(i).isOf(item)) return i;

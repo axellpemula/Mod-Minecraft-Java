@@ -5,6 +5,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
+import com.axell.voidclient.compat.McCompat;
+
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.ItemEnchantmentsComponent;
 import net.minecraft.enchantment.Enchantment;
@@ -58,7 +60,7 @@ public final class EnchantFeature {
 	public static String describeSlot(ServerPlayerEntity player, int slot) {
 		if (slot < 0) return "None";
 		PlayerInventory inv = player.getInventory();
-		if (slot == inv.getSelectedSlot()) return "Mainhand (Hotbar " + (slot + 1) + ")";
+		if (slot == McCompat.selectedSlot(inv)) return "Mainhand (Hotbar " + (slot + 1) + ")";
 		if (slot < 9) return "Hotbar " + (slot + 1);
 		if (slot < 36) return "Backpack #" + (slot - 8);
 		return switch (slot) {
@@ -72,7 +74,7 @@ public final class EnchantFeature {
 	}
 
 	public static String shortSlotTag(PlayerInventory inv, int slot) {
-		if (slot == inv.getSelectedSlot()) return "Hand";
+		if (slot == McCompat.selectedSlot(inv)) return "Hand";
 		if (slot < 9) return "HB" + (slot + 1);
 		if (slot < 36) return "Bag";
 		return switch (slot) {
@@ -86,7 +88,7 @@ public final class EnchantFeature {
 	}
 
 	private static Registry<Enchantment> getEnchantmentRegistry(ServerPlayerEntity player) {
-		return player.getEntityWorld().getServer().getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
+		return McCompat.server(player).getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
 	}
 
 	public static boolean isTargetCandidate(Registry<Enchantment> registry, ItemStack stack) {
@@ -104,7 +106,7 @@ public final class EnchantFeature {
 		PlayerInventory inv = player.getInventory();
 		List<GearSlotEntry> result = new ArrayList<>();
 
-		int selected = inv.getSelectedSlot();
+		int selected = McCompat.selectedSlot(inv);
 		// Order: Mainhand -> Equipped Armor (Helm..Boots) -> Offhand -> Remaining Hotbar -> Backpack
 		int[] orderedSlots = new int[41];
 		int idx = 0;
@@ -140,7 +142,7 @@ public final class EnchantFeature {
 				return preferredSlot;
 			}
 		}
-		int mainSlot = player.getInventory().getSelectedSlot();
+		int mainSlot = McCompat.selectedSlot(player.getInventory());
 		ItemStack mainStack = player.getMainHandStack();
 		if (isTargetCandidate(registry, mainStack)) {
 			return mainSlot;
@@ -294,7 +296,7 @@ public final class EnchantFeature {
 		if (entry == null) return false;
 
 		EnchantmentHelper.apply(target, builder -> builder.set(entry, 0));
-		player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.9F, 1.1F);
+		McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.9F, 1.1F);
 		return true;
 	}
 
@@ -307,7 +309,7 @@ public final class EnchantFeature {
 		} else {
 			target.set(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
 		}
-		player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 1.0F, 1.0F);
+		McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 1.0F, 1.0F);
 		return true;
 	}
 
@@ -336,7 +338,7 @@ public final class EnchantFeature {
 	}
 
 	private static void playEnchantSound(ServerPlayerEntity player) {
-		player.getEntityWorld().playSound(
+		McCompat.world(player).playSound(
 				null,
 				player.getX(),
 				player.getY(),

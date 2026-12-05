@@ -7,6 +7,7 @@ import java.util.Set;
 
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.builder.HouseBuilderCatalog;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.ActionDispatcher;
 import com.axell.voidclient.feature.AdaptationFeature;
 import com.axell.voidclient.feature.CombatAimFeature;
@@ -19,8 +20,8 @@ import com.axell.voidclient.feature.TimeStopFeature;
 import com.axell.voidclient.feature.UncraftFeature;
 import com.axell.voidclient.feature.VoidBackpackFeature;
 import com.axell.voidclient.feature.WeaponDamageFeature;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.WaypointEntry;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -236,7 +237,7 @@ public final class VoidNetworking {
 	public static void registerServerReceivers() {
 		ServerPlayNetworking.registerGlobalReceiver(ActionC2SPayload.ID, (payload, context) -> {
 			ServerPlayerEntity player = context.player();
-			MinecraftServer server = player.getEntityWorld().getServer();
+			MinecraftServer server = McCompat.server(player);
 			if (server == null) return;
 			server.execute(() -> {
 				if ("request_open".equals(payload.action())) {
@@ -281,7 +282,7 @@ public final class VoidNetworking {
 	}
 
 	public static void sendVoidBackpackSync(ServerPlayerEntity player, boolean openScreen, String toast, boolean toastOk) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		List<ItemStack> items = VoidBackpackFeature.snapshotSlotsForSync(server, player.getUuid());
@@ -400,7 +401,7 @@ public final class VoidNetworking {
 	}
 
 	public static String buildSnapshotJson(ServerPlayerEntity player, String toastMessage, boolean toastSuccess, boolean includeHeavyCatalogs) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		VoidStateManager.WorldData worldData = VoidStateManager.get(server);
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 
@@ -417,7 +418,7 @@ public final class VoidNetworking {
 		root.addProperty("xpTotal", player.totalExperience);
 		root.addProperty("health", player.getHealth());
 		root.addProperty("maxHealth", player.getMaxHealth());
-		root.addProperty("dimension", player.getEntityWorld().getRegistryKey().getValue().toString());
+		root.addProperty("dimension", McCompat.world(player).getRegistryKey().getValue().toString());
 		root.addProperty("posX", Math.round(player.getX() * 10.0) / 10.0);
 		root.addProperty("posY", Math.round(player.getY() * 10.0) / 10.0);
 		root.addProperty("posZ", Math.round(player.getZ() * 10.0) / 10.0);

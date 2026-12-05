@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.VoidStateManager;
 
 import net.minecraft.entity.Entity;
@@ -71,7 +72,7 @@ public abstract class AutoCriticalMixin {
 		if (!void$critOn || void$critCharge > 0.9F || void$critTarget == null) return amount;
 		PlayerEntity self = (PlayerEntity) (Object) this;
 		self.addCritParticles(void$critTarget);
-		self.getEntityWorld().playSound(null, self.getX(), self.getY(), self.getZ(),
+		McCompat.world(self).playSound(null, self.getX(), self.getY(), self.getZ(),
 				SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, self.getSoundCategory(), 1.0F, 1.0F);
 		return amount * 1.5F;
 	}

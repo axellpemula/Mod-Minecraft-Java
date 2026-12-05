@@ -6,13 +6,14 @@ import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.client.autopilot.AutoPilotController;
 import com.axell.voidclient.client.autopilot.BotCursor;
+import com.axell.voidclient.client.compat.ClientCompat;
 import com.axell.voidclient.client.gui.BlueprintScannerScreen;
 import com.axell.voidclient.client.gui.BuilderWandScreen;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
-import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.client.gui.RadialWheelScreen;
 import com.axell.voidclient.client.gui.SystemQuestScreen;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.client.mixin.ClientWorldPropertiesAccessor;
 import com.axell.voidclient.client.render.BuilderPreviewWorldRenderer;
 import com.axell.voidclient.client.render.ShadowSoldierFeatureRenderer;
@@ -24,7 +25,6 @@ import com.google.gson.JsonObject;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
@@ -34,17 +34,12 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.util.InputUtil;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
 public class VoidModClient implements ClientModInitializer {
-	public static final KeyBinding.Category KEY_CATEGORY = KeyBinding.Category.create(
-			Identifier.of(VoidMod.MOD_ID, "main")
-	);
-
 	public static KeyBinding openDashboardKey;
 	public static KeyBinding toggleFullbrightKey;
 	public static KeyBinding radialWheelKey;
@@ -111,61 +106,21 @@ public class VoidModClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		GuiVectorRenderer.init();
 
-		openDashboardKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.open_menu",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_H,
-				KEY_CATEGORY
-		));
+		openDashboardKey = ClientCompat.registerKey("key.void_client.open_menu", GLFW.GLFW_KEY_H);
 
-		toggleFullbrightKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.toggle_fullbright",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_G,
-				KEY_CATEGORY
-		));
+		toggleFullbrightKey = ClientCompat.registerKey("key.void_client.toggle_fullbright", GLFW.GLFW_KEY_G);
 
-		radialWheelKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.radial_wheel",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_R,
-				KEY_CATEGORY
-		));
+		radialWheelKey = ClientCompat.registerKey("key.void_client.radial_wheel", GLFW.GLFW_KEY_R);
 
-		timeStopKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.time_stop",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_V,
-				KEY_CATEGORY
-		));
+		timeStopKey = ClientCompat.registerKey("key.void_client.time_stop", GLFW.GLFW_KEY_V);
 
-		systemQuestKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.system_quest",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_J,
-				KEY_CATEGORY
-		));
+		systemQuestKey = ClientCompat.registerKey("key.void_client.system_quest", GLFW.GLFW_KEY_J);
 
-		shadowAriseKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.shadow_arise",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_Z,
-				KEY_CATEGORY
-		));
+		shadowAriseKey = ClientCompat.registerKey("key.void_client.shadow_arise", GLFW.GLFW_KEY_Z);
 
-		hunterSkillKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.hunter_skill",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_X,
-				KEY_CATEGORY
-		));
+		hunterSkillKey = ClientCompat.registerKey("key.void_client.hunter_skill", GLFW.GLFW_KEY_X);
 
-		voidBackpackKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.void_backpack",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_B,
-				KEY_CATEGORY
-		));
+		voidBackpackKey = ClientCompat.registerKey("key.void_client.void_backpack", GLFW.GLFW_KEY_B);
 
 		ClientPlayNetworking.registerGlobalReceiver(VoidNetworking.SyncStateS2CPayload.ID, (payload, context) -> {
 			context.client().execute(() -> {

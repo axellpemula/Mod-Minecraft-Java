@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.axell.voidclient.client.render.ShadowSoldierVisuals;
+import com.axell.voidclient.compat.McCompat;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
@@ -273,7 +274,7 @@ final class CombatBrain {
 				if (inv.getStack(i).isIn(ItemTags.PICKAXES)) idx = i;
 			}
 		}
-		if (idx >= 0 && idx != inv.getSelectedSlot()) {
+		if (idx >= 0 && idx != McCompat.selectedSlot(inv)) {
 			InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
 		}
 	}
@@ -625,7 +626,7 @@ final class CombatBrain {
 		if (target == null) return;
 
 		int weapon = InventoryBrain.bestWeapon(p.getInventory());
-		if (weapon >= 0 && weapon != p.getInventory().getSelectedSlot()) {
+		if (weapon >= 0 && weapon != McCompat.selectedSlot(p.getInventory())) {
 			InventoryBrain.selectSlot(client, weapon, InventoryBrain.spareHotbarSlot(p.getInventory(), -1));
 		}
 

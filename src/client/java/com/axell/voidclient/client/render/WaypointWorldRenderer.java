@@ -6,6 +6,7 @@ import java.util.Locale;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.ReturnByDeathClientController;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 
 import net.minecraft.client.MinecraftClient;
@@ -237,11 +238,11 @@ public final class WaypointWorldRenderer {
 			CrimsonTheme.drawRoundedRect(ctx, px + 3.0F * scale, py + 3.0F * scale, 3.5F * scale, 7.0F * scale,
 					1.5F, CrimsonTheme.withAlpha(baseRgb, textAlpha));
 
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(px + 9.0F * scale, py + 2.6F * scale);
-			ctx.getMatrices().scale(scale, scale);
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, px + 9.0F * scale, py + 2.6F * scale);
+			GuiCompat.scale(ctx, scale, scale);
 			ctx.drawTextWithShadow(tr, label, 0, 0, CrimsonTheme.withAlpha(0xFFF5F8FF, textAlpha));
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 		}
 	}
 

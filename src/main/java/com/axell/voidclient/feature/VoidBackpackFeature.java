@@ -15,9 +15,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.axell.voidclient.VoidMod;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -317,7 +318,7 @@ public final class VoidBackpackFeature {
 	}
 
 	public static synchronized String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return "";
 
 		return switch (action) {
@@ -422,7 +423,7 @@ public final class VoidBackpackFeature {
 		}
 		markDirty(server);
 		player.playerScreenHandler.sendContentUpdates();
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.45F, 1.18F);
 		return "";
 	}
@@ -447,7 +448,7 @@ public final class VoidBackpackFeature {
 			inv.setStack(invSlot, ItemStack.EMPTY);
 		}
 		player.playerScreenHandler.sendContentUpdates();
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.ITEM_BUNDLE_INSERT, SoundCategory.PLAYERS, 0.65F, 1.12F);
 		return "";
 	}
@@ -487,7 +488,7 @@ public final class VoidBackpackFeature {
 		}
 		if (totalMoved > 0) {
 			player.playerScreenHandler.sendContentUpdates();
-			player.getEntityWorld().playSound(null, player.getBlockPos(),
+			McCompat.world(player).playSound(null, player.getBlockPos(),
 					SoundEvents.ITEM_BUNDLE_INSERT, SoundCategory.PLAYERS, 0.8F, 1.05F);
 			return "Deposited " + totalMoved + " items";
 		}
@@ -501,7 +502,7 @@ public final class VoidBackpackFeature {
 			slots.set(i, i < merged.size() ? merged.get(i) : ItemStack.EMPTY);
 		}
 		markDirty(server);
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.UI_LOOM_SELECT_PATTERN, SoundCategory.PLAYERS, 0.7F, 1.25F);
 	}
 
@@ -517,7 +518,7 @@ public final class VoidBackpackFeature {
 			inv.setStack(i, idx < sorted.size() ? sorted.get(idx) : ItemStack.EMPTY);
 		}
 		player.playerScreenHandler.sendContentUpdates();
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.UI_LOOM_SELECT_PATTERN, SoundCategory.PLAYERS, 0.7F, 1.32F);
 	}
 
@@ -591,7 +592,7 @@ public final class VoidBackpackFeature {
 	 * into nearby Chests, Double Chests, Barrels, and Shulker Boxes within 10 blocks!
 	 */
 	public static synchronized String quickStackNearbyChests(MinecraftServer server, ServerPlayerEntity player, boolean includeBackpack) {
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		List<ContainerTarget> containers = findNearbyStorageContainers(world, player.getBlockPos(), QUICK_STACK_RADIUS);
 		if (containers.isEmpty()) {
 			return "No matching chests nearby";
@@ -908,7 +909,7 @@ public final class VoidBackpackFeature {
 			watch.initialized = true;
 			if (didRefill) {
 				player.playerScreenHandler.sendContentUpdates();
-				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.35F, 1.35F);
 				player.sendMessage(Text.literal("✦ Auto-Refill: " + refilledSummary + " · Void Backpack")
 						.formatted(Formatting.AQUA), true);
@@ -931,7 +932,7 @@ public final class VoidBackpackFeature {
 	}
 
 	private static boolean wasJustDroppedByPlayer(ServerPlayerEntity player, Item item) {
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		Box box = new Box(player.getEyePos(), player.getEyePos()).expand(2.8D);
 		List<ItemEntity> nearby = world.getEntitiesByClass(
 				ItemEntity.class,

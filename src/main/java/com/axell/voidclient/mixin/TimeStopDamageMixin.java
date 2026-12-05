@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.TimeStopFeature;
 
 import net.minecraft.entity.LivingEntity;
@@ -39,7 +40,7 @@ public abstract class TimeStopDamageMixin {
 	@Inject(method = "takeKnockback", at = @At("HEAD"), cancellable = true)
 	private void void$deferTimeStopKnockback(double strength, double x, double z, CallbackInfo ci) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (!self.getEntityWorld().isClient() && TimeStopFeature.deferKnockback(self, strength, x, z)) {
+		if (!McCompat.isClient(McCompat.world(self)) && TimeStopFeature.deferKnockback(self, strength, x, z)) {
 			ci.cancel();
 		}
 	}

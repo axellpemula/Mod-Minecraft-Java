@@ -2,6 +2,7 @@ package com.axell.voidclient.client;
 
 import java.util.Locale;
 
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
 import com.axell.voidclient.feature.CombatAimFeature;
@@ -232,15 +233,15 @@ public final class CombatAimClientController {
 					: (s.aimSilentEnabled ? "SILENT" : "LOCK");
 			String label = String.format(Locale.US, "🎯 %s · %s (%.1fm)",
 					modeTag, locked.entity().getName().getString(), locked.distance());
-			ctx.getMatrices().pushMatrix();
+			GuiCompat.push(ctx);
 			float labelScale = 0.78F;
 			int lw = Math.round(mc.textRenderer.getWidth(label) * labelScale);
 			float lx = cx - lw * 0.5F;
 			float ly = Math.min(sh - 36.0F, cy + radiusPx + 6.0F);
-			ctx.getMatrices().translate(lx, ly);
-			ctx.getMatrices().scale(labelScale, labelScale);
+			GuiCompat.translate(ctx, lx, ly);
+			GuiCompat.scale(ctx, labelScale, labelScale);
 			ctx.drawTextWithShadow(mc.textRenderer, label, 0, 0, CrimsonTheme.EMERALD);
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 		}
 	}
 

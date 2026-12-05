@@ -4,9 +4,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -98,10 +99,10 @@ public final class TimeStopFeature {
 	}
 
 	public static void toggleTimeStopFromKeybind(ServerPlayerEntity player) {
-		if (player == null || player.getEntityWorld().getServer() == null) {
+		if (player == null || McCompat.server(player) == null) {
 			return;
 		}
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (!profile.timeStopEnabled) {
 			if (timeStopped) {
@@ -361,13 +362,13 @@ public final class TimeStopFeature {
 	}
 
 	public static boolean deferKnockback(LivingEntity target, double strength, double x, double z) {
-		if (!timeStopped || flushingDeferredDamage || target == null || target.getEntityWorld().isClient()) {
+		if (!timeStopped || flushingDeferredDamage || target == null || McCompat.isClient(McCompat.world(target))) {
 			return false;
 		}
 		if (casterUuid != null && target.getUuid().equals(casterUuid)) {
 			return false;
 		}
-		if (!(target.getEntityWorld() instanceof ServerWorld world)) {
+		if (!(McCompat.world(target) instanceof ServerWorld world)) {
 			return false;
 		}
 		TargetKey key = new TargetKey(world.getRegistryKey(), target.getUuid());

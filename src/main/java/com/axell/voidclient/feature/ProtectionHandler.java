@@ -4,8 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import com.axell.voidclient.state.VoidStateManager;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -78,7 +79,7 @@ public final class ProtectionHandler {
 			}
 
 			// Priority 2: Auto-Totem (searches entire inventory)
-			if (profile.autoTotem && (canUseTotemAgainstSource || player.getY() < player.getEntityWorld().getBottomY() - 64)) {
+			if (profile.autoTotem && (canUseTotemAgainstSource || player.getY() < McCompat.world(player).getBottomY() - 64)) {
 				ItemStack consumed = consumeOneTotem(player);
 				if (!consumed.isEmpty()) {
 					applyVanillaTotemPop(player, consumed);
@@ -136,7 +137,7 @@ public final class ProtectionHandler {
 					clearHarmfulEffects(player);
 				}
 				// Rescue from void if falling deep below world bottom
-				ServerWorld sw = player.getEntityWorld();
+				ServerWorld sw = McCompat.world(player);
 				if (player.getY() < sw.getBottomY() - 32) {
 					player.teleport(
 							sw,
@@ -202,7 +203,7 @@ public final class ProtectionHandler {
 		player.setFireTicks(0);
 		player.fallDistance = 0.0;
 
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		world.sendEntityStatus(player, EntityStatuses.USE_TOTEM_OF_UNDYING);
 		world.playSound(
 				null,
@@ -231,7 +232,7 @@ public final class ProtectionHandler {
 				return;
 			}
 		}
-		int selected = inv.getSelectedSlot();
+		int selected = McCompat.selectedSlot(inv);
 		for (int i = 0; i < 9; i++) {
 			if (i == selected) continue;
 			ItemStack stack = main.get(i);

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.mixin.ShapedRecipeAccessor;
 import com.axell.voidclient.mixin.ShapelessRecipeAccessor;
 
@@ -225,7 +226,7 @@ public final class UncraftFeature {
 	}
 
 	public static String executeUncraft(ServerPlayerEntity player, int slot, int requestedBatches, boolean splitBooks) {
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		PlayerInventory inv = player.getInventory();
 		ItemStack ref = getSlotStack(inv, slot);
 		if (ref.isEmpty()) {

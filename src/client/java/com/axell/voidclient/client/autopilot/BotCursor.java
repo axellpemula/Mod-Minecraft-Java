@@ -6,6 +6,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import org.lwjgl.glfw.GLFW;
 
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.mixin.HandledScreenAccessor;
 
@@ -296,8 +297,8 @@ public final class BotCursor {
 		int press = sinceClick < 110L ? 1 : 0;
 		// draw at the exact float position (sub-GUI-pixel) so the glide is smooth at any GUI scale
 		// instead of snapping 2–4 screen pixels at a time
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(cx, cy);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, cx, cy);
 		int x = 0, y = 0;
 		for (int row = 0; row < ARROW.length; row++) {
 			String line = ARROW[row];
@@ -309,6 +310,6 @@ public final class BotCursor {
 				ctx.fill(px, py, px + 1, py + 1, color);
 			}
 		}
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 	}
 }

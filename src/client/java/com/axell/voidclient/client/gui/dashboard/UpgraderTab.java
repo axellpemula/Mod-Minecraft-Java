@@ -5,8 +5,9 @@ import java.util.List;
 import java.util.Locale;
 
 import com.axell.voidclient.client.ClientStateSnapshot;
-import com.axell.voidclient.feature.ItemUpgraderFeature;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.*;
+import com.axell.voidclient.feature.ItemUpgraderFeature;
 import com.google.gson.JsonObject;
 
 import net.minecraft.client.MinecraftClient;
@@ -705,13 +706,13 @@ final class UpgraderTab extends DashboardTab {
 
 				String tag = winCard ? "JACKPOT" : "+XP";
 				int tagCol = winCard ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_MUTED;
-				ctx.getMatrices().pushMatrix();
+				GuiCompat.push(ctx);
 				float tagScale = 0.66F;
 				float tw = this.textRenderer.getWidth(tag) * tagScale;
-				ctx.getMatrices().translate(cardCx - tw * 0.5F, cy0 + cardH - 11.0F);
-				ctx.getMatrices().scale(tagScale, tagScale);
+				GuiCompat.translate(ctx, cardCx - tw * 0.5F, cy0 + cardH - 11.0F);
+				GuiCompat.scale(ctx, tagScale, tagScale);
 				ctx.drawTextWithShadow(this.textRenderer, tag, 0, 0, tagCol);
-				ctx.getMatrices().popMatrix();
+				GuiCompat.pop(ctx);
 			}
 
 			// Soft Left & Right Edge Vignettes inside Scissored Reel
@@ -1026,13 +1027,13 @@ final class UpgraderTab extends DashboardTab {
 		if (stack == null || stack.isEmpty() || scale <= 0.04F) {
 			return;
 		}
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(cx, cy);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, cx, cy);
 		if (Math.abs(tiltDeg) > 0.01F) {
-			ctx.getMatrices().rotate((float) Math.toRadians(tiltDeg));
+			GuiCompat.rotate(ctx, (float) Math.toRadians(tiltDeg));
 		}
-		ctx.getMatrices().scale(scale, scale);
+		GuiCompat.scale(ctx, scale, scale);
 		ctx.drawItem(stack, -8, -8);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 	}
 }

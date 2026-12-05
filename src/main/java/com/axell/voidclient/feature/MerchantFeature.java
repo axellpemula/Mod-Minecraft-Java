@@ -7,12 +7,13 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.mixin.MerchantEntityAccessor;
 import com.axell.voidclient.mixin.MerchantScreenHandlerAccessor;
 import com.axell.voidclient.mixin.TradeOfferAccessor;
 import com.axell.voidclient.mixin.VillagerEntityAccessor;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
@@ -93,7 +94,7 @@ public final class MerchantFeature {
 			if (!profile.merchantInfiniteRestock && !profile.merchantDiscountAura) {
 				continue;
 			}
-			ServerWorld world = player.getEntityWorld();
+			ServerWorld world = McCompat.world(player);
 			Box box = player.getBoundingBox().expand(AURA_RADIUS);
 			List<MerchantEntity> merchants = world.getEntitiesByClass(MerchantEntity.class, box, Entity::isAlive);
 			if (merchants.isEmpty()) {
@@ -122,11 +123,11 @@ public final class MerchantFeature {
 	}
 
 	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) {
 			return "";
 		}
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 
 		return switch (action) {
 			case "merchant_toggle_restock_aura" -> {
@@ -529,7 +530,7 @@ public final class MerchantFeature {
 
 	public static JsonArray buildNearbyVillagersJson(ServerPlayerEntity player) {
 		JsonArray arr = new JsonArray();
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		List<VillagerEntity> list = world.getEntitiesByClass(
 				VillagerEntity.class,
 				player.getBoundingBox().expand(VILLAGE_RADIUS),

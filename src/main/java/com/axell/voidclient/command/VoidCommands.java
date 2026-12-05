@@ -1,5 +1,6 @@
 package com.axell.voidclient.command;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.ActionDispatcher;
 import com.axell.voidclient.feature.TeleportFeature;
 import com.axell.voidclient.feature.WeaponDamageFeature;
@@ -138,7 +139,7 @@ public final class VoidCommands {
 			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Client on this server.").formatted(Formatting.RED));
 			return 0;
 		}
-		int slot = player.getInventory().getSelectedSlot();
+		int slot = McCompat.selectedSlot(player.getInventory());
 		ItemStack held = player.getMainHandStack();
 		if (held.isEmpty()) {
 			player.sendMessage(Text.literal("✦ Hold a weapon or item in your main hand first.").formatted(Formatting.RED), true);
@@ -146,7 +147,7 @@ public final class VoidCommands {
 		}
 		WeaponDamageFeature.WeaponStats cur = WeaponDamageFeature.readCurrentStackStats(
 				held,
-				VoidStateManager.get(player.getEntityWorld().getServer())
+				VoidStateManager.get(McCompat.server(player))
 		);
 		double spd = speedOverride != null ? speedOverride : cur.speed();
 		WeaponDamageFeature.applyCustomStatsToSlot(player, slot, amount, spd);
@@ -167,7 +168,7 @@ public final class VoidCommands {
 			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Client on this server.").formatted(Formatting.RED));
 			return 0;
 		}
-		int slot = player.getInventory().getSelectedSlot();
+		int slot = McCompat.selectedSlot(player.getInventory());
 		ItemStack held = player.getMainHandStack();
 		if (held.isEmpty()) {
 			player.sendMessage(Text.literal("✦ Hold a weapon or item in your main hand first.").formatted(Formatting.RED), true);

@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.VoidStateManager;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -247,7 +248,7 @@ public final class WeaponDamageFeature {
 		});
 
 		player.getInventory().markDirty();
-		player.getEntityWorld().playSound(
+		McCompat.world(player).playSound(
 				null, player.getBlockPos(),
 				SoundEvents.BLOCK_SMITHING_TABLE_USE, SoundCategory.PLAYERS, 0.85F, 1.15F
 		);
@@ -261,13 +262,13 @@ public final class WeaponDamageFeature {
 		stripWeaponTags(stack);
 		stack.set(DataComponentTypes.ATTRIBUTE_MODIFIERS, getBasePrototypeModifiers(stack.getItem()));
 
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server != null) {
 			syncSingleStackWithCatalog(stack, VoidStateManager.get(server));
 		}
 
 		player.getInventory().markDirty();
-		player.getEntityWorld().playSound(
+		McCompat.world(player).playSound(
 				null, player.getBlockPos(),
 				SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.8F, 1.1F
 		);
@@ -426,7 +427,7 @@ public final class WeaponDamageFeature {
 		if (TimeStopFeature.isFlushingDeferredDamage()) {
 			return amount;
 		}
-		MinecraftServer server = attacker.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(attacker);
 		if (server == null) return amount;
 
 		VoidStateManager.WorldData worldData = VoidStateManager.get(server);
@@ -584,13 +585,13 @@ public final class WeaponDamageFeature {
 
 	public static List<BagWeaponEntry> collectBagWeapons(ServerPlayerEntity player) {
 		PlayerInventory inv = player.getInventory();
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		VoidStateManager.WorldData worldData = server != null
 				? VoidStateManager.get(server)
 				: null;
 		List<BagWeaponEntry> out = new ArrayList<>();
 
-		int selected = inv.getSelectedSlot();
+		int selected = McCompat.selectedSlot(inv);
 		int[] ordered = new int[37];
 		int idx = 0;
 		ordered[idx++] = selected;

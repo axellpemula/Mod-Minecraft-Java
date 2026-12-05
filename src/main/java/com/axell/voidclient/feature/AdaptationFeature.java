@@ -9,11 +9,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.item.VoidItems;
 import com.axell.voidclient.network.VoidNetworking;
 import com.axell.voidclient.sound.VoidSounds;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -215,7 +216,7 @@ public final class AdaptationFeature {
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(AdaptationFeature::onServerTick);
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
-			MinecraftServer server = newPlayer.getEntityWorld().getServer();
+			MinecraftServer server = McCompat.server(newPlayer);
 			if (server != null) {
 				server.execute(() -> {
 					broadcastAllEquippedWheelsTo(server, newPlayer);
@@ -244,7 +245,7 @@ public final class AdaptationFeature {
 	// =========================================================================
 
 	public static boolean equipFromHand(ServerPlayerEntity player, Hand hand) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		ItemStack held = player.getStackInHand(hand);
 		if (!held.isOf(VoidItems.WHEEL_OF_ADAPTATION)) {
@@ -272,7 +273,7 @@ public final class AdaptationFeature {
 	}
 
 	public static void handleHeadSubSlotClick(ServerPlayerEntity player, int button, boolean shiftClick) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		ScreenHandler handler = player.currentScreenHandler;
@@ -326,7 +327,7 @@ public final class AdaptationFeature {
 	}
 
 	public static boolean handleShiftEquipFromSlot(ServerPlayerEntity player, int slotIndex) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.wheelEquipped) return false;
@@ -354,7 +355,7 @@ public final class AdaptationFeature {
 	}
 
 	public static String toggleEquipFromDashboard(ServerPlayerEntity player) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return "";
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.wheelEquipped) {
@@ -412,7 +413,7 @@ public final class AdaptationFeature {
 	}
 
 	public static void onRealPlayerDeath(ServerPlayerEntity player) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		onWheelUnequipped(player);
@@ -547,7 +548,7 @@ public final class AdaptationFeature {
 	 */
 	public static boolean isPlayerFireAdapted(ServerPlayerEntity player) {
 		if (player == null) return false;
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		return isPlayerFireAdapted(VoidStateManager.getProfile(player));
 	}
@@ -571,7 +572,7 @@ public final class AdaptationFeature {
 	 * - Same server tick as an adapted hit nullification ({@code shieldTick == nowTick})
 	 */
 	public static boolean shouldSuppressKnockback(ServerPlayerEntity player) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.immortal || ReturnByDeathFeature.isProtectedOrRewinding(player)) {
@@ -605,7 +606,7 @@ public final class AdaptationFeature {
 	 * Returns true if {@code player} should take ZERO blast velocity / knockback from an explosion!
 	 */
 	public static boolean shouldSuppressExplosionKnockback(ServerPlayerEntity player, DamageSource explosionSource) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.immortal || ReturnByDeathFeature.isProtectedOrRewinding(player)) {
@@ -733,7 +734,7 @@ public final class AdaptationFeature {
 	 * Backup check for ALLOW_DAMAGE in case another mod fires ALLOW_DAMAGE directly.
 	 */
 	public static boolean shouldNullifyIncomingHit(ServerPlayerEntity player, DamageSource source, float amount) {
-		return tryInterceptAdaptedDamage(player, player.getEntityWorld(), source, amount);
+		return tryInterceptAdaptedDamage(player, McCompat.world(player), source, amount);
 	}
 
 	// =========================================================================
@@ -747,7 +748,7 @@ public final class AdaptationFeature {
 	 */
 	public static float modifyIncomingDamageAndSpin(ServerPlayerEntity player, DamageSource source, float rawAmount) {
 		if (rawAmount <= 0.0F || player.isSpectator()) return rawAmount;
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return rawAmount;
 
 		PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -1278,7 +1279,7 @@ public final class AdaptationFeature {
 
 		//    - Blindness / Darkness Adapted -> seamless Night Vision in dark areas (light <= 7)
 		if (isKeyAdapted(profile, "effect:minecraft:blindness") || isKeyAdapted(profile, "effect:minecraft:darkness")) {
-			ServerWorld sw = player.getEntityWorld();
+			ServerWorld sw = McCompat.world(player);
 			int light = Math.max(
 					sw.getLightLevel(LightType.BLOCK, player.getBlockPos()),
 					sw.getLightLevel(LightType.SKY, player.getBlockPos())
@@ -1318,7 +1319,7 @@ public final class AdaptationFeature {
 			Entity shooter = source.getAttacker();
 			Vec3d reflectDir;
 			if (shooter != null && shooter != player) {
-				reflectDir = shooter.getEyePos().subtract(proj.getEntityPos()).normalize();
+				reflectDir = shooter.getEyePos().subtract(McCompat.pos(proj)).normalize();
 			} else if (vel.lengthSquared() > 1.0E-4) {
 				reflectDir = vel.negate().normalize();
 			} else {
@@ -1334,7 +1335,7 @@ public final class AdaptationFeature {
 		// B. Melee Parry + Slowness/Weakness Stagger (woaParry)
 		if ("mob".equals(entry.category) && source.getAttacker() instanceof LivingEntity attacker
 				&& attacker != player && attacker.isAlive()) {
-			Vec3d push = attacker.getEntityPos().subtract(player.getEntityPos());
+			Vec3d push = McCompat.pos(attacker).subtract(McCompat.pos(player));
 			double horiz = Math.hypot(push.x, push.z);
 			if (horiz > 1.0E-4) {
 				attacker.takeKnockback(1.05, -push.x / horiz, -push.z / horiz);
@@ -1352,7 +1353,7 @@ public final class AdaptationFeature {
 			float quakeDmg = Math.min(12.0F, blockedAmount * 0.50F);
 			Box box = player.getBoundingBox().expand(4.2, 2.5, 4.2);
 			for (LivingEntity nearby : world.getEntitiesByClass(LivingEntity.class, box, e -> e != player && e.isAlive() && e instanceof Monster)) {
-				Vec3d away = nearby.getEntityPos().subtract(player.getEntityPos());
+				Vec3d away = McCompat.pos(nearby).subtract(McCompat.pos(player));
 				double h = Math.hypot(away.x, away.z);
 				if (h > 1.0E-4) {
 					nearby.takeKnockback(1.35, -away.x / h, -away.z / h);
@@ -1402,7 +1403,7 @@ public final class AdaptationFeature {
 		if (source != null && source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			return false;
 		}
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 
 		PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -1459,7 +1460,7 @@ public final class AdaptationFeature {
 		if (baseAmount <= 0.0F || target == attacker || !target.isAlive()) {
 			return baseAmount;
 		}
-		MinecraftServer server = attacker.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(attacker);
 		if (server == null) return baseAmount;
 
 		PlayerProfile profile = VoidStateManager.getProfile(attacker);
@@ -1585,7 +1586,7 @@ public final class AdaptationFeature {
 		if (healAmount <= 0.0F || ACTIVE_WOUNDS.isEmpty()) {
 			return healAmount;
 		}
-		if (!(entity.getEntityWorld() instanceof ServerWorld sw)) {
+		if (!(McCompat.world(entity) instanceof ServerWorld sw)) {
 			return healAmount;
 		}
 		WoundEntry wound = ACTIVE_WOUNDS.get(entity.getUuid());
@@ -1684,7 +1685,7 @@ public final class AdaptationFeature {
 	}
 
 	public static void broadcastPlayerWheelState(ServerPlayerEntity subject, int animKind) {
-		MinecraftServer server = subject.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(subject);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(subject);
 		VoidNetworking.broadcastWheelState(
@@ -1712,7 +1713,7 @@ public final class AdaptationFeature {
 	}
 
 	private static void playWheelSound(ServerPlayerEntity player, SoundEvent sound, float volume, float pitch) {
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		world.playSound(
 				null,
 				player.getX(),

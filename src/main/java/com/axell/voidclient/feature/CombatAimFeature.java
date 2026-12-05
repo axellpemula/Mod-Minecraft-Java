@@ -7,8 +7,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import com.axell.voidclient.state.VoidStateManager;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
@@ -226,7 +227,7 @@ public final class CombatAimFeature {
 	 */
 	public static Vec3d resolveAimPoint(PlayerEntity viewer, LivingEntity target, boolean requireVisible, float tickDelta) {
 		Vec3d eyePos = tickDelta >= 0.999F ? viewer.getEyePos() : viewer.getCameraPosVec(tickDelta);
-		Vec3d basePos = tickDelta >= 0.999F ? target.getEntityPos() : target.getLerpedPos(tickDelta);
+		Vec3d basePos = tickDelta >= 0.999F ? McCompat.pos(target) : target.getLerpedPos(tickDelta);
 		double h = target.getHeight();
 
 		Vec3d upperChest = new Vec3d(basePos.x, basePos.y + h * 0.72, basePos.z);
@@ -239,7 +240,7 @@ public final class CombatAimFeature {
 		Vec3d lowPt = new Vec3d(basePos.x, basePos.y + h * 0.22, basePos.z);
 
 		for (Vec3d candidatePt : new Vec3d[] { upperChest, headPt, midPt, lowPt }) {
-			BlockHitResult hit = viewer.getEntityWorld().raycast(new RaycastContext(
+			BlockHitResult hit = McCompat.world(viewer).raycast(new RaycastContext(
 					eyePos,
 					candidatePt,
 					RaycastContext.ShapeType.COLLIDER,
@@ -254,7 +255,7 @@ public final class CombatAimFeature {
 	}
 
 	public static AimTargetResult findBestTarget(PlayerEntity viewer, AimConfig cfg, double maxRange, float tickDelta) {
-		if (viewer == null || viewer.getEntityWorld() == null) {
+		if (viewer == null || McCompat.world(viewer) == null) {
 			return null;
 		}
 		if (!isHoldingCombatWeapon(viewer, cfg.aimWeaponOnly())) {
@@ -265,7 +266,7 @@ public final class CombatAimFeature {
 		Vec3d lookVec = (tickDelta >= 0.999F ? viewer.getRotationVector() : viewer.getRotationVec(tickDelta)).normalize();
 
 		Box searchBox = viewer.getBoundingBox().expand(maxRange + 2.5);
-		List<LivingEntity> candidates = viewer.getEntityWorld().getEntitiesByClass(
+		List<LivingEntity> candidates = McCompat.world(viewer).getEntitiesByClass(
 				LivingEntity.class,
 				searchBox,
 				e -> isAllowedTarget(viewer, e, cfg)
@@ -307,7 +308,7 @@ public final class CombatAimFeature {
 		if (tickDelta >= 0.999F) {
 			return e.getBoundingBox();
 		}
-		Vec3d cur = e.getEntityPos();
+		Vec3d cur = McCompat.pos(e);
 		Vec3d lerp = e.getLerpedPos(tickDelta);
 		return e.getBoundingBox().offset(lerp.x - cur.x, lerp.y - cur.y, lerp.z - cur.z);
 	}
@@ -362,7 +363,7 @@ public final class CombatAimFeature {
 	 * Server-side validated Silent Aim melee strike.
 	 */
 	public static boolean executeSilentMeleeStrike(ServerPlayerEntity player, int suggestedEntityId) {
-		if (player == null || player.getEntityWorld().getServer() == null || !VoidStateManager.canUseTools(player)) {
+		if (player == null || McCompat.server(player) == null || !VoidStateManager.canUseTools(player)) {
 			return false;
 		}
 		PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -379,7 +380,7 @@ public final class CombatAimFeature {
 		LivingEntity resolved = null;
 
 		if (suggestedEntityId >= 0) {
-			Entity cand = player.getEntityWorld().getEntityById(suggestedEntityId);
+			Entity cand = McCompat.world(player).getEntityById(suggestedEntityId);
 			if (cand instanceof LivingEntity liv && isAllowedTarget(player, liv, cfg)) {
 				Box box = liv.getBoundingBox().expand(liv.getTargetingMargin());
 				double dist = Math.sqrt(box.squaredMagnitude(player.getEyePos()));
@@ -418,7 +419,7 @@ public final class CombatAimFeature {
 	 * Server-side Silent Aim projectile steering for Bow, Crossbow (arrows & rockets), and Thrown Trident.
 	 */
 	public static Vec3d computeSilentProjectileVelocity(ServerPlayerEntity shooter, ProjectileEntity projectile, double speed) {
-		if (shooter == null || shooter.getEntityWorld().getServer() == null || projectile == null || speed <= 0.05) {
+		if (shooter == null || McCompat.server(shooter) == null || projectile == null || speed <= 0.05) {
 			return null;
 		}
 		if (!(projectile instanceof PersistentProjectileEntity) && !(projectile instanceof FireworkRocketEntity)) {
@@ -439,7 +440,7 @@ public final class CombatAimFeature {
 		}
 
 		double gravity = (projectile instanceof FireworkRocketEntity) ? 0.0 : 0.05;
-		Vec3d start = projectile.getEntityPos();
+		Vec3d start = McCompat.pos(projectile);
 		Vec3d solved = solveBallisticAimPoint(start, best.entity(), best.aimPoint(), speed, gravity);
 		Vec3d dir = solved.subtract(start);
 		if (dir.lengthSquared() < 1e-6) {

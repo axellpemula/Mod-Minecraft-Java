@@ -13,6 +13,7 @@ import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.TimeStopCinematicController;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
@@ -819,8 +820,8 @@ public final class AutoPilotController {
 		BlockState st = client.world.getBlockState(pos);
 		PlayerInventory inv = p.getInventory();
 		int tool = InventoryBrain.bestToolFor(inv, st);
-		if (tool >= 0 && tool != inv.getSelectedSlot()) {
-			int sel = inv.getSelectedSlot();
+		if (tool >= 0 && tool != McCompat.selectedSlot(inv)) {
+			int sel = McCompat.selectedSlot(inv);
 			ItemStack held = inv.getStack(sel);
 			boolean heldIsTool = !held.isEmpty() && (held.isDamageable());
 			InventoryBrain.selectSlot(client, tool, heldIsTool ? sel : InventoryBrain.spareHotbarSlot(inv, -1));
@@ -1138,7 +1139,7 @@ public final class AutoPilotController {
 			subTimer--;
 			return;
 		}
-		if (idx >= 9 || inv.getSelectedSlot() != idx) {
+		if (idx >= 9 || McCompat.selectedSlot(inv) != idx) {
 			InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
 			subTimer = 3;
 			return;
@@ -1221,7 +1222,7 @@ public final class AutoPilotController {
 				if (--subTimer > 0) return;
 				ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 				for (int i = 35; i >= 0; i--) {
-					if (InventoryBrain.isJunk(inv.getStack(i)) && i != inv.getSelectedSlot()
+					if (InventoryBrain.isJunk(inv.getStack(i)) && i != McCompat.selectedSlot(inv)
 							&& !Workshop.isReserved(inv, i, s.apCraft) && !BlockSkills.isBuildReserve(inv, i)) {
 						int slot = BotCursor.slotOf(p.playerScreenHandler, inv, i);
 						if (slot >= 0) BotCursor.click(slot, 1, SlotActionType.THROW); // Ctrl+Q on the hovered stack

@@ -5,9 +5,10 @@ import java.util.List;
 import java.util.Locale;
 
 import com.axell.voidclient.VoidMod;
-import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.builder.HouseBuilderCatalog.StructureEntry;
+import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.item.VoidItems;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
@@ -273,12 +274,12 @@ public class BlueprintScannerScreen extends Screen {
 		int textMaxW = w - hereW - 16;
 		ctx.drawTextWithShadow(this.textRenderer, badge, x + 8, y + 3, accent);
 
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(x + 8, y + 13.0F);
-		ctx.getMatrices().scale(0.76F, 0.76F);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, x + 8, y + 13.0F);
+		GuiCompat.scale(ctx, 0.76F, 0.76F);
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(val, Math.round(textMaxW / 0.76F)),
 				0, 0, set ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_MUTED);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		int hx = x + w - hereW - 4;
 		int hy = y + 3;
@@ -332,11 +333,11 @@ public class BlueprintScannerScreen extends Screen {
 					ctx.drawTextWithShadow(this.textRenderer, trimToWidth(e.nameEn, textW),
 							rx + 7, curY + 5, CrimsonTheme.TEXT_PRIMARY);
 					String meta = e.sizeX + "x" + e.sizeY + "x" + e.sizeZ + " · " + e.solidBlockCount + " blk";
-					ctx.getMatrices().pushMatrix();
-					ctx.getMatrices().translate(rx + 7, curY + 16.5F);
-					ctx.getMatrices().scale(0.76F, 0.76F);
+					GuiCompat.push(ctx);
+					GuiCompat.translate(ctx, rx + 7, curY + 16.5F);
+					GuiCompat.scale(ctx, 0.76F, 0.76F);
 					ctx.drawTextWithShadow(this.textRenderer, meta, 0, 0, 0xFF8CD8FF);
-					ctx.getMatrices().popMatrix();
+					GuiCompat.pop(ctx);
 
 					int delX = rx + rw - delW - 4;
 					int useX = delX - useW - 3;

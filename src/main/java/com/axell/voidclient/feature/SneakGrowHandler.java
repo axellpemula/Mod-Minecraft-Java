@@ -4,8 +4,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import com.axell.voidclient.state.VoidStateManager;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.Block;
@@ -55,7 +56,7 @@ public final class SneakGrowHandler {
 				continue;
 			}
 
-			pulseSneakGrow(player.getEntityWorld(), player, profile);
+			pulseSneakGrow(McCompat.world(player), player, profile);
 		}
 	}
 

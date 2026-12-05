@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.PlayerProfile;
 
 import net.minecraft.component.DataComponentTypes;
@@ -502,7 +503,7 @@ public final class ItemUpgraderFeature {
 		consumeFromBag(inv, slotIndex, sample, amount);
 		player.playerScreenHandler.sendContentUpdates();
 
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		boolean won;
 		double displayRoll;
 		if (guaranteedByPity) {

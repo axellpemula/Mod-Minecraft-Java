@@ -14,13 +14,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.builder.HouseBuilderCatalog.CustomBlueprintData;
 import com.axell.voidclient.builder.HouseBuilderCatalog.StructureEntry;
+import com.axell.voidclient.builder.HouseBuilderCatalog;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.item.VoidItems;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -291,7 +292,7 @@ public final class HouseBuilderFeature {
 			if (!held.isOf(VoidItems.BLUEPRINT_SCANNER)) {
 				return ActionResult.PASS;
 			}
-			if (world.isClient()) {
+			if (McCompat.isClient(world)) {
 				return ActionResult.SUCCESS;
 			}
 			if (player instanceof ServerPlayerEntity serverPlayer) {
@@ -322,7 +323,7 @@ public final class HouseBuilderFeature {
 	}
 
 	private static ScanSession getOrCreateScan(ServerPlayerEntity player) {
-		RegistryKey<World> dim = player.getEntityWorld().getRegistryKey();
+		RegistryKey<World> dim = McCompat.world(player).getRegistryKey();
 		ScanSession cur = SCANS.get(player.getUuid());
 		if (cur == null || !cur.dimension.equals(dim)) {
 			cur = new ScanSession(dim);
@@ -337,7 +338,7 @@ public final class HouseBuilderFeature {
 		if (sc.entranceFacing == null) {
 			sc.entranceFacing = player.getHorizontalFacing();
 		}
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_AMETHYST_BLOCK_STEP, SoundCategory.PLAYERS, 0.9F, 1.35F);
 		String vol = formatScanDims(sc);
 		player.sendMessage(
@@ -353,7 +354,7 @@ public final class HouseBuilderFeature {
 		ScanSession sc = getOrCreateScan(player);
 		sc.pos2 = pos.toImmutable();
 		sc.entranceFacing = player.getHorizontalFacing();
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.9F, 1.25F);
 		String vol = formatScanDims(sc);
 		player.sendMessage(
@@ -369,7 +370,7 @@ public final class HouseBuilderFeature {
 		ScanSession sc = getOrCreateScan(player);
 		sc.entrance = pos.toImmutable();
 		sc.entranceFacing = (facing == null || facing.getAxis().isVertical()) ? Direction.NORTH : facing;
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_AMETHYST_CLUSTER_PLACE, SoundCategory.PLAYERS, 0.9F, 1.3F);
 		player.sendMessage(
 				Text.literal("✦ Entrance: ").formatted(Formatting.GOLD)
@@ -390,12 +391,12 @@ public final class HouseBuilderFeature {
 
 	public static void ensurePreviewIfUnset(ServerPlayerEntity player, BlockPos anchor, Direction facing) {
 		PreviewSession cur = PREVIEWS.get(player.getUuid());
-		if (cur == null || !cur.dimension.equals(player.getEntityWorld().getRegistryKey())) {
+		if (cur == null || !cur.dimension.equals(McCompat.world(player).getRegistryKey())) {
 			PlayerProfile profile = VoidStateManager.getProfile(player);
 			int rot = HouseBuilderCatalog.defaultRotationForFacing(facing);
 			profile.builderRotation = rot;
-			PREVIEWS.put(player.getUuid(), new PreviewSession(player.getEntityWorld().getRegistryKey(), anchor.toImmutable(), rot));
-			VoidStateManager.save(player.getEntityWorld().getServer());
+			PREVIEWS.put(player.getUuid(), new PreviewSession(McCompat.world(player).getRegistryKey(), anchor.toImmutable(), rot));
+			VoidStateManager.save(McCompat.server(player));
 		}
 	}
 
@@ -404,11 +405,11 @@ public final class HouseBuilderFeature {
 		int rot = HouseBuilderCatalog.defaultRotationForFacing(facing);
 		profile.builderRotation = rot;
 		PREVIEWS.put(player.getUuid(), new PreviewSession(
-				player.getEntityWorld().getRegistryKey(),
+				McCompat.world(player).getRegistryKey(),
 				anchor.toImmutable(),
 				rot
 		));
-		VoidStateManager.save(player.getEntityWorld().getServer());
+		VoidStateManager.save(McCompat.server(player));
 
 		StructureEntry entry = HouseBuilderCatalog.getById(profile.builderStructureId);
 		String sName = entry != null ? entry.nameEn : profile.builderStructureId;
@@ -416,7 +417,7 @@ public final class HouseBuilderFeature {
 		int ry = entry != null ? entry.sizeY : 0;
 		int rz = entry != null ? HouseBuilderCatalog.rotatedSizeZ(entry, rot) : 0;
 
-		player.getEntityWorld().playSound(
+		McCompat.world(player).playSound(
 				null, player.getBlockPos(),
 				SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.85F, 1.25F
 		);
@@ -430,7 +431,7 @@ public final class HouseBuilderFeature {
 	}
 
 	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		return switch (action) {
 			case "builder_open_screen" -> {
 				VoidNetworking.sendOpenBuilderScreen(player);
@@ -494,12 +495,12 @@ public final class HouseBuilderFeature {
 				int rot = HouseBuilderCatalog.defaultRotationForFacing(facing);
 				profile.builderRotation = rot;
 				PREVIEWS.put(player.getUuid(), new PreviewSession(
-						player.getEntityWorld().getRegistryKey(),
+						McCompat.world(player).getRegistryKey(),
 						front.toImmutable(),
 						rot
 				));
 				VoidStateManager.save(server);
-				player.getEntityWorld().playSound(null, player.getBlockPos(),
+				McCompat.world(player).playSound(null, player.getBlockPos(),
 						SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.85F, 1.2F);
 				yield "Preview: " + front.getX() + ", " + front.getY() + ", " + front.getZ();
 			}
@@ -519,10 +520,10 @@ public final class HouseBuilderFeature {
 				int dy = Math.max(-16, Math.min(16, getInt(obj, "dy", 0)));
 				int dz = Math.max(-16, Math.min(16, getInt(obj, "dz", 0)));
 				PreviewSession ps = PREVIEWS.get(player.getUuid());
-				if (ps == null || !ps.dimension.equals(player.getEntityWorld().getRegistryKey())) {
+				if (ps == null || !ps.dimension.equals(McCompat.world(player).getRegistryKey())) {
 					Direction facing = player.getHorizontalFacing();
 					BlockPos front = player.getBlockPos().offset(facing, 3).add(dx, dy, dz);
-					ps = new PreviewSession(player.getEntityWorld().getRegistryKey(), front, profile.builderRotation);
+					ps = new PreviewSession(McCompat.world(player).getRegistryKey(), front, profile.builderRotation);
 					PREVIEWS.put(player.getUuid(), ps);
 				} else {
 					ps.anchor = ps.anchor.add(dx, dy, dz);
@@ -564,7 +565,7 @@ public final class HouseBuilderFeature {
 		PlayerInventory inv = player.getInventory();
 		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
 			if (inv.getStack(i).isOf(VoidItems.BUILDER_WAND)) {
-				player.getEntityWorld().playSound(null, player.getBlockPos(),
+				McCompat.world(player).playSound(null, player.getBlockPos(),
 						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.7F, 1.2F);
 				return "Builder Wand ready";
 			}
@@ -573,7 +574,7 @@ public final class HouseBuilderFeature {
 		if (!inv.insertStack(wand)) {
 			player.dropItem(wand, false);
 		}
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.9F, 1.25F);
 		return "Added Builder Wand";
 	}
@@ -582,7 +583,7 @@ public final class HouseBuilderFeature {
 		PlayerInventory inv = player.getInventory();
 		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
 			if (inv.getStack(i).isOf(VoidItems.BLUEPRINT_SCANNER)) {
-				player.getEntityWorld().playSound(null, player.getBlockPos(),
+				McCompat.world(player).playSound(null, player.getBlockPos(),
 						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.7F, 1.2F);
 				return "Scanner ready";
 			}
@@ -591,7 +592,7 @@ public final class HouseBuilderFeature {
 		if (!inv.insertStack(scanner)) {
 			player.dropItem(scanner, false);
 		}
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_AMETHYST_CLUSTER_PLACE, SoundCategory.PLAYERS, 0.9F, 1.28F);
 		return "Added Blueprint Scanner";
 	}
@@ -619,7 +620,7 @@ public final class HouseBuilderFeature {
 	// ==================== CUSTOM BLUEPRINT SCANNING & COMPRESSION ====================
 
 	private static String saveScannedBlueprint(ServerPlayerEntity player, PlayerProfile profile, String rawName) {
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		ScanSession sc = SCANS.get(player.getUuid());
 		if (sc == null || sc.pos1 == null || sc.pos2 == null || !sc.dimension.equals(world.getRegistryKey())) {
 			return "Need Pos 1 & Pos 2 first";
@@ -833,7 +834,7 @@ public final class HouseBuilderFeature {
 		if (!HouseBuilderCatalog.deleteCustomBlueprintFromDisk(id)) {
 			return "No blueprint found";
 		}
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (id.equals(profile.builderStructureId)) {
 			profile.builderStructureId = "house_1";
 			VoidStateManager.save(server);
@@ -853,7 +854,7 @@ public final class HouseBuilderFeature {
 			return "No valid blueprint selected.";
 		}
 
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		PreviewSession ps = PREVIEWS.get(player.getUuid());
 		BlockPos origin;
 		int rot;
@@ -1424,7 +1425,7 @@ public final class HouseBuilderFeature {
 		}
 
 		UndoSnapshot snap = stack.pop();
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		ServerWorld targetWorld = server != null ? server.getWorld(snap.dimension) : null;
 		if (targetWorld == null) {
 			return "Target world is unavailable.";
@@ -1472,7 +1473,7 @@ public final class HouseBuilderFeature {
 			VoidNetworking.sendVoidBackpackSync(player, false, "", true);
 		}
 
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
+		McCompat.world(player).playSound(null, player.getBlockPos(),
 				SoundEvents.BLOCK_BEACON_DEACTIVATE, SoundCategory.PLAYERS, 0.8F, 1.15F);
 		if (refundedTotal > 0) {
 			return "Undid " + snap.structureName + " & refunded " + refundedTotal + " items!";

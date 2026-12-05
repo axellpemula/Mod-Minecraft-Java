@@ -11,10 +11,10 @@ import java.util.List;
 import java.util.Map;
 
 import com.axell.voidclient.VoidMod;
+import com.axell.voidclient.compat.McCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
-import net.minecraft.command.DefaultPermissions;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.WorldSavePath;
@@ -97,7 +97,7 @@ public final class VoidStateManager {
 	}
 
 	public static synchronized PlayerProfile getProfile(ServerPlayerEntity player) {
-		WorldData data = get(player.getEntityWorld().getServer());
+		WorldData data = get(McCompat.server(player));
 		String uuid = player.getUuidAsString();
 		PlayerProfile profile = data.players.computeIfAbsent(uuid, k -> {
 			PlayerProfile created = new PlayerProfile();
@@ -130,11 +130,11 @@ public final class VoidStateManager {
 	}
 
 	public static synchronized boolean canUseTools(ServerPlayerEntity player) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		if (server.isSingleplayer()
-				|| server.isHost(player.getPlayerConfigEntry())
-				|| player.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS)) {
+				|| McCompat.isHost(server, player)
+				|| McCompat.isOperator(player)) {
 			return true;
 		}
 		return get(server).allowAllPlayers;

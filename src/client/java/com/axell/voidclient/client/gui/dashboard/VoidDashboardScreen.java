@@ -8,8 +8,9 @@ import java.util.function.IntConsumer;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
-import com.axell.voidclient.network.VoidNetworking;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.*;
+import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -509,11 +510,11 @@ public class VoidDashboardScreen extends Screen {
 
 			if (cat != null) {
 				int catY = tabY - 10;
-				ctx.getMatrices().pushMatrix();
-				ctx.getMatrices().translate(rowX + 3.0F, catY + 1.0F);
-				ctx.getMatrices().scale(0.72F, 0.72F);
+				GuiCompat.push(ctx);
+				GuiCompat.translate(ctx, rowX + 3.0F, catY + 1.0F);
+				GuiCompat.scale(ctx, 0.72F, 0.72F);
 				ctx.drawTextWithShadow(this.textRenderer, cat, 0, 0, CrimsonTheme.TEXT_MUTED);
-				ctx.getMatrices().popMatrix();
+				GuiCompat.pop(ctx);
 			}
 
 			TabDef tab = TABS.get(i);
@@ -705,11 +706,11 @@ public class VoidDashboardScreen extends Screen {
 		float maxHp = Math.max(1.0F, s.maxHealth);
 		float hpRatio = Math.max(0.0F, Math.min(1.0F, s.health / maxHp));
 		String hpTxt = String.format(Locale.ROOT, "❤ %.0f/%.0f", s.health, maxHp);
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(padX + 5.0F, curY + 4.0F);
-		ctx.getMatrices().scale(0.78F, 0.78F);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, padX + 5.0F, curY + 4.0F);
+		GuiCompat.scale(ctx, 0.78F, 0.78F);
 		ctx.drawTextWithShadow(this.textRenderer, hpTxt, 0, 0, 0xFFFF6B84);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		int barX = padX + 5;
 		int barW = innerW - 10;
@@ -720,11 +721,11 @@ public class VoidDashboardScreen extends Screen {
 		}
 
 		String xpCoord = "✦ Lv." + s.xpLevel + " · Y:" + (int) Math.round(s.posY);
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(padX + 5.0F, curY + 23.0F);
-		ctx.getMatrices().scale(0.76F, 0.76F);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, padX + 5.0F, curY + 23.0F);
+		GuiCompat.scale(ctx, 0.76F, 0.76F);
 		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(xpCoord, (int) ((innerW - 8) / 0.76F)), 0, 0, CrimsonTheme.GOLD);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		// 4. Bottom Radial Quick-Wheel Button
 		int btnY = dy + dh - quickBtnH - 5;

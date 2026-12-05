@@ -11,10 +11,11 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.axell.voidclient.VoidMod;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.state.VoidStateManager;
-import com.axell.voidclient.state.PlayerProfile;
 import com.axell.voidclient.state.PlayerProfile.ShadowSoldierEntry;
+import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
@@ -392,14 +393,14 @@ public final class SystemQuestFeature {
 		}
 		if (!profile.systemAwakened) {
 			if (profile.systemAwakenCountdownSecs <= 0) {
-				profile.systemAwakenCountdownSecs = 18 + player.getEntityWorld().random.nextInt(48);
+				profile.systemAwakenCountdownSecs = 18 + McCompat.world(player).random.nextInt(48);
 				VoidStateManager.save(server);
 			}
 			sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 		} else if (profile.systemEnabled) {
 			ensureStarterUnlocks(profile);
 			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
-			if (ensureQuestStateInitialized(player.getEntityWorld().random, profile, tracker)) {
+			if (ensureQuestStateInitialized(McCompat.world(player).random, profile, tracker)) {
 				VoidStateManager.save(server);
 			}
 			ensureDailyInitialized(server, player, profile, false);
@@ -422,7 +423,7 @@ public final class SystemQuestFeature {
 		if (player == null || source == null || !source.isIn(DamageTypeTags.IS_FALL)) {
 			return false;
 		}
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		RuntimeTracker tracker = TRACKERS.get(player.getUuid());
 		return tracker != null && server.getTicks() <= tracker.noFallUntilTick;
@@ -709,13 +710,13 @@ public final class SystemQuestFeature {
 			if (!profile.systemAwakened) {
 				if (!player.isAlive()) continue;
 				if (profile.systemAwakenCountdownSecs <= 0) {
-					profile.systemAwakenCountdownSecs = 18 + player.getEntityWorld().random.nextInt(48);
+					profile.systemAwakenCountdownSecs = 18 + McCompat.world(player).random.nextInt(48);
 					dirtySave = true;
 				} else {
 					profile.systemAwakenCountdownSecs--;
 					dirtySave = true;
 					if (profile.systemAwakenCountdownSecs <= 0) {
-						profile.systemAwakenCountdownSecs = 45 + player.getEntityWorld().random.nextInt(55);
+						profile.systemAwakenCountdownSecs = 45 + McCompat.world(player).random.nextInt(55);
 						triggerSuddenAwakeningPrompt(player, profile);
 					}
 				}
@@ -733,7 +734,7 @@ public final class SystemQuestFeature {
 			ensureStarterUnlocks(profile);
 
 			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
-			ServerWorld world = player.getEntityWorld();
+			ServerWorld world = McCompat.world(player);
 			String dimId = world.getRegistryKey().getValue().toString();
 			boolean progressChanged = false;
 
@@ -818,7 +819,7 @@ public final class SystemQuestFeature {
 				}
 			}
 
-			Vec3d pos = player.getEntityPos();
+			Vec3d pos = McCompat.pos(player);
 			if (tracker.lastPos != null && dimId.equals(tracker.lastDim)) {
 				double dx = pos.x - tracker.lastPos.x;
 				double dy = pos.y - tracker.lastPos.y;
@@ -1076,7 +1077,7 @@ public final class SystemQuestFeature {
 		if (killer == null) {
 			return;
 		}
-		MinecraftServer server = killer.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(killer);
 		if (server == null) {
 			return;
 		}
@@ -1109,7 +1110,7 @@ public final class SystemQuestFeature {
 
 		RuntimeTracker tracker = TRACKERS.computeIfAbsent(killer.getUuid(), k -> new RuntimeTracker());
 		long nowTick = server.getTicks();
-		ServerWorld world = killer.getEntityWorld();
+		ServerWorld world = McCompat.world(killer);
 
 		profile.systemTotalMonstersSlain++;
 		boolean wasDailyDone = isDailyComplete(profile);
@@ -1639,7 +1640,7 @@ public final class SystemQuestFeature {
 			return amount;
 		}
 
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		long nowTick = server != null ? server.getTicks() : 0L;
 		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
 
@@ -1682,7 +1683,7 @@ public final class SystemQuestFeature {
 			tracker.lastCritHitTick = nowTick;
 			player.removeStatusEffect(StatusEffects.INVISIBILITY);
 			modified *= 2.40F;
-			ServerWorld world = player.getEntityWorld();
+			ServerWorld world = McCompat.world(player);
 			world.spawnParticles(ParticleTypes.SCULK_SOUL, target.getX(), target.getBodyY(0.5), target.getZ(), 14, 0.3, 0.4, 0.3, 0.05);
 			playServerSound(world, player, "entity.player.attack.crit", 1.0F, 0.78F);
 		}
@@ -1691,7 +1692,7 @@ public final class SystemQuestFeature {
 		int extraLuk = Math.max(0, profile.statLuk - BASE_STAT_VALUE);
 		if (extraLuk > 0) {
 			float critChance = Math.min(0.45F, extraLuk * 0.0035F);
-			ServerWorld world = player.getEntityWorld();
+			ServerWorld world = McCompat.world(player);
 			if (world.random.nextFloat() < critChance) {
 				tracker.lastCritHitTick = nowTick;
 				modified *= 1.65F;
@@ -1730,8 +1731,8 @@ public final class SystemQuestFeature {
 					&& (victim.getHealth() - amount) <= Math.max(4.0F, victim.getMaxHealth() * 0.45F)) {
 				float clamped = Math.min(amount, Math.max(0.0F, victim.getHealth() - 3.0F));
 				victim.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 80, 3, false, false, true));
-				profile.systemAwakenCountdownSecs = 60 + victim.getEntityWorld().random.nextInt(45);
-				MinecraftServer server = victim.getEntityWorld().getServer();
+				profile.systemAwakenCountdownSecs = 60 + McCompat.world(victim).random.nextInt(45);
+				MinecraftServer server = McCompat.server(victim);
 				if (server != null) {
 					VoidStateManager.save(server);
 				}
@@ -1780,13 +1781,13 @@ public final class SystemQuestFeature {
 					}
 				}
 				if (streakReset) {
-					MinecraftServer srv = victim.getEntityWorld().getServer();
+					MinecraftServer srv = McCompat.server(victim);
 					if (srv != null) VoidStateManager.save(srv);
 				}
 			}
 
 			if (profile.urgentQuestType.isEmpty() && !victim.isCreative()) {
-				MinecraftServer server = victim.getEntityWorld().getServer();
+				MinecraftServer server = McCompat.server(victim);
 				if (server != null && server.getTicks() >= profile.urgentCooldownEndTick) {
 					if (isBossEntity(livingAttacker)) {
 						triggerUrgentQuest(victim, profile, "BOSS", livingAttacker.getName().getString(), 1, 20L * 300L, server.getTicks());
@@ -1807,9 +1808,9 @@ public final class SystemQuestFeature {
 	// =========================================================================
 
 	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return "";
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 
 		// Master Switch Action (always allowed from Dashboard [H]!)
 		if ("system_toggle_master".equals(action)) {
@@ -2276,13 +2277,13 @@ public final class SystemQuestFeature {
 		int chancePct = MathHelper.clamp(baseChance + rankBonus + lukBonus + titleBonus, 30, 96);
 
 		String cleanName = slain.getType().getName().getString();
-		String dimId = killer.getEntityWorld().getRegistryKey().getValue().toString();
+		String dimId = McCompat.world(killer).getRegistryKey().getValue().toString();
 		AriseSoul soul = new AriseSoul(
 				UUID.randomUUID().toString().substring(0, 8),
 				typeId.toString(),
 				cleanName,
 				grade,
-				slain.getEntityPos(),
+				McCompat.pos(slain),
 				dimId,
 				3,
 				chancePct,
@@ -2302,7 +2303,7 @@ public final class SystemQuestFeature {
 		tracker.ariseSouls.removeIf(s -> nowTick >= s.expireTick);
 
 		String dimId = world.getRegistryKey().getValue().toString();
-		Vec3d pPos = player.getEntityPos();
+		Vec3d pPos = McCompat.pos(player);
 
 		AriseSoul nearest = null;
 		double bestDistSq = 10.5D * 10.5D;
@@ -2470,7 +2471,7 @@ public final class SystemQuestFeature {
 			if (entUuid != null) {
 				Entity found = world.getEntityAnyDimension(entUuid);
 				if (found instanceof MobEntity mob && mob.isAlive()) {
-					if (mob.getEntityWorld() != world) {
+					if (McCompat.world(mob) != world) {
 						mob.discard();
 					} else {
 						shadowMob = mob;
@@ -2480,7 +2481,7 @@ public final class SystemQuestFeature {
 
 			if (shadowMob == null) {
 				double angle = (Math.PI * 2.0 * i) / Math.max(1, count);
-				Vec3d spawnPos = player.getEntityPos().add(Math.cos(angle) * 2.2, 0.0, Math.sin(angle) * 2.2);
+				Vec3d spawnPos = McCompat.pos(player).add(Math.cos(angle) * 2.2, 0.0, Math.sin(angle) * 2.2);
 				shadowMob = spawnShadowSoldierEntity(world, player, profile, tracker, entry, spawnPos);
 				changed = true;
 			}
@@ -2680,7 +2681,7 @@ public final class SystemQuestFeature {
 	}
 
 	private static void handleShadowSoldierFallen(LivingEntity shadowEntity) {
-		MinecraftServer server = shadowEntity.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(shadowEntity);
 		if (server == null) return;
 		UUID ownerUuid = extractShadowOwnerUuid(shadowEntity);
 		String suid = extractTagWithPrefix(shadowEntity, SHADOW_UID_PREFIX);
@@ -2715,7 +2716,7 @@ public final class SystemQuestFeature {
 						equipShadowWeaponIfEmpty(shadowMob, s.grade);
 						applyShadowSoldierStats(shadowMob, profile, s);
 						shadowMob.setHealth(shadowMob.getMaxHealth());
-						if (shadowMob.getEntityWorld() instanceof ServerWorld sw) {
+						if (McCompat.world(shadowMob) instanceof ServerWorld sw) {
 							sw.spawnParticles(ParticleTypes.REVERSE_PORTAL, shadowMob.getX(), shadowMob.getY() + 0.9, shadowMob.getZ(),
 									30, 0.35, 0.65, 0.35, 0.08);
 							sw.spawnParticles(ParticleTypes.WITCH, shadowMob.getX(), shadowMob.getY() + 0.7, shadowMob.getZ(),
@@ -2723,7 +2724,7 @@ public final class SystemQuestFeature {
 						}
 					}
 					if (owner != null) {
-						playServerSound(owner.getEntityWorld(), owner, "block.beacon.power_select", 0.9F, 1.15F);
+						playServerSound(McCompat.world(owner), owner, "block.beacon.power_select", 0.9F, 1.15F);
 						sendLiveUpdate(owner, profile, "shadow_arise",
 								"[ « SHADOW EVOLUTION » ]",
 								"Shadow " + s.name + " -> [" + s.grade + "]",
@@ -2874,7 +2875,7 @@ public final class SystemQuestFeature {
 			case "rulers_authority" -> {
 				boolean vortexPull = player.isSneaking();
 				Vec3d look = player.getRotationVec(1.0F).normalize();
-				Vec3d pullPoint = player.getEntityPos().add(look.multiply(3.2D));
+				Vec3d pullPoint = McCompat.pos(player).add(look.multiply(3.2D));
 
 				// 1. Telekinetic Vacuum of nearby dropped items straight into inventory!
 				List<ItemEntity> drops = world.getEntitiesByClass(
@@ -2900,13 +2901,13 @@ public final class SystemQuestFeature {
 				float tkDmg = 10.0F + Math.max(0, profile.statStr - BASE_STAT_VALUE) * 0.75F;
 				int affected = 0;
 				for (LivingEntity foe : foes) {
-					Vec3d toFoe = foe.getEntityPos().subtract(player.getEntityPos());
+					Vec3d toFoe = McCompat.pos(foe).subtract(McCompat.pos(player));
 					if (!vortexPull && toFoe.lengthSquared() > 4.0 && toFoe.normalize().dotProduct(look) < 0.15D) {
 						continue; // Forward wide cone for Slam
 					}
 					affected++;
 					if (vortexPull) {
-						Vec3d pullVec = pullPoint.subtract(foe.getEntityPos()).multiply(0.42D);
+						Vec3d pullVec = pullPoint.subtract(McCompat.pos(foe)).multiply(0.42D);
 						foe.setVelocity(pullVec.x, 0.25D, pullVec.z);
 						foe.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 50, 2, false, false));
 					} else {
@@ -2967,7 +2968,7 @@ public final class SystemQuestFeature {
 		profile.unlockedTitles.add(titleId);
 		TitleDef def = getTitleDef(titleId);
 		if (announce) {
-			playServerSound(player.getEntityWorld(), player, "ui.toast.challenge_complete", 0.9F, 1.28F);
+			playServerSound(McCompat.world(player), player, "ui.toast.challenge_complete", 0.9F, 1.28F);
 			sendLiveUpdate(player, profile, "title_unlock",
 					"[ ! ] SECRET TITLE ACQUIRED!",
 					"« " + def.name() + " »",
@@ -3073,7 +3074,7 @@ public final class SystemQuestFeature {
 			}
 			applyHunterAttributes(player, profile);
 			grantFullStatusRecovery(player);
-			ServerWorld world = player.getEntityWorld();
+			ServerWorld world = McCompat.world(player);
 			world.playSound(null, player.getX(), player.getY(), player.getZ(),
 					SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.95F, 1.15F);
 			int newRank = getRankIndex(profile.systemLevel);
@@ -3170,7 +3171,7 @@ public final class SystemQuestFeature {
 
 	private static void ensureDailyInitialized(MinecraftServer server, ServerPlayerEntity player, PlayerProfile profile, boolean silent) {
 		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUuid(), k -> new RuntimeTracker());
-		Random rng = player.getEntityWorld().random;
+		Random rng = McCompat.world(player).random;
 		boolean initChanged = ensureQuestStateInitialized(rng, profile, tracker);
 		long currentDay = Math.max(0L, server.getOverworld().getTimeOfDay() / 24000L);
 		if (profile.dailyQuestDay != currentDay) {
@@ -3300,8 +3301,8 @@ public final class SystemQuestFeature {
 	}
 
 	private static void triggerSuddenAwakeningPrompt(ServerPlayerEntity player, PlayerProfile profile) {
-		playServerSound(player.getEntityWorld(), player, "block.end_portal_frame.fill", 0.85F, 1.28F);
-		playServerSound(player.getEntityWorld(), player, "block.note_block.chime", 0.95F, 1.32F);
+		playServerSound(McCompat.world(player), player, "block.end_portal_frame.fill", 0.85F, 1.28F);
+		playServerSound(McCompat.world(player), player, "block.note_block.chime", 0.95F, 1.32F);
 		sendLiveUpdate(player, profile, "awaken_prompt",
 				"[ ! ] NOTIFICATION",
 				"Secret Quest: « Courage of the Weak »",
@@ -3312,7 +3313,7 @@ public final class SystemQuestFeature {
 	private static void notifyDailyReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
 		int tier = MathHelper.clamp(profile.dailyTier, 0, 2);
 		int sp = tier == 2 ? 6 : (tier == 1 ? 4 : 3);
-		playServerSound(player.getEntityWorld(), player, "block.note_block.chime", 0.95F, 1.35F);
+		playServerSound(McCompat.world(player), player, "block.note_block.chime", 0.95F, 1.35F);
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ ! ] DAILY QUEST COMPLETE",
 				profile.dailyTitle,
@@ -3322,7 +3323,7 @@ public final class SystemQuestFeature {
 
 	private static void notifyMainReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
 		ScenarioDef def = getMainScenarioDef(profile.mainChapter, profile.mainVariant);
-		playServerSound(player.getEntityWorld(), player, "block.note_block.chime", 0.95F, 1.2F);
+		playServerSound(McCompat.world(player), player, "block.note_block.chime", 0.95F, 1.2F);
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ ! ] SCENARIO CLEAR",
 				def.title(),
@@ -3333,7 +3334,7 @@ public final class SystemQuestFeature {
 	private static void notifyBountyReadyToClaim(ServerPlayerEntity player, PlayerProfile profile) {
 		BountyDef bDef = getBountyDef(profile.bountyType);
 		BountyReward rw = computeBountyReward(profile.bountyRarity, getRankIndex(profile.systemLevel));
-		playServerSound(player.getEntityWorld(), player, "block.amethyst_block.chime", 0.95F, 1.32F);
+		playServerSound(McCompat.world(player), player, "block.amethyst_block.chime", 0.95F, 1.32F);
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ ! ] BOUNTY COMPLETE",
 				"[" + BOUNTY_RARITY_NAMES[MathHelper.clamp(profile.bountyRarity, 0, 3)] + "] " + bDef.title(),
@@ -3357,7 +3358,7 @@ public final class SystemQuestFeature {
 		profile.urgentEndTick = nowTick + durationTicks;
 		profile.urgentCooldownEndTick = nowTick + durationTicks + 20L * 90L;
 
-		playServerSound(player.getEntityWorld(), player, "block.respawn_anchor.deplete", 0.85F, 1.25F);
+		playServerSound(McCompat.world(player), player, "block.respawn_anchor.deplete", 0.85F, 1.25F);
 		sendLiveUpdate(player, profile, "urgent",
 				"[ ! ] URGENT QUEST ARRIVED",
 				getUrgentTitle(profile),
@@ -3396,7 +3397,7 @@ public final class SystemQuestFeature {
 		grantFullStatusRecovery(player);
 		grantSystemExp(player, profile, exp, false);
 
-		player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+		McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
 				SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.95F, 1.2F);
 		sendLiveUpdate(player, profile, "quest_done",
 				"[ URGENT QUEST CLEARED ]",
@@ -3407,7 +3408,7 @@ public final class SystemQuestFeature {
 
 	private static void startPenaltyTrial(MinecraftServer server, ServerPlayerEntity player, PlayerProfile profile) {
 		profile.penaltyEndTick = server.getTicks() + 20L * 60L;
-		ServerWorld world = player.getEntityWorld();
+		ServerWorld world = McCompat.world(player);
 		world.playSound(null, player.getX(), player.getY(), player.getZ(),
 				SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.PLAYERS, 0.55F, 0.85F);
 		maintainPenaltyStalkers(world, player);
@@ -3563,7 +3564,7 @@ public final class SystemQuestFeature {
 	}
 
 	private static ServerPlayerEntity resolveKillerPlayer(LivingEntity victim, DamageSource source) {
-		MinecraftServer server = victim.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(victim);
 		if (source != null) {
 			if (source.getAttacker() instanceof ServerPlayerEntity sp) {
 				return sp;
@@ -3718,7 +3719,7 @@ public final class SystemQuestFeature {
 		JsonArray shadowEntIds = new JsonArray();
 		JsonObject shadowEntGrades = new JsonObject();
 		if (tracker != null && player != null && !tracker.activeShadowEntities.isEmpty()) {
-			ServerWorld pw = player.getEntityWorld();
+			ServerWorld pw = McCompat.world(player);
 			for (Map.Entry<String, UUID> activeEntry : tracker.activeShadowEntities.entrySet()) {
 				Entity ent = pw.getEntity(activeEntry.getValue());
 				if (ent != null && ent.isAlive()) {
@@ -3742,7 +3743,7 @@ public final class SystemQuestFeature {
 
 		JsonArray soulsArr = new JsonArray();
 		if (tracker != null && player != null && !tracker.ariseSouls.isEmpty()) {
-			String curDim = player.getEntityWorld().getRegistryKey().getValue().toString();
+			String curDim = McCompat.world(player).getRegistryKey().getValue().toString();
 			for (AriseSoul soul : tracker.ariseSouls) {
 				if (!curDim.equals(soul.dimId) || ticks >= soul.expireTick) continue;
 				JsonObject ao = new JsonObject();
@@ -3819,7 +3820,7 @@ public final class SystemQuestFeature {
 			String subtitle,
 			int accentKind
 	) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		JsonObject sys = buildSystemJsonForPlayer(server, player, profile);
 		sys.addProperty("event", eventKind == null ? "" : eventKind);
 		sys.addProperty("header", header == null ? "" : header);

@@ -7,9 +7,10 @@ import java.util.Locale;
 import java.util.Map;
 
 import com.axell.voidclient.VoidMod;
-import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.builder.HouseBuilderCatalog.StructureEntry;
+import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.render.BuilderPreviewWorldRenderer;
 import com.axell.voidclient.client.render.StructureModelMeshBuilder;
 import com.axell.voidclient.network.VoidNetworking;
@@ -323,14 +324,14 @@ public class BuilderWandScreen extends Screen {
 					CrimsonTheme.drawRoundedOutline(ctx, sx, subY, w, 14, 3.5F, 0.55F, CrimsonTheme.CRIMSON_BRIGHT);
 				}
 				String shortLbl = shortSubLabel(subId, w);
-				ctx.getMatrices().pushMatrix();
+				GuiCompat.push(ctx);
 				float sc = 0.78F;
 				float tw = this.textRenderer.getWidth(shortLbl) * sc;
-				ctx.getMatrices().translate(sx + (w - tw) * 0.5F, subY + 3.5F);
-				ctx.getMatrices().scale(sc, sc);
+				GuiCompat.translate(ctx, sx + (w - tw) * 0.5F, subY + 3.5F);
+				GuiCompat.scale(ctx, sc, sc);
 				ctx.drawTextWithShadow(this.textRenderer, shortLbl, 0, 0,
 						active ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
-				ctx.getMatrices().popMatrix();
+				GuiCompat.pop(ctx);
 
 				clickZones.add(new ClickZone(sx, subY, w, 14, () -> {
 					s.builderSubFilter = subId;
@@ -425,21 +426,21 @@ public class BuilderWandScreen extends Screen {
 
 				String meta = e.sizeX + "x" + e.sizeY + "x" + e.sizeZ + " · " + formatCount(e.solidBlockCount)
 						+ (langIndonesian ? " blok" : " blocks");
-				ctx.getMatrices().pushMatrix();
-				ctx.getMatrices().translate(cx + 9, curY + 15.5F);
-				ctx.getMatrices().scale(0.78F, 0.78F);
+				GuiCompat.push(ctx);
+				GuiCompat.translate(ctx, cx + 9, curY + 15.5F);
+				GuiCompat.scale(ctx, 0.78F, 0.78F);
 				ctx.drawTextWithShadow(this.textRenderer, meta, 0, 0, CrimsonTheme.TEXT_MUTED);
-				ctx.getMatrices().popMatrix();
+				GuiCompat.pop(ctx);
 
 				// Right theme badge
 				int bx = cx + cw - 5 - badgeW - 4;
 				int by = curY + 6;
 				CrimsonTheme.drawRoundedRect(ctx, bx, by, badgeW, 13, 3.5F, CrimsonTheme.withAlpha(accent, 42));
-				ctx.getMatrices().pushMatrix();
-				ctx.getMatrices().translate(bx + 4, by + 3.0F);
-				ctx.getMatrices().scale(0.78F, 0.78F);
+				GuiCompat.push(ctx);
+				GuiCompat.translate(ctx, bx + 4, by + 3.0F);
+				GuiCompat.scale(ctx, 0.78F, 0.78F);
 				ctx.drawTextWithShadow(this.textRenderer, badge, 0, 0, accent);
-				ctx.getMatrices().popMatrix();
+				GuiCompat.pop(ctx);
 
 				final String targetId = e.id;
 				addClippedClick(cx, curY, cw - 5, rowH, listTop, listBot, () -> {
@@ -494,11 +495,11 @@ public class BuilderWandScreen extends Screen {
 		String nameTitle = trimToWidth(entry.displayName(langIndonesian), rw - 52);
 		ctx.drawTextWithShadow(this.textRenderer, nameTitle, rx + 6, curY + 5, 0xFFF4FAFF);
 		String dimLabel = rotSx + "x" + entry.sizeY + "x" + rotSz + " · " + formatCount(entry.solidBlockCount) + " blk";
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(rx + 6, curY + 15.5F);
-		ctx.getMatrices().scale(0.76F, 0.76F);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, rx + 6, curY + 15.5F);
+		GuiCompat.scale(ctx, 0.76F, 0.76F);
 		ctx.drawTextWithShadow(this.textRenderer, dimLabel, 0, 0, 0xFF8CD8FF);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		// Rotate +90° corner chip inside viewport
 		String rotChip = "↻ " + rot + "°";
@@ -516,12 +517,12 @@ public class BuilderWandScreen extends Screen {
 		}));
 
 		String dragHint = langIndonesian ? "Seret 3D" : "Drag 3D";
-		ctx.getMatrices().pushMatrix();
+		GuiCompat.push(ctx);
 		float dhw = this.textRenderer.getWidth(dragHint) * 0.72F;
-		ctx.getMatrices().translate(rx + rw - dhw - 5, curY + viewH - 10.0F);
-		ctx.getMatrices().scale(0.72F, 0.72F);
+		GuiCompat.translate(ctx, rx + rw - dhw - 5, curY + viewH - 10.0F);
+		GuiCompat.scale(ctx, 0.72F, 0.72F);
 		ctx.drawTextWithShadow(this.textRenderer, dragHint, 0, 0, 0x9994B4CC);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		curY += viewH + 5;
 
@@ -565,11 +566,11 @@ public class BuilderWandScreen extends Screen {
 		// 3. Speed Selector Row (1..5 + Instant)
 		CrimsonTheme.drawRoundedRect(ctx, rx, curY, rw, 16, 4.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 190));
 		String spdLabel = langIndonesian ? "Kecepatan:" : "Speed:";
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(rx + 5, curY + 4.5F);
-		ctx.getMatrices().scale(0.78F, 0.78F);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, rx + 5, curY + 4.5F);
+		GuiCompat.scale(ctx, 0.78F, 0.78F);
 		ctx.drawTextWithShadow(this.textRenderer, spdLabel, 0, 0, CrimsonTheme.TEXT_SECONDARY);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		int spdStart = rx + 48;
 		int spdTotalW = rw - 51;
@@ -584,13 +585,13 @@ public class BuilderWandScreen extends Screen {
 			int bg = sel ? (spdVal == 6 ? 0xFFD97706 : CrimsonTheme.CRIMSON)
 					: (hov ? CrimsonTheme.BG_CARD_HOVER : 0x66161C26);
 			CrimsonTheme.drawRoundedRect(ctx, sxCursor, curY + 2, bw, 12, 3.0F, bg);
-			ctx.getMatrices().pushMatrix();
+			GuiCompat.push(ctx);
 			float sc = 0.75F;
 			float tw = this.textRenderer.getWidth(spdNames[i]) * sc;
-			ctx.getMatrices().translate(sxCursor + (bw - tw) * 0.5F, curY + 4.8F);
-			ctx.getMatrices().scale(sc, sc);
+			GuiCompat.translate(ctx, sxCursor + (bw - tw) * 0.5F, curY + 4.8F);
+			GuiCompat.scale(ctx, sc, sc);
 			ctx.drawTextWithShadow(this.textRenderer, spdNames[i], 0, 0, sel ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 
 			clickZones.add(new ClickZone(sxCursor, curY + 2, bw, 12, () -> {
 				JsonObject o = new JsonObject();
@@ -663,17 +664,17 @@ public class BuilderWandScreen extends Screen {
 					int countW = Math.round(this.textRenderer.getWidth(countBadge) * 0.78F);
 
 					String itemName = trimToWidth(stack.getName().getString(), rw - countW - 30);
-					ctx.getMatrices().pushMatrix();
-					ctx.getMatrices().translate(rx + 22, myCursor + 5.0F);
-					ctx.getMatrices().scale(0.78F, 0.78F);
+					GuiCompat.push(ctx);
+					GuiCompat.translate(ctx, rx + 22, myCursor + 5.0F);
+					GuiCompat.scale(ctx, 0.78F, 0.78F);
 					ctx.drawTextWithShadow(this.textRenderer, itemName, 0, 0, CrimsonTheme.TEXT_PRIMARY);
-					ctx.getMatrices().popMatrix();
+					GuiCompat.pop(ctx);
 
-					ctx.getMatrices().pushMatrix();
-					ctx.getMatrices().translate(rx + rw - countW - 6, myCursor + 5.0F);
-					ctx.getMatrices().scale(0.78F, 0.78F);
+					GuiCompat.push(ctx);
+					GuiCompat.translate(ctx, rx + rw - countW - 6, myCursor + 5.0F);
+					GuiCompat.scale(ctx, 0.78F, 0.78F);
 					ctx.drawTextWithShadow(this.textRenderer, countBadge, 0, 0, countCol);
-					ctx.getMatrices().popMatrix();
+					GuiCompat.pop(ctx);
 				}
 				myCursor += mRowH;
 			}

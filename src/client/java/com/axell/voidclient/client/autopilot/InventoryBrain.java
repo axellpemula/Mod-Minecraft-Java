@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.axell.voidclient.autopilot.AutoPilotOre;
+import com.axell.voidclient.compat.McCompat;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
@@ -296,11 +297,11 @@ final class InventoryBrain {
 			client.interactionManager.clickSlot(p.playerScreenHandler.syncId, handlerSlot(invIndex), hotbar,
 					SlotActionType.SWAP, p);
 		}
-		if (inv.getSelectedSlot() != hotbar) {
+		if (McCompat.selectedSlot(inv) != hotbar) {
 			if (client.currentScreen == null) {
 				Hands.tapHotbar(client, hotbar); // press the real 1-9 key (applied next tick)
 			} else {
-				inv.setSelectedSlot(hotbar); // keys aren't processed while a menu is open
+				McCompat.setSelectedSlot(inv, hotbar); // keys aren't processed while a menu is open
 			}
 		}
 	}

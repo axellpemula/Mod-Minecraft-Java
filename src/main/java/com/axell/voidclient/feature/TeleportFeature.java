@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.WaypointEntry;
 import com.mojang.datafixers.util.Pair;
 
@@ -58,7 +59,7 @@ public final class TeleportFeature {
 	}
 
 	private static MinecraftServer getServer(ServerPlayerEntity player) {
-		return player.getEntityWorld().getServer();
+		return McCompat.server(player);
 	}
 
 	private static void teleportPlayer(ServerPlayerEntity player, ServerWorld world, double x, double y, double z, float yaw, float pitch) {
@@ -68,7 +69,7 @@ public final class TeleportFeature {
 
 	public static void recordBackLocation(ServerPlayerEntity player, String label) {
 		PlayerProfile profile = VoidStateManager.getProfile(player);
-		String dim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		String dim = McCompat.world(player).getRegistryKey().getValue().toString();
 		profile.lastTeleportOrigin = new WaypointEntry(
 				"back",
 				label == null || label.isBlank() ? "Previous Position" : label,
@@ -96,7 +97,7 @@ public final class TeleportFeature {
 		}
 
 		// Swap current position into lastTeleportOrigin so player can ping-pong Base <-> Dungeon effortlessly
-		String curDim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		String curDim = McCompat.world(player).getRegistryKey().getValue().toString();
 		WaypointEntry previousCurrent = new WaypointEntry(
 				"back",
 				"Before /back",
@@ -126,7 +127,7 @@ public final class TeleportFeature {
 		recordBackLocation(player, "Before TP to " + target.getName().getString());
 		teleportPlayer(
 				player,
-				target.getEntityWorld(),
+				McCompat.world(target),
 				target.getX(),
 				target.getY(),
 				target.getZ(),
@@ -140,7 +141,7 @@ public final class TeleportFeature {
 	public static boolean teleportToCoords(ServerPlayerEntity player, String dimensionId, double x, double y, double z) {
 		ServerWorld targetWorld = resolveWorld(getServer(player), dimensionId);
 		if (targetWorld == null) {
-			targetWorld = player.getEntityWorld();
+			targetWorld = McCompat.world(player);
 		}
 		recordBackLocation(player, "Before Coords TP");
 		teleportPlayer(player, targetWorld, x, y, z, player.getYaw(), player.getPitch());
@@ -526,7 +527,7 @@ public final class TeleportFeature {
 		MinecraftServer server = getServer(player);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
-		String dim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		String dim = McCompat.world(player).getRegistryKey().getValue().toString();
 		double dx = Math.round(player.getX() * 10.0) / 10.0;
 		double dy = Math.round(player.getY() * 10.0) / 10.0;
 		double dz = Math.round(player.getZ() * 10.0) / 10.0;
@@ -576,7 +577,7 @@ public final class TeleportFeature {
 		if (cleanName.length() > 36) {
 			cleanName = cleanName.substring(0, 36);
 		}
-		String dim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		String dim = McCompat.world(player).getRegistryKey().getValue().toString();
 		WaypointEntry wp = new WaypointEntry(
 				UUID.randomUUID().toString().substring(0, 8),
 				cleanName,
@@ -619,7 +620,7 @@ public final class TeleportFeature {
 	}
 
 	private static BlockPos getScaledOrigin(ServerPlayerEntity player, ServerWorld targetWorld) {
-		ServerWorld cur = player.getEntityWorld();
+		ServerWorld cur = McCompat.world(player);
 		if (cur == targetWorld) {
 			return player.getBlockPos();
 		}
@@ -638,7 +639,7 @@ public final class TeleportFeature {
 			if (end != null) return end;
 		}
 		ServerWorld overworld = server.getWorld(World.OVERWORLD);
-		return overworld != null ? overworld : player.getEntityWorld();
+		return overworld != null ? overworld : McCompat.world(player);
 	}
 
 	private static ServerWorld pickDimensionForStructure(ServerPlayerEntity player, String path) {
@@ -652,7 +653,7 @@ public final class TeleportFeature {
 			if (end != null) return end;
 		}
 		ServerWorld overworld = server.getWorld(World.OVERWORLD);
-		return overworld != null ? overworld : player.getEntityWorld();
+		return overworld != null ? overworld : McCompat.world(player);
 	}
 
 	public static ServerWorld resolveWorld(MinecraftServer server, String dimensionId) {
@@ -715,7 +716,7 @@ public final class TeleportFeature {
 	}
 
 	private static void playTeleportSound(ServerPlayerEntity player) {
-		player.getEntityWorld().playSound(
+		McCompat.world(player).playSound(
 				null,
 				player.getX(),
 				player.getY(),

@@ -2,6 +2,7 @@ package com.axell.voidclient.item;
 
 import java.util.function.Consumer;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.HouseBuilderFeature;
 import com.axell.voidclient.network.VoidNetworking;
 import com.axell.voidclient.state.VoidStateManager;
@@ -34,7 +35,7 @@ public class BlueprintScannerItem extends Item {
 	@Override
 	public ActionResult useOnBlock(ItemUsageContext context) {
 		World world = context.getWorld();
-		if (world.isClient()) {
+		if (McCompat.isClient(world)) {
 			return ActionResult.SUCCESS;
 		}
 		if (!(context.getPlayer() instanceof ServerPlayerEntity player)) {
@@ -60,7 +61,7 @@ public class BlueprintScannerItem extends Item {
 
 	@Override
 	public ActionResult use(World world, PlayerEntity user, Hand hand) {
-		if (world.isClient()) {
+		if (McCompat.isClient(world)) {
 			return ActionResult.SUCCESS;
 		}
 		if (user instanceof ServerPlayerEntity player) {

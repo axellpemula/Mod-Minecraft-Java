@@ -8,9 +8,10 @@ import java.util.function.IntConsumer;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
+import com.axell.voidclient.client.compat.GuiCompat;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.feature.VoidBackpackFeature;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -230,13 +231,13 @@ public class VoidBackpackScreen extends Screen {
 			int bg = active ? 0xCC7E22CE : (hov ? CrimsonTheme.BG_CARD_HOVER : CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 180));
 			CrimsonTheme.drawRoundedRect(ctx, cx, curY, w, 12, 3.0F, bg);
 			String cLbl = langIndonesian ? CAT_ID[c] : CAT_EN[c];
-			ctx.getMatrices().pushMatrix();
+			GuiCompat.push(ctx);
 			float sc = 0.72F;
 			float tw = this.textRenderer.getWidth(cLbl) * sc;
-			ctx.getMatrices().translate(cx + (w - tw) * 0.5F, curY + 2.8F);
-			ctx.getMatrices().scale(sc, sc);
+			GuiCompat.translate(ctx, cx + (w - tw) * 0.5F, curY + 2.8F);
+			GuiCompat.scale(ctx, sc, sc);
 			ctx.drawTextWithShadow(this.textRenderer, cLbl, 0, 0, active ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 			addLeftClick(cx, curY, w, 12, () -> s.backpackCategoryFilter = catVal);
 		}
 		curY += 14;
@@ -307,13 +308,13 @@ public class VoidBackpackScreen extends Screen {
 			String hint = langIndonesian
 					? "Kiri: Ambil · Kanan: ½"
 					: "L-Click: Take · R-Click: ½";
-			ctx.getMatrices().pushMatrix();
+			GuiCompat.push(ctx);
 			float sc = 0.72F;
 			float hw = this.textRenderer.getWidth(hint) * sc;
-			ctx.getMatrices().translate(lx + (lw - hw) * 0.5F, hintY);
-			ctx.getMatrices().scale(sc, sc);
+			GuiCompat.translate(ctx, lx + (lw - hw) * 0.5F, hintY);
+			GuiCompat.scale(ctx, sc, sc);
 			ctx.drawTextWithShadow(this.textRenderer, hint, 0, 0, CrimsonTheme.TEXT_MUTED);
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 		}
 	}
 
@@ -387,11 +388,11 @@ public class VoidBackpackScreen extends Screen {
 
 		// Section Title: Player Inventory
 		String bagHeader = langIndonesian ? "TAS PEMAIN" : "PLAYER BAG";
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(rx + 2, curY);
-		ctx.getMatrices().scale(0.74F, 0.74F);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, rx + 2, curY);
+		GuiCompat.scale(ctx, 0.74F, 0.74F);
 		ctx.drawTextWithShadow(this.textRenderer, bagHeader, 0, 0, CrimsonTheme.TEXT_SECONDARY);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 		curY += 9;
 
 		PlayerInventory inv = (this.client != null && this.client.player != null)

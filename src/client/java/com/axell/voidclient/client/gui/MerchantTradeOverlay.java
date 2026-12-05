@@ -2,6 +2,7 @@ package com.axell.voidclient.client.gui;
 
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.feature.MerchantFeature;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
@@ -105,11 +106,11 @@ public final class MerchantTradeOverlay {
 
 		// Header
 		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, MERCHANT_ICON, px + 6, py + 4, 0.0F, 0.0F, 12, 12, 64, 64, 64, 64);
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(px + 21, py + 6.5F);
-		ctx.getMatrices().scale(0.80F, 0.80F);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, px + 21, py + 6.5F);
+		GuiCompat.scale(ctx, 0.80F, 0.80F);
 		ctx.drawTextWithShadow(tr, "DECREE", 0, 0, CrimsonTheme.EMERALD);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		// 4 Quick Action Buttons
 		drawCompactBtn(ctx, tr, ix, py + 20, iw, 15, "🎲 Reroll", 0xFF6D28D9, inRect(mouseX, mouseY, ix, py + 20, iw, 15));
@@ -219,13 +220,13 @@ public final class MerchantTradeOverlay {
 		CrimsonTheme.drawRoundedRect(ctx, x, y, w, h, 3.5F, fill);
 		CrimsonTheme.drawRoundedOutline(ctx, x, y, w, h, 3.5F, 0.55F,
 				hov ? 0xFFFFFFFF : CrimsonTheme.withAlpha(CrimsonTheme.brighten(color, 38), 175));
-		ctx.getMatrices().pushMatrix();
+		GuiCompat.push(ctx);
 		float sc = 0.74F;
 		float tw = tr.getWidth(label) * sc;
-		ctx.getMatrices().translate(x + (w - tw) * 0.5F, y + (h - 8 * sc) * 0.5F + 0.5F);
-		ctx.getMatrices().scale(sc, sc);
+		GuiCompat.translate(ctx, x + (w - tw) * 0.5F, y + (h - 8 * sc) * 0.5F + 0.5F);
+		GuiCompat.scale(ctx, sc, sc);
 		ctx.drawTextWithShadow(tr, label, 0, 0, 0xFFFFFFFF);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 	}
 
 	private static void drawCyclerRow(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String text, int mx, int my) {
@@ -234,25 +235,25 @@ public final class MerchantTradeOverlay {
 
 		boolean hovL = inRect(mx, my, x, y, 14, h);
 		boolean hovR = inRect(mx, my, x + w - 14, y, 14, h);
-		ctx.getMatrices().pushMatrix();
+		GuiCompat.push(ctx);
 		float sc = 0.72F;
-		ctx.getMatrices().translate(x + 4.0F, y + 3.5F);
-		ctx.getMatrices().scale(sc, sc);
+		GuiCompat.translate(ctx, x + 4.0F, y + 3.5F);
+		GuiCompat.scale(ctx, sc, sc);
 		ctx.drawTextWithShadow(tr, "◀", 0, 0, hovL ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(x + w - 9.5F, y + 3.5F);
-		ctx.getMatrices().scale(sc, sc);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, x + w - 9.5F, y + 3.5F);
+		GuiCompat.scale(ctx, sc, sc);
 		ctx.drawTextWithShadow(tr, "▶", 0, 0, hovR ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
-		ctx.getMatrices().pushMatrix();
+		GuiCompat.push(ctx);
 		float tw = tr.getWidth(text) * sc;
-		ctx.getMatrices().translate(x + (w - tw) * 0.5F, y + 3.5F);
-		ctx.getMatrices().scale(sc, sc);
+		GuiCompat.translate(ctx, x + (w - tw) * 0.5F, y + 3.5F);
+		GuiCompat.scale(ctx, sc, sc);
 		ctx.drawTextWithShadow(tr, text, 0, 0, CrimsonTheme.TEXT_PRIMARY);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 	}
 
 	private static void playClick(float pitch) {

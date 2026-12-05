@@ -1,6 +1,7 @@
 package com.axell.voidclient.feature;
 
 import com.axell.voidclient.autopilot.AutoPilotOre;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.PlayerProfile;
 import com.axell.voidclient.state.VoidStateManager;
 import com.google.gson.JsonObject;
@@ -21,7 +22,7 @@ public final class AutoPilotFeature {
 	}
 
 	public static String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		String toast = "";
 		switch (action) {
 			case "ap_toggle" -> {

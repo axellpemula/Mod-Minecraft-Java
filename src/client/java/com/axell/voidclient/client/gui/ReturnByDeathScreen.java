@@ -9,6 +9,7 @@ import org.joml.Matrix3x2f;
 
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ReturnByDeathClientController;
+import com.axell.voidclient.client.compat.GuiCompat;
 
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.Click;
@@ -326,12 +327,12 @@ public class ReturnByDeathScreen extends Screen {
 		// Scaled 2.0x Authentic Vanilla Death Title
 		boolean hc = ReturnByDeathClientController.isWorldHardcore();
 		String title = hc ? "Game Over!" : "You Died!";
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate((float) paneJitterX, (float) paneJitterY);
-		ctx.getMatrices().scale(2.0F, 2.0F);
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, (float) paneJitterX, (float) paneJitterY);
+		GuiCompat.scale(ctx, 2.0F, 2.0F);
 		int tw = this.textRenderer.getWidth(title);
 		ctx.drawTextWithShadow(this.textRenderer, title, (sw / 2 - tw) / 2, 30, 0xFFFFEFEF);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		// Death Cause + Score
 		String cause = ReturnByDeathClientController.getDeathMessage();
@@ -554,12 +555,12 @@ public class ReturnByDeathScreen extends Screen {
 			int lockSize = Math.max(12, h - 2); // 18x18 settled (stays strictly <= 20px button height even on bounce)
 			int halfLock = lockSize / 2;
 
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(cx, cy);
-			ctx.getMatrices().scale(lockScale, lockScale);
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, cx, cy);
+			GuiCompat.scale(ctx, lockScale, lockScale);
 			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BUTTON_PADLOCK_TEX, -halfLock, -halfLock,
 					0.0F, 0.0F, lockSize, lockSize, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, PADLOCK_TEX_SIZE, tint);
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 		}
 
 		// 5. Brief golden-crimson impact spark right as the padlock clamps shut

@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.CombatAimFeature;
 
 import net.minecraft.entity.projectile.ProjectileEntity;
@@ -17,7 +18,7 @@ public abstract class ProjectileSilentAimMixin {
 	@Inject(method = "setVelocity(DDDFF)V", at = @At("TAIL"))
 	private void void$steerSilentAimProjectile(double x, double y, double z, float power, float uncertainty, CallbackInfo ci) {
 		ProjectileEntity self = (ProjectileEntity) (Object) this;
-		if (self.getEntityWorld().isClient()) {
+		if (McCompat.isClient(McCompat.world(self))) {
 			return;
 		}
 		if (!(self.getOwner() instanceof ServerPlayerEntity shooter)) {

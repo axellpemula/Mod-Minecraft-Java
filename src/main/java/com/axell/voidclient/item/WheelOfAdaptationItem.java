@@ -2,6 +2,7 @@ package com.axell.voidclient.item;
 
 import java.util.function.Consumer;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.AdaptationFeature;
 
 import net.minecraft.component.type.TooltipDisplayComponent;
@@ -23,7 +24,7 @@ public class WheelOfAdaptationItem extends Item {
 
 	@Override
 	public ActionResult use(World world, PlayerEntity user, Hand hand) {
-		if (world.isClient()) {
+		if (McCompat.isClient(world)) {
 			return ActionResult.SUCCESS;
 		}
 		if (user instanceof ServerPlayerEntity serverPlayer) {

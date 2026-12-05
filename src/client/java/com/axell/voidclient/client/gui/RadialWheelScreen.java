@@ -5,6 +5,7 @@ import org.lwjgl.glfw.GLFW;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
@@ -312,25 +313,25 @@ public class RadialWheelScreen extends Screen {
 					0.0F, 0.0F, iconSize, iconSize, 64, 64, 64, 64);
 
 			// Short status tag underneath icon
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(ix, iy + iconSize * 0.5F - 1.0F);
-			ctx.getMatrices().scale(0.75F, 0.75F);
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, ix, iy + iconSize * 0.5F - 1.0F);
+			GuiCompat.scale(ctx, 0.75F, 0.75F);
 			int sw = this.textRenderer.getWidth(info.status());
 			int stCol = info.activeState() ? info.stateColor() : (hAnim > 0.4F ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
 			ctx.drawTextWithShadow(this.textRenderer, info.status(), -sw / 2, 0, stCol);
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 		}
 
 		// Central Hub Label + Bottom Hint Card
 		if (this.hoveredSector >= 0) {
 			SliceInfo sel = getSliceInfo(this.hoveredSector, s);
 			drawCentered(ctx, "⚡", (int) cx, (int) cy - 11, CrimsonTheme.CRIMSON_BRIGHT);
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(cx, cy + 2.0F);
-			ctx.getMatrices().scale(0.78F, 0.78F);
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, cx, cy + 2.0F);
+			GuiCompat.scale(ctx, 0.78F, 0.78F);
 			String shortTitle = sel.title();
 			ctx.drawTextWithShadow(this.textRenderer, shortTitle, -this.textRenderer.getWidth(shortTitle) / 2, 0, CrimsonTheme.TEXT_PRIMARY);
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 
 			// Sleek translucent rounded info pill below the wheel
 			int cardW = Math.max(176, this.textRenderer.getWidth(sel.hint()) + 24);
@@ -343,14 +344,14 @@ public class RadialWheelScreen extends Screen {
 			drawCentered(ctx, sel.title() + "  ·  " + sel.status(), (int) cx, cardY + 4, CrimsonTheme.TEXT_PRIMARY);
 			drawCentered(ctx, sel.hint(), (int) cx, cardY + 14, CrimsonTheme.TEXT_SECONDARY);
 		} else {
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(cx, cy - 10.0F);
-			ctx.getMatrices().scale(0.76F, 0.76F);
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, cx, cy - 10.0F);
+			GuiCompat.scale(ctx, 0.76F, 0.76F);
 			String t1 = activePage == 0 ? "CORE" : "UTILITY";
 			String t2 = (activePage + 1) + " / " + PAGE_COUNT;
 			ctx.drawTextWithShadow(this.textRenderer, t1, -this.textRenderer.getWidth(t1) / 2, 0, CrimsonTheme.CRIMSON_BRIGHT);
 			ctx.drawTextWithShadow(this.textRenderer, t2, -this.textRenderer.getWidth(t2) / 2, 11, CrimsonTheme.TEXT_SECONDARY);
-			ctx.getMatrices().popMatrix();
+			GuiCompat.pop(ctx);
 
 			int hintY = Math.min(this.height - 24, Math.round(cy + (OUTER_R + 18.0F) * scale));
 			String keyName = VoidModClient.getKeyLabel(VoidModClient.radialWheelKey, "R");
