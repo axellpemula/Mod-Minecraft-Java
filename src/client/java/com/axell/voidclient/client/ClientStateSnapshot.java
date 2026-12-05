@@ -611,22 +611,15 @@ public class ClientStateSnapshot {
 			this.immortal = bool(r, "immortal", immortal);
 			this.fullbright = bool(r, "fullbright", fullbright);
 			this.autoTotem = bool(r, "autoTotem", autoTotem);
-			this.autoTotemOffhand = bool(r, "autoTotemOffhand", autoTotemOffhand);
-			this.panicSaver = bool(r, "panicSaver", panicSaver);
+			ClientSettings.applyAll(r, this); // all SettingsRegistry toggles/sliders
 			this.panicHpThreshold = numInt(r, "panicHpThreshold", panicHpThreshold);
 			this.returnByDeath = bool(r, "returnByDeath", returnByDeath);
-			this.returnByDeathSeconds = numInt(r, "returnByDeathSeconds", returnByDeathSeconds);
 			this.returnByDeathCooldown = numInt(r, "returnByDeathCooldown", returnByDeathCooldown);
 			this.returnByDeathCooldownLeft = numInt(r, "returnByDeathCooldownLeft", returnByDeathCooldownLeft);
 			this.timeStopEnabled = bool(r, "timeStopEnabled", timeStopEnabled);
 			this.timeStopActive = bool(r, "timeStopActive", timeStopActive);
 
-			this.veinMiner = bool(r, "veinMiner", veinMiner);
-			this.treeCapitator = bool(r, "treeCapitator", treeCapitator);
-			this.veinMaxBlocks = numInt(r, "veinMaxBlocks", veinMaxBlocks);
-			this.veinAutoCollect = bool(r, "veinAutoCollect", veinAutoCollect);
 			this.instantSmelt = bool(r, "instantSmelt", bool(r, "veinAutoSmelt", instantSmelt));
-			this.fastLeafDecay = bool(r, "fastLeafDecay", fastLeafDecay);
 
 			this.autoPilot = bool(r, "autoPilot", autoPilot);
 			this.apOreMask = numInt(r, "apOreMask", apOreMask);
@@ -642,12 +635,6 @@ public class ClientStateSnapshot {
 			this.apCraft = bool(r, "apCraft", apCraft);
 			this.apTrash = bool(r, "apTrash", apTrash);
 			this.apBackpack = bool(r, "apBackpack", apBackpack);
-
-			this.sneakGrow = bool(r, "sneakGrow", sneakGrow);
-			this.sneakGrowInstant = bool(r, "sneakGrowInstant", sneakGrowInstant);
-			this.sneakGrowRadius = numInt(r, "sneakGrowRadius", sneakGrowRadius);
-			this.sneakGrowSpeed = numInt(r, "sneakGrowSpeed", sneakGrowSpeed);
-			this.sneakGrowParticles = bool(r, "sneakGrowParticles", sneakGrowParticles);
 
 			this.orePlusEnabled = bool(r, "orePlusEnabled", orePlusEnabled);
 			this.orePlusMultiplier = numInt(r, "orePlusMultiplier", orePlusMultiplier);
@@ -715,15 +702,6 @@ public class ClientStateSnapshot {
 			}
 
 			this.serverModSynced = true;
-			this.aimbotEnabled = bool(r, "aimbotEnabled", aimbotEnabled);
-			this.aimSilentEnabled = bool(r, "aimSilentEnabled", aimSilentEnabled);
-			this.aimShowFovCircle = bool(r, "aimShowFovCircle", aimShowFovCircle);
-			this.aimVisibleOnly = bool(r, "aimVisibleOnly", aimVisibleOnly);
-			this.aimWeaponOnly = bool(r, "aimWeaponOnly", aimWeaponOnly);
-			this.autoCritEnabled = bool(r, "autoCritEnabled", autoCritEnabled);
-			this.aimFovDegrees = numInt(r, "aimFovDegrees", aimFovDegrees);
-			this.aimSmoothSpeed = numInt(r, "aimSmoothSpeed", aimSmoothSpeed);
-			this.aimMaxReach = numInt(r, "aimMaxReach", aimMaxReach);
 			this.aimProtectPets = bool(r, "aimProtectPets", aimProtectPets);
 			this.aimProtectVillagers = bool(r, "aimProtectVillagers", aimProtectVillagers);
 			this.aimProtectPassive = bool(r, "aimProtectPassive", aimProtectPassive);
@@ -756,7 +734,6 @@ public class ClientStateSnapshot {
 				this.aimMobCatalog = nextMobs;
 			}
 
-			this.bypassEnchantConflicts = bool(r, "bypassEnchantConflicts", bypassEnchantConflicts);
 			this.selectedEnchantSlot = numInt(r, "selectedEnchantSlot", selectedEnchantSlot);
 			this.targetSlotLabel = str(r, "targetSlotLabel", targetSlotLabel);
 			this.damagedCount = numInt(r, "damagedCount", this.damagedCount);

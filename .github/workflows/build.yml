@@ -22,6 +22,8 @@ jobs:
           cache: 'gradle'
       - name: compat guard (no version-specific MC APIs outside compat/)
         run: bash .github/scripts/check-compat.sh
+      - name: settings guard (SettingsRegistry fields exist on both sides)
+        run: bash .github/scripts/check-settings.sh
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
       - name: build

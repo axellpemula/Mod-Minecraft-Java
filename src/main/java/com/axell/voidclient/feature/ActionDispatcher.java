@@ -10,6 +10,7 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.axell.voidclient.state.PlayerProfile;
 import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.WaypointEntry;
+import com.axell.voidclient.state.settings.SettingsRegistry;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
@@ -84,6 +85,16 @@ public final class ActionDispatcher {
 			return;
 		}
 
+		// Simple toggles/sliders are declared once in SettingsRegistry.
+		SettingsRegistry.Setting setting = SettingsRegistry.byAction(action);
+		if (setting != null) {
+			toast = setting.apply(profile, obj);
+			VoidStateManager.save(server);
+			profile.needsSanitize = true;
+			VoidNetworking.sendSyncState(player, toast, true);
+			return;
+		}
+
 		switch (action) {
 			case "refresh" -> toast = "";
 			case "set_ui_theme" -> {
@@ -129,16 +140,6 @@ public final class ActionDispatcher {
 				VoidStateManager.save(server);
 				toast = "Auto-Totem: " + (profile.autoTotem ? "ON" : "OFF");
 			}
-			case "toggle_autototem_offhand" -> {
-				profile.autoTotemOffhand = !profile.autoTotemOffhand;
-				VoidStateManager.save(server);
-				toast = "Offhand Auto-Refill: " + (profile.autoTotemOffhand ? "ON" : "OFF");
-			}
-			case "toggle_panic_saver" -> {
-				profile.panicSaver = !profile.panicSaver;
-				VoidStateManager.save(server);
-				toast = "Panic Low-HP Saver: " + (profile.panicSaver ? "ON" : "OFF");
-			}
 			case "set_panic_hp" -> {
 				profile.panicHpThreshold = getInt(obj, "value", profile.panicHpThreshold);
 				profile.sanitize();
@@ -152,12 +153,6 @@ public final class ActionDispatcher {
 				}
 				VoidStateManager.save(server);
 				toast = "Return by Death: " + (profile.returnByDeath ? "ON" : "OFF");
-			}
-			case "set_rbd_seconds" -> {
-				profile.returnByDeathSeconds = getInt(obj, "value", profile.returnByDeathSeconds);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Rewind Window: " + profile.returnByDeathSeconds + "s";
 			}
 			case "set_rbd_cooldown" -> {
 				profile.returnByDeathCooldown = getInt(obj, "value", profile.returnByDeathCooldown);
@@ -192,21 +187,6 @@ public final class ActionDispatcher {
 			}
 
 			// 2. Vein Miner & Tree Capitator
-			case "toggle_vein" -> {
-				profile.veinMiner = !profile.veinMiner;
-				VoidStateManager.save(server);
-				toast = "Vein Miner: " + (profile.veinMiner ? "ON" : "OFF");
-			}
-			case "toggle_tree" -> {
-				profile.treeCapitator = !profile.treeCapitator;
-				VoidStateManager.save(server);
-				toast = "Tree Capitator: " + (profile.treeCapitator ? "ON" : "OFF");
-			}
-			case "toggle_autocollect" -> {
-				profile.veinAutoCollect = !profile.veinAutoCollect;
-				VoidStateManager.save(server);
-				toast = "Auto-Collect Drops: " + (profile.veinAutoCollect ? "ON" : "OFF");
-			}
 			case "toggle_instant_smelt", "toggle_autosmelt" -> {
 				boolean next = !VoidStateManager.isInstantSmeltEnabled(server);
 				worldData.instantSmelt = next;
@@ -214,46 +194,8 @@ public final class ActionDispatcher {
 				broadcastWorldHardcoreSync(server);
 				toast = "Instant Smelt: " + (next ? "ON" : "OFF");
 			}
-			case "toggle_leafdecay" -> {
-				profile.fastLeafDecay = !profile.fastLeafDecay;
-				VoidStateManager.save(server);
-				toast = "Fast Leaf Decay: " + (profile.fastLeafDecay ? "ON" : "OFF");
-			}
-			case "set_vein_max" -> {
-				profile.veinMaxBlocks = getInt(obj, "value", profile.veinMaxBlocks);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Max Chain Blocks: " + profile.veinMaxBlocks;
-			}
 
 			// 3. Sneak Grow
-			case "toggle_sneakgrow" -> {
-				profile.sneakGrow = !profile.sneakGrow;
-				VoidStateManager.save(server);
-				toast = "Sneak Grow: " + (profile.sneakGrow ? "ON" : "OFF");
-			}
-			case "toggle_sneak_instant" -> {
-				profile.sneakGrowInstant = !profile.sneakGrowInstant;
-				VoidStateManager.save(server);
-				toast = "Sneak Grow Mode: " + (profile.sneakGrowInstant ? "Instant" : "Stage");
-			}
-			case "toggle_sneak_particles" -> {
-				profile.sneakGrowParticles = !profile.sneakGrowParticles;
-				VoidStateManager.save(server);
-				toast = "Grow Particles: " + (profile.sneakGrowParticles ? "ON" : "OFF");
-			}
-			case "set_sneak_radius" -> {
-				profile.sneakGrowRadius = getInt(obj, "value", profile.sneakGrowRadius);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Sneak Grow Radius: " + profile.sneakGrowRadius + " blocks";
-			}
-			case "set_sneak_speed" -> {
-				profile.sneakGrowSpeed = getInt(obj, "value", profile.sneakGrowSpeed);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Sneak Grow Speed: " + profile.sneakGrowSpeed;
-			}
 
 			// 4. Ore Plus+
 			case "toggle_oreplus" -> {
@@ -373,54 +315,6 @@ public final class ActionDispatcher {
 				CombatAimFeature.executeSilentMeleeStrike(player, getInt(obj, "targetId", -1));
 				return;
 			}
-			case "toggle_aimbot" -> {
-				profile.aimbotEnabled = !profile.aimbotEnabled;
-				VoidStateManager.save(server);
-				toast = "🎯 Aimbot: " + (profile.aimbotEnabled ? "ON" : "OFF");
-			}
-			case "toggle_aim_silent" -> {
-				profile.aimSilentEnabled = !profile.aimSilentEnabled;
-				VoidStateManager.save(server);
-				toast = "🎯 Aim Silent: " + (profile.aimSilentEnabled ? "ON" : "OFF");
-			}
-			case "toggle_aim_fov_circle" -> {
-				profile.aimShowFovCircle = !profile.aimShowFovCircle;
-				VoidStateManager.save(server);
-				toast = "HUD FOV Circle: " + (profile.aimShowFovCircle ? "SHOWN" : "HIDDEN");
-			}
-			case "toggle_aim_visible" -> {
-				profile.aimVisibleOnly = !profile.aimVisibleOnly;
-				VoidStateManager.save(server);
-				toast = "Visible Target Only: " + (profile.aimVisibleOnly ? "ON" : "OFF");
-			}
-			case "toggle_auto_crit" -> {
-				profile.autoCritEnabled = !profile.autoCritEnabled;
-				VoidStateManager.save(server);
-				toast = "⚡ Auto Critical: " + (profile.autoCritEnabled ? "ON" : "OFF");
-			}
-			case "toggle_aim_weapon_only" -> {
-				profile.aimWeaponOnly = !profile.aimWeaponOnly;
-				VoidStateManager.save(server);
-				toast = "Hold Weapon Only: " + (profile.aimWeaponOnly ? "ON" : "OFF");
-			}
-			case "set_aim_fov" -> {
-				profile.aimFovDegrees = getInt(obj, "value", profile.aimFovDegrees);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "FOV Circle Radius: " + profile.aimFovDegrees + "°";
-			}
-			case "set_aim_speed" -> {
-				profile.aimSmoothSpeed = getInt(obj, "value", profile.aimSmoothSpeed);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Aimbot Lock Speed: " + profile.aimSmoothSpeed + "%";
-			}
-			case "set_aim_reach" -> {
-				profile.aimMaxReach = getInt(obj, "value", profile.aimMaxReach);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Melee Aim Reach: " + profile.aimMaxReach + " blocks";
-			}
 			case "toggle_aim_protect" -> {
 				String key = getStr(obj, "key", "");
 				switch (key) {
@@ -476,11 +370,6 @@ public final class ActionDispatcher {
 			case "select_enchant_slot" -> {
 				profile.selectedEnchantSlot = getInt(obj, "slot", -1);
 				toast = "";
-			}
-			case "toggle_bypass_conflicts" -> {
-				profile.bypassEnchantConflicts = !profile.bypassEnchantConflicts;
-				VoidStateManager.save(server);
-				toast = "God Stack (Bypass Conflicts): " + (profile.bypassEnchantConflicts ? "ON" : "OFF");
 			}
 			case "enchant_automax" -> {
 				boolean over25 = getBool(obj, "over25", false);

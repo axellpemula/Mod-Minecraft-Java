@@ -128,7 +128,7 @@ Command bisa dipakai di world **Survival maupun Hardcore tanpa menyalakan cheat*
 
 - **21 tab** dengan ikon, bisa di-scroll, plus tab **Info** yang merangkum semua fitur.
 - **5 tema**: Crimson Obsidian, Witch's Amethyst, Cyber Emerald, Solar Gold, Arctic Sapphire.
-- Teks dashboard tersedia dalam **Bahasa Indonesia & English**. Nama item dan keybind diterjemahkan ke 31 bahasa.
+- Teks dashboard tersedia dalam **Bahasa Indonesia & English**. Nama item dan keybind diterjemahkan ke 29 bahasa.
 - **Quick Radial Wheel** (`R`): menu roda transparan berisi pintasan ke fitur utama.
 
 ### 🛡️ Protection
@@ -297,6 +297,11 @@ dan file `.jar`-nya bisa diunduh dari halaman run tersebut.
 > `KeyBinding.Category`) hanya boleh dipanggil dari `compat/` — kode lain memakai `McCompat` / `GuiCompat` / `ClientCompat`.
 > CI menjalankan [`.github/scripts/check-compat.sh`](.github/scripts/check-compat.sh) dan gagal kalau aturan ini dilanggar.
 
+> **Menambah toggle / slider sederhana:** cukup satu baris `toggle(...)` / `slider(...)` di
+> [`SettingsRegistry`](src/main/java/com/axell/voidclient/state/settings/SettingsRegistry.java), plus field bernama sama
+> di `PlayerProfile` dan `ClientStateSnapshot`, lalu gambar kartunya di tab dashboard. Aksi, toast, simpan, dan sinkronisasi
+> otomatis. CI ([`check-settings.sh`](.github/scripts/check-settings.sh)) memastikan field-nya ada di kedua sisi.
+
 <details>
 <summary><b>📂 Struktur project</b></summary>
 
@@ -307,6 +312,7 @@ src/
 │   ├── feature/                         #   Logika setiap fitur (Protection, Vein Miner, Time Stop, …)
 │   ├── autopilot/  builder/  item/      #   Data Auto Pilot, House Builder, item kustom
 │   ├── command/    network/  state/     #   /vc, sinkronisasi client-server, penyimpanan data per world
+│   ├── state/settings/                  #   SettingsRegistry: daftar toggle/slider dashboard (1 baris per setting)
 │   ├── compat/                          #   McCompat (API Minecraft yang beda antar versi) + migrasi Hardcore Tools
 │   └── mixin/                           #   Mixin server
 ├── client/java/com/axell/voidclient/client/

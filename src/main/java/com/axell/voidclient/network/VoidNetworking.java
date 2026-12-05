@@ -23,6 +23,7 @@ import com.axell.voidclient.feature.WeaponDamageFeature;
 import com.axell.voidclient.state.PlayerProfile;
 import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.WaypointEntry;
+import com.axell.voidclient.state.settings.SettingsRegistry;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -439,11 +440,9 @@ public final class VoidNetworking {
 		root.addProperty("immortal", profile.immortal);
 		root.addProperty("fullbright", profile.fullbright);
 		root.addProperty("autoTotem", profile.autoTotem);
-		root.addProperty("autoTotemOffhand", profile.autoTotemOffhand);
-		root.addProperty("panicSaver", profile.panicSaver);
+		SettingsRegistry.writeAll(profile, root); // all SettingsRegistry toggles/sliders
 		root.addProperty("panicHpThreshold", profile.panicHpThreshold);
 		root.addProperty("returnByDeath", profile.returnByDeath);
-		root.addProperty("returnByDeathSeconds", profile.returnByDeathSeconds);
 		root.addProperty("returnByDeathCooldown", profile.returnByDeathCooldown);
 		long remCdTicks = Math.max(0L, profile.returnByDeathReadyTick - server.getTicks());
 		root.addProperty("returnByDeathCooldownLeft", (int) Math.ceil(remCdTicks / 20.0));
@@ -451,12 +450,7 @@ public final class VoidNetworking {
 		root.addProperty("timeStopActive", TimeStopFeature.isTimeStopped(server));
 
 		// Vein & Tree
-		root.addProperty("veinMiner", profile.veinMiner);
-		root.addProperty("treeCapitator", profile.treeCapitator);
-		root.addProperty("veinMaxBlocks", profile.veinMaxBlocks);
-		root.addProperty("veinAutoCollect", profile.veinAutoCollect);
 		root.addProperty("instantSmelt", VoidStateManager.isInstantSmeltEnabled(server));
-		root.addProperty("fastLeafDecay", profile.fastLeafDecay);
 
 		// Auto Pilot
 		root.addProperty("autoPilot", profile.autoPilot);
@@ -475,11 +469,6 @@ public final class VoidNetworking {
 		root.addProperty("apBackpack", profile.apBackpack);
 
 		// Sneak Grow
-		root.addProperty("sneakGrow", profile.sneakGrow);
-		root.addProperty("sneakGrowInstant", profile.sneakGrowInstant);
-		root.addProperty("sneakGrowRadius", profile.sneakGrowRadius);
-		root.addProperty("sneakGrowSpeed", profile.sneakGrowSpeed);
-		root.addProperty("sneakGrowParticles", profile.sneakGrowParticles);
 
 		// Ore Plus+
 		root.addProperty("orePlusEnabled", worldData.orePlusEnabled);
@@ -534,15 +523,6 @@ public final class VoidNetworking {
 		}
 
 		// Combat Aim (Aimbot, Silent Aim, FOV Circle, Line-of-Sight & Mob Exclusion Filter)
-		root.addProperty("aimbotEnabled", profile.aimbotEnabled);
-		root.addProperty("aimSilentEnabled", profile.aimSilentEnabled);
-		root.addProperty("aimShowFovCircle", profile.aimShowFovCircle);
-		root.addProperty("aimVisibleOnly", profile.aimVisibleOnly);
-		root.addProperty("aimWeaponOnly", profile.aimWeaponOnly);
-		root.addProperty("autoCritEnabled", profile.autoCritEnabled);
-		root.addProperty("aimFovDegrees", profile.aimFovDegrees);
-		root.addProperty("aimSmoothSpeed", profile.aimSmoothSpeed);
-		root.addProperty("aimMaxReach", profile.aimMaxReach);
 		root.addProperty("aimProtectPets", profile.aimProtectPets);
 		root.addProperty("aimProtectVillagers", profile.aimProtectVillagers);
 		root.addProperty("aimProtectPassive", profile.aimProtectPassive);
@@ -571,7 +551,6 @@ public final class VoidNetworking {
 		}
 
 		// Enchantment Studio & Target Item details (Armor / Offhand / Hotbar / Backpack)
-		root.addProperty("bypassEnchantConflicts", profile.bypassEnchantConflicts);
 		root.addProperty("upgraderPity", profile.upgraderPity);
 		root.addProperty("upgraderFailStreak", profile.upgraderFailStreak);
 
