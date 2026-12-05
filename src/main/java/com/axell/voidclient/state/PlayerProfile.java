@@ -49,6 +49,7 @@ public class PlayerProfile {
 	public boolean apTorch = true;
 	public boolean apTrash = true;
 	public boolean apBackpack = true;
+	public boolean apCraft = true;
 
 	// Sneak Grow
 	public boolean sneakGrow = false;

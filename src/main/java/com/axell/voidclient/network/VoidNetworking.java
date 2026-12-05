@@ -469,6 +469,7 @@ public final class VoidNetworking {
 		root.addProperty("apFight", profile.apFight);
 		root.addProperty("apEat", profile.apEat);
 		root.addProperty("apTorch", profile.apTorch);
+		root.addProperty("apCraft", profile.apCraft);
 		root.addProperty("apTrash", profile.apTrash);
 		root.addProperty("apBackpack", profile.apBackpack);
 

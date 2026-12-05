@@ -5,6 +5,7 @@ import org.lwjgl.glfw.GLFW;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.client.autopilot.AutoPilotController;
+import com.axell.voidclient.client.autopilot.BotCursor;
 import com.axell.voidclient.client.gui.BlueprintScannerScreen;
 import com.axell.voidclient.client.gui.BuilderWandScreen;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
@@ -28,6 +29,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
@@ -285,6 +287,10 @@ public class VoidModClient implements ClientModInitializer {
 					AutoPilotController.renderHud(ctx);
 				}
 		);
+
+		// Auto Pilot's visible mouse cursor inside the menus it opens
+		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
+				ScreenEvents.afterRender(screen).register((scr, ctx, mouseX, mouseY, tickDelta) -> BotCursor.render(scr, ctx)));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			applyClientWorldHardcore(client);

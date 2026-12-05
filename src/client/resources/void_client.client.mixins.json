@@ -13,6 +13,7 @@
 		"FeatureRendererMixin",
 		"GameRendererMixin",
 		"HandledScreenMixin",
+		"HandledScreenAccessor",
 		"KeyboardInputMixin",
 		"LightmapTextureManagerMixin",
 		"LivingEntityRendererMixin",

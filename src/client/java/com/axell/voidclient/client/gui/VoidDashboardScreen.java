@@ -1054,6 +1054,8 @@ public class VoidDashboardScreen extends Screen {
 				s.apEat, clipTop, clipBot, mx, my, () -> sendAction("ap_toggle_eat", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Place Torches",
 				s.apTorch, clipTop, clipBot, mx, my, () -> sendAction("ap_toggle_torch", new JsonObject()));
+		y = drawToggleCard(ctx, x, y, w, "Auto Craft",
+				s.apCraft, clipTop, clipBot, mx, my, () -> sendAction("ap_toggle_craft", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Trash Junk",
 				s.apTrash, clipTop, clipBot, mx, my, () -> sendAction("ap_toggle_trash", new JsonObject()));
 		y = drawToggleCard(ctx, x, y, w, "Use Backpack",

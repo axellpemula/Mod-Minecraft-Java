@@ -45,6 +45,11 @@ Buka dashboard → tab **Vein & Tree** → bagian **Auto Pilot**.
 - Buang sampah (cobble, dirt, gravel…) dan simpan loot ke **Void Backpack**.
 - Ore: klik sekali = ON, klik lagi = ★ Prioritas, klik lagi = OFF.
 - Kamera bebas (F5 tetap jalan). Matikan toggle untuk berhenti. Pause otomatis saat menu dibuka.
+- **Auto Craft:** kalau pickaxe rusak/habis, AI membuat yang baru sendiri: kayu → planks → stick → crafting table → pickaxe.
+  Kalau ada raw iron, AI membuat furnace, melebur iron, lalu membuat iron pickaxe. 3 diamond langsung dijadikan diamond pickaxe.
+  Obor juga dibuat sendiri dari coal + stick. Table dan furnace diambil lagi setelah dipakai.
+  Semua dilakukan lewat menu asli dengan kursor yang terlihat bergerak. Tekan **Esc** untuk menginterupsi.
+  Bawa beberapa **log/planks** — di bawah tanah tidak ada kayu.
 
 ## Migrasi dari Void Sovereign / Hardcore Tools
 Sejak v2.0.0 mod ID berubah dari `hardcore_tools` menjadi `void_client`. World lama tetap aman:

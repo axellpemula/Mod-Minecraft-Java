@@ -90,6 +90,10 @@ public final class AutoPilotFeature {
 				profile.apTrash = !profile.apTrash;
 				toast = "Trash Junk: " + (profile.apTrash ? "ON" : "OFF");
 			}
+			case "ap_toggle_craft" -> {
+				profile.apCraft = !profile.apCraft;
+				toast = "Auto Craft: " + (profile.apCraft ? "ON" : "OFF");
+			}
 			case "ap_toggle_backpack" -> {
 				profile.apBackpack = !profile.apBackpack;
 				toast = "Use Backpack: " + (profile.apBackpack ? "ON" : "OFF");

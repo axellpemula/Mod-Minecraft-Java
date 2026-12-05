@@ -22,12 +22,14 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
@@ -51,7 +53,7 @@ import net.minecraft.world.LightType;
  * drops and mobs.
  */
 public final class AutoPilotController {
-	private enum Phase { SEARCH, PLAN, TRAVEL, MINE, COLLECT, EAT, TORCH, TRASH, BACKPACK }
+	private enum Phase { SEARCH, PLAN, TRAVEL, MINE, COLLECT, EAT, TORCH, TRASH, BACKPACK, CRAFT }
 
 	private static final int BLACKLIST_TICKS = 1200;
 	private static final int AVOID_TICKS = 2400;
@@ -66,6 +68,7 @@ public final class AutoPilotController {
 	private static final CombatBrain combat = new CombatBrain();
 	private static final OreScanner scanner = new OreScanner();
 	private static WorldModel model;
+	private static final Workshop workshop = new Workshop();
 
 	private static Phase phase = Phase.SEARCH;
 	private static int phaseTicks;
@@ -100,6 +103,9 @@ public final class AutoPilotController {
 	private static int subStep;
 	private static int subTimer;
 	private static Screen botScreen;
+	private static Class<?> expectScreenClass;
+	private static long expectScreenUntil;
+	private static long nextCraftTick;
 	private static final Set<Integer> sentSlots = new HashSet<>();
 	private static boolean eating;
 	private static int foodAtStart;
@@ -203,6 +209,9 @@ public final class AutoPilotController {
 		motor.resetAim();
 		eating = false;
 		botScreen = null;
+		expectScreenClass = null;
+		nextCraftTick = 0;
+		workshop.reset();
 		fullInventoryTicks = 0;
 		status = "Starting";
 		if (client.player != null) {
@@ -262,9 +271,15 @@ public final class AutoPilotController {
 			return;
 		}
 
-		// adopt the Void Backpack screen we asked the server to open
-		if (phase == Phase.BACKPACK && client.currentScreen instanceof VoidBackpackScreen && botScreen == null) {
-			botScreen = client.currentScreen;
+		// adopt a menu we asked the server to open (crafting table, furnace, Void Backpack)
+		BotCursor.tick(client);
+		if (expectScreenClass != null) {
+			if (client.currentScreen != null && expectScreenClass.isInstance(client.currentScreen)) {
+				ownScreen(client.currentScreen);
+				expectScreenClass = null;
+			} else if (tick > expectScreenUntil) {
+				expectScreenClass = null;
+			}
 		}
 
 		String pause = null;
@@ -279,13 +294,17 @@ public final class AutoPilotController {
 					client.interactionManager.cancelBlockBreaking();
 				}
 			}
+			if (!paused && phase == Phase.CRAFT) workshop.interrupt();
 			paused = true;
 			status = "Paused · " + pause;
 			return;
 		}
 		if (paused) {
 			paused = false;
-			if (phase == Phase.TRASH || phase == Phase.BACKPACK) finishMaintenance();
+			if (phase == Phase.TRASH || phase == Phase.BACKPACK || phase == Phase.CRAFT) {
+				workshop.interrupt();
+				finishMaintenance();
+			}
 		}
 
 		if (model == null || model.world != client.world || model.player != p) {
@@ -302,7 +321,8 @@ public final class AutoPilotController {
 
 		// ---- 1. survival first: fight / flee
 		if (combat.tick(client, model, motor, s.apFight, s.apFleeHp)) {
-			if (botScreen != null) {
+			if (botScreen != null || phase == Phase.CRAFT) {
+				workshop.interrupt();
 				closeBotScreen(client);
 				finishMaintenance();
 			}
@@ -320,7 +340,11 @@ public final class AutoPilotController {
 		}
 
 		// ---- 2. maintenance in progress
+		if (botScreen != null && client.currentScreen == botScreen) {
+			BotCursor.tickDriver(client);
+		}
 		switch (phase) {
+			case CRAFT -> tickCraft(client, p, s);
 			case EAT -> tickEat(client, p, s);
 			case TORCH -> tickTorch(client, p);
 			case TRASH -> tickTrash(client, p);
@@ -770,8 +794,28 @@ public final class AutoPilotController {
 	// =================================================================== maintenance
 
 	private static boolean maybeStartMaintenance(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
-		if (phase == Phase.MINE || breakTarget != null || !p.isOnGround()) return false;
 		PlayerInventory inv = p.getInventory();
+
+		// --- crafting: urgent when the pickaxe is gone, otherwise a periodic check (upgrade, torches)
+		if (s.apCraft && !p.getAbilities().creativeMode && tick >= nextCraftTick && p.isOnGround()) {
+			boolean urgent = !InventoryBrain.hasPickaxe(inv);
+			boolean idleMoment = phase != Phase.MINE && breakTarget == null && tick % 40 == 0;
+			if ((urgent || idleMoment) && combat.isSafe(10.0)) {
+				if (workshop.wantsWork(client, p, s)) {
+					breakTarget = null;
+					workshop.begin();
+					setPhase(Phase.CRAFT);
+					return true;
+				}
+				if (urgent) {
+					halt(client, "no pickaxe · " + workshop.failReason());
+					return true;
+				}
+				nextCraftTick = tick + 40;
+			}
+		}
+
+		if (phase == Phase.MINE || breakTarget != null || !p.isOnGround()) return false;
 
 		// --- eat
 		int food = p.getHungerManager().getFoodLevel();
@@ -812,14 +856,14 @@ public final class AutoPilotController {
 		int empty = InventoryBrain.emptyMainSlots(inv);
 		// --- trash junk
 		if (s.apTrash && tick >= nextTrashTick && empty <= 4 && combat.isSafe(12.0)
-				&& InventoryBrain.junkStacks(inv) > 0) {
+				&& countThrowable(inv, s) > 0) {
 			subStep = 0;
 			trashYaw = p.getYaw() + 180.0F;
 			setPhase(Phase.TRASH);
 			return true;
 		}
 		// --- stash loot in the Void Backpack
-		int loot = InventoryBrain.lootStacks(inv);
+		int loot = countDepositable(inv, s);
 		if (s.apBackpack && tick >= nextBackpackTick && combat.isSafe(12.0)
 				&& (loot >= 8 || (empty <= 2 && loot > 0))) {
 			subStep = 0;
@@ -840,10 +884,45 @@ public final class AutoPilotController {
 		return false;
 	}
 
+	private static int countThrowable(PlayerInventory inv, ClientStateSnapshot s) {
+		int n = 0;
+		for (int i = 0; i < 36; i++) {
+			if (InventoryBrain.isJunk(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)) n++;
+		}
+		return n;
+	}
+
+	private static int countDepositable(PlayerInventory inv, ClientStateSnapshot s) {
+		int n = 0;
+		for (int i = 0; i < 36; i++) {
+			if (InventoryBrain.isLoot(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)) n++;
+		}
+		return n;
+	}
+
+	private static void tickCraft(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+		breakTarget = null;
+		Workshop.Result r = workshop.tick(client, p, s);
+		status = workshop.status();
+		if (r == Workshop.Result.RUNNING) return;
+		closeBotScreen(client);
+		if (model != null) model.invalidateToolCache();
+		if (r == Workshop.Result.FAILED) {
+			nextCraftTick = tick + 1200;
+			if (!InventoryBrain.hasPickaxe(p.getInventory())) {
+				halt(client, "no pickaxe · " + workshop.failReason());
+				return;
+			}
+		} else {
+			nextCraftTick = tick + 60;
+		}
+		finishMaintenance();
+	}
+
 	private static void finishMaintenance() {
 		subStep = 0;
 		subTimer = 0;
-		botScreen = null;
+		closeBotScreen(MinecraftClient.getInstance());
 		eating = false;
 		restartRoute();
 	}
@@ -905,8 +984,9 @@ public final class AutoPilotController {
 			case 0 -> { // turn around so the junk lands behind us, not on the path
 				motor.look(trashYaw, -8.0F, 20.0F);
 				if (motor.aimError(p) < 10.0F || phaseTicks > 18) {
-					botScreen = new InventoryScreen(p);
-					client.setScreen(botScreen);
+					InventoryScreen scr = new InventoryScreen(p);
+					client.setScreen(scr);
+					ownScreen(scr);
 					subStep = 1;
 					subTimer = 10;
 				}
@@ -918,20 +998,25 @@ public final class AutoPilotController {
 					return;
 				}
 				if (--subTimer > 0) return;
-				int idx = -1;
+				ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 				for (int i = 35; i >= 0; i--) {
-					if (InventoryBrain.isJunk(inv.getStack(i)) && i != inv.getSelectedSlot()) {
-						idx = i;
-						break;
+					if (InventoryBrain.isJunk(inv.getStack(i)) && i != inv.getSelectedSlot()
+							&& !Workshop.isReserved(inv, i, s.apCraft)) {
+						int slot = BotCursor.slotOf(p.playerScreenHandler, inv, i);
+						if (slot >= 0) BotCursor.click(slot, 1, SlotActionType.THROW); // Ctrl+Q on the hovered stack
 					}
 				}
-				if (idx >= 0) {
-					InventoryBrain.throwStack(client, idx);
-					subTimer = 5;
-				} else {
-					subStep = 2;
-					subTimer = 8;
+				subStep = 2;
+			}
+			case 2 -> {
+				if (client.currentScreen != botScreen) {
+					nextTrashTick = tick + 200;
+					finishMaintenance();
+					return;
 				}
+				if (!BotCursor.idle()) return;
+				subStep = 3;
+				subTimer = 8;
 			}
 			default -> {
 				if (--subTimer > 0) return;
@@ -955,6 +1040,7 @@ public final class AutoPilotController {
 		switch (subStep) {
 			case 0 -> {
 				sendAction("backpack_open", new JsonObject());
+				expectScreen(VoidBackpackScreen.class, 60);
 				subStep = 1;
 				subTimer = 40;
 			}
@@ -968,7 +1054,8 @@ public final class AutoPilotController {
 				if (--subTimer > 0) return;
 				int idx = -1;
 				for (int i = 0; i < 36; i++) {
-					if (!sentSlots.contains(i) && InventoryBrain.isLoot(inv.getStack(i))) {
+					if (!sentSlots.contains(i) && InventoryBrain.isLoot(inv.getStack(i))
+							&& !Workshop.isReserved(inv, i, ClientStateSnapshot.INSTANCE.apCraft)) {
 						idx = i;
 						break;
 					}
@@ -995,15 +1082,44 @@ public final class AutoPilotController {
 		}
 	}
 
-	private static void closeBotScreen(MinecraftClient client) {
-		if (botScreen != null && client.currentScreen == botScreen) {
-			if (botScreen instanceof InventoryScreen && client.player != null) {
+	static void closeBotScreen(MinecraftClient client) {
+		BotCursor.clearQueue();
+		if (client != null && botScreen != null && client.currentScreen == botScreen) {
+			if (botScreen instanceof HandledScreen<?> && client.player != null) {
 				client.player.closeHandledScreen();
 			} else {
 				client.setScreen(null);
 			}
 		}
 		botScreen = null;
+		BotCursor.detach();
+	}
+
+	// ---- small API for Workshop
+	static Screen botScreen() {
+		return botScreen;
+	}
+
+	static void ownScreen(Screen screen) {
+		botScreen = screen;
+		if (screen instanceof HandledScreen<?>) BotCursor.attach(screen);
+	}
+
+	static void expectScreen(Class<?> screenClass, int ticks) {
+		expectScreenClass = screenClass;
+		expectScreenUntil = tick + ticks;
+	}
+
+	static Motor motor() {
+		return motor;
+	}
+
+	static WorldModel model() {
+		return model;
+	}
+
+	static void breakBlock(MinecraftClient client, ClientPlayerEntity p, BlockPos pos) {
+		beginBreak(client, p, pos);
 	}
 
 	private static void sendAction(String action, JsonObject obj) {

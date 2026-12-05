@@ -517,6 +517,7 @@ public class ClientStateSnapshot {
 	public boolean apFight = true;
 	public boolean apEat = true;
 	public boolean apTorch = true;
+	public boolean apCraft = true;
 	public boolean apTrash = true;
 	public boolean apBackpack = true;
 
@@ -636,6 +637,7 @@ public class ClientStateSnapshot {
 			this.apFight = bool(r, "apFight", apFight);
 			this.apEat = bool(r, "apEat", apEat);
 			this.apTorch = bool(r, "apTorch", apTorch);
+			this.apCraft = bool(r, "apCraft", apCraft);
 			this.apTrash = bool(r, "apTrash", apTrash);
 			this.apBackpack = bool(r, "apBackpack", apBackpack);
 
