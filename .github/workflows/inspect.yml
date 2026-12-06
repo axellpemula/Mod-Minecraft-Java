@@ -23,9 +23,9 @@ jobs:
           for V in $(cat .github/inspect/version); do
           rm -rf cls idx.txt list.txt part_* mc.jar
           mkdir cls
+          ./gradlew -q ":$V:inspectCp" 2>/dev/null | grep '^CP ' | cut -c4- > cp.txt
           case "$V" in
             1.*) # obfuscated upstream: use the Mojang-mapped jars Loom produces for that Stonecutter project
-              ./gradlew -q ":$V:help" > /dev/null 2>&1
               for j in $(find ~/.gradle/caches/fabric-loom .gradle -name "minecraft-*.jar" 2>/dev/null | grep -- "$V" | grep -v sources); do
                 (cd cls && unzip -qo "$j" 'net/minecraft/*' 'com/mojang/*' 2>/dev/null)
               done
@@ -36,6 +36,8 @@ jobs:
               curl -sL "$(jq -r .downloads.client.url v.json)" -o mc.jar
               (cd cls && unzip -q ../mc.jar 'net/minecraft/*' 'com/mojang/*') ;;
           esac
+          for j in $(grep -E 'sodium|indigo' cp.txt); do (cd cls && unzip -qo "$j" 'net/*' 2>/dev/null); done
+          echo "cp: $(grep -cE 'sodium|indigo' cp.txt) $(grep -E 'sodium|indigo' cp.txt | xargs -n1 basename | tr '\n' ' ')" >> $out
           echo "classes: $(find cls -name '*.class' | wc -l)" >> $out
           echo "################ VERSION $V" >> $out
           while IFS= read -r q; do

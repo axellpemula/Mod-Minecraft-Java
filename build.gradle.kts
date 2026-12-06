@@ -19,6 +19,11 @@ repositories {
 		name = "MeteorDev"
 		content { includeGroup("meteordevelopment") }
 	}
+	// Sodium (compile only): optional compat mixins for Xray / WallHack / NoRender
+	maven("https://api.modrinth.com/maven") {
+		name = "Modrinth"
+		content { includeGroup("maven.modrinth") }
+	}
 }
 
 loom {
@@ -41,6 +46,15 @@ dependencies {
 	// shipped inside the mod jar (jar-in-jar)
 	implementation("meteordevelopment:orbit:${property("orbit_version")}")
 	include("meteordevelopment:orbit:${property("orbit_version")}")
+	// optional at runtime: the compat mixins only apply when Sodium is installed
+	modCompileOnly("maven.modrinth:sodium:${property("sodium_version")}") { isTransitive = false }
+}
+
+// TEMPORARY (inspect workflow): prints the client compile classpath
+val inspectCpFiles = sourceSets["client"].compileClasspath
+tasks.register("inspectCp") {
+	val files = inspectCpFiles
+	doLast { files.forEach { println("CP " + it.absolutePath) } }
 }
 
 val resourceProps = mapOf(
