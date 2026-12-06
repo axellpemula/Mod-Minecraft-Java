@@ -54,7 +54,13 @@ public class VoidMixinPlugin implements IMixinConfigPlugin {
 		mixins.add("ModuleItemBlockRenderTypesMixin");
 		//?}
 
-		// Sodium (Xray / WallHack / NoRender fog)
+		// Sodium (Xray / WallHack / NoRender fog); not even listed without Sodium, Mixin would log the missing targets
+		if (OptionalMods.SODIUM) addSodium(mixins);
+		if (OptionalMods.INDIGO) addIndigo(mixins);
+		return mixins;
+	}
+
+	private static void addSodium(List<String> mixins) {
 		mixins.add("sodium.SodiumBlockRendererMixin");
 		mixins.add("sodium.SodiumFluidRendererImplMixin");
 		mixins.add("sodium.SodiumLightDataAccessMixin");
@@ -66,16 +72,16 @@ public class VoidMixinPlugin implements IMixinConfigPlugin {
 		//?} else {
 		/*mixins.add("sodium.SodiumBlockOcclusionCacheMixin");
 		*///?}
+	}
 
-		// Fabric Indigo (vanilla terrain goes through Indigo whenever Fabric API is installed)
+	// Fabric Indigo (vanilla terrain goes through Indigo whenever Fabric API is installed)
+	private static void addIndigo(List<String> mixins) {
 		//? if >=26.1 {
 		/*mixins.add("indigo.IndigoAltModelBlockRendererImplMixin");
 		*///?} else {
 		mixins.add("indigo.IndigoAbstractTerrainRenderContextMixin");
 		mixins.add("indigo.IndigoBlockRenderInfoMixin");
 		//?}
-
-		return mixins;
 	}
 
 	@Override

@@ -259,7 +259,7 @@ public class NoRender extends Module {
         .name("cave-culling")
         .description("Disables Minecraft's cave culling algorithm.")
         .defaultValue(false)
-        .onChanged(unused -> mc.levelRenderer.allChanged())
+        .onChanged(unused -> { if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); }) // Void: settings load before the renderer exists
         .build()
     );
 
@@ -308,7 +308,7 @@ public class NoRender extends Module {
         .name("texture-rotations")
         .description("Changes texture rotations and model offsets to use a constant value instead of the block position.")
         .defaultValue(false)
-        .onChanged(unused2 -> mc.levelRenderer.allChanged())
+        .onChanged(unused2 -> { if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); }) // Void: settings load before the renderer exists
         .build()
     );
 
@@ -383,14 +383,14 @@ public class NoRender extends Module {
     @Override
     public void onActivate() {
         if (noCaveCulling.get() || noTextureRotations.get()) {
-            mc.levelRenderer.allChanged();
+            if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
         }
     }
 
     @Override
     public void onDeactivate() {
         if (noCaveCulling.get() || noTextureRotations.get()) {
-            mc.levelRenderer.allChanged();
+            if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
         }
     }
 

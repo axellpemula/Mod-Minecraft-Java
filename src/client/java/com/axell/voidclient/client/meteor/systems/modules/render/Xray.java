@@ -42,7 +42,7 @@ public class Xray extends Module {
         .defaultValue(ORES)
         .onChanged(unused -> {
             if (isActive()) {
-                mc.levelRenderer.allChanged();
+                if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
             }
         })
         .build()
@@ -56,7 +56,7 @@ public class Xray extends Module {
         .sliderMax(255)
         .onChanged(unused2 -> {
             if (isActive()) {
-                mc.levelRenderer.allChanged();
+                if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
             }
         })
         .build()
@@ -68,7 +68,7 @@ public class Xray extends Module {
         .defaultValue(FluidOpacity.Both)
         .onChanged(unused3 -> {
             if (isActive()) {
-                mc.levelRenderer.allChanged();
+                if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
             }
         })
         .build()
@@ -80,7 +80,7 @@ public class Xray extends Module {
         .defaultValue(false)
         .onChanged(unused4 -> {
             if (isActive()) {
-                mc.levelRenderer.allChanged();
+                if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
             }
         })
         .build());
@@ -91,12 +91,12 @@ public class Xray extends Module {
 
     @Override
     public void onActivate() {
-        mc.levelRenderer.allChanged();
+        if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
     }
 
     @Override
     public void onDeactivate() {
-        mc.levelRenderer.allChanged();
+        if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
     }
 
     @EventHandler

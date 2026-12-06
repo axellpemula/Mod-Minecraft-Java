@@ -29,7 +29,7 @@ public class WallHack extends Module {
         .sliderMax(255)
         .onChanged(unused -> {
             if (this.isActive()) {
-                mc.levelRenderer.allChanged();
+                if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
             }
         })
         .build()
@@ -41,7 +41,7 @@ public class WallHack extends Module {
         .defaultValue()
         .onChanged(unused2 -> {
             if (isActive()) {
-                mc.levelRenderer.allChanged();
+                if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
             }
         })
         .build()
@@ -60,12 +60,12 @@ public class WallHack extends Module {
 
     @Override
     public void onActivate() {
-        mc.levelRenderer.allChanged();
+        if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
     }
 
     @Override
     public void onDeactivate() {
-        mc.levelRenderer.allChanged();
+        if (mc.levelRenderer != null) mc.levelRenderer.allChanged(); // Void: settings load before the renderer exists
     }
 
     @EventHandler
