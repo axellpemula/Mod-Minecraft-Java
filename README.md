@@ -290,16 +290,19 @@ beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Po
 
 | Kategori | Modul |
 |---|---|
+| Combat | Anchor Aura, Anti Anchor, Anti Anvil, Anti Bed, Arrow Dodge, Attribute Swap, Auto Anvil, Auto Armor, Auto City, Auto EXP, Auto Log, Auto Trap, Auto Weapon, Auto Web, Bed Aura, Bow Aimbot, Bow Spam, Burrow, Crystal Aura, Hitboxes, Hole Filler, Kill Aura, Offhand, Quiver, Self Anvil, Self Trap, Self Web, Surround |
 | Movement | Air Jump, Anchor, Anti Void, Auto Jump, Auto Walk, Auto Wasp, Blink, Click TP, Elytra Boost, Elytra Fly (Vanilla / Packet / Pitch40 / Bounce), Entity Control, Fast Climb, Flight, GUI Move, High Jump, Jesus, Long Jump, No Fall, No Slow, Parkour, Reverse Step, Safe Walk, Scaffold, Slippy, Sneak, Speed (Strafe / Vanilla), Spider, Sprint, Step, Trident Boost, Velocity |
 | Player | Air Place, Anti AFK, Anti Hunger, Auto Clicker, Auto Eat, Auto Fish, Auto Gap, Auto Mend, Auto Replenish, Auto Respawn, Auto Tool, Break Delay, Chest Swap, EXP Thrower, Fake Player, Fast Use, Ghost Hand, Instant Rebreak, Liquid Interact, Middle Click Extra, Multitask, Name Protect, No Interact, No Mining Trace, No Rotate, No Status Effects, Portals, Potion Saver, Reach, Rotation, Speed Mine |
 | World | Timer (modul World lainnya menyusul) |
 | Render | Better Tab, Better Tooltips (inti), Block ESP, Block Selection, Blur (blur vanilla), Boss Stack, Break Indicators, Breadcrumbs, Camera Tweaks, Chams, City ESP, Entity Owner, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Item Physics, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Nametags, No Render, Pop Chams, Time Changer, Tracers, Trail, Trajectories, Tunnel ESP, Void ESP, Wall Hack, Weather Changer, Xray, Zoom |
 
-Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright dan Waypoints) tetap memakai versi Void.
+Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright, Waypoints, Auto Totem, dan Criticals) tetap memakai versi Void.
 
 Auto Replenish tidak mengisi offhand selama Auto Totem Void (mode offhand) aktif, dan Auto Tool diam saat Auto Pilot
 mengendalikan pemain. Fake Player: aktifkan modul untuk memunculkan satu fake player, matikan untuk menghapus semuanya.
-Jeda aura di Auto Eat / Auto Gap baru berfungsi setelah modul Combat di-port.
+Auto Eat / Auto Gap menjeda Kill Aura, Crystal Aura, Anchor Aura, dan Bed Aura selama makan. Offhand menganggap Auto
+Totem Void (mode offhand) sebagai pengunci totem, dan Auto Log menyalakan Auto Reconnect setelah modul itu di-port (F7).
+Tombak (spear) dan enchant Lunge di Kill Aura, Hitboxes, dan Attribute Swap hanya ada di 1.21.11 ke atas.
 
 GUI Move membiarkan pemain bergerak saat inventory atau dashboard Void terbuka (mode *GUI* = dashboard Void), dan
 otomatis berhenti selama kamu mengetik di kolom teks dashboard. Timer ikut di-port lebih awal karena dipakai Speed,
