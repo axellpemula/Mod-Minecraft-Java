@@ -13,6 +13,7 @@ import com.axell.voidclient.client.gui.*;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.meteor.ModuleBindChangedEvent;
 import com.axell.voidclient.client.meteor.settings.KeybindSetting;
+import com.axell.voidclient.client.meteor.settings.Setting;
 import com.axell.voidclient.client.meteor.settings.StringSetting;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
@@ -127,7 +128,8 @@ public class VoidDashboardScreen extends Screen {
 
 	// inline text editing of a StringSetting
 	EditBox stringInput;
-	StringSetting editingString;
+	/** Setting edited through stringInput (StringSetting, or any setting that parses text, e.g. BlockPosSetting). */
+	Setting<?> editingString;
 	ItemStack hoveredTooltipStack = ItemStack.EMPTY;
 
 	// one view per sidebar entry, same order as TABS
@@ -263,9 +265,13 @@ public class VoidDashboardScreen extends Screen {
 	}
 
 	void beginStringEdit(StringSetting setting) {
+		beginTextEdit(setting, setting.get());
+	}
+
+	void beginTextEdit(Setting<?> setting, String initial) {
 		commitStringEdit();
 		this.editingString = setting;
-		this.stringInput.setValue(setting.get());
+		this.stringInput.setValue(initial);
 		this.stringInput.setFocused(true);
 		this.setFocused(this.stringInput);
 	}
@@ -278,7 +284,8 @@ public class VoidDashboardScreen extends Screen {
 
 	private void commitStringEdit() {
 		if (this.editingString != null) {
-			this.editingString.set(this.stringInput.getValue());
+			if (this.editingString instanceof StringSetting ss) ss.set(this.stringInput.getValue());
+			else this.editingString.parse(this.stringInput.getValue());
 		}
 		cancelStringEdit();
 	}

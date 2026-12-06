@@ -9,6 +9,7 @@
 package com.axell.voidclient.client.meteor.systems.modules;
 
 import com.axell.voidclient.client.meteor.systems.modules.render.*;
+import com.axell.voidclient.client.meteor.systems.modules.render.marker.Marker;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
@@ -68,6 +69,7 @@ public class Modules extends System<Modules> {
     }
 
     private void initRender() {
+        add(new BetterTab());
         add(new BlockSelection());
         add(new BossStack());
         add(new Breadcrumbs());
@@ -79,6 +81,7 @@ public class Modules extends System<Modules> {
         add(new ItemHighlight());
         add(new LightOverlay());
         add(new LogoutSpots());
+        add(new Marker());
         add(new TimeChanger());
         add(new Tracers());
         add(new Trail());

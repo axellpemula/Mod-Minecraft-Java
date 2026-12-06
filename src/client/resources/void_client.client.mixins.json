@@ -33,6 +33,7 @@
 		"ModuleGuiMixin",
 		"ModuleLevelRendererMixin",
 		"ModuleOptionsMixin",
+		"ModulePlayerTabOverlayMixin",
 		"ModuleConnectionMixin",
 		"ModuleKeyboardMixin",
 		"ModuleLocalPlayerMixin",

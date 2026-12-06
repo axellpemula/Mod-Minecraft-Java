@@ -10,6 +10,7 @@ import java.util.function.IntConsumer;
 
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.CrimsonTheme;
+import com.axell.voidclient.client.meteor.settings.BlockPosSetting;
 import com.axell.voidclient.client.meteor.settings.BoolSetting;
 import com.axell.voidclient.client.meteor.settings.ColorSetting;
 import com.axell.voidclient.client.meteor.settings.DoubleSetting;
@@ -18,12 +19,17 @@ import com.axell.voidclient.client.meteor.settings.IntSetting;
 import com.axell.voidclient.client.meteor.settings.KeybindSetting;
 import com.axell.voidclient.client.meteor.settings.Setting;
 import com.axell.voidclient.client.meteor.settings.SettingGroup;
+import com.axell.voidclient.client.meteor.settings.Settings;
 import com.axell.voidclient.client.meteor.settings.StringSetting;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.systems.modules.render.marker.BaseMarker;
+import com.axell.voidclient.client.meteor.systems.modules.render.marker.Marker;
 import com.axell.voidclient.client.meteor.utils.render.color.SettingColor;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -209,24 +215,8 @@ final class ModuleListView extends DashboardTab {
 	// ------------------------------------------------------------------ settings
 
 	private int settingsPanel(GuiGraphics ctx, Module m, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		boolean groupTitles = m.settings.sizeGroups() > 1;
-		for (SettingGroup group : m.settings) {
-			boolean any = false;
-			for (Setting<?> st : group) {
-				if (st.isVisible()) {
-					any = true;
-					break;
-				}
-			}
-			if (!any) continue;
-			if (groupTitles) {
-				ctx.drawString(textRenderer, group.name, x + 2, y + 2, CrimsonTheme.TEXT_MUTED);
-				y += 13;
-			}
-			for (Setting<?> st : group) {
-				if (st.isVisible()) y = settingRow(ctx, m, st, x, y, w, clipTop, clipBot, mx, my);
-			}
-		}
+		y = settingGroups(ctx, m.name, m.settings, x, y, w, clipTop, clipBot, mx, my);
+		if (m instanceof Marker marker) y = markerList(ctx, marker, x, y, w, clipTop, clipBot, mx, my);
 
 		boolean binding = dash.bindingTarget == m.keybind;
 		y = valueRow(ctx, x, y, w, "Bind", binding ? "Press a key" : m.keybind.toString(), binding, clipTop, clipBot, mx, my,
@@ -241,13 +231,89 @@ final class ModuleListView extends DashboardTab {
 		return y + 22;
 	}
 
-	private int settingRow(GuiGraphics ctx, Module m, Setting<?> st, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		String id = m.name + "/" + st.name;
+	/** All visible settings of {@code settings}, with group titles when there is more than one group. */
+	private int settingGroups(GuiGraphics ctx, String idPrefix, Settings settings, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		boolean groupTitles = settings.sizeGroups() > 1;
+		for (SettingGroup group : settings) {
+			boolean any = false;
+			for (Setting<?> st : group) {
+				if (st.isVisible()) {
+					any = true;
+					break;
+				}
+			}
+			if (!any) continue;
+			if (groupTitles) {
+				ctx.drawString(textRenderer, group.name, x + 2, y + 2, CrimsonTheme.TEXT_MUTED);
+				y += 13;
+			}
+			for (Setting<?> st : group) {
+				if (st.isVisible()) y = settingRow(ctx, idPrefix, st, x, y, w, clipTop, clipBot, mx, my);
+			}
+		}
+		return y;
+	}
+
+	// ------------------------------------------------------------------ Marker (Meteor: Marker#fillList + MarkerScreen)
+
+	private int markerList(GuiGraphics ctx, Marker marker, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		List<BaseMarker> markers = marker.getMarkers();
+		for (int i = 0; i < markers.size(); i++) {
+			BaseMarker bm = markers.get(i);
+			String id = "marker/" + System.identityHashCode(bm);
+			boolean open = openColors.contains(id);
+			boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+			CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || open, bm.isActive() ? CrimsonTheme.CRIMSON : 0);
+			String label = bm.getName() + "  " + bm.getTypeName() + " · " + bm.getDimension();
+			ctx.drawString(textRenderer, trimToWidth(label, w - 70), x + 8, y + 6, hov || bm.isActive() ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+			CrimsonTheme.drawPillSwitch(ctx, x + w - 36, y + 3, bm.isActive(), hov);
+			boolean delHov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x + w - 56, y, 16, ROW_H);
+			ctx.drawString(textRenderer, "✕", x + w - 52, y + 6, delHov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+
+			addClippedClick(x, y, w, ROW_H, clipTop, clipBot, () -> {
+				if (!openColors.remove(id)) openColors.add(id);
+			});
+			addClippedClick(x + w - 40, y, 40, ROW_H, clipTop, clipBot, () -> {
+				bm.toggle();
+				Modules.get().save();
+			});
+			addClippedClick(x + w - 56, y, 16, ROW_H, clipTop, clipBot, () -> {
+				marker.removeMarker(bm);
+				openColors.remove(id);
+				Modules.get().save();
+			});
+			y += ROW_H + 3;
+
+			if (open) y = settingGroups(ctx, id, bm.settings, x + 8, y, w - 8, clipTop, clipBot, mx, my);
+		}
+
+		String[] types = marker.getTypeNames();
+		int bw = (w - 4 * (types.length - 1)) / Math.max(1, types.length);
+		for (int i = 0; i < types.length; i++) {
+			String type = types[i];
+			drawActionBtn(ctx, x + i * (bw + 4), y, bw, 16, "+ " + type, CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+				marker.addMarker(type);
+				Modules.get().save();
+			});
+		}
+		return y + 22;
+	}
+
+	// ------------------------------------------------------------------ setting rows
+
+	private int settingRow(GuiGraphics ctx, String idPrefix, Setting<?> st, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		String id = idPrefix + "/" + st.name;
 		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
 		if (hov && !st.description.isEmpty()) dash.hoveredCustomTip = st.description;
 
 		if (st instanceof BoolSetting b) {
 			return drawToggleCard(ctx, x, y, w, b.title, b.get(), clipTop, clipBot, mx, my, () -> b.set(!b.get()));
+		}
+		if (st instanceof IntSetting is && is.noSlider) {
+			return textSettingRow(ctx, is, is.title, String.valueOf(is.get()), x, y, w, clipTop, clipBot, mx, my);
+		}
+		if (st instanceof BlockPosSetting bs) {
+			return blockPosRow(ctx, bs, x, y, w, clipTop, clipBot, mx, my);
 		}
 		if (st instanceof IntSetting is) {
 			int lo = Math.max(is.min, is.sliderMin);
@@ -327,19 +393,42 @@ final class ModuleListView extends DashboardTab {
 	}
 
 	private int stringRow(GuiGraphics ctx, StringSetting ss, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		if (dash.editingString != ss) {
-			String v = ss.get().isEmpty() ? "-" : ss.get();
-			return valueRow(ctx, x, y, w, ss.title, v, false, clipTop, clipBot, mx, my, () -> dash.beginStringEdit(ss));
+		return textSettingRow(ctx, ss, ss.title, ss.get(), x, y, w, clipTop, clipBot, mx, my);
+	}
+
+	/** Value row that turns into a text box on click; the text is applied with Setting#parse on Enter. */
+	private int textSettingRow(GuiGraphics ctx, Setting<?> st, String title, String value, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		if (dash.editingString != st) {
+			String v = value.isEmpty() ? "-" : value;
+			return valueRow(ctx, x, y, w, title, v, false, clipTop, clipBot, mx, my, () -> dash.beginTextEdit(st, value));
 		}
+		return textEditRow(ctx, title, x, y, w, mx, my);
+	}
+
+	private int textEditRow(GuiGraphics ctx, String title, int x, int y, int w, int mx, int my) {
 		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, true, CrimsonTheme.CRIMSON);
-		int titleW = Math.min(w / 2, textRenderer.width(ss.title));
-		ctx.drawString(textRenderer, trimToWidth(ss.title, w / 2), x + 8, y + 6, CrimsonTheme.TEXT_PRIMARY);
+		int titleW = Math.min(w / 2, textRenderer.width(title));
+		ctx.drawString(textRenderer, trimToWidth(title, w / 2), x + 8, y + 6, CrimsonTheme.TEXT_PRIMARY);
 		int bx = x + 8 + titleW + 8;
 		int bw = Math.max(30, x + w - 6 - bx);
 		CrimsonTheme.drawRoundedRect(ctx, bx, y + 3, bw, 14, 4.0F, CrimsonTheme.BG_INPUT);
 		CrimsonTheme.drawRoundedOutline(ctx, bx, y + 3, bw, 14, 4.0F, 0.55F, CrimsonTheme.CRIMSON_BRIGHT);
 		dash.placeStringInput(bx + 4, y + 6, bw - 8);
 		dash.stringInput.render(ctx, mx, my, 0.0F);
+		return y + ROW_H + 3;
+	}
+
+	/** x, y, z as text plus a button that takes the player's block position. */
+	private int blockPosRow(GuiGraphics ctx, BlockPosSetting bs, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		if (dash.editingString == bs) return textEditRow(ctx, bs.title, x, y, w, mx, my);
+		BlockPos p = bs.get();
+		String v = p.getX() + ", " + p.getY() + ", " + p.getZ();
+		int bw = 40;
+		valueRow(ctx, x, y, w - bw - 4, bs.title, v, false, clipTop, clipBot, mx, my, () -> dash.beginTextEdit(bs, v));
+		drawActionBtn(ctx, x + w - bw, y + 2, bw, 16, "Here", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc.player != null) bs.set(mc.player.blockPosition());
+		});
 		return y + ROW_H + 3;
 	}
 
