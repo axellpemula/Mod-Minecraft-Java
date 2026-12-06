@@ -4,6 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/utils/render/DisplayItemUtils.java
+ * Void: before 26.1 the item components are bound at startup, so a plain ItemStack is used.
  */
 
 package com.axell.voidclient.client.meteor.utils.render;
@@ -26,7 +27,11 @@ public class DisplayItemUtils {
 
     public static ItemStack toStack(Item item) {
         if (item == Items.AIR) return ItemStack.EMPTY;
-        return new ItemStack(directHolder(item));
+        //? if >=26.1 {
+        /*return new ItemStack(directHolder(item));
+        *///?} else {
+        return new ItemStack(item);
+        //?}
     }
 
     public static ItemStack toStack(Block block) {
@@ -35,10 +40,15 @@ public class DisplayItemUtils {
 
     public static ItemStack toStack(Item item, int count) {
         if (item == Items.AIR) return ItemStack.EMPTY;
-        return new ItemStack(directHolder(item), count);
+        //? if >=26.1 {
+        /*return new ItemStack(directHolder(item), count);
+        *///?} else {
+        return new ItemStack(item, count);
+        //?}
     }
 
-    @SuppressWarnings("deprecation")
+    //? if >=26.1 {
+    /*@SuppressWarnings("deprecation")
     private static Holder<Item> directHolder(Item item) {
         DataComponentMap components = DataComponentMap.builder()
             .addAll(DataComponents.COMMON_ITEM_COMPONENTS)
@@ -47,4 +57,5 @@ public class DisplayItemUtils {
             .build();
         return Holder.direct(item, components);
     }
+    *///?}
 }

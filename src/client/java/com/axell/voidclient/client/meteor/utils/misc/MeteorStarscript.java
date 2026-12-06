@@ -431,7 +431,7 @@ public class MeteorStarscript {
 
     private static Value yaw(boolean camera) {
         float yaw;
-        if (camera) yaw = mc.gameRenderer.getMainCamera().yRot();
+        if (camera) yaw = ClientCompat.camYaw(mc.gameRenderer.getMainCamera());
         else yaw = mc.player != null ? mc.player.getYRot() : 0;
         yaw %= 360;
 
@@ -443,7 +443,7 @@ public class MeteorStarscript {
 
     private static Value pitch(boolean camera) {
         float pitch;
-        if (camera) pitch = mc.gameRenderer.getMainCamera().xRot();
+        if (camera) pitch = ClientCompat.camPitch(mc.gameRenderer.getMainCamera());
         else pitch = mc.player != null ? mc.player.getXRot() : 0;
         pitch %= 360;
 
@@ -455,7 +455,7 @@ public class MeteorStarscript {
 
     private static Value direction(boolean camera) {
         float yaw;
-        if (camera) yaw = mc.gameRenderer.getMainCamera().yRot();
+        if (camera) yaw = ClientCompat.camYaw(mc.gameRenderer.getMainCamera());
         else yaw = mc.player != null ? mc.player.getYRot() : 0;
 
         return wrap(HorizontalDirection.get(yaw));

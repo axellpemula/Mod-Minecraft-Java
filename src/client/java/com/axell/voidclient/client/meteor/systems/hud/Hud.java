@@ -231,7 +231,7 @@ public class Hud extends System<Hud> implements Iterable<HudElement> {
 
         // Void: the HUD editor draws the elements itself (also outside a world)
         if (!active || HudEditorScreen.isOpen() || shouldHideHud()) return;
-        if (mc.options.hideGui || mc.debugEntries.isOverlayVisible()) return;
+        if (mc.options.hideGui || com.axell.voidclient.client.compat.ClientCompat.debugOverlayVisible()) return;
 
         renderElements(event.graphics);
     }

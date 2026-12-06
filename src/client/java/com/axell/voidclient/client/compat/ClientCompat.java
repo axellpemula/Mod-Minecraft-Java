@@ -47,6 +47,16 @@ public final class ClientCompat {
 		*///?}
 	}
 
+	/** F3 debug screen shown (Meteor HUD hides itself then). */
+	public static boolean debugOverlayVisible() {
+		Minecraft mc = Minecraft.getInstance();
+		//? if >=1.21.11 {
+		return mc.debugEntries.isOverlayVisible();
+		//?} else {
+		/*return mc.debugEntries.isF3Visible();
+		*///?}
+	}
+
 	public static float camYaw(Camera camera) {
 		//? if >=1.21.11 {
 		return camera.yRot();

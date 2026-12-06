@@ -39,6 +39,7 @@ dengan dashboard modern, AI Auto Pilot, System Quest ala manhwa, Time Stop sinem
   - [Void Backpack](#-void-backpack)
   - [Merchant Decree](#-merchant-decree)
 - [Fitur dari Meteor Client](#️-fitur-dari-meteor-client)
+  - [HUD (Meteor)](#-hud-meteor)
 - [Multiplayer & Izin](#-multiplayer--izin)
 - [Build dari Source](#️-build-dari-source)
 - [Migrasi dari Versi Lama](#-migrasi-dari-hardcore-tools--void-sovereign)
@@ -138,7 +139,8 @@ muncul di saran (autocomplete) chat dan bisa dipakai di server mana pun — bahk
 `notebot`, `peek`, `profiles`, `reload`, `reset`, `rotation`, `save-map`, `say`, `server`, `settings`, `spectate`,
 `swarm`, `toggle`, `vclip`, `wasp`, `waypoint`, serta `selfdamage` (`.damage` Meteor) dan `fake-gamemode` (`.gamemode`
 Meteor) — dua nama terakhir diganti supaya tidak bentrok dengan `/vc damage` dan `/vc gamemode` milik Void.
-Contoh: `/vc toggle kill-aura`, `/vc settings nametags` (membuka modul di dashboard), `/vc waypoint add Rumah`.
+Contoh: `/vc toggle kill-aura`, `/vc settings nametags` (membuka modul di dashboard), `/vc settings hud`,
+`/vc toggle hud`, `/vc reset hud`, `/vc waypoint add Rumah`.
 
 ---
 
@@ -327,6 +329,29 @@ Tombak (spear) dan enchant Lunge di Kill Aura, Hitboxes, dan Attribute Swap hany
 GUI Move membiarkan pemain bergerak saat inventory atau dashboard Void terbuka (mode *GUI* = dashboard Void), dan
 otomatis berhenti selama kamu mengetik di kolom teks dashboard. Timer ikut di-port lebih awal karena dipakai Speed,
 Fast Climb, dan No Slow.
+
+### 🧾 HUD (Meteor)
+
+HUD Meteor ikut di-port dengan ke-16 elemennya: **Text** (dengan preset FPS, TPS, Ping, Speed, Game mode, Durability,
+Position, Opposite Position, Looking at, Breaking progress, Server, Weather, Biome, World/Real time, Rotation, Module
+enabled, Watermark), **Item**, **Inventory**, **Compass**, **Armor**, **Hole**, **Player Model**, **Active Modules**,
+**Lag Notifier**, **Player Radar**, **Module Infos**, **Potion Timers**, **Combat**, **Map**, dan **Keyboard** (preset
+Movement / Clicks / Actions / Hotbar / Keyboard / Custom).
+
+- Teks memakai **[Starscript](https://github.com/MeteorDevelopment/starscript)** seperti di Meteor, misalnya
+  `FPS: #1{fps}` atau `{player.health} HP`. Semua variabel Meteor tersedia (`player.*`, `server.*`, `camera.*`,
+  `crosshair_target.*`, `meteor.is_module_active("kill-aura")`, ...), kecuali variabel `baritone.*` yang menunggu
+  integrasi Baritone. `/vc say` dan Macro juga memproses template Starscript.
+- Halaman **HUD** baru di sidebar dashboard berisi sakelar *HUD active*, pengaturan global (skala teks, warna teks
+  `#0`–`#3`, border, jarak snapping, bind), daftar elemen (nyala/mati, hapus, pengaturan per elemen), dan daftar
+  **Add element** beserta presetnya.
+- **Editor** (tombol *Editor* di halaman HUD): geser elemen dengan mouse (snapping ke elemen lain dan ke tepi layar),
+  seret di area kosong untuk memilih banyak elemen, klik untuk menyalakan/mematikan, klik kanan pada elemen untuk
+  membuka pengaturannya di dashboard, dan klik kanan di area kosong untuk menambah elemen di posisi itu.
+  `Delete` menghapus, panah menggeser 1 px (`Ctrl` = 10 px), dan `Ctrl+A` memilih semua.
+- HUD **mati dan kosong secara bawaan** agar tidak menumpuk dengan overlay Void. Tombol *Meteor layout* (atau
+  `/vc reset hud`) memuat tata letak bawaan Meteor dengan watermark "Void Client". `/vc toggle hud [on|off]`
+  menyalakan atau mematikan HUD, dan Profile bisa ikut menyimpan HUD.
 
 Xray, Wall Hack, dan No Render juga bekerja dengan **[Sodium](https://modrinth.com/mod/sodium)** (opsional): mixin
 kompatibilitasnya hanya aktif kalau Sodium terpasang. Dengan shader Iris aktif, blok yang disembunyikan Xray tidak digambar
