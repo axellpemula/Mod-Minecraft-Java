@@ -9,6 +9,8 @@
 
 package com.axell.voidclient.client.mixin;
 
+import net.minecraft.network.chat.Component;
+import com.axell.voidclient.client.meteor.systems.modules.world.WorldHooks;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.packets.PacketEvent;
 import io.netty.channel.ChannelFutureListener;
@@ -26,6 +28,12 @@ import java.util.Iterator;
 
 @Mixin(Connection.class)
 public abstract class ModuleConnectionMixin {
+	// Highway Builder: statistics in the disconnect screen
+	@Inject(method = "disconnect(Lnet/minecraft/network/chat/Component;)V", at = @At("HEAD"))
+	private void void$hbStats(Component reason, CallbackInfo ci) {
+		WorldHooks.appendStats(reason);
+	}
+
 	@Inject(method = "channelRead0(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/protocol/Packet;)V",
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/network/Connection;genericsFtw(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;)V", shift = At.Shift.BEFORE), cancellable = true)
 	private void void$onHandlePacket(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {

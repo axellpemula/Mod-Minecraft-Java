@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.mixin;
 
+import com.axell.voidclient.client.meteor.systems.modules.world.WorldHooks;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.ESP;
@@ -25,6 +26,9 @@ public abstract class ModuleEntityMixin {
 		FreeLook freeLook = Modules.get().get(FreeLook.class);
 		if (freecam.isActive()) {
 			freecam.changeLookDirection(xo * 0.15, yo * 0.15);
+			ci.cancel();
+		} else if (WorldHooks.highwayBuilder() != null) {
+			WorldHooks.highwayBuilder().changeLookDirection(xo * 0.15, yo * 0.15);
 			ci.cancel();
 		} else if (freeLook.cameraMode()) {
 			freeLook.cameraYaw += (float) (xo / freeLook.sensitivity.get().floatValue());

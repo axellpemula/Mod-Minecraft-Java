@@ -1,5 +1,7 @@
 package com.axell.voidclient.client.mixin;
 
+import com.axell.voidclient.client.meteor.systems.modules.world.HighwayBuilder;
+import com.axell.voidclient.client.meteor.systems.modules.world.WorldHooks;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.CameraTweaks;
 import com.axell.voidclient.client.meteor.systems.modules.render.FreeLook;
@@ -68,6 +70,8 @@ public abstract class ModuleCameraMixin {
 	//?}
 	private float void$freeLookYaw(float yaw) {
 		if (Modules.get() == null) return yaw;
+		HighwayBuilder highwayBuilder = WorldHooks.highwayBuilder();
+		if (highwayBuilder != null) return highwayBuilder.cameraYaw; // Highway Builder: the camera keeps its own rotation
 		FreeLook freeLook = Modules.get().get(FreeLook.class);
 		return freeLook.isActive() ? freeLook.cameraYaw : yaw;
 	}
@@ -79,6 +83,8 @@ public abstract class ModuleCameraMixin {
 	//?}
 	private float void$freeLookPitch(float pitch) {
 		if (Modules.get() == null) return pitch;
+		HighwayBuilder highwayBuilder = WorldHooks.highwayBuilder();
+		if (highwayBuilder != null) return highwayBuilder.cameraPitch; // Highway Builder: the camera keeps its own rotation
 		FreeLook freeLook = Modules.get().get(FreeLook.class);
 		return freeLook.isActive() ? freeLook.cameraPitch : pitch;
 	}

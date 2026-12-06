@@ -67,6 +67,7 @@ import com.axell.voidclient.client.meteor.systems.modules.movement.Sprint;
 import com.axell.voidclient.client.meteor.systems.modules.movement.Step;
 import com.axell.voidclient.client.meteor.systems.modules.movement.TridentBoost;
 import com.axell.voidclient.client.meteor.systems.modules.movement.Velocity;
+import com.axell.voidclient.client.meteor.systems.modules.world.Ambience;
 import com.axell.voidclient.client.meteor.systems.modules.world.AutoBreed;
 import com.axell.voidclient.client.meteor.systems.modules.world.AutoBrewer;
 import com.axell.voidclient.client.meteor.systems.modules.world.AutoMount;
@@ -79,6 +80,7 @@ import com.axell.voidclient.client.meteor.systems.modules.world.Collisions;
 import com.axell.voidclient.client.meteor.systems.modules.world.EChestFarmer;
 import com.axell.voidclient.client.meteor.systems.modules.world.EndermanLook;
 import com.axell.voidclient.client.meteor.systems.modules.world.Flamethrower;
+import com.axell.voidclient.client.meteor.systems.modules.world.HighwayBuilder;
 import com.axell.voidclient.client.meteor.systems.modules.world.LiquidFiller;
 import com.axell.voidclient.client.meteor.systems.modules.world.NoGhostBlocks;
 import com.axell.voidclient.client.meteor.systems.modules.world.Nuker;
@@ -251,6 +253,7 @@ public class Modules extends System<Modules> {
     // F6 adds the rest of the World category
     // Meteor VeinMiner and InfinityMiner are not ported (Void has its own); Excavator needs Baritone (F9)
     private void initWorld() {
+        add(new Ambience());
         add(new AutoBreed());
         add(new AutoBrewer());
         add(new AutoMount());
@@ -263,6 +266,7 @@ public class Modules extends System<Modules> {
         add(new EChestFarmer());
         add(new EndermanLook());
         add(new Flamethrower());
+        add(new HighwayBuilder());
         add(new LiquidFiller());
         add(new NoGhostBlocks());
         add(new Nuker());

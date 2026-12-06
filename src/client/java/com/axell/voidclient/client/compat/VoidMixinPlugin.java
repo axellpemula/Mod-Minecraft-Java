@@ -74,6 +74,7 @@ public class VoidMixinPlugin implements IMixinConfigPlugin {
 	private static void addSodium(List<String> mixins) {
 		mixins.add("sodium.SodiumBlockRendererMixin");
 		mixins.add("sodium.SodiumFluidRendererImplMixin");
+		mixins.add("sodium.SodiumFluidRendererImplDefaultRenderContextMixin");
 		mixins.add("sodium.SodiumLightDataAccessMixin");
 		mixins.add("sodium.SodiumWorldRendererMixin");
 		//? if >=1.21.11 {

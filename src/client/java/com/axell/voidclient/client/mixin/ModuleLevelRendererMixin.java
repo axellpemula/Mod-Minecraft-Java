@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.mixin;
 
+import com.axell.voidclient.client.meteor.systems.modules.world.WorldHooks;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.BlockSelection;
@@ -20,6 +21,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Module system hooks in LevelRenderer (Render category). */
 @Mixin(LevelRenderer.class)
 public abstract class ModuleLevelRendererMixin {
+	// Ambience: custom cloud color (the first int argument is the color on every version; Meteor: extractLevel cloudColor / renderClouds arg)
+	@ModifyVariable(method = "addCloudsPass", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+	private int void$cloudColor(int color) {
+		return WorldHooks.cloudColor(color);
+	}
+
 	// Block Selection draws its own outline
 	@Inject(method = "renderBlockOutline", at = @At("HEAD"), cancellable = true)
 	private void void$blockSelection(CallbackInfo ci) {

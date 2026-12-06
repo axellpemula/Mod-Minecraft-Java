@@ -9,6 +9,7 @@
 package com.axell.voidclient.client.meteor.systems.modules.render;
 
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.systems.modules.world.HighwayBuilder;
 import com.axell.voidclient.client.meteor.systems.modules.world.PacketMine;
 import com.axell.voidclient.client.meteor.events.render.Render3DEvent;
 import com.axell.voidclient.client.meteor.renderer.ShapeMode;
@@ -93,7 +94,24 @@ public class BreakIndicators extends Module {
             renderPacket(event, packetMineModule.blocks);
         }
 
-        // Void: HighwayBuilder mining progress is added with HighwayBuilder (F6c)
+        HighwayBuilder b = Modules.get().get(HighwayBuilder.class);
+        if (b == null || !b.isActive()) return;
+
+        if (b.normalMining != null) {
+            VoxelShape voxelShape = b.normalMining.blockState.getShape(mc.level, b.normalMining.blockPos);
+            if (voxelShape.isEmpty()) return;
+
+            double normalised = Math.min(1, b.normalMining.progress());
+            renderBlock(event, voxelShape.bounds(), b.normalMining.blockPos, 1 - normalised, normalised);
+        }
+
+        if (b.packetMining != null) {
+            VoxelShape voxelShape = b.packetMining.blockState.getShape(mc.level, b.packetMining.blockPos);
+            if (voxelShape.isEmpty()) return;
+
+            double normalised = Math.min(1, b.packetMining.progress());
+            renderBlock(event, voxelShape.bounds(), b.packetMining.blockPos, 1 - normalised, normalised);
+        }
     }
 
     private void renderPacket(Render3DEvent event, java.util.List<PacketMine.MyBlock> blocks) {

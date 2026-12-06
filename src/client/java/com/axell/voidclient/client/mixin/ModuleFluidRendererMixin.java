@@ -8,6 +8,8 @@
 
 package com.axell.voidclient.client.mixin;
 
+import com.axell.voidclient.client.meteor.utils.render.color.Color;
+import com.axell.voidclient.client.meteor.systems.modules.world.WorldHooks;
 import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
 import com.axell.voidclient.client.meteor.systems.modules.render.Xray;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -46,8 +48,13 @@ public abstract class ModuleFluidRendererMixin {
 	@Unique
 	private static final ThreadLocal<Boolean> VOID$FORCE_SIDES = ThreadLocal.withInitial(() -> false);
 
+	// Ambience: custom lava color
+	@Unique
+	private static final ThreadLocal<Color> VOID$LAVA = new ThreadLocal<>();
+
 	@Inject(method = "tesselate", at = @At("HEAD"), cancellable = true)
 	private void void$xrayTesselate(CallbackInfo ci, @Local(argsOnly = true) BlockPos pos, @Local(argsOnly = true) FluidState fluidState) {
+		VOID$LAVA.set(WorldHooks.lavaColor(fluidState));
 		int alpha = ModuleHooks.xrayFluidAlpha(fluidState, pos);
 		if (alpha == 0) {
 			VOID$FORCE_SIDES.set(false);
@@ -74,6 +81,12 @@ public abstract class ModuleFluidRendererMixin {
 	/*@Inject(method = "vertex", at = @At("HEAD"), cancellable = true)
 	private void void$xrayVertex(VertexConsumer builder, float x, float y, float z, int color, float u, float v, int lightCoords, CallbackInfo ci) {
 		int alpha = VOID$ALPHAS.get();
+		Color lava = VOID$LAVA.get();
+		if (lava != null) {
+			builder.addVertex(x, y, z).setColor(lava.r, lava.g, lava.b, alpha != -1 ? alpha : lava.a).setUv(u, v).setLight(lightCoords).setNormal(0.0f, 1.0f, 0.0f);
+			ci.cancel();
+			return;
+		}
 		if (alpha == -1) return;
 		builder.addVertex(x, y, z).setColor(ARGB.red(color), ARGB.green(color), ARGB.blue(color), alpha).setUv(u, v).setLight(lightCoords).setNormal(0.0f, 1.0f, 0.0f);
 		ci.cancel();
@@ -89,6 +102,12 @@ public abstract class ModuleFluidRendererMixin {
 	@Inject(method = "vertex", at = @At("HEAD"), cancellable = true)
 	private void void$xrayVertex(VertexConsumer builder, float x, float y, float z, float red, float green, float blue, float u, float v, int light, CallbackInfo ci) {
 		int alpha = VOID$ALPHAS.get();
+		Color lava = VOID$LAVA.get();
+		if (lava != null) {
+			builder.addVertex(x, y, z).setColor(lava.r, lava.g, lava.b, alpha != -1 ? alpha : lava.a).setUv(u, v).setLight(light).setNormal(0.0f, 1.0f, 0.0f);
+			ci.cancel();
+			return;
+		}
 		if (alpha == -1) return;
 		builder.addVertex(x, y, z).setColor((int) (red * 255), (int) (green * 255), (int) (blue * 255), alpha).setUv(u, v).setLight(light).setNormal(0.0f, 1.0f, 0.0f);
 		ci.cancel();

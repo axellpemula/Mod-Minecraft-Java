@@ -8,6 +8,9 @@
 
 package com.axell.voidclient.client.mixin;
 
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.joml.Vector4f;
+import com.axell.voidclient.client.meteor.systems.modules.world.WorldHooks;
 import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
 import com.axell.voidclient.client.meteor.systems.modules.render.NoRender;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -19,6 +22,12 @@ import org.spongepowered.asm.mixin.injection.At;
 /** NoRender: fog. */
 @Mixin(FogRenderer.class)
 public abstract class ModuleFogRendererMixin {
+	// Ambience: custom fog color
+	@ModifyVariable(method = "updateBuffer(Ljava/nio/ByteBuffer;ILorg/joml/Vector4f;FFFFFF)V", at = @At("HEAD"), argsOnly = true)
+	private Vector4f void$fogColor(Vector4f fogColor) {
+		return WorldHooks.fogColor(fogColor);
+	}
+
 	@ModifyExpressionValue(method = "getBuffer", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/fog/FogRenderer;fogEnabled:Z", opcode = Opcodes.GETSTATIC))
 	private boolean void$noFog(boolean original) {
 		return original && !ModuleHooks.noRender(NoRender::noFog);

@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.mixin;
 
+import com.axell.voidclient.client.meteor.systems.modules.world.HighwayBuilder;
 import com.axell.voidclient.client.meteor.systems.modules.player.PickHooks;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -37,6 +38,19 @@ public abstract class ModuleGameRendererMixin {
 		if (Modules.get() == null) return;
 		Freecam freecam = Modules.get().get(Freecam.class);
 		Entity cameraE = Minecraft.getInstance().getCameraEntity();
+		if (!freecam.isActive()) {
+			// Highway Builder: pick with the camera rotation
+			HighwayBuilder highwayBuilder = Modules.get().get(HighwayBuilder.class);
+			if (highwayBuilder == null || !highwayBuilder.startPick(cameraE)) return;
+
+			ci.cancel();
+			try {
+				((GameRenderer) (Object) this).pick(partialTicks);
+			} finally {
+				highwayBuilder.endPick(cameraE);
+			}
+			return;
+		}
 		if (!freecam.startPick(cameraE)) return;
 
 		ci.cancel();

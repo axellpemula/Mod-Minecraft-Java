@@ -9,6 +9,7 @@
 
 package com.axell.voidclient.client.mixin;
 
+import com.axell.voidclient.client.meteor.systems.modules.world.HighwayBuilder;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.game.OpenScreenEvent;
 import net.minecraft.client.Minecraft;
@@ -39,6 +40,19 @@ public abstract class ModuleClientMixin {
 		if (Modules.get() == null) return;
 		Freecam freecam = Modules.get().get(Freecam.class);
 		Entity cameraE = getCameraEntity();
+		if (!freecam.isActive()) {
+			// Highway Builder: pick with the camera rotation
+			HighwayBuilder highwayBuilder = Modules.get().get(HighwayBuilder.class);
+			if (highwayBuilder == null || !highwayBuilder.startPick(cameraE)) return;
+
+			ci.cancel();
+			try {
+				pick(partialTicks);
+			} finally {
+				highwayBuilder.endPick(cameraE);
+			}
+			return;
+		}
 		if (!freecam.startPick(cameraE)) return;
 
 		ci.cancel();
