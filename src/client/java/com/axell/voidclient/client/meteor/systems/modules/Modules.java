@@ -70,6 +70,7 @@ import com.axell.voidclient.client.meteor.systems.modules.movement.Velocity;
 import com.axell.voidclient.client.meteor.systems.modules.misc.AntiPacketKick;
 import com.axell.voidclient.client.meteor.systems.modules.misc.AutoReconnect;
 import com.axell.voidclient.client.meteor.systems.modules.misc.BetterBeacons;
+import com.axell.voidclient.client.meteor.systems.modules.misc.BetterChat;
 import com.axell.voidclient.client.meteor.systems.modules.misc.BookBot;
 import com.axell.voidclient.client.meteor.systems.modules.misc.InventoryTweaks;
 import com.axell.voidclient.client.meteor.systems.modules.misc.MessageAura;
