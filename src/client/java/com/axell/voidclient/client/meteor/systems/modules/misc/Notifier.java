@@ -17,6 +17,7 @@ import com.axell.voidclient.client.meteor.events.game.GameLeftEvent;
 import com.axell.voidclient.client.meteor.events.packets.PacketEvent;
 import com.axell.voidclient.client.meteor.events.world.TickEvent;
 import com.axell.voidclient.client.meteor.settings.*;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.client.meteor.systems.friends.Friends;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
@@ -345,7 +346,7 @@ public class Notifier extends Module {
             while (timer >= notificationDelay.get() && !messageQueue.isEmpty()) {
                 timer = 0;
                 if (simpleNotifications.get()) {
-                    mc.gui.getChat().addMessage(messageQueue.removeFirst()); // Void: LocalPlayer#sendSystemMessage is 26.1 only
+                    McCompat.message(mc.player, messageQueue.removeFirst(), false); // Void: LocalPlayer#sendSystemMessage is 26.1 only
                 } else {
                     ChatUtils.sendMsg(messageQueue.removeFirst());
                 }

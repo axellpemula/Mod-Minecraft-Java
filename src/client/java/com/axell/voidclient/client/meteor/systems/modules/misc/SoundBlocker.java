@@ -38,7 +38,7 @@ public class SoundBlocker extends Module {
     @EventHandler
     private void onPlaySound(PlaySoundEvent event) {
         for (SoundEvent sound : sounds.get()) {
-            if (sound.location().equals(soundId(event.sound))) {
+            if (soundId(event.sound).equals(BuiltInRegistries.SOUND_EVENT.getKey(sound))) { // Void: no ".location()" (a Stonecutter replace key)
                 event.cancel();
                 break;
             }
