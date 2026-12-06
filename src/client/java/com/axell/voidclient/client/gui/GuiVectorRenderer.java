@@ -4,7 +4,13 @@ import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.VoidMod;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+//? if >=26.1 {
+/*import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.DepthStencilState;
+import com.mojang.blaze3d.platform.CompareOp;
+*///?} else {
 import com.mojang.blaze3d.platform.DepthTestFunction;
+//?}
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -31,64 +37,63 @@ import net.minecraft.util.Mth;
  */
 public final class GuiVectorRenderer {
 	public static final RenderPipeline GUI_TRANSLUCENT_NO_CULL = RenderPipelines.register(
-			RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+			overlay(BlendFunction.TRANSLUCENT, RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
 					.withLocation(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "pipeline/gui_translucent_no_cull"))
 					.withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS)
-					.withBlend(BlendFunction.TRANSLUCENT)
-					.withCull(false)
-					.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-					.withDepthWrite(false)
+					.withCull(false))
 					.build()
 	);
 
 	public static final RenderPipeline GUI_ADDITIVE_NO_CULL = RenderPipelines.register(
-			RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+			overlay(BlendFunction.LIGHTNING, RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
 					.withLocation(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "pipeline/gui_additive_no_cull"))
 					.withVertexFormat(DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS)
-					.withBlend(BlendFunction.LIGHTNING)
-					.withCull(false)
-					.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-					.withDepthWrite(false)
+					.withCull(false))
 					.build()
 	);
 
 	/** Textured opaque/translucent GUI quads (real block atlas sampling) with culling disabled. */
 	public static final RenderPipeline GUI_TEXTURED_NO_CULL = RenderPipelines.register(
-			RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+			overlay(BlendFunction.TRANSLUCENT, RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
 					.withLocation(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "pipeline/gui_textured_no_cull"))
 					.withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS)
-					.withBlend(BlendFunction.TRANSLUCENT)
-					.withCull(false)
-					.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-					.withDepthWrite(false)
+					.withCull(false))
 					.build()
 	);
 
 	public static final RenderPipeline CHRONO_GRAYSCALE = RenderPipelines.register(
-			RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+			overlay(BlendFunction.TRANSLUCENT, RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
 					.withLocation(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "pipeline/chrono_grayscale"))
 					.withVertexShader(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "core/chrono_grayscale"))
 					.withFragmentShader(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "core/chrono_grayscale"))
 					.withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS)
-					.withBlend(BlendFunction.TRANSLUCENT)
-					.withCull(false)
-					.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-					.withDepthWrite(false)
+					.withCull(false))
 					.build()
 	);
 
 	public static final RenderPipeline TIMESTOP_WARP = RenderPipelines.register(
-			RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+			overlay(BlendFunction.TRANSLUCENT, RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
 					.withLocation(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "pipeline/timestop_warp"))
 					.withVertexShader(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "core/timestop_warp"))
 					.withFragmentShader(Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "core/timestop_warp"))
 					.withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS)
-					.withBlend(BlendFunction.TRANSLUCENT)
-					.withCull(false)
-					.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-					.withDepthWrite(false)
+					.withCull(false))
 					.build()
 	);
+
+	/** Blended, depth-less GUI overlay state (26.1 folded blend/depth into ColorTargetState/DepthStencilState). */
+	private static RenderPipeline.Builder overlay(BlendFunction blend, RenderPipeline.Builder builder) {
+		//? if >=26.1 {
+		/*return builder
+				.withColorTargetState(new ColorTargetState(blend))
+				.withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false));
+		*///?} else {
+		return builder
+				.withBlend(blend)
+				.withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+				.withDepthWrite(false);
+		//?}
+	}
 
 	private GuiVectorRenderer() {
 	}

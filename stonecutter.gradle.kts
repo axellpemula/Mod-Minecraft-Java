@@ -24,6 +24,36 @@ stonecutter parameters {
 			// 26.1 Minecraft renames
 			replace("FarmBlock", "FarmlandBlock")
 			replace(".getTags()", ".entityTags()") // entity scoreboard tags
+			replace("import net.minecraft.world.level.block.WaterlilyBlock;", "import net.minecraft.world.level.block.LilyPadBlock;")
+			replace("instanceof WaterlilyBlock", "instanceof LilyPadBlock")
+			replace("ChunkPos.asLong(", "ChunkPos.pack(")
+			replace("import net.minecraft.world.inventory.ClickType;", "import net.minecraft.world.inventory.ContainerInput;")
+			replace("ClickType.", "ContainerInput.")
+			replace("import net.minecraft.client.renderer.LightTexture;", "import net.minecraft.util.LightCoordsUtil;")
+			replace("LightTexture.FULL_BRIGHT", "LightCoordsUtil.FULL_BRIGHT")
+			replace("LightTexture.pack(", "LightCoordsUtil.pack(")
+			replace("LightTexture.block(", "LightCoordsUtil.block(")
+			replace("LightTexture.sky(", "LightCoordsUtil.sky(")
+			replace("RenderTypes.entityCutoutNoCull(", "RenderTypes.entityCutout(")
+			replace("net.minecraft.client.renderer.state.LevelRenderState;", "net.minecraft.client.renderer.state.level.LevelRenderState;")
+			replace("net.minecraft.client.renderer.state.CameraRenderState;", "net.minecraft.client.renderer.state.level.CameraRenderState;")
+			replace("import net.minecraft.client.gui.render.state.", "import net.minecraft.client.renderer.state.gui.")
+			replace("import net.minecraft.client.renderer.block.model.BakedQuad;", "import net.minecraft.client.resources.model.geometry.BakedQuad;")
+			// GUI: render* -> extract*, GuiGraphics -> GuiGraphicsExtractor (draw*/render* prefixes dropped, String -> Text)
+			replace("ScreenEvents.afterRender(", "ScreenEvents.afterExtract(")
+			replace("renderBlurredBackground(", "extractBlurredBackground(")
+			replace(".drawCenteredString(", ".centeredText(")
+			replace(".drawString(", ".text(")
+			replace(".renderItemDecorations(", ".itemDecorations(")
+			replace(".renderFakeItem(", ".fakeItem(")
+			replace(".renderItem(", ".item(")
+			replace("void render(GuiGraphics", "void extractRenderState(GuiGraphics")
+			replace("void renderBackground(GuiGraphics", "void extractBackground(GuiGraphics")
+			replace("Input.render(", "Input.extractRenderState(") // EditBox widgets
+			replace("Field.render(", "Field.extractRenderState(")
+		}
+		regex(current.parsed >= "26.1") {
+			replace("\\bGuiGraphics\\b", "GuiGraphicsExtractor", "\\bGuiGraphicsExtractor\\b", "GuiGraphics")
 		}
 		// Mojang renamed ResourceLocation -> Identifier in 1.21.11.
 		string(current.parsed >= "1.21.11") {

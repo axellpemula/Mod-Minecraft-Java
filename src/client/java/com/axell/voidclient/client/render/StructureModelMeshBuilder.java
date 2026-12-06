@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.block.BlockModelShaper;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.block.model.BakedQuad;
+//? if >=26.1 {
+/*import com.mojang.blaze3d.vertex.QuadInstance;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+*///?} else {
 import net.minecraft.client.renderer.block.model.BlockModelPart;
-import net.minecraft.client.renderer.block.model.BlockStateModel;
+//?}
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
@@ -37,7 +39,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 /**
  * Compiles {@link StructureEntry} blueprints into high-performance textured 3D meshes
- * directly from Minecraft's {@link BlockStateModel} / Block Atlas:
+ * directly from Minecraft's block state models / Block Atlas:
  * <ul>
  *   <li><b>Studio Showcase Mesh</b>: 100% real-textured, sunlit opaque Minecraft house for UI turntables.</li>
  *   <li><b>World Litematica Mesh</b>: Semi-transparent (~44% alpha) real ghost blocks paired with
@@ -250,9 +252,7 @@ public final class StructureModelMeshBuilder {
 	}
 
 	public static TexturedMesh compile(Minecraft client, StructureEntry entry, int rot, boolean forStudioOnly) {
-		BlockRenderDispatcher brm = client.getBlockRenderer();
-		BlockModelShaper models = brm.getBlockModelShaper();
-		TextureAtlasSprite stoneSprite = models.getParticleIcon(Blocks.STONE.defaultBlockState());
+		TextureAtlasSprite stoneSprite = particleSprite(client, Blocks.STONE.defaultBlockState());
 		Identifier atlasId = stoneSprite.atlasLocation();
 
 		int sx = entry.sizeX;
@@ -323,7 +323,7 @@ public final class StructureModelMeshBuilder {
 			ExtractedBlockModel ext = modelCache.get(boxed);
 			if (ext == null) {
 				BlockState bs = HouseBuilderCatalog.getRotatedState(sid, rot);
-				ext = extractBlockModel(bs, brm, models, identityEntry, capturer, rng);
+				ext = extractBlockModel(bs, client, identityEntry, capturer, rng);
 				modelCache.put(boxed, ext);
 			}
 			opaqueGrid[cell] = ext.opaqueFullCube;
@@ -497,8 +497,7 @@ public final class StructureModelMeshBuilder {
 
 	private static ExtractedBlockModel extractBlockModel(
 			BlockState state,
-			BlockRenderDispatcher brm,
-			BlockModelShaper models,
+			Minecraft client,
 			PoseStack.Pose identityEntry,
 			QuadCapture cap,
 			RandomSource rng
@@ -516,7 +515,7 @@ public final class StructureModelMeshBuilder {
 
 		// Special case for Water & Lava (FluidBlock has empty BlockStateModel)
 		if (block instanceof LiquidBlock) {
-			TextureAtlasSprite sp = models.getParticleIcon(state);
+			TextureAtlasSprite sp = particleSprite(client, state);
 			boolean water = state.is(Blocks.WATER);
 			int tintRgb = water ? 0x3F76E4 : 0xFF8C24;
 			int studioAlpha = water ? 185 : 255;
@@ -526,13 +525,12 @@ public final class StructureModelMeshBuilder {
 		}
 
 		rng.setSeed(42L);
-		BlockStateModel model = brm.getBlockModel(state);
-		List<BlockModelPart> parts = model.collectParts(rng);
+		var parts = collectParts(client, state, rng);
 		int biomeTintRgb = resolveBiomeTintRgb(block);
 
 		int totalExtracted = 0;
 		for (int p = 0, pn = parts.size(); p < pn; p++) {
-			BlockModelPart part = parts.get(p);
+			var part = parts.get(p);
 			for (int d = 0; d < 6; d++) {
 				Direction dir = DIRECTIONS[d];
 				List<BakedQuad> quads = part.getQuads(dir);
@@ -556,13 +554,43 @@ public final class StructureModelMeshBuilder {
 
 		// Fallback for Entity-rendered blocks (Chests, Beds, Banners, Signs) so they still appear cleanly!
 		if (totalExtracted == 0) {
-			TextureAtlasSprite sp = models.getParticleIcon(state);
+			TextureAtlasSprite sp = particleSprite(client, state);
 			if (sp != null) {
 				addSyntheticSpriteCube(out, sp, 0xFFFFFF, 255, 114, false);
 			}
 		}
 
 		return out;
+	}
+
+	// ------------------------------------------------------------------ block model access (26.1 replaced the block renderer)
+
+	private static TextureAtlasSprite particleSprite(Minecraft client, BlockState state) {
+		//? if >=26.1 {
+		/*return client.getModelManager().getBlockStateModelSet().get(state).particleMaterial().sprite();
+		*///?} else {
+		return client.getBlockRenderer().getBlockModelShaper().getParticleIcon(state);
+		//?}
+	}
+
+	//? if >=26.1 {
+	/*private static List<BlockStateModelPart> collectParts(Minecraft client, BlockState state, RandomSource rng) {
+		List<BlockStateModelPart> parts = new ArrayList<>();
+		client.getModelManager().getBlockStateModelSet().get(state).collectParts(rng, parts);
+		return parts;
+	}
+	*///?} else {
+	private static List<BlockModelPart> collectParts(Minecraft client, BlockState state, RandomSource rng) {
+		return client.getBlockRenderer().getBlockModel(state).collectParts(rng);
+	}
+	//?}
+
+	private static boolean isTinted(BakedQuad quad) {
+		//? if >=26.1 {
+		/*return quad.materialInfo().isTinted();
+		*///?} else {
+		return quad.isTinted();
+		//?}
 	}
 
 	private static RawQuadTemplate captureBakedQuad(
@@ -573,7 +601,15 @@ public final class StructureModelMeshBuilder {
 			boolean translucent
 	) {
 		cap.reset();
+		//? if >=26.1 {
+		/*QuadInstance instance = new QuadInstance();
+		instance.setColor(-1);
+		instance.setLightCoords(0x00F000F0);
+		instance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+		cap.putBakedQuad(identityEntry, quad, instance);
+		*///?} else {
 		cap.putBulkData(identityEntry, quad, 1.0F, 1.0F, 1.0F, 1.0F, 0x00F000F0, OverlayTexture.NO_OVERLAY);
+		//?}
 		if (cap.idx < 4) {
 			return null;
 		}
@@ -586,7 +622,7 @@ public final class StructureModelMeshBuilder {
 			case EAST, WEST -> 0.72F;
 		};
 
-		int baseRgb = quad.isTinted() ? biomeTintRgb : 0xFFFFFF;
+		int baseRgb = isTinted(quad) ? biomeTintRgb : 0xFFFFFF;
 		int r = Math.round(((baseRgb >>> 16) & 0xFF) * shade);
 		int g = Math.round(((baseRgb >>> 8) & 0xFF) * shade);
 		int b = Math.round((baseRgb & 0xFF) * shade);
