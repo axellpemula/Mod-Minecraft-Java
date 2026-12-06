@@ -12,7 +12,7 @@ import com.axell.voidclient.client.compat.OptionalMods;
 import com.axell.voidclient.client.meteor.events.render.RenderBlockEntityEvent;
 import com.axell.voidclient.client.meteor.events.world.AmbientOcclusionEvent;
 import com.axell.voidclient.client.meteor.events.world.ChunkOcclusionEvent;
-import com.axell.voidclient.client.meteor.mixin.BlockEntityRenderStateAccessor;
+import com.axell.voidclient.client.mixin.BlockEntityRenderStateAccessor;
 import com.axell.voidclient.client.meteor.settings.*;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
@@ -101,7 +101,7 @@ public class Xray extends Module {
 
     @EventHandler
     private void onRenderBlockEntity(RenderBlockEntityEvent event) {
-        BlockState state = ((BlockEntityRenderStateAccessor) event.blockEntityState).meteor$getBlockState();
+        BlockState state = ((BlockEntityRenderStateAccessor) event.blockEntityState).void$getBlockState();
         if (getAlpha(state, event.blockEntityState.blockPos) == 0) event.cancel();
     }
 

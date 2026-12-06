@@ -6,6 +6,7 @@
 		"AbstractClientPlayerAccessor",
 		"BipedEntityModelMixin",
 		"BlockBehaviourAccessor",
+		"BlockEntityRenderStateAccessor",
 		"CameraAccessor",
 		"CameraMixin",
 		"ClientFireRenderMixin",

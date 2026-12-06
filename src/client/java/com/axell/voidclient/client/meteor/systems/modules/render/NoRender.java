@@ -11,7 +11,7 @@ package com.axell.voidclient.client.meteor.systems.modules.render;
 import com.axell.voidclient.client.meteor.events.render.RenderBlockEntityEvent;
 import com.axell.voidclient.client.meteor.events.world.ChunkOcclusionEvent;
 import com.axell.voidclient.client.meteor.events.world.ParticleEvent;
-import com.axell.voidclient.client.meteor.mixin.BlockEntityRenderStateAccessor;
+import com.axell.voidclient.client.mixin.BlockEntityRenderStateAccessor;
 import com.axell.voidclient.client.meteor.settings.*;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
@@ -259,7 +259,7 @@ public class NoRender extends Module {
         .name("cave-culling")
         .description("Disables Minecraft's cave culling algorithm.")
         .defaultValue(false)
-        .onChanged(unused -> mc.levelExtractor.allChanged())
+        .onChanged(unused -> mc.levelRenderer.allChanged())
         .build()
     );
 
@@ -308,7 +308,7 @@ public class NoRender extends Module {
         .name("texture-rotations")
         .description("Changes texture rotations and model offsets to use a constant value instead of the block position.")
         .defaultValue(false)
-        .onChanged(unused2 -> mc.levelExtractor.allChanged())
+        .onChanged(unused2 -> mc.levelRenderer.allChanged())
         .build()
     );
 
@@ -383,14 +383,14 @@ public class NoRender extends Module {
     @Override
     public void onActivate() {
         if (noCaveCulling.get() || noTextureRotations.get()) {
-            mc.levelExtractor.allChanged();
+            mc.levelRenderer.allChanged();
         }
     }
 
     @Override
     public void onDeactivate() {
         if (noCaveCulling.get() || noTextureRotations.get()) {
-            mc.levelExtractor.allChanged();
+            mc.levelRenderer.allChanged();
         }
     }
 
@@ -567,7 +567,7 @@ public class NoRender extends Module {
 
     @EventHandler
     private void onRenderBlockEntity(RenderBlockEntityEvent event) {
-        if (blockEntities.get().contains(((BlockEntityRenderStateAccessor) event.blockEntityState).meteor$getBlockState().getBlock())) event.cancel();
+        if (blockEntities.get().contains(((BlockEntityRenderStateAccessor) event.blockEntityState).void$getBlockState().getBlock())) event.cancel();
     }
 
     // Entity
