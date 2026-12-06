@@ -43,8 +43,13 @@ public abstract class SodiumBlockRendererMixin {
 	private void void$onBufferQuad(MutableQuadViewImpl quad, float[] brightnesses, Material material, CallbackInfo ci) {
 		if (void$xrayAlpha == -1) return;
 		for (int i = 0; i < 4; i++) {
+			//? if >=1.21.11 {
 			int color = quad.baseColor(i);
 			quad.setColor(i, ((void$xrayAlpha & 0xFF) << 24) | (color & 0x00FFFFFF));
+			//?} else {
+			/*int color = quad.color(i);
+			quad.color(i, ((void$xrayAlpha & 0xFF) << 24) | (color & 0x00FFFFFF));
+			*///?}
 		}
 	}
 
