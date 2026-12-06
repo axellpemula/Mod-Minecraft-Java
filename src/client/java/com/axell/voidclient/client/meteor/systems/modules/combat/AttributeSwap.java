@@ -16,6 +16,7 @@ import com.axell.voidclient.client.meteor.settings.*;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.utils.Utils;
+import com.axell.voidclient.client.meteor.utils.entity.DamageUtils;
 import com.axell.voidclient.client.meteor.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.tags.EntityTypeTags;
@@ -418,9 +419,9 @@ public class AttributeSwap extends Module {
         boolean isLiving = target instanceof LivingEntity;
         boolean isPlayer = target instanceof Player;
         boolean isOnFire = target != null && target.isOnFire();
-        boolean isUndead = target != null && target.typeHolder().is(EntityTypeTags.SENSITIVE_TO_SMITE);
-        boolean isArthropod = target != null && target.typeHolder().is(EntityTypeTags.SENSITIVE_TO_BANE_OF_ARTHROPODS);
-        boolean isAquatic = target != null && target.typeHolder().is(EntityTypeTags.SENSITIVE_TO_IMPALING);
+        boolean isUndead = target != null && DamageUtils.isIn(target, EntityTypeTags.SENSITIVE_TO_SMITE);
+        boolean isArthropod = target != null && DamageUtils.isIn(target, EntityTypeTags.SENSITIVE_TO_BANE_OF_ARTHROPODS);
+        boolean isAquatic = target != null && DamageUtils.isIn(target, EntityTypeTags.SENSITIVE_TO_IMPALING);
         boolean hasFireResistance = isLiving && (((LivingEntity) target).hasEffect(MobEffects.FIRE_RESISTANCE) || hasFireProtectionArmor((LivingEntity) target));
         double armor = isLiving ? ((LivingEntity) target).getAttributeValue(Attributes.ARMOR) : 0;
         float health = isLiving ? ((LivingEntity) target).getHealth() : 0;
@@ -448,9 +449,14 @@ public class AttributeSwap extends Module {
         for (int i = 0; i < 9; i++) {
             if (i == McCompat.selectedSlot(mc.player.getInventory())) continue;
             ItemStack stack = mc.player.getInventory().getItem(i);
+            //? if >=1.21.11 {
             if (!stack.is(ItemTags.SPEARS)) continue;
 
             boolean hasLunge = Utils.getEnchantmentLevel(stack, Enchantments.LUNGE) > 0;
+            //?} else {
+            /*if (stack != null) continue; // Void: spears and Lunge are 1.21.11+
+            boolean hasLunge = false;
+            *///?}
             if (requireLunge && !hasLunge) continue;
             if (!requireLunge && excludeLungeFromHitbox.get() && hasLunge) continue;
 

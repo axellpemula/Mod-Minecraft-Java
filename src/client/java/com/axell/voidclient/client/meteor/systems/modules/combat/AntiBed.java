@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.systems.modules.combat;
 
+import com.axell.voidclient.client.mixin.MultiPlayerGameModeAccessor;
 import com.axell.voidclient.client.meteor.events.world.TickEvent;
 import com.axell.voidclient.client.meteor.settings.BoolSetting;
 import com.axell.voidclient.client.meteor.settings.Setting;
@@ -92,8 +93,8 @@ public class AntiBed extends Module {
     }
 
     private void sendMinePackets(BlockPos blockPos) {
-        mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, blockPos, Direction.UP, sequence));
-        mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, blockPos, Direction.UP, sequence));
+        ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, blockPos, Direction.UP, sequence));
+        ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, blockPos, Direction.UP, sequence));
     }
 
     private void sendStopPackets(BlockPos blockPos) {

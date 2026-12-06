@@ -23,6 +23,7 @@ import com.axell.voidclient.client.meteor.settings.GenericSetting;
 import com.axell.voidclient.client.meteor.settings.IBlockData;
 import com.axell.voidclient.client.meteor.settings.ItemListSetting;
 import com.axell.voidclient.client.meteor.settings.ItemSetting;
+import com.axell.voidclient.client.meteor.settings.ModuleListSetting;
 import com.axell.voidclient.client.meteor.settings.ParticleTypeListSetting;
 import com.axell.voidclient.client.meteor.settings.StatusEffectListSetting;
 import com.axell.voidclient.client.meteor.settings.StringListSetting;
@@ -378,7 +379,7 @@ final class ModuleListView extends DashboardTab {
 		}
 		if (st instanceof BlockListSetting || st instanceof ItemListSetting || st instanceof EntityTypeListSetting
 				|| st instanceof ParticleTypeListSetting || st instanceof StringListSetting || st instanceof EnchantmentListSetting
-				|| st instanceof StatusEffectListSetting || st instanceof BlockSetting || st instanceof ItemSetting) {
+				|| st instanceof StatusEffectListSetting || st instanceof ModuleListSetting || st instanceof BlockSetting || st instanceof ItemSetting) {
 			return idListRow(ctx, st, x, y, w, clipTop, clipBot, mx, my);
 		}
 		if (st instanceof GenericSetting<?> gs) {
@@ -609,6 +610,7 @@ final class ModuleListView extends DashboardTab {
 
 	/** Registry id without the "minecraft:" namespace. */
 	private static String shortId(Object o) {
+		if (o instanceof com.axell.voidclient.client.meteor.systems.modules.Module m) return m.name;
 		Identifier key = null;
 		if (o instanceof Block b) key = BuiltInRegistries.BLOCK.getKey(b);
 		else if (o instanceof Item i) key = BuiltInRegistries.ITEM.getKey(i);

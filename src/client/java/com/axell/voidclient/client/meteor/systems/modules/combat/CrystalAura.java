@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.systems.modules.combat;
 
+import com.axell.voidclient.client.mixin.MultiPlayerGameModeAccessor;
 import com.axell.voidclient.compat.McCompat;
 import com.google.common.util.concurrent.AtomicDouble;
 import it.unimi.dsi.fastutil.ints.*;
@@ -873,7 +874,7 @@ public class CrystalAura extends Module {
 
     private void attackCrystal(Entity entity) {
         // Attack
-        mc.player.connection.send(new ServerboundAttackPacket(entity.getId()));
+        mc.player.connection.send(PlayerUtils.attackPacket(entity));
 
         InteractionHand hand = InvUtils.findInHotbar(Items.END_CRYSTAL).getHand();
         if (hand == null) hand = InteractionHand.MAIN_HAND;
@@ -1039,7 +1040,7 @@ public class CrystalAura extends Module {
         // Place
         if (supportBlock == null) {
             // Place crystal
-            mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundUseItemOnPacket(hand, result, sequence));
+            ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundUseItemOnPacket(hand, result, sequence));
 
             if (swingMode.get().client()) mc.player.swing(hand);
             if (swingMode.get().packet()) mc.getConnection().send(new ServerboundSwingPacket(hand));
@@ -1330,15 +1331,15 @@ public class CrystalAura extends Module {
         } else vec3.set(placeRenderPos.getX() + 0.5, placeRenderPos.getY() + 0.5, placeRenderPos.getZ() + 0.5);
 
         if (NametagUtils.to2D(vec3, damageTextScale.get())) {
-            NametagUtils.begin(vec3);
-            TextRenderer.get().begin(1, false, true);
+            NametagUtils.begin(vec3, event.graphics);
+            TextRenderer.get().begin(event.graphics, 1, false, true);
 
             String text = String.format("%.1f", renderDamage);
             double w = TextRenderer.get().getWidth(text) / 2;
             TextRenderer.get().render(text, -w, 0, damageColor.get(), true);
 
             TextRenderer.get().end();
-            NametagUtils.end();
+            NametagUtils.end(event.graphics);
         }
     }
 

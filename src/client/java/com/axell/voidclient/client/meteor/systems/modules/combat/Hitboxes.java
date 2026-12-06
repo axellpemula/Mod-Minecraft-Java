@@ -138,7 +138,9 @@ public class Hitboxes extends Module {
             if (shovel.get() && itemStack.is(ItemTags.SHOVELS)) return true;
             if (hoe.get() && itemStack.is(ItemTags.HOES)) return true;
             if (mace.get() && itemStack.getItem() instanceof MaceItem) return true;
+            //? if >=1.21.11 {
             if (spear.get() && itemStack.is(ItemTags.SPEARS)) return true;
+            //?}
             if (trident.get() && itemStack.getItem() instanceof TridentItem) return true;
             return false;
         });

@@ -419,7 +419,7 @@ public class DamageUtils {
     }
 
     // Void: Entity#typeHolder is 26.1+
-    private static boolean isIn(Entity target, net.minecraft.tags.TagKey<net.minecraft.world.entity.EntityType<?>> tag) {
+    public static boolean isIn(Entity target, net.minecraft.tags.TagKey<net.minecraft.world.entity.EntityType<?>> tag) {
         //? if >=26.1 {
         /*return target.typeHolder().is(tag);
         *///?} else {

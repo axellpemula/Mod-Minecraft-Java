@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.systems.modules.combat;
 
+import com.axell.voidclient.client.mixin.MultiPlayerGameModeAccessor;
 import com.axell.voidclient.client.meteor.events.render.Render3DEvent;
 import com.axell.voidclient.client.meteor.events.world.TickEvent;
 import com.axell.voidclient.client.meteor.renderer.ShapeMode;
@@ -216,8 +217,8 @@ public class AutoCity extends Module {
 
         Direction direction = BlockUtils.getDirection(targetPos);
         if (!done)
-            mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, targetPos, direction, sequence));
-        mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, targetPos, direction, sequence));
+            ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, targetPos, direction, sequence));
+        ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, targetPos, direction, sequence));
 
         if (swingHand.get()) mc.player.swing(InteractionHand.MAIN_HAND);
         else mc.getConnection().send(new ServerboundSwingPacket(InteractionHand.MAIN_HAND));

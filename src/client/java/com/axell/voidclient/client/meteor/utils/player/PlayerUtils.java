@@ -238,6 +238,15 @@ public class PlayerUtils {
         return damageTaken;
     }
 
+    // Void: ServerboundAttackPacket is 26.1+; 1.21.x attacks are ServerboundInteractPacket (as Meteor's 1.21.x branches)
+    public static net.minecraft.network.protocol.Packet<?> attackPacket(net.minecraft.world.entity.Entity entity) {
+        //? if >=26.1 {
+        /*return new net.minecraft.network.protocol.game.ServerboundAttackPacket(entity.getId());
+        *///?} else {
+        return net.minecraft.network.protocol.game.ServerboundInteractPacket.createAttackPacket(entity, mc.player.isShiftKeyDown());
+        //?}
+    }
+
     public static double distance(double x1, double y1, double z1, double x2, double y2, double z2) {
         return Math.sqrt(squaredDistance(x1, y1, z1, x2, y2, z2));
     }
