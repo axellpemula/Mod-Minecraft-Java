@@ -777,7 +777,11 @@ public class Notebot extends Module {
                     if (blockState.getBlock() != Blocks.NOTE_BLOCK) continue;
 
                     // Copied from ServerPlayNetworkHandler#onPlayerInteractBlock
+                    //? if >=1.21.11 {
                     if (!mc.player.isWithinBlockInteractionRange(pos, 1)) continue;
+                    //?} else {
+                    /*if (!mc.player.canInteractWithBlock(pos, 1)) continue;
+                    *///?}
 
                     if (!isValidScanSpot(pos)) continue;
 
