@@ -269,7 +269,7 @@ public class NoFall extends Module {
     }
 
     // Void: 1.21.11 moved ultraWarm into environment attributes
-    private static boolean waterEvaporates() {
+    private boolean waterEvaporates() {
         //? if >=1.21.11 {
         return mc.level.environmentAttributes().getDimensionValue(net.minecraft.world.attribute.EnvironmentAttributes.WATER_EVAPORATES);
         //?} else {

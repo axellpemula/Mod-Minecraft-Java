@@ -39,6 +39,9 @@ public class PlayerUtils {
     private PlayerUtils() {
     }
 
+    private static final double diagonal = 1 / Math.sqrt(2);
+    private static final Vec3 horizontalVelocity = new Vec3(0, 0, 0);
+
     public static Color getPlayerColor(Player entity, Color defaultColor) {
         if (Friends.get().isFriend(entity)) {
             return color.set(Config.get().friendColor.get()).a(defaultColor.a);

@@ -153,7 +153,7 @@ public class Sprint extends Module {
     }
 
     // Void: FoodData#hasEnoughFood is 1.21.11+
-    private static boolean hasEnoughFood() {
+    private boolean hasEnoughFood() {
         //? if >=1.21.11 {
         return mc.player.getFoodData().hasEnoughFood();
         //?} else {
