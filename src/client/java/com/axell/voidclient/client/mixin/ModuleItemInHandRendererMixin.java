@@ -83,7 +83,11 @@ public abstract class ModuleItemInHandRendererMixin {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (handView.swordSlash() && player.getMainHandItem().is(ItemTags.SWORDS)) return value;
 
+		//? if >=1.21.11 {
 		float f = player.getItemSwapScale(1f);
+		//?} else {
+		/*float f = player.getAttackStrengthScale(1f);
+		*///?}
 		float modified = handView.oldAnimations() ? 1 : f * f * f;
 		return (shouldInstantlyReplaceVisibleItem(mainHandItem, player.getMainHandItem()) ? modified : 0) - mainHandHeight;
 	}
