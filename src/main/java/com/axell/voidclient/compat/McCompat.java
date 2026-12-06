@@ -60,6 +60,12 @@ public final class McCompat {
 		return world.isClientSide();
 	}
 
+	/** Forces a movement/velocity resync of the entity (1.21.11+ {@code needsSync}; older versions have only {@code hurtMarked}). */
+	public static void markNeedsSync(Entity entity) {
+		//? if >=1.21.11
+		entity.needsSync = true;
+	}
+
 	// ------------------------------------------------------------------ inventory
 
 	/** Selected hotbar slot 0–8. (1.21.5+: {@code getSelectedSlot()}; earlier: the {@code selectedSlot} field) */

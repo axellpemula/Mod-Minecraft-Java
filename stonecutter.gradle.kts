@@ -15,6 +15,8 @@ stonecutter parameters {
 		// Mojang renamed ResourceLocation -> Identifier in 1.21.11.
 		string(current.parsed >= "1.21.11") {
 			replace("ResourceLocation", "Identifier")
+			replace(".location()", ".identifier()") // ResourceKey
+			replace("net.minecraft.world.entity.boss.EnderDragonPart;", "net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;")
 			// 1.21.11 moved many entity classes into sub-packages (imports only; one line per class).
 			replace("net.minecraft.world.entity.npc.AbstractVillager;", "net.minecraft.world.entity.npc.villager.AbstractVillager;")
 			replace("net.minecraft.world.entity.npc.Villager;", "net.minecraft.world.entity.npc.villager.Villager;")

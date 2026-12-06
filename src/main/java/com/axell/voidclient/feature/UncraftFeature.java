@@ -416,6 +416,7 @@ public final class UncraftFeature {
 
 	private static RecipeBreakdown resolveNetheriteGearBreakdown(Item item) {
 		if (item == Items.NETHERITE_SWORD) return netheriteWithDiamondsAndSticks(2, 1);
+		//? if >=1.21.11
 		if (item == Items.NETHERITE_SPEAR) return netheriteWithDiamondsAndSticks(1, 2);
 		if (item == Items.NETHERITE_PICKAXE) return netheriteWithDiamondsAndSticks(3, 2);
 		if (item == Items.NETHERITE_AXE) return netheriteWithDiamondsAndSticks(3, 2);

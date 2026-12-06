@@ -31,7 +31,7 @@ public abstract class ProjectileSilentAimMixin {
 			self.setXRot((float) (Mth.atan2(steered.y, horiz) * (180.0 / Math.PI)));
 			self.yRotO = self.getYRot();
 			self.xRotO = self.getXRot();
-			self.needsSync = true;
+			McCompat.markNeedsSync(self);
 		}
 	}
 }

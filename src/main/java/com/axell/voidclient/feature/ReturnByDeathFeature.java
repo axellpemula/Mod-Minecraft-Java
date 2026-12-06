@@ -722,7 +722,7 @@ public final class ReturnByDeathFeature {
 					item.setNoGravity(true);
 					item.setDeltaMovement(item.getDeltaMovement().x * 0.82D, 0.026D, item.getDeltaMovement().z * 0.82D);
 					item.hurtMarked = true;
-					item.needsSync = true;
+					McCompat.markNeedsSync(item);
 					if (spawnMotes) {
 						w.sendParticles(ParticleTypes.REVERSE_PORTAL, item.getX(), item.getY() + 0.18D, item.getZ(),
 								1, 0.08D, 0.08D, 0.08D, 0.01D);
@@ -762,7 +762,7 @@ public final class ReturnByDeathFeature {
 				} else {
 					item.setDeltaMovement(dx * pullFactor, dy * pullFactor + 0.03D, dz * pullFactor);
 					item.hurtMarked = true;
-					item.needsSync = true;
+					McCompat.markNeedsSync(item);
 				}
 			}
 			return;

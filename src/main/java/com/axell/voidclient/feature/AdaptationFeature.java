@@ -1328,7 +1328,7 @@ public final class AdaptationFeature {
 			double speed = Math.max(1.5, vel.length() * 1.6);
 			proj.setOwner(player);
 			proj.setDeltaMovement(reflectDir.scale(speed));
-			proj.needsSync = true;
+			McCompat.markNeedsSync(proj);
 			return;
 		}
 

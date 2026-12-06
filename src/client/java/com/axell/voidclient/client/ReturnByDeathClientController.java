@@ -1,5 +1,6 @@
 package com.axell.voidclient.client;
 
+import com.axell.voidclient.compat.McCompat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -211,7 +212,7 @@ public final class ReturnByDeathClientController {
 			mc.player.setNoGravity(true);
 			mc.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
 			mc.player.hurtMarked = true;
-			mc.player.needsSync = true;
+			McCompat.markNeedsSync(mc.player);
 			mc.player.fallDistance = 0.0D;
 			// Mirror the server-side clamp so the head doesn't pitch into the floor.
 			float clampedPitch = Mth.clamp(deathBasePitch, -18.0F, 18.0F);
