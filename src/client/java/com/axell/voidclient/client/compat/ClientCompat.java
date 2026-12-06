@@ -5,7 +5,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -77,6 +79,62 @@ public final class ClientCompat {
 		//?} else {
 		/*player.resetAttackStrengthTicker();
 		*///?}
+	}
+
+	/** True once the client finished loading into the level (1.21.11 added ClientPacketListener#hasClientLoaded). */
+	public static boolean clientLoaded() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || mc.getConnection() == null) return false;
+		//? if >=1.21.11 {
+		return mc.getConnection().hasClientLoaded();
+		//?} else {
+		/*return true;
+		*///?}
+	}
+
+	// ------------------------------------------------------------------ time (Time Changer)
+	// <=1.21.11: one day-time counter in ClientLevelData. 26.1: world clocks (ClientClockManager).
+
+	/** Current client day time of the level's default clock. */
+	public static long clientClockTime(ClientLevel level) {
+		//? if >=26.1 {
+		/*return level.getDefaultClockTime();
+		*///?} else {
+		return level.getDayTime();
+		//?}
+	}
+
+	/** Overrides the client clock: {@code ticking} lets it advance by itself afterwards. */
+	public static void setClientClock(ClientLevel level, long time, boolean ticking) {
+		//? if >=26.1 {
+		/*level.dimensionType().defaultClock().ifPresent(clock -> {
+			level.clockManager().handleUpdates(level.getGameTime(), java.util.Map.of(clock, new net.minecraft.world.clock.ClockNetworkState(time, 0f, ticking ? 1f : 0f)));
+			level.environmentAttributes().invalidateTickCache();
+		});
+		*///?} else {
+		level.getLevelData().setDayTime(time);
+		//?}
+		//? if >=1.21.11 && <26.1
+		level.environmentAttributes().invalidateTickCache();
+	}
+
+	/**
+	 * Applies only the game-time part of a server time packet and returns the day time the server wanted
+	 * (or -1 when the packet carries none for the default clock).
+	 */
+	public static long applyServerGameTime(ClientLevel level, ClientboundSetTimePacket packet) {
+		//? if >=26.1 {
+		/*level.setTimeFromServer(packet.gameTime());
+		long[] wanted = {-1};
+		level.dimensionType().defaultClock().ifPresent(clock -> {
+			net.minecraft.world.clock.ClockNetworkState state = packet.clockUpdates().get(clock);
+			if (state != null) wanted[0] = state.totalTicks();
+		});
+		return wanted[0];
+		*///?} else {
+		level.getLevelData().setGameTime(packet.gameTime());
+		return packet.dayTime();
+		//?}
 	}
 
 	/** Client-side sky time override (Return by Death rewind). 26.1: the client clock just follows the server. */

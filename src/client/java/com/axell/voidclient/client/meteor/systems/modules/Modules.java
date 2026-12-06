@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.systems.modules;
 
+import com.axell.voidclient.client.meteor.systems.modules.render.*;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
@@ -63,7 +64,20 @@ public class Modules extends System<Modules> {
     /** Every ported module is listed here (one line each), grouped by category like Meteor's Modules. */
     @Override
     public void init() {
-        // F2+: add(new ...());
+        initRender();
+    }
+
+    private void initRender() {
+        add(new BlockSelection());
+        add(new BossStack());
+        add(new Breadcrumbs());
+        add(new CameraTweaks());
+        add(new FreeLook());
+        add(new ItemHighlight());
+        add(new TimeChanger());
+        add(new Trail());
+        add(new WeatherChanger());
+        add(new Zoom());
     }
 
     @Override
