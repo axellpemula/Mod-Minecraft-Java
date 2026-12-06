@@ -39,6 +39,10 @@ stonecutter parameters {
 			replace("import net.minecraft.client.renderer.block.model.BakedQuad;", "import net.minecraft.client.resources.model.geometry.BakedQuad;")
 			replace("import net.minecraft.client.renderer.block.model.ItemTransform;", "import net.minecraft.client.resources.model.cuboid.ItemTransform;")
 			replace("renderer/state/CameraRenderState;", "renderer/state/level/CameraRenderState;") // mixin descriptors
+			// 26.1 moved the client block-rendering view and chat messages into client packages
+			replace("import net.minecraft.world.level.BlockAndTintGetter;", "import net.minecraft.client.renderer.block.BlockAndTintGetter;")
+			replace("import net.minecraft.client.GuiMessage;", "import net.minecraft.client.multiplayer.chat.GuiMessage;")
+			replace("import net.minecraft.client.GuiMessageTag;", "import net.minecraft.client.multiplayer.chat.GuiMessageTag;")
 			// GUI: render* -> extract*, GuiGraphics -> GuiGraphicsExtractor (draw*/render* prefixes dropped, String -> Text)
 			replace("ScreenEvents.afterRender(", "ScreenEvents.afterExtract(")
 			replace("renderBlurredBackground(", "extractBlurredBackground(")

@@ -1,0 +1,101 @@
+/*
+ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
+ * Copyright (c) Meteor Development.
+ *
+ * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
+ * Original: https://github.com/MeteorDevelopment/meteor-client/blob/e558115690/src/main/java/meteordevelopment/meteorclient/mixin/ModelBlockRendererMixin.java
+ */
+
+package com.axell.voidclient.client.mixin;
+
+import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
+import com.axell.voidclient.client.meteor.systems.modules.render.Xray;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//? if >=26.1 {
+/*import com.mojang.blaze3d.vertex.QuadInstance;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.util.ARGB;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Shadow;
+*///?}
+
+// Xray / WallHack on the vanilla block renderer (used when neither Sodium nor Indigo renders terrain, and for falling
+// blocks / pistons / block displays).
+@Mixin(ModelBlockRenderer.class)
+public abstract class ModuleModelBlockRendererMixin {
+	@Unique
+	private static final ThreadLocal<Integer> VOID$ALPHAS = ThreadLocal.withInitial(() -> -1);
+
+	//? if >=26.1 {
+	/*@Shadow
+	@Final
+	private QuadInstance quadInstance;
+
+	@Inject(method = {"tesselateFlat", "tesselateAmbientOcclusion"}, at = @At("HEAD"), cancellable = true)
+	private void void$xrayTesselate(CallbackInfo ci, @Local(argsOnly = true) BlockState state, @Local(argsOnly = true) BlockPos pos) {
+		int alpha = ModuleHooks.xrayAlpha(state, pos);
+		if (alpha == 0) ci.cancel();
+		else VOID$ALPHAS.set(alpha);
+	}
+
+	@Inject(method = "putQuadWithTint", at = @At("HEAD"))
+	private void void$xrayQuadAlpha(CallbackInfo ci) {
+		int alpha = VOID$ALPHAS.get();
+		if (alpha != -1) quadInstance.multiplyColor(ARGB.color(alpha, 255, 255, 255));
+	}
+
+	@ModifyArg(method = "putQuadWithTint", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/block/BlockQuadOutput;put(FFFLnet/minecraft/client/resources/model/geometry/BakedQuad;Lcom/mojang/blaze3d/vertex/QuadInstance;)V"), index = 3)
+	private BakedQuad void$xrayQuadLayer(BakedQuad quad) {
+		int alpha = VOID$ALPHAS.get();
+		if (alpha <= 0 || alpha >= 255) return quad;
+
+		BakedQuad.MaterialInfo info = quad.materialInfo();
+		if (info.layer() == ChunkSectionLayer.TRANSLUCENT) return quad;
+
+		BakedQuad.MaterialInfo translucent = new BakedQuad.MaterialInfo(info.sprite(), ChunkSectionLayer.TRANSLUCENT, info.itemRenderType(), info.tintIndex(), info.shade(), info.lightEmission());
+		return new BakedQuad(quad.position0(), quad.position1(), quad.position2(), quad.position3(), quad.packedUV0(), quad.packedUV1(), quad.packedUV2(), quad.packedUV3(), quad.direction(), translucent);
+	}
+
+	@ModifyReturnValue(method = "shouldRenderFace", at = @At("RETURN"))
+	private boolean void$xrayFace(boolean original, BlockAndTintGetter level, BlockState state, Direction direction, BlockPos neighborPos) {
+		Xray xray = ModuleHooks.activeXray();
+		return xray != null ? xray.modifyDrawSide(state, level, neighborPos.relative(direction.getOpposite()), direction, original) : original;
+	}
+	*///?} else {
+	@Inject(method = {"tesselateWithAO", "tesselateWithoutAO"}, at = @At("HEAD"), cancellable = true)
+	private void void$xrayTesselate(CallbackInfo ci, @Local(argsOnly = true) BlockState state, @Local(argsOnly = true) BlockPos pos) {
+		int alpha = ModuleHooks.xrayAlpha(state, pos);
+		if (alpha == 0) ci.cancel();
+		else VOID$ALPHAS.set(alpha);
+	}
+
+	//? if >=1.21.11 {
+	@ModifyArg(method = "putQuadData", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexConsumer;putBulkData(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lnet/minecraft/client/renderer/block/model/BakedQuad;[FFFFF[II)V"), index = 6)
+	//?} else {
+	/*@ModifyArg(method = "putQuadData", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/VertexConsumer;putBulkData(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lnet/minecraft/client/renderer/block/model/BakedQuad;[FFFFF[IIZ)V"), index = 6)
+	*///?}
+	private float void$xrayQuadAlpha(float alpha) {
+		int xrayAlpha = VOID$ALPHAS.get();
+		return xrayAlpha == -1 ? alpha : xrayAlpha / 255f;
+	}
+
+	@ModifyReturnValue(method = "shouldRenderFace", at = @At("RETURN"))
+	private static boolean void$xrayFace(boolean original, BlockAndTintGetter level, BlockState state, boolean cull, Direction side, BlockPos pos) {
+		Xray xray = ModuleHooks.activeXray();
+		return xray != null ? xray.modifyDrawSide(state, level, pos.relative(side.getOpposite()), side, original) : original;
+	}
+	//?}
+}

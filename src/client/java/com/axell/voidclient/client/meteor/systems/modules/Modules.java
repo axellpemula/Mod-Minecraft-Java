@@ -93,6 +93,7 @@ public class Modules extends System<Modules> {
         add(new LogoutSpots());
         add(new Marker());
         add(new Nametags());
+        add(new NoRender());
         add(new PopChams());
         add(new TimeChanger());
         add(new Tracers());
@@ -100,7 +101,9 @@ public class Modules extends System<Modules> {
         add(new Trajectories());
         add(new TunnelESP());
         add(new VoidESP());
+        add(new WallHack());
         add(new WeatherChanger());
+        add(new Xray());
         add(new Zoom());
     }
 

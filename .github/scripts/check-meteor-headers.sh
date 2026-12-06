@@ -10,6 +10,7 @@ PKG=src/client/java/com/axell/voidclient/client/meteor
 VOID_ONLY=(
   "$PKG/VoidCore.java"
   "$PKG/systems/config/Config.java"
+  "$PKG/systems/modules/ModuleHooks.java"
 )
 
 is_void_only() {

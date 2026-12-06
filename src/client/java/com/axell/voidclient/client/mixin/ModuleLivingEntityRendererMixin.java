@@ -9,9 +9,11 @@
 package com.axell.voidclient.client.mixin;
 
 import com.axell.voidclient.client.meteor.mixininterface.IEntityRenderState;
+import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.Chams;
 import com.axell.voidclient.client.meteor.systems.modules.render.Freecam;
+import com.axell.voidclient.client.meteor.systems.modules.render.NoRender;
 import com.axell.voidclient.client.meteor.utils.player.PlayerUtils;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
@@ -27,6 +29,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
@@ -36,7 +39,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import static com.axell.voidclient.client.meteor.VoidCore.mc;
 
-/** Freecam: show your own name tag, the player is no longer the camera. Chams: player color/texture, through walls. */
+/** Freecam: show your own name tag, the player is no longer the camera. Chams: player color/texture, through walls. NoRender: dead entities. */
 @Mixin(LivingEntityRenderer.class)
 public abstract class ModuleLivingEntityRendererMixin {
 	@ModifyExpressionValue(method = "shouldShowName(Lnet/minecraft/world/entity/LivingEntity;D)Z", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;getCameraEntity()Lnet/minecraft/world/entity/Entity;"))
@@ -71,10 +74,15 @@ public abstract class ModuleLivingEntityRendererMixin {
 
 	// Chams - through walls (Meteor: polygon offset around the submit)
 
-	@Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/CameraRenderState;)V", at = @At("HEAD"))
+	@Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/CameraRenderState;)V", at = @At("HEAD"), cancellable = true)
 	private void void$chamsHead(CallbackInfo ci, @Local(argsOnly = true) LivingEntityRenderState state) {
 		Chams chams = void$chams();
 		Entity entity = ((IEntityRenderState) state).void$getEntity();
+		// NoRender dead entities (checked first so a cancelled submit never leaves the Chams polygon offset on)
+		if (entity instanceof LivingEntity living && living.isDeadOrDying() && ModuleHooks.noRender(NoRender::noDeadEntities)) {
+			ci.cancel();
+			return;
+		}
 		if (chams != null && entity != null && chams.shouldRender(entity)) {
 			GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
 			GL11.glPolygonOffset(1.0f, -1100000.0f);
