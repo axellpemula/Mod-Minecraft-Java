@@ -12,7 +12,7 @@ import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.Chams;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
-import net.minecraft.client.model.EndCrystalModel;
+import net.minecraft.client.model.object.crystal.EndCrystalModel;
 import net.minecraft.client.renderer.entity.state.EndCrystalRenderState;
 import net.minecraft.util.Mth;
 import org.objectweb.asm.Opcodes;

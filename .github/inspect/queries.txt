@@ -1,16 +1,10 @@
-find:MinecartTNT$|decoration.ItemFrame$|item.PrimedTnt$|world.entity.Avatar$|ClientAvatarEntity$
-src:net.minecraft.world.item.component.TooltipDisplay#shows|hideTooltip|hiddenComponents
-pgrep:net.minecraft.client.resources.model.geometry.BakedQuad#position
-src:net.minecraft.client.renderer.OrderedSubmitNodeCollector#default void submitModelPart
-pgrep:net.minecraft.world.level.block.ShulkerBoxBlock#getColor
-pgrep:net.minecraft.world.item.DyeColor#getTextureDiffuseColor
-pgrep:net.minecraft.world.item.BlockItem#getTooltipImage
-src:net.minecraft.client.gui.screens.ChatScreen#renderBackground|extractBackground|isInGameUi
-pgrep:net.minecraft.client.gui.screens.inventory.AbstractContainerScreen#isInGameUi
-pgrep:net.minecraft.world.entity.vehicle.minecart.MinecartTNT#getFuse
-pgrep:net.minecraft.world.entity.vehicle.MinecartTNT#getFuse
-pgrep:net.minecraft.client.gui.GuiGraphics#blit\(com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.[A-Za-z]+, int, int, float, float, int, int, int, int, int\)
-pgrep:net.minecraft.client.gui.GuiGraphicsExtractor#blit\(com.mojang.blaze3d.pipeline.RenderPipeline, net.minecraft.resources.Identifier, int, int, float, float, int, int, int, int, int\)
-pgrep:net.minecraft.world.effect.MobEffectUtil#formatDuration
-pgrep:net.minecraft.client.renderer.entity.state.EndCrystalRenderState#.
-src:net.minecraft.client.renderer.entity.ItemEntityRenderer#import
+src:net.minecraft.client.model.object.crystal.EndCrystalModel#setupAnim|getY|ageInTicks|package
+src:net.minecraft.client.model.EndCrystalModel#setupAnim|getY|ageInTicks|package
+src:net.minecraft.client.renderer.entity.EndCrystalRenderer#submit|getY|RENDER_TYPE|END_CRYSTAL_LOCATION|TEXTURE|submitModel|scale
+src:net.minecraft.client.renderer.entity.player.AvatarRenderer#renderHand|entityTranslucent|submitModelPart|extractRenderState|nameTagAttachment
+src:net.minecraft.client.gui.screens.Screen#void renderWithTooltipAndSubtitles|void extractRenderStateWithTooltipAndSubtitles|this.renderBackground|this.extractBackground
+src:net.minecraft.client.renderer.entity.ItemEntityRenderer#void submit
+src:net.minecraft.client.renderer.entity.LivingEntityRenderer#submitModel\(|getRenderType|shouldShowName|getCameraEntity|public void submit
+pgrep:net.minecraft.client.Options#getMenuBackgroundBlurriness
+pgrep:net.minecraft.client.renderer.block.model.ItemTransform#apply
+pgrep:net.minecraft.world.item.component.ItemContainerContents#addToTooltip
