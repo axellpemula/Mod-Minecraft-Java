@@ -1,19 +1,20 @@
-pgrep:net.minecraft.client.KeyboardHandler#keyPress|charTyped
-pgrep:net.minecraft.client.MouseHandler#onButton|onScroll|onMove
-pgrep:net.minecraft.network.Connection# send\(|channelRead0|genericsFtw|disconnect\(|doSendPacket
-pgrep:net.minecraft.client.Minecraft# tick\(|setScreen|disconnect|public net.minecraft.client.gui.screens.Screen screen|gui;|level;|player;|gameMode;|getConnection
-pgrep:net.minecraft.client.multiplayer.ClientPacketListener#handleLogin|handleRespawn
-pgrep:net.minecraft.nbt.NbtIo#public static
-pgrep:net.minecraft.nbt.CompoundTag#getBooleanOr|getListOrEmpty|getCompoundOrEmpty|getStringOr|getIntOr|getDoubleOr
-pgrep:net.minecraft.client.renderer.SubmitNodeCollector#submitCustomGeometry|order
-pgrep:net.minecraft.client.renderer.rendertype.RenderTypes#lines|debugFilledBox|debugQuads|SeeThrough|debugLine|debugTriangle
-pgrep:net.minecraft.client.renderer.RenderType#static|create
-pgrep:net.minecraft.client.renderer.rendertype.RenderType#static|create
-find:rendertype\.RenderSetup$|renderer\.RenderStateShard$
-pgrep:net.minecraft.client.renderer.rendertype.RenderSetup#static|builder|create
-pgrep:net.minecraft.client.renderer.RenderPipelines#LINES|DEBUG|SEE_THROUGH|register|_SNIPPET
-pgrep:net.minecraft.client.multiplayer.MultiPlayerGameMode#handleInventoryMouseClick|handleContainerInput|carriedIndex|ensureHasSentCarriedItem
-pgrep:net.minecraft.client.player.LocalPlayer#sendPosition|sendIsSprintingIfNeeded|lastSentYRot|yRotLast|xRotLast
-pgrep:net.minecraft.network.protocol.game.ServerboundMovePlayerPacket\$Rot#Rot\(
-pgrep:net.minecraft.client.gui.components.ChatComponent#addMessage
-pgrep:net.minecraft.client.gui.Gui#public|getChat
+pgrep:com.mojang.blaze3d.vertex.VertexConsumer#setLineWidth|setNormal|addVertex\(|setColor\(int
+find:vertex\.DefaultVertexFormat$|DepthTestFunction|DepthStencilState|CompareOp$
+pgrep:com.mojang.blaze3d.vertex.DefaultVertexFormat#LINE|POSITION_COLOR
+pgrep:com.mojang.blaze3d.pipeline.RenderPipeline$Builder#public
+pgrep:net.minecraft.client.renderer.rendertype.RenderSetup$RenderSetupBuilder#public
+pgrep:net.minecraft.client.renderer.RenderType$CompositeState#public static|builder
+pgrep:net.minecraft.client.renderer.RenderType$CompositeState$CompositeStateBuilder#public
+src:net.minecraft.client.renderer.RenderPipelines#LINES_SNIPPET =|DEBUG_FILLED_SNIPPET =| LINES =| DEBUG_FILLED_BOX =| DEBUG_QUADS =
+src:net.minecraft.client.renderer.rendertype.RenderTypes#LINES =|DEBUG_FILLED_BOX =|DEBUG_QUADS =
+src:net.minecraft.client.renderer.RenderType#LINES =|DEBUG_FILLED_BOX =|DEBUG_QUADS =
+pgrep:net.minecraft.client.renderer.RenderPipelines#public static
+pgrep:net.minecraft.client.KeyMapping#key;|getKey|boundKey|isDown
+pgrep:net.minecraft.network.protocol.game.ServerboundMovePlayerPacket$Rot#Rot\(
+pgrep:net.minecraft.network.protocol.game.ServerboundMovePlayerPacket$PosRot#PosRot\(
+pgrep:net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen#selectedTab|isInventoryOpen
+find:AbstractMountInventoryMenu|HorseInventoryMenu|NautilusInventoryMenu
+pgrep:net.minecraft.world.inventory.HorseInventoryMenu#private|public
+pgrep:net.minecraft.world.entity.player.Inventory#public static|selected|getSelectedSlot|setSelectedSlot|isHotbarSlot
+pgrep:net.minecraft.client.multiplayer.MultiPlayerGameMode#public
+pgrep:net.minecraft.client.player.LocalPlayer#public void (swing|drop)|connection
