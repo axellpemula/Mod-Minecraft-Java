@@ -15,7 +15,9 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import com.axell.voidclient.mixin.MerchantEntityAccessor;
 import com.axell.voidclient.mixin.ShapedRecipeAccessor;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import com.axell.voidclient.mixin.ShapelessRecipeAccessor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -263,5 +265,14 @@ public final class McCompat {
 			//?}
 		}
 		return ItemStack.EMPTY;
+	}
+
+	/** Refills a merchant's offers (1.21.10: updateTrades() takes no level). */
+	public static void updateTrades(AbstractVillager villager, ServerLevel level) {
+		//? if >=1.21.11 {
+		((MerchantEntityAccessor) villager).void$invokeFillRecipes(level);
+		//?} else {
+		/*((MerchantEntityAccessor) villager).void$invokeFillRecipes();
+		*///?}
 	}
 }

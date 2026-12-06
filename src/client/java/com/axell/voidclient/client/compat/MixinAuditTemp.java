@@ -46,7 +46,7 @@ public final class MixinAuditTemp {
 					if (!json.has(side)) continue;
 					for (JsonElement e : json.getAsJsonArray(side)) mixins.add(pkg + "." + e.getAsString());
 				}
-				if (config.contains("client")) for (String late : new VoidMixinPlugin().getMixins()) mixins.add(pkg + "." + late);
+				if (config.equals("void_client.client.mixins.json")) for (String late : new VoidMixinPlugin().getMixins()) mixins.add(pkg + "." + late);
 			} catch (Throwable t) {
 				System.out.println("VOID-AUDIT FAIL config " + config + " " + t);
 			}

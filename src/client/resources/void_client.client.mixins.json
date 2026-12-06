@@ -107,6 +107,9 @@
 		"RenderTypeInvoker",
 		"WorldRendererMixin"
 	],
+	"mixinextras": {
+		"minVersion": "0.5.0"
+	},
 	"injectors": {
 		"defaultRequire": 1
 	}

@@ -8,7 +8,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.axell.voidclient.compat.McCompat;
-import com.axell.voidclient.mixin.MerchantEntityAccessor;
 import com.axell.voidclient.mixin.MerchantScreenHandlerAccessor;
 import com.axell.voidclient.mixin.TradeOfferAccessor;
 import com.axell.voidclient.mixin.VillagerEntityAccessor;
@@ -196,7 +195,7 @@ public final class MerchantFeature {
 			}
 		} else {
 			target.getOffers().clear();
-			((MerchantEntityAccessor) target).void$invokeFillRecipes(world);
+			McCompat.updateTrades(target, world);
 		}
 
 		syncIfCurrentlyOpen(player, target);
@@ -595,11 +594,11 @@ public final class MerchantFeature {
 		villager.getOffers().clear();
 		villager.setVillagerData(villager.getVillagerData().withLevel(1));
 		villager.setVillagerXp(0);
-		((MerchantEntityAccessor) villager).void$invokeFillRecipes(world);
+		McCompat.updateTrades(villager, world);
 
 		for (int lv = 2; lv <= clamped; lv++) {
 			villager.setVillagerData(villager.getVillagerData().withLevel(lv));
-			((MerchantEntityAccessor) villager).void$invokeFillRecipes(world);
+			McCompat.updateTrades(villager, world);
 		}
 		if (clamped > 1) {
 			villager.setVillagerXp(VillagerData.getMinXpPerLevel(clamped));
@@ -610,11 +609,11 @@ public final class MerchantFeature {
 		VillagerData cur = villager.getVillagerData();
 		int curLv = Math.max(1, cur.level());
 		if (villager.getOffers().isEmpty()) {
-			((MerchantEntityAccessor) villager).void$invokeFillRecipes(world);
+			McCompat.updateTrades(villager, world);
 		}
 		for (int lv = curLv + 1; lv <= 5; lv++) {
 			villager.setVillagerData(villager.getVillagerData().withLevel(lv));
-			((MerchantEntityAccessor) villager).void$invokeFillRecipes(world);
+			McCompat.updateTrades(villager, world);
 		}
 		villager.setVillagerData(villager.getVillagerData().withLevel(5));
 		villager.setVillagerXp(VillagerData.getMinXpPerLevel(5));
