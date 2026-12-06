@@ -1,0 +1,35 @@
+/*
+ * Void Client - Copyright (C) 2026 xVoid Axell. GPL-3.0-or-later.
+ */
+
+package com.axell.voidclient.client.meteor.systems.modules.player;
+
+import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+
+/**
+ * Crosshair-pick logic of NoMiningTrace and LiquidInteract, shared by the 1.21.11+ LocalPlayer#pick hook
+ * (ModulePlayerLocalPlayerMixin) and the 1.21.10 GameRenderer#pick hook (ModuleGameRendererMixin).
+ * Logic follows Meteor's LocalPlayerMixin#onUpdateTargetedEntity / #modifyPick.
+ */
+public final class PickHooks {
+	private PickHooks() {}
+
+	public static HitResult noMiningTrace(HitResult original, HitResult blockHitResult) {
+		if (original instanceof EntityHitResult ehr && blockHitResult != null && blockHitResult.getType() == HitResult.Type.BLOCK) {
+			NoMiningTrace nmt = ModuleHooks.get(NoMiningTrace.class);
+			if (nmt != null && nmt.canWork(ehr.getEntity())) return blockHitResult;
+			// Meteor also skips FakePlayerEntity#noHit here (FakePlayer is not ported yet)
+		}
+		return original;
+	}
+
+	public static HitResult liquidInteract(Entity entity, double distance, float partialTicks, boolean fluids, Operation<HitResult> original) {
+		HitResult result = original.call(entity, distance, partialTicks, fluids);
+		if (fluids || result.getType() != HitResult.Type.MISS || !ModuleHooks.isActive(LiquidInteract.class)) return result;
+		return original.call(entity, distance, partialTicks, true);
+	}
+}

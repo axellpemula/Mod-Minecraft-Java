@@ -1,0 +1,79 @@
+/*
+ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
+ * Copyright (c) Meteor Development.
+ *
+ * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
+ * Original: https://github.com/MeteorDevelopment/meteor-client/blob/e558115690/src/main/java/meteordevelopment/meteorclient/mixin/MinecraftMixin.java
+ * Player-module hooks: FastUse, DoItemUseEvent (GhostHand), Multitask.
+ */
+
+package com.axell.voidclient.client.mixin;
+
+import com.axell.voidclient.client.meteor.VoidCore;
+import com.axell.voidclient.client.meteor.events.entity.player.DoItemUseEvent;
+import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
+import com.axell.voidclient.client.meteor.systems.modules.player.FastUse;
+import com.axell.voidclient.client.meteor.systems.modules.player.Multitask;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.ItemStack;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(Minecraft.class)
+public abstract class ModulePlayerMinecraftMixin {
+	@Shadow
+	private int rightClickDelay;
+
+	// FastUse (the only ItemStack local in scope at this call is the held item of the current hand)
+	@Inject(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;isItemEnabled(Lnet/minecraft/world/flag/FeatureFlagSet;)Z"))
+	private void void$fastUse(CallbackInfo ci, @Local ItemStack heldItem) {
+		FastUse fastUse = ModuleHooks.get(FastUse.class);
+		if (fastUse != null && fastUse.isActive()) rightClickDelay = fastUse.getItemUseCooldown(heldItem);
+	}
+
+	@Inject(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/InteractionHand;values()[Lnet/minecraft/world/InteractionHand;"), cancellable = true)
+	private void void$doItemUse(CallbackInfo ci) {
+		if (VoidCore.mc == null) return;
+		if (VoidCore.EVENT_BUS.post(DoItemUseEvent.get()).isCancelled()) ci.cancel();
+	}
+
+	// Multitask
+
+	@ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;isDestroying()Z"))
+	private boolean void$multitaskIsDestroying(boolean original) {
+		return !ModuleHooks.isActive(Multitask.class) && original;
+	}
+
+	@ModifyExpressionValue(method = "continueAttack", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z"))
+	private boolean void$multitaskContinueAttack(boolean original) {
+		return !ModuleHooks.isActive(Multitask.class) && original;
+	}
+
+	@ModifyExpressionValue(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z", ordinal = 0))
+	private boolean void$multitaskKeybinds(boolean original) {
+		return !void$attackingEntities() && original;
+	}
+
+	@Inject(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z", ordinal = 0, shift = At.Shift.BEFORE))
+	private void void$multitaskStopUsing(CallbackInfo ci) {
+		Minecraft mc = (Minecraft) (Object) this;
+		if (void$attackingEntities() && mc.player.isUsingItem()) {
+			// Meteor also checks HighwayBuilder's bow drawing here; HighwayBuilder is not ported yet
+			if (!mc.options.keyUse.isDown()) mc.gameMode.releaseUsingItem(mc.player);
+			//noinspection StatementWithEmptyBody
+			while (mc.options.keyUse.consumeClick()) ;
+		}
+	}
+
+	@Unique
+	private static boolean void$attackingEntities() {
+		Multitask multitask = ModuleHooks.get(Multitask.class);
+		return multitask != null && multitask.attackingEntities();
+	}
+}

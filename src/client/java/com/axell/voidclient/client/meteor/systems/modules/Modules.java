@@ -8,6 +8,22 @@
 
 package com.axell.voidclient.client.meteor.systems.modules;
 
+import com.axell.voidclient.client.meteor.systems.modules.player.AntiHunger;
+import com.axell.voidclient.client.meteor.systems.modules.player.AutoClicker;
+import com.axell.voidclient.client.meteor.systems.modules.player.AutoMend;
+import com.axell.voidclient.client.meteor.systems.modules.player.AutoRespawn;
+import com.axell.voidclient.client.meteor.systems.modules.player.BreakDelay;
+import com.axell.voidclient.client.meteor.systems.modules.player.ChestSwap;
+import com.axell.voidclient.client.meteor.systems.modules.player.EXPThrower;
+import com.axell.voidclient.client.meteor.systems.modules.player.FastUse;
+import com.axell.voidclient.client.meteor.systems.modules.player.GhostHand;
+import com.axell.voidclient.client.meteor.systems.modules.player.LiquidInteract;
+import com.axell.voidclient.client.meteor.systems.modules.player.Multitask;
+import com.axell.voidclient.client.meteor.systems.modules.player.NoMiningTrace;
+import com.axell.voidclient.client.meteor.systems.modules.player.NoRotate;
+import com.axell.voidclient.client.meteor.systems.modules.player.Portals;
+import com.axell.voidclient.client.meteor.systems.modules.player.Reach;
+import com.axell.voidclient.client.meteor.systems.modules.player.Rotation;
 import com.axell.voidclient.client.meteor.systems.modules.render.*;
 import com.axell.voidclient.client.meteor.systems.modules.render.blockesp.BlockESP;
 import com.axell.voidclient.client.meteor.systems.modules.render.marker.Marker;
@@ -66,7 +82,27 @@ public class Modules extends System<Modules> {
     /** Every ported module is listed here (one line each), grouped by category like Meteor's Modules. */
     @Override
     public void init() {
+        initPlayer();
         initRender();
+    }
+
+    private void initPlayer() {
+        add(new AntiHunger());
+        add(new AutoClicker());
+        add(new AutoMend());
+        add(new AutoRespawn());
+        add(new BreakDelay());
+        add(new ChestSwap());
+        add(new EXPThrower());
+        add(new FastUse());
+        add(new GhostHand());
+        add(new LiquidInteract());
+        add(new Multitask());
+        add(new NoMiningTrace());
+        add(new NoRotate());
+        add(new Portals());
+        add(new Reach());
+        add(new Rotation());
     }
 
     private void initRender() {

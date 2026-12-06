@@ -1,5 +1,11 @@
 package com.axell.voidclient.client.mixin;
 
+import com.axell.voidclient.client.meteor.systems.modules.player.PickHooks;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.world.phys.HitResult;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.Freecam;
 import com.axell.voidclient.client.meteor.systems.modules.render.Zoom;
@@ -49,4 +55,17 @@ public abstract class ModuleGameRendererMixin {
 		cir.setReturnValue(VoidCore.EVENT_BUS.post(GetFovEvent.get(cir.getReturnValueF())).fov);
 	}
 	//?}
+
+	//? if <1.21.11 {
+	/*// NoMiningTrace / LiquidInteract (1.21.11+: LocalPlayer#pick, see ModulePlayerLocalPlayerMixin)
+	@ModifyReturnValue(method = "pick(Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;", at = @At("RETURN"))
+	private HitResult void$noMiningTrace(HitResult original, @Local HitResult blockHitResult) {
+		return PickHooks.noMiningTrace(original, blockHitResult);
+	}
+
+	@WrapOperation(method = "pick(Lnet/minecraft/world/entity/Entity;DDF)Lnet/minecraft/world/phys/HitResult;", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;pick(DFZ)Lnet/minecraft/world/phys/HitResult;"))
+	private HitResult void$liquidInteract(Entity entity, double distance, float partialTicks, boolean fluids, Operation<HitResult> original) {
+		return PickHooks.liquidInteract(entity, distance, partialTicks, fluids, original);
+	}
+	*///?}
 }
