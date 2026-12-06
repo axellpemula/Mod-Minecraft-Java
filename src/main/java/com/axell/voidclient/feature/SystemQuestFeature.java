@@ -393,14 +393,14 @@ public final class SystemQuestFeature {
 		}
 		if (!profile.systemAwakened) {
 			if (profile.systemAwakenCountdownSecs <= 0) {
-				profile.systemAwakenCountdownSecs = 18 + McCompat.world(player).random.nextInt(48);
+				profile.systemAwakenCountdownSecs = 18 + McCompat.world(player).getRandom().nextInt(48);
 				VoidStateManager.save(server);
 			}
 			sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
 		} else if (profile.systemEnabled) {
 			ensureStarterUnlocks(profile);
 			RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
-			if (ensureQuestStateInitialized(McCompat.world(player).random, profile, tracker)) {
+			if (ensureQuestStateInitialized(McCompat.world(player).getRandom(), profile, tracker)) {
 				VoidStateManager.save(server);
 			}
 			ensureDailyInitialized(server, player, profile, false);
@@ -710,13 +710,13 @@ public final class SystemQuestFeature {
 			if (!profile.systemAwakened) {
 				if (!player.isAlive()) continue;
 				if (profile.systemAwakenCountdownSecs <= 0) {
-					profile.systemAwakenCountdownSecs = 18 + McCompat.world(player).random.nextInt(48);
+					profile.systemAwakenCountdownSecs = 18 + McCompat.world(player).getRandom().nextInt(48);
 					dirtySave = true;
 				} else {
 					profile.systemAwakenCountdownSecs--;
 					dirtySave = true;
 					if (profile.systemAwakenCountdownSecs <= 0) {
-						profile.systemAwakenCountdownSecs = 45 + McCompat.world(player).random.nextInt(55);
+						profile.systemAwakenCountdownSecs = 45 + McCompat.world(player).getRandom().nextInt(55);
 						triggerSuddenAwakeningPrompt(player, profile);
 					}
 				}
@@ -738,7 +738,7 @@ public final class SystemQuestFeature {
 			String dimId = world.dimension().identifier().toString();
 			boolean progressChanged = false;
 
-			if (ensureQuestStateInitialized(world.random, profile, tracker)) {
+			if (ensureQuestStateInitialized(world.getRandom(), profile, tracker)) {
 				dirtySave = true;
 				progressChanged = true;
 			}
@@ -770,7 +770,7 @@ public final class SystemQuestFeature {
 				boolean missedYesterday = profile.dailyQuestDay >= 0L
 						&& !profile.dailyClaimed
 						&& !isDailyComplete(profile);
-				resetDailyForDay(world.random, profile, currentDay, true, tracker);
+				resetDailyForDay(world.getRandom(), profile, currentDay, true, tracker);
 				dirtySave = true;
 				progressChanged = true;
 
@@ -1024,21 +1024,21 @@ public final class SystemQuestFeature {
 					triggerUrgentQuest(player, profile, "HORDE", "Hostile Pack", goal, 20L * 95L, ticks);
 					dirtySave = true;
 					progressChanged = true;
-				} else if (world.isThundering() && nearbyHostiles.size() >= 2 && world.random.nextInt(3) == 0) {
-					int goal = 5 + world.random.nextInt(4);
+				} else if (world.isThundering() && nearbyHostiles.size() >= 2 && world.getRandom().nextInt(3) == 0) {
+					int goal = 5 + world.getRandom().nextInt(4);
 					triggerUrgentQuest(player, profile, "STORM_TRIAL", "Tempest Monsters", goal, 20L * 110L, ticks);
 					dirtySave = true;
 					progressChanged = true;
-				} else if (Level.NETHER.equals(world.dimension()) && nearbyHostiles.size() >= 3 && world.random.nextInt(5) == 0) {
-					int goal = 6 + world.random.nextInt(4);
+				} else if (Level.NETHER.equals(world.dimension()) && nearbyHostiles.size() >= 3 && world.getRandom().nextInt(5) == 0) {
+					int goal = 6 + world.getRandom().nextInt(4);
 					triggerUrgentQuest(player, profile, "HELLGATE_BLITZ", "Crimson Denizens", goal, 20L * 105L, ticks);
 					dirtySave = true;
 					progressChanged = true;
 				} else if (Level.OVERWORLD.equals(world.dimension())
 						&& tod >= 13500L && tod <= 21500L
 						&& nearbyHostiles.size() >= 3
-						&& world.random.nextInt(6) == 0) {
-					int goal = 6 + world.random.nextInt(4);
+						&& world.getRandom().nextInt(6) == 0) {
+					int goal = 6 + world.getRandom().nextInt(4);
 					triggerUrgentQuest(player, profile, "MOONLIGHT_HUNT", "Blood Moon Beasts", goal, 20L * 105L, ticks);
 					dirtySave = true;
 					progressChanged = true;
@@ -1594,8 +1594,8 @@ public final class SystemQuestFeature {
 				&& isOre
 				&& (pos.getY() < 16 || Level.NETHER.equals(world.dimension()))
 				&& nowTick >= profile.urgentCooldownEndTick
-				&& world.random.nextInt(14) == 0) {
-			triggerUrgentQuest(player, profile, "ABYSS_VEIN", "Mana-Infused Veins", 8 + world.random.nextInt(5), 20L * 95L, nowTick);
+				&& world.getRandom().nextInt(14) == 0) {
+			triggerUrgentQuest(player, profile, "ABYSS_VEIN", "Mana-Infused Veins", 8 + world.getRandom().nextInt(5), 20L * 95L, nowTick);
 			VoidStateManager.save(server);
 			return;
 		}
@@ -1693,7 +1693,7 @@ public final class SystemQuestFeature {
 		if (extraLuk > 0) {
 			float critChance = Math.min(0.45F, extraLuk * 0.0035F);
 			ServerLevel world = McCompat.world(player);
-			if (world.random.nextFloat() < critChance) {
+			if (world.getRandom().nextFloat() < critChance) {
 				tracker.lastCritHitTick = nowTick;
 				modified *= 1.65F;
 				world.sendParticles(
@@ -1731,7 +1731,7 @@ public final class SystemQuestFeature {
 					&& (victim.getHealth() - amount) <= Math.max(4.0F, victim.getMaxHealth() * 0.45F)) {
 				float clamped = Math.min(amount, Math.max(0.0F, victim.getHealth() - 3.0F));
 				victim.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 80, 3, false, false, true));
-				profile.systemAwakenCountdownSecs = 60 + McCompat.world(victim).random.nextInt(45);
+				profile.systemAwakenCountdownSecs = 60 + McCompat.world(victim).getRandom().nextInt(45);
 				MinecraftServer server = McCompat.server(victim);
 				if (server != null) {
 					VoidStateManager.save(server);
@@ -2019,7 +2019,7 @@ public final class SystemQuestFeature {
 				}
 				long day = Math.max(0L, server.overworld().getDayTime() / 24000L);
 				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
-				resetDailyForDay(world.random, profile, day, false, tracker);
+				resetDailyForDay(world.getRandom(), profile, day, false, tracker);
 				VoidStateManager.save(server);
 				playServerSound(world, player, "block.enchantment_table.use", 0.85F, 1.35F);
 				sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
@@ -2036,7 +2036,7 @@ public final class SystemQuestFeature {
 					profile.systemTotalQuestsCleared++;
 					int clearedChap = profile.mainChapter;
 					profile.mainChapter++;
-					profile.mainVariant = world.random.nextInt(3);
+					profile.mainVariant = world.getRandom().nextInt(3);
 					profile.mainProgressA = 0;
 					profile.mainProgressB = 0;
 					profile.mainClaimed = false;
@@ -2073,7 +2073,7 @@ public final class SystemQuestFeature {
 					int clearedRarity = profile.bountyRarity;
 
 					RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
-					rollNewBountyContract(world.random, profile, tracker);
+					rollNewBountyContract(world.getRandom(), profile, tracker);
 					grantSystemExp(player, profile, rw.exp(), false);
 					VoidStateManager.save(server);
 					world.playSound(null, player.getX(), player.getY(), player.getZ(),
@@ -2096,7 +2096,7 @@ public final class SystemQuestFeature {
 				}
 				profile.systemCoins -= cost;
 				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
-				rollNewBountyContract(world.random, profile, tracker);
+				rollNewBountyContract(world.getRandom(), profile, tracker);
 				VoidStateManager.save(server);
 				playServerSound(world, player, "block.amethyst_block.chime", 0.85F, 1.28F);
 				sendLiveUpdate(player, profile, "", "", "", "", ACCENT_CYAN);
@@ -2164,7 +2164,7 @@ public final class SystemQuestFeature {
 					case "reroll_daily" -> {
 						long day = Math.max(0L, server.overworld().getDayTime() / 24000L);
 						RuntimeTracker tr = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
-						resetDailyForDay(world.random, profile, day, false, tr);
+						resetDailyForDay(world.getRandom(), profile, day, false, tr);
 					}
 					default -> {
 						Identifier id = Identifier.tryParse(shopEntry.iconItemId());
@@ -2334,7 +2334,7 @@ public final class SystemQuestFeature {
 			return "";
 		}
 
-		boolean success = world.random.nextInt(100) < nearest.chancePct;
+		boolean success = world.getRandom().nextInt(100) < nearest.chancePct;
 		if (success) {
 			tracker.ariseSouls.remove(nearest);
 			String uid = UUID.randomUUID().toString().substring(0, 8);
@@ -3171,7 +3171,7 @@ public final class SystemQuestFeature {
 
 	private static void ensureDailyInitialized(MinecraftServer server, ServerPlayer player, PlayerProfile profile, boolean silent) {
 		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
-		RandomSource rng = McCompat.world(player).random;
+		RandomSource rng = McCompat.world(player).getRandom();
 		boolean initChanged = ensureQuestStateInitialized(rng, profile, tracker);
 		long currentDay = Math.max(0L, server.overworld().getDayTime() / 24000L);
 		if (profile.dailyQuestDay != currentDay) {
@@ -3430,8 +3430,8 @@ public final class SystemQuestFeature {
 		}
 		int toSpawn = 2 - existing.size();
 		for (int i = 0; i < toSpawn; i++) {
-			double angle = world.random.nextDouble() * Math.PI * 2.0;
-			double dist = 7.0 + world.random.nextDouble() * 5.0;
+			double angle = world.getRandom().nextDouble() * Math.PI * 2.0;
+			double dist = 7.0 + world.getRandom().nextDouble() * 5.0;
 			int sx = Mth.floor(player.getX() + Math.cos(angle) * dist);
 			int sz = Mth.floor(player.getZ() + Math.sin(angle) * dist);
 			int sy = world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
@@ -3440,7 +3440,7 @@ public final class SystemQuestFeature {
 			}
 			Husk stalker = EntityType.HUSK.create(world, EntitySpawnReason.EVENT);
 			if (stalker != null) {
-				stalker.snapTo(sx + 0.5, sy, sz + 0.5, world.random.nextFloat() * 360.0F, 0.0F);
+				stalker.snapTo(sx + 0.5, sy, sz + 0.5, world.getRandom().nextFloat() * 360.0F, 0.0F);
 				stalker.setCustomName(Component.literal("« Penalty Fang »").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
 				stalker.setCustomNameVisible(true);
 				stalker.addTag(PENALTY_STALKER_TAG);
@@ -3463,7 +3463,7 @@ public final class SystemQuestFeature {
 	}
 
 	private static String rollAndDeliverBlessedBox(ServerLevel world, ServerPlayer player, PlayerProfile profile) {
-		int roll = world.random.nextInt(100);
+		int roll = world.getRandom().nextInt(100);
 		if (roll < 22) {
 			deliverItemToPlayer(world, player, new ItemStack(Items.DIAMOND, 4));
 			return "4× Diamond";
@@ -3489,7 +3489,7 @@ public final class SystemQuestFeature {
 	}
 
 	private static String rollAndDeliverSovereignBox(ServerLevel world, ServerPlayer player, PlayerProfile profile) {
-		int roll = world.random.nextInt(100);
+		int roll = world.getRandom().nextInt(100);
 		if (roll < 18) {
 			// Check if any Rune Stone is still locked -> grant it!
 			for (RuneDef r : RUNE_DEFS) {

@@ -165,7 +165,7 @@ public final class VeinMinerHandler {
 
 			// If tool had BOTH Silk Touch + Fortune (God-Stack), convert Silk-dropped ore block count with Fortune!
 			if (godStackFortune > 0 && isDroppedOreBlockItem(unitStack)) {
-				int mult = 1 + world.random.nextInt(godStackFortune + 1);
+				int mult = 1 + world.getRandom().nextInt(godStackFortune + 1);
 				totalCount *= mult;
 				modified = true;
 			}
@@ -497,7 +497,7 @@ public final class VeinMinerHandler {
 		int mult = VoidStateManager.get(world.getServer()).orePlusMultiplier;
 		int extraCount = Math.max(1, mult - 1);
 		if (oreKey.equals("redstone") || oreKey.equals("lapis") || oreKey.equals("copper")) {
-			extraCount *= (2 + world.random.nextInt(2));
+			extraCount *= (2 + world.getRandom().nextInt(2));
 		}
 		ItemStack bonusStack = new ItemStack(bonusDrop, extraCount);
 		PlayerProfile profile = VoidStateManager.getProfile(player);

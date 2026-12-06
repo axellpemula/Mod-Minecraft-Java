@@ -508,7 +508,7 @@ public final class ItemUpgraderFeature {
 			won = true;
 			displayRoll = 0.0D;
 		} else {
-			double rawRoll = world.random.nextDouble() * 100.0D;
+			double rawRoll = world.getRandom().nextDouble() * 100.0D;
 			won = rawRoll < chance;
 			displayRoll = round1(rawRoll);
 			if (won && displayRoll >= chance) {

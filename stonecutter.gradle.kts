@@ -11,7 +11,17 @@ stonecutter parameters {
 	swaps["mc_version"] = "\"${current.version}\";"
 
 	replacements {
-		// src/ uses 1.21.11 names; older versions get the reverse replacement.
+		// src/ uses 1.21.11 names: newer versions get the forward replacement, older ones the reverse.
+		// 26.1: Fabric API switched to Mojang names
+		string(current.parsed >= "26.1") {
+			replace("import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;", "import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;")
+			replace("ItemGroupEvents.modifyEntriesEvent(", "CreativeModeTabEvents.modifyOutputEvent(")
+			replace("PayloadTypeRegistry.playS2C()", "PayloadTypeRegistry.clientboundPlay()")
+			replace("PayloadTypeRegistry.playC2S()", "PayloadTypeRegistry.serverboundPlay()")
+			replace("import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;", "import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;")
+			replace("KeyBindingHelper.registerKeyBinding(", "KeyMappingHelper.registerKeyMapping(")
+			replace("LivingEntityFeatureRendererRegistrationCallback", "LivingEntityRenderLayerRegistrationCallback")
+		}
 		// Mojang renamed ResourceLocation -> Identifier in 1.21.11.
 		string(current.parsed >= "1.21.11") {
 			replace("ResourceLocation", "Identifier")
