@@ -17,6 +17,12 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
+import com.axell.voidclient.client.meteor.utils.Utils;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.effect.MobEffectUtil;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -320,6 +326,54 @@ public class BlockUtils {
     /**
      * Mutates a {@link BlockPos.MutableBlockPos} around an origin
      */
+    public static double getBreakDelta(int slot, BlockState state) {
+        float hardness = state.getDestroySpeed(null, null);
+        if (hardness == -1) return 0;
+        else {
+            return getDestroySpeed(slot, state) / hardness / (!state.requiresCorrectToolForDrops() || mc.player.getInventory().getNonEquipmentItems().get(slot).isCorrectToolForDrops(state) ? 30 : 100);
+        }
+    }
+
+    /**
+     * @see net.minecraft.world.entity.player.Player#getDestroySpeed(BlockState)
+     */
+    private static double getDestroySpeed(int slot, BlockState block) {
+        double speed = mc.player.getInventory().getNonEquipmentItems().get(slot).getDestroySpeed(block);
+
+        if (speed > 1) {
+            ItemStack tool = mc.player.getInventory().getItem(slot);
+
+            int efficiency = Utils.getEnchantmentLevel(tool, Enchantments.EFFICIENCY);
+
+            if (efficiency > 0 && !tool.isEmpty()) speed += efficiency * efficiency + 1;
+        }
+
+        if (MobEffectUtil.hasDigSpeed(mc.player)) {
+            speed *= 1 + (MobEffectUtil.getDigSpeedAmplification(mc.player) + 1) * 0.2F;
+        }
+
+        if (mc.player.hasEffect(MobEffects.MINING_FATIGUE)) {
+            float k = switch (mc.player.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()) {
+                case 0 -> 0.3F;
+                case 1 -> 0.09F;
+                case 2 -> 0.0027F;
+                default -> 8.1E-4F;
+            };
+
+            speed *= k;
+        }
+
+        if (mc.player.isEyeInFluid(FluidTags.WATER)) {
+            speed *= mc.player.getAttributeValue(Attributes.SUBMERGED_MINING_SPEED);
+        }
+
+        if (!mc.player.onGround()) {
+            speed /= 5.0F;
+        }
+
+        return speed;
+    }
+
     public static BlockPos.MutableBlockPos mutateAround(BlockPos.MutableBlockPos mutable, BlockPos origin, int xOffset, int yOffset, int zOffset) {
         return mutable.set(origin.getX() + xOffset, origin.getY() + yOffset, origin.getZ() + zOffset);
     }

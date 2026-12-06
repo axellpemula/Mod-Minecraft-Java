@@ -17,4 +17,8 @@ import java.util.SortedSet;
 public interface LevelRendererAccessor {
 	@Accessor("destructionProgress")
 	Long2ObjectMap<SortedSet<BlockDestructionProgress>> void$getDestructionProgress();
+
+	/** Block break progress by breaker entity id (Surround, Meteor's LevelRendererAccessor). */
+	@Accessor("destroyingBlocks")
+	it.unimi.dsi.fastutil.ints.Int2ObjectMap<BlockDestructionProgress> void$getDestroyingBlocks();
 }

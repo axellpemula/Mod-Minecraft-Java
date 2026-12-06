@@ -55,7 +55,12 @@ public class VoidMixinPlugin implements IMixinConfigPlugin {
 		//?}
 		//? if >=1.21.11 {
 		mixins.add("ModuleFoodDataMixin");
-		//?}
+		mixins.add("ModuleHitboxesAttackRangeMixin");
+		mixins.add("ModuleHitboxesDebugRendererMixin");
+		mixins.add("ModuleHitboxesProjectileUtilMixin");
+		//?} else {
+		/*mixins.add("ModuleHitboxesEntityRendererMixin");
+		*///?}
 		//? if >=26.1 {
 		/*mixins.add("ModuleEntityFluidInteractionMixin");
 		*///?}

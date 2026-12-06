@@ -8,6 +8,34 @@
 
 package com.axell.voidclient.client.meteor.systems.modules;
 
+import com.axell.voidclient.client.meteor.systems.modules.combat.AnchorAura;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AntiAnchor;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AntiAnvil;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AntiBed;
+import com.axell.voidclient.client.meteor.systems.modules.combat.ArrowDodge;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AttributeSwap;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AutoAnvil;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AutoArmor;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AutoCity;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AutoEXP;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AutoLog;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AutoTrap;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AutoWeapon;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AutoWeb;
+import com.axell.voidclient.client.meteor.systems.modules.combat.BedAura;
+import com.axell.voidclient.client.meteor.systems.modules.combat.BowAimbot;
+import com.axell.voidclient.client.meteor.systems.modules.combat.BowSpam;
+import com.axell.voidclient.client.meteor.systems.modules.combat.Burrow;
+import com.axell.voidclient.client.meteor.systems.modules.combat.CrystalAura;
+import com.axell.voidclient.client.meteor.systems.modules.combat.Hitboxes;
+import com.axell.voidclient.client.meteor.systems.modules.combat.HoleFiller;
+import com.axell.voidclient.client.meteor.systems.modules.combat.KillAura;
+import com.axell.voidclient.client.meteor.systems.modules.combat.Offhand;
+import com.axell.voidclient.client.meteor.systems.modules.combat.Quiver;
+import com.axell.voidclient.client.meteor.systems.modules.combat.SelfAnvil;
+import com.axell.voidclient.client.meteor.systems.modules.combat.SelfTrap;
+import com.axell.voidclient.client.meteor.systems.modules.combat.SelfWeb;
+import com.axell.voidclient.client.meteor.systems.modules.combat.Surround;
 import com.axell.voidclient.client.meteor.systems.modules.movement.AirJump;
 import com.axell.voidclient.client.meteor.systems.modules.movement.Anchor;
 import com.axell.voidclient.client.meteor.systems.modules.movement.AntiVoid;
@@ -129,10 +157,43 @@ public class Modules extends System<Modules> {
     /** Every ported module is listed here (one line each), grouped by category like Meteor's Modules. */
     @Override
     public void init() {
+        initCombat();
         initPlayer();
         initMovement();
         initWorld();
         initRender();
+    }
+
+    // Meteor AutoTotem and Criticals are not ported: Void keeps Auto-Totem and Auto Critical
+    private void initCombat() {
+        add(new AnchorAura());
+        add(new AntiAnchor());
+        add(new AntiAnvil());
+        add(new AntiBed());
+        add(new ArrowDodge());
+        add(new AttributeSwap());
+        add(new AutoAnvil());
+        add(new AutoArmor());
+        add(new AutoCity());
+        add(new AutoEXP());
+        add(new AutoLog());
+        add(new AutoTrap());
+        add(new AutoWeapon());
+        add(new AutoWeb());
+        add(new BedAura());
+        add(new BowAimbot());
+        add(new BowSpam());
+        add(new Burrow());
+        add(new CrystalAura());
+        add(new Hitboxes());
+        add(new HoleFiller());
+        add(new KillAura());
+        add(new Offhand());
+        add(new Quiver());
+        add(new SelfAnvil());
+        add(new SelfTrap());
+        add(new SelfWeb());
+        add(new Surround());
     }
 
     private void initMovement() {

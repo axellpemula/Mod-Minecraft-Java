@@ -19,6 +19,10 @@ import com.axell.voidclient.client.meteor.settings.Setting;
 import com.axell.voidclient.client.meteor.settings.SettingGroup;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
+import com.axell.voidclient.client.meteor.systems.modules.combat.AnchorAura;
+import com.axell.voidclient.client.meteor.systems.modules.combat.BedAura;
+import com.axell.voidclient.client.meteor.systems.modules.combat.CrystalAura;
+import com.axell.voidclient.client.meteor.systems.modules.combat.KillAura;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.utils.Utils;
 import com.axell.voidclient.client.meteor.utils.player.InvUtils;
@@ -36,7 +40,7 @@ import java.util.Map;
 
 public class AutoGap extends Module {
     @SuppressWarnings("unchecked")
-    private static final Class<? extends Module>[] AURAS = new Class[]{}; // Void: KillAura, CrystalAura, AnchorAura and BedAura are listed here once F5 (Combat) ports them
+    private static final Class<? extends Module>[] AURAS = new Class[]{KillAura.class, CrystalAura.class, AnchorAura.class, BedAura.class};
 
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
     private final SettingGroup sgPotions = settings.createGroup("Potions");

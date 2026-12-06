@@ -13,7 +13,14 @@ import com.axell.voidclient.client.meteor.mixininterface.IVec3;
 import com.axell.voidclient.client.meteor.pathing.PathManagers;
 import com.axell.voidclient.client.meteor.systems.config.Config;
 import com.axell.voidclient.client.meteor.systems.friends.Friends;
+import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.systems.modules.movement.NoFall;
 import com.axell.voidclient.client.meteor.utils.Utils;
+import com.axell.voidclient.client.meteor.utils.entity.DamageUtils;
+import com.axell.voidclient.client.meteor.utils.entity.EntityUtils;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.level.block.entity.BedBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import com.axell.voidclient.client.meteor.utils.render.color.Color;
 import com.axell.voidclient.client.meteor.utils.world.Dimension;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -175,6 +182,60 @@ public class PlayerUtils {
         }
 
         return air < 2;
+    }
+
+    public static float possibleHealthReductions() {
+        return possibleHealthReductions(true, true);
+    }
+
+    public static float possibleHealthReductions(boolean entities, boolean fall) {
+        float damageTaken = 0;
+
+        if (entities) {
+            for (Entity entity : mc.level.entitiesForRendering()) {
+                // Check for end crystals
+                if (entity instanceof EndCrystal) {
+                    float crystalDamage = DamageUtils.crystalDamage(mc.player, entity.position());
+                    if (crystalDamage > damageTaken) damageTaken = crystalDamage;
+                }
+                // Check for players holding swords
+                else if (entity instanceof Player player && !Friends.get().isFriend(player) && isWithin(entity, 5)) {
+                    float attackDamage = DamageUtils.getAttackDamage(player, mc.player);
+                    if (attackDamage > damageTaken) damageTaken = attackDamage;
+                }
+            }
+
+            // Check for beds if in nether
+            //? if >=1.21.11 {
+            boolean bedsExplode = mc.level.environmentAttributes().getDimensionValue(net.minecraft.world.attribute.EnvironmentAttributes.BED_RULE).explodes();
+            //?} else {
+            /*boolean bedsExplode = !mc.level.dimensionType().bedWorks();
+            *///?}
+            if (bedsExplode) {
+                for (BlockEntity blockEntity : Utils.blockEntities()) {
+                    BlockPos bp = blockEntity.getBlockPos();
+                    Vec3 pos = new Vec3(bp.getX(), bp.getY(), bp.getZ());
+
+                    if (blockEntity instanceof BedBlockEntity) {
+                        float explosionDamage = DamageUtils.bedDamage(mc.player, pos);
+                        if (explosionDamage > damageTaken) damageTaken = explosionDamage;
+                    }
+                }
+            }
+        }
+
+        // Check for fall distance with water check
+        if (fall) {
+            if (!Modules.get().isActive(NoFall.class) && mc.player.fallDistance > 3) {
+                float damage = DamageUtils.fallDamage(mc.player);
+
+                if (damage > damageTaken && !EntityUtils.isAboveWater(mc.player)) {
+                    damageTaken = damage;
+                }
+            }
+        }
+
+        return damageTaken;
     }
 
     public static double distance(double x1, double y1, double z1, double x2, double y2, double z2) {
