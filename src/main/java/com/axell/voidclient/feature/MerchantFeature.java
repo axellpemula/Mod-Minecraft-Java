@@ -493,7 +493,7 @@ public final class MerchantFeature {
 				double mx = (a.getX() + b.getX()) * 0.5D;
 				double my = Math.max(a.getY(), b.getY());
 				double mz = (a.getZ() + b.getZ()) * 0.5D;
-				baby.snapTo(mx, my, mz, world.random.nextFloat() * 360.0F, 0.0F);
+				baby.snapTo(mx, my, mz, world.getRandom().nextFloat() * 360.0F, 0.0F);
 				if (world.addFreshEntity(baby)) {
 					babiesSpawned++;
 					world.sendParticles(ParticleTypes.HEART, mx, my + 0.9D, mz,

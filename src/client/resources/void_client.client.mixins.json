@@ -1,7 +1,7 @@
 {
 	"required": true,
 	"package": "com.axell.voidclient.client.mixin",
-	"compatibilityLevel": "JAVA_21",
+	"compatibilityLevel": "${java}",
 	"client": [
 		"BipedEntityModelMixin",
 		"CameraAccessor",

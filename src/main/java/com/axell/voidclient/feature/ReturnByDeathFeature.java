@@ -564,7 +564,7 @@ public final class ReturnByDeathFeature {
 		double deathZ = player.getZ();
 
 		ServerLevel overworld = server.overworld();
-		long skyDeath = overworld != null ? overworld.getDayTime() : 0L;
+		long skyDeath = overworld != null ? McCompat.dayTime(overworld) : 0L;
 		List<TrajectorySample> reversePath = new ArrayList<>();
 		reversePath.add(new TrajectorySample(
 				nowTick,
@@ -976,7 +976,7 @@ public final class ReturnByDeathFeature {
 				if (overworld != null) {
 					long interpSky = Math.round(session.skyTimeAtDeath + (session.skyTimeAtTarget - session.skyTimeAtDeath) * easedP);
 					if (interpSky >= 0L) {
-						overworld.setDayTime(interpSky);
+						McCompat.setDayTime(overworld, interpSky);
 					}
 				}
 
@@ -1228,12 +1228,12 @@ public final class ReturnByDeathFeature {
 			ServerLevel overworld = server.overworld();
 			if (overworld != null) {
 				if (cp.overworldTimeOfDay >= 0L) {
-					overworld.setDayTime(cp.overworldTimeOfDay);
+					McCompat.setDayTime(overworld, cp.overworldTimeOfDay);
 				}
 				if (!cp.raining && !cp.thundering) {
-					overworld.setWeatherParameters(6000, 0, false, false);
+					McCompat.setWeather(overworld, 6000, 0, false, false);
 				} else {
-					overworld.setWeatherParameters(0, 6000, cp.raining, cp.thundering);
+					McCompat.setWeather(overworld, 0, 6000, cp.raining, cp.thundering);
 				}
 			}
 
@@ -1267,7 +1267,7 @@ public final class ReturnByDeathFeature {
 
 	private static void recordTrajectorySample(ServerPlayer player, PlayerHistory hist, long tick) {
 		ServerLevel overworld = McCompat.server(player).overworld();
-		long sky = overworld != null ? overworld.getDayTime() : 0L;
+		long sky = overworld != null ? McCompat.dayTime(overworld) : 0L;
 		hist.trajectory.addLast(new TrajectorySample(
 				tick,
 				McCompat.world(player).dimension(),
@@ -1301,7 +1301,7 @@ public final class ReturnByDeathFeature {
 		}
 
 		ServerLevel overworld = McCompat.server(player).overworld();
-		long sky = overworld != null ? overworld.getDayTime() : 0L;
+		long sky = overworld != null ? McCompat.dayTime(overworld) : 0L;
 		boolean rain = overworld != null && overworld.isRaining();
 		boolean thunder = overworld != null && overworld.isThundering();
 		FoodData hm = player.getFoodData();

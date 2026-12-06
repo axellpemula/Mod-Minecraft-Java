@@ -5,11 +5,16 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.SystemQuestClientController;
 import com.axell.voidclient.client.TimeStopCinematicController;
+import com.axell.voidclient.client.TimeStopClientController;
+import com.axell.voidclient.client.render.SystemHologramWorldRenderer;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 
@@ -38,6 +43,12 @@ public abstract class CameraMixin {
 		}
 	}
 
+	//? if >=26.1 {
+	/*// 26.1: Camera#setup became update(DeltaTracker) -> alignWithEntity(partialTicks).
+	@Inject(method = "alignWithEntity", at = @At("TAIL"))
+	private void void$applySystemHologramOrbit(float tickProgress, CallbackInfo ci) {
+		boolean thirdPerson = !Minecraft.getInstance().options.getCameraType().isFirstPerson();
+	*///?} else {
 	@Inject(
 			method = "setup(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;ZZF)V",
 			at = @At("TAIL")
@@ -50,6 +61,7 @@ public abstract class CameraMixin {
 			float tickProgress,
 			CallbackInfo ci
 	) {
+	//?}
 		if (ReturnByDeathClientController.isActive()) {
 			return;
 		}
@@ -63,4 +75,18 @@ public abstract class CameraMixin {
 			this.void$applyingFraming = false;
 		}
 	}
+
+	//? if >=26.1 {
+	/*// 26.1: the world FOV is computed by Camera#calculateFov (GameRenderer#getFov is gone).
+	@Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
+	private void void$applyTimeStopFovWarp(float tickDelta, CallbackInfoReturnable<Float> cir) {
+		float fov = cir.getReturnValueF();
+		float mult = TimeStopClientController.getFovMultiplier();
+		if (Math.abs(mult - 1.0F) > 0.0005F) {
+			fov = Mth.clamp(fov * mult, 15.0F, 155.0F);
+			cir.setReturnValue(fov);
+		}
+		SystemHologramWorldRenderer.setLastRenderedFov(fov, tickDelta);
+	}
+	*///?}
 }

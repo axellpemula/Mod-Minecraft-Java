@@ -381,7 +381,7 @@ public final class UncraftFeature {
 		for (Ingredient ing : bestRecipe.placementInfo().ingredients()) {
 			if (ing == null || ing.isEmpty()) continue;
 			Item ingItem = firstMatchingItem(ing);
-			if (ingItem == null || ingItem == Items.AIR || !ingItem.getCraftingRemainder().isEmpty()) {
+			if (ingItem == null || ingItem == Items.AIR || McCompat.hasCraftingRemainder(ingItem)) {
 				continue;
 			}
 			tally.merge(ingItem, 1, Integer::sum);

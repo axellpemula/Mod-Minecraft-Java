@@ -13,6 +13,7 @@ import com.axell.voidclient.state.WaypointEntry;
 import com.axell.voidclient.state.settings.SettingsRegistry;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import net.minecraft.network.chat.Component;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -282,7 +283,7 @@ public final class ActionDispatcher {
 							? WeaponDamageFeature.clampSpeed(getDouble(obj, "speed", 1.6))
 							: null;
 					WeaponDamageFeature.setCatalogWeaponOverride(server, parsed.toString(), dmg, spd);
-					String itemName = BuiltInRegistries.ITEM.getValue(parsed).getName().getString();
+					String itemName = Component.translatable(BuiltInRegistries.ITEM.getValue(parsed).getDescriptionId()).getString();
 					toast = dmg != null
 							? ("⚔ Live " + itemName + " Damage → " + formatStat(dmg))
 							: ("⚔ Updated " + itemName);
@@ -293,7 +294,7 @@ public final class ActionDispatcher {
 				Identifier parsed = Identifier.tryParse(itemId);
 				if (parsed != null && BuiltInRegistries.ITEM.containsKey(parsed)) {
 					WeaponDamageFeature.resetCatalogWeaponOverride(server, parsed.toString());
-					String itemName = BuiltInRegistries.ITEM.getValue(parsed).getName().getString();
+					String itemName = Component.translatable(BuiltInRegistries.ITEM.getValue(parsed).getDescriptionId()).getString();
 					toast = "↺ Reset " + itemName + " to Vanilla Damage";
 				} else {
 					WeaponDamageFeature.resetCatalogWeaponOverride(server, itemId);
@@ -629,31 +630,31 @@ public final class ActionDispatcher {
 				ServerLevel overworld = server.overworld();
 				switch (cmd) {
 					case "day" -> {
-						overworld.setDayTime(1000L);
+						McCompat.setDayTime(overworld, 1000L);
 						toast = "Time set to Day (1000)";
 					}
 					case "noon" -> {
-						overworld.setDayTime(6000L);
+						McCompat.setDayTime(overworld, 6000L);
 						toast = "Time set to Noon (6000)";
 					}
 					case "night" -> {
-						overworld.setDayTime(13000L);
+						McCompat.setDayTime(overworld, 13000L);
 						toast = "Time set to Night (13000)";
 					}
 					case "midnight" -> {
-						overworld.setDayTime(18000L);
+						McCompat.setDayTime(overworld, 18000L);
 						toast = "Time set to Midnight (18000)";
 					}
 					case "weather_clear" -> {
-						overworld.setWeatherParameters(12000, 0, false, false);
+						McCompat.setWeather(overworld, 12000, 0, false, false);
 						toast = "Weather set to Clear";
 					}
 					case "weather_rain" -> {
-						overworld.setWeatherParameters(0, 12000, true, false);
+						McCompat.setWeather(overworld, 0, 12000, true, false);
 						toast = "Weather set to Rain";
 					}
 					case "weather_thunder" -> {
-						overworld.setWeatherParameters(0, 12000, true, true);
+						McCompat.setWeather(overworld, 0, 12000, true, true);
 						toast = "Weather set to Thunder";
 					}
 					case "heal_feed" -> {
@@ -911,7 +912,6 @@ public final class ActionDispatcher {
 			return null;
 		}
 		String mode = rawMode.trim().toLowerCase(Locale.ROOT);
-		LevelSettings info = server.getWorldData().getLevelSettings();
 
 		switch (mode) {
 			case "creative" -> {
@@ -921,7 +921,7 @@ public final class ActionDispatcher {
 				return "✦ GameMode: Creative";
 			}
 			case "survival" -> {
-				boolean wasHardcore = info.hardcore();
+				boolean wasHardcore = server.getWorldData().isHardcore();
 				setWorldHardcore(server, false);
 				server.setDifficultyLocked(false);
 				player.setGameMode(GameType.SURVIVAL);
@@ -934,7 +934,7 @@ public final class ActionDispatcher {
 				return "✦ GameMode: Survival (Standard Hearts)";
 			}
 			case "hardcore" -> {
-				boolean changedWorldFlag = !info.hardcore();
+				boolean changedWorldFlag = !server.getWorldData().isHardcore();
 				setWorldHardcore(server, true);
 				server.setDifficulty(Difficulty.HARD, true);
 				server.setDifficultyLocked(true);
@@ -974,7 +974,11 @@ public final class ActionDispatcher {
 		if (realInfo == null) {
 			realInfo = saveProperties.getLevelSettings();
 		}
+		//? if >=26.1 {
+		/*((LevelInfoAccessor) (Object) realInfo.difficultySettings()).void$setHardcore(hardcore);
+		*///?} else {
 		((LevelInfoAccessor) (Object) realInfo).void$setHardcore(hardcore);
+		//?}
 	}
 
 	private static void persistWorldProperties(MinecraftServer server) {

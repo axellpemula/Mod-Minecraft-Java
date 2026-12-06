@@ -39,11 +39,17 @@ val resourceProps = mapOf(
 	"version" to project.version.toString(),
 	"minecraft" to property("mc_compat").toString(),
 	"java" to javaVersion.toString(),
+	"loader" to property("loader_version").toString(),
 )
-tasks.processResources {
+val mixinProps = mapOf("java" to "JAVA_$javaVersion")
+// main + client resources (splitEnvironmentSourceSets): fabric.mod.json and both mixin configs
+tasks.withType<ProcessResources>().configureEach {
 	val props = resourceProps
 	inputs.properties(props)
+	val mixin = mixinProps
+	inputs.property("mixin_java", mixin.getValue("java"))
 	filesMatching("fabric.mod.json") { expand(props) }
+	filesMatching("*.mixins.json") { expand(mixin) }
 }
 
 // ship the GPL-3.0 license inside the mod jar (as LICENSE_<archivesName>)

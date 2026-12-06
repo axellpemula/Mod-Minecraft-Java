@@ -341,7 +341,7 @@ public final class HouseBuilderFeature {
 		McCompat.world(player).playSound(null, player.blockPosition(),
 				SoundEvents.AMETHYST_BLOCK_STEP, SoundSource.PLAYERS, 0.9F, 1.35F);
 		String vol = formatScanDims(sc);
-		player.displayClientMessage(
+		McCompat.message(player, 
 				Component.literal("✦ Pos 1: ").withStyle(ChatFormatting.AQUA)
 						.append(Component.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()).withStyle(ChatFormatting.WHITE))
 						.append(Component.literal(vol.isEmpty() ? "" : (" · " + vol)).withStyle(ChatFormatting.GRAY)),
@@ -357,7 +357,7 @@ public final class HouseBuilderFeature {
 		McCompat.world(player).playSound(null, player.blockPosition(),
 				SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.9F, 1.25F);
 		String vol = formatScanDims(sc);
-		player.displayClientMessage(
+		McCompat.message(player, 
 				Component.literal("✦ Pos 2: ").withStyle(ChatFormatting.LIGHT_PURPLE)
 						.append(Component.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()).withStyle(ChatFormatting.WHITE))
 						.append(Component.literal(vol.isEmpty() ? "" : (" · " + vol)).withStyle(ChatFormatting.GOLD)),
@@ -372,7 +372,7 @@ public final class HouseBuilderFeature {
 		sc.entranceFacing = (facing == null || facing.getAxis().isVertical()) ? Direction.NORTH : facing;
 		McCompat.world(player).playSound(null, player.blockPosition(),
 				SoundEvents.AMETHYST_CLUSTER_PLACE, SoundSource.PLAYERS, 0.9F, 1.3F);
-		player.displayClientMessage(
+		McCompat.message(player, 
 				Component.literal("✦ Entrance: ").withStyle(ChatFormatting.GOLD)
 						.append(Component.literal(pos.getX() + ", " + pos.getY() + ", " + pos.getZ()
 								+ " (" + sc.entranceFacing.getSerializedName().toUpperCase(Locale.ROOT) + ")").withStyle(ChatFormatting.WHITE)),
@@ -421,7 +421,7 @@ public final class HouseBuilderFeature {
 				null, player.blockPosition(),
 				SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.85F, 1.25F
 		);
-		player.displayClientMessage(
+		McCompat.message(player, 
 				Component.literal("✦ Preview: ").withStyle(ChatFormatting.AQUA)
 						.append(Component.literal(sName).withStyle(ChatFormatting.WHITE))
 						.append(Component.literal(" · " + rx + "x" + ry + "x" + rz + " · " + rot + "°").withStyle(ChatFormatting.GRAY)),

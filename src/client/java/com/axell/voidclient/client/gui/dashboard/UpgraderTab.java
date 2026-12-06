@@ -3,6 +3,7 @@ package com.axell.voidclient.client.gui.dashboard;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -319,7 +320,7 @@ final class UpgraderTab extends DashboardTab {
 		for (Item item : BuiltInRegistries.ITEM) {
 			if (!ItemUpgraderFeature.isAllowedTarget(item)) continue;
 			Identifier id = BuiltInRegistries.ITEM.getKey(item);
-			String name = item.getName().getString().toLowerCase(Locale.ROOT);
+			String name = Component.translatable(item.getDescriptionId()).getString().toLowerCase(Locale.ROOT);
 			if (id.getPath().contains(query) || name.contains(query)) {
 				list.add(item);
 				if (list.size() >= 64) {

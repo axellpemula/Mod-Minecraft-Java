@@ -911,7 +911,7 @@ public final class VoidBackpackFeature {
 				player.inventoryMenu.broadcastChanges();
 				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.35F, 1.35F);
-				player.displayClientMessage(Component.literal("✦ Auto-Refill: " + refilledSummary + " · Void Backpack")
+				McCompat.message(player, Component.literal("✦ Auto-Refill: " + refilledSummary + " · Void Backpack")
 						.withStyle(ChatFormatting.AQUA), true);
 				VoidNetworking.sendVoidBackpackSync(player, false, "", true);
 				VoidNetworking.sendLightSyncState(player, "", true);

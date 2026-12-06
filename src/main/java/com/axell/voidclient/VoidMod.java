@@ -1,5 +1,6 @@
 package com.axell.voidclient;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.compat.LegacyMigration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,7 +71,7 @@ public class VoidMod implements ModInitializer {
 				if (!profile.welcomed) {
 					profile.welcomed = true;
 					VoidStateManager.save(server);
-					player.displayClientMessage(Component.translatable("vc.java.hint.join", "H"), false);
+					McCompat.message(player, Component.translatable("vc.java.hint.join", "H"), false);
 				}
 				SystemQuestFeature.onPlayerJoin(server, player);
 				VoidNetworking.sendCustomBlueprintsSync(player);

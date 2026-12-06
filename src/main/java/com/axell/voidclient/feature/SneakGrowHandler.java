@@ -113,7 +113,7 @@ public final class SneakGrowHandler {
 				if (!(cur.getBlock() instanceof BonemealableBlock fert) || !fert.isValidBonemealTarget(world, pos, cur)) {
 					break;
 				}
-				fert.performBonemeal(world, world.random, pos, cur);
+				fert.performBonemeal(world, world.getRandom(), pos, cur);
 				changed = true;
 			}
 			return changed;

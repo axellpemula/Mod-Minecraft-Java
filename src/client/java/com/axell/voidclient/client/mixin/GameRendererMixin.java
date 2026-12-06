@@ -1,6 +1,8 @@
 package com.axell.voidclient.client.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
+//? if >=26.1
+/*import net.minecraft.client.renderer.state.level.CameraRenderState;*/
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -26,7 +28,11 @@ public abstract class GameRendererMixin {
 	}
 
 	@Inject(method = "bobHurt", at = @At("HEAD"))
+	//? if >=26.1 {
+	/*private void void$applyDeathCollapseRoll(CameraRenderState cameraState, PoseStack matrices, CallbackInfo ci) {
+	*///?} else {
 	private void void$applyDeathCollapseRoll(PoseStack matrices, float tickDelta, CallbackInfo ci) {
+	//?}
 		float rollDeg = ReturnByDeathClientController.getDeathCameraRollDegrees()
 				+ TimeStopClientController.getTemporalCameraRollDegrees();
 		if (Math.abs(rollDeg) > 0.01F) {
@@ -34,6 +40,7 @@ public abstract class GameRendererMixin {
 		}
 	}
 
+	//? if <26.1 {
 	@Inject(
 			method = "getFov(Lnet/minecraft/client/Camera;FZ)F",
 			at = @At("RETURN"),
@@ -53,4 +60,5 @@ public abstract class GameRendererMixin {
 		}
 		SystemHologramWorldRenderer.setLastRenderedFov(fov, tickDelta);
 	}
+	//?}
 }

@@ -40,17 +40,25 @@ jobs:
             done
             exit 1
           }
-      - name: publish full compiler errors (check run "compile-errors")
+      - name: publish full compiler errors (check runs "compile-errors", "compile-errors-01", ...)
         if: failure() && hashFiles('gradle.log') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          grep -E "\.java:[0-9]+: error:" -A5 gradle.log | head -c 60000 > errors.txt || true
+          # one block per distinct error (the build is retried, so the log repeats); keep 5 lines of context
+          grep -E "\.java:[0-9]+: error:" -A5 gradle.log | awk '
+            /\.java:[0-9]+: error:/ { key=$0; sub(/.*generated\/stonecutter\//, "", key); skip = (key in seen); seen[key]=1 }
+            !skip { print }' > errors.txt || true
+          [ -s errors.txt ] || grep -n "What went wrong" -A12 gradle.log > errors.txt || true
           [ -s errors.txt ] || tail -c 60000 gradle.log > errors.txt
-          jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --rawfile text errors.txt \
-            '{name: "compile-errors", head_sha: $sha, status: "completed", conclusion: "failure",
-              output: {title: "Compiler errors", summary: "Full javac output", text: $text}}' \
-            | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
+          split -b 60000 -d errors.txt chunk_
+          for c in chunk_*; do
+            n=compile-errors; [ "$c" = chunk_00 ] || n="compile-errors-${c#chunk_}"
+            jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --arg n "$n" --rawfile text $c \
+              '{name: $n, head_sha: $sha, status: "completed", conclusion: "failure",
+                output: {title: "Compiler errors", summary: "Full javac output", text: $text}}' \
+              | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
+          done
       - name: publish build warnings (check run "build-warnings")
         if: success()
         env:

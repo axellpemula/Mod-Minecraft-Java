@@ -727,7 +727,7 @@ public final class HouseBuilderCatalog {
 		}
 		Identifier blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock());
 		String base = "minecraft".equals(blockId.getNamespace()) ? blockId.getPath() : blockId.toString();
-		if (state.equals(state.getBlock().defaultBlockState()) || state.getValues().isEmpty()) {
+		if (state.equals(state.getBlock().defaultBlockState()) || state.getProperties().isEmpty()) {
 			return base;
 		}
 		List<Property<?>> props = new ArrayList<>(state.getProperties());
