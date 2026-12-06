@@ -1496,7 +1496,7 @@ public class HighwayBuilder extends Module {
 
                     if (restockOccurred) {
                         b.setState(ThrowOutTrash, Forward);
-                    } else b.error("Unable to perform restock for '" + b.restockTask.item() + "'.");
+                    } else b.error("Unable to perform restock for '" + b.restockTask.itemName() + "'.");
 
                     return;
                 }
@@ -2953,7 +2953,7 @@ public class HighwayBuilder extends Module {
             }
 
             setState(State.Restock);
-            b.info("Starting new restock task for " + item());
+            b.info("Starting new restock task for " + itemName());
         }
 
         public void complete() {
@@ -2966,7 +2966,7 @@ public class HighwayBuilder extends Module {
             return !materials && !pickaxes && !food;
         }
 
-        public String item() {
+        public String itemName() { // Void: renamed from item(), Stonecutter maps ".item(" to ".renderItem(" on 1.21.10
             if (materials) return "building materials";
             if (pickaxes) return "pickaxes";
             if (food) return "food";
