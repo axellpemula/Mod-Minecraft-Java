@@ -1,15 +1,12 @@
-grep:getTags\(\)|\.tags\(\)|Stream<TagKey
-grep:displayClientMessage|sendSystemMessage|sendOverlayMessage
-grep:DayTime|dayTime|setWeatherParameters|WeatherParameters
-grep:playS2C|playC2S|PayloadTypeRegistry
-grep:FarmBlock|Farmland
-grep:hardcore\(\)|isHardcore
-grep:getRandom\(\)|RandomSource random
-grep:Item.*getName\(|getItemName|getDescription\(\)
-grep:static .*registerItem\(
-net.minecraft.world.level.Level
-net.minecraft.world.item.Item
-net.minecraft.world.entity.EntityType
-net.minecraft.world.level.storage.LevelData
-net.minecraft.world.level.storage.ServerLevelData
-net.minecraft.world.level.storage.WritableLevelData
+grep:class net\.minecraft\.world\.entity\.Entity .*(Tag|tags)
+grep:EntityType<T.* :: .*(boolean is\(|Holder)
+grep:net\.minecraft\.world\.item\.Items .*:: .*static.*(register|Item [a-z])
+grep:net\.minecraft\.world\.item\.Item implements.* :: .*(Name|Description|Remainder)
+grep:clockManager|ClockManager|WorldClocks|getTotalTicks|setTotalTicks|DayTime|dayTime|getTimeOfDay|getGameTime
+grep:Weather|setWeather|thunder|Thunder|rainTime|RainTime
+grep:StateHolder.* :: .*(getValues|Properties|values)
+grep:LevelSettings|WorldData :: .*(hardcore|Hardcore)
+net.minecraft.world.item.ItemStackTemplate
+net.minecraft.world.level.LevelSettings
+net.minecraft.server.level.ServerLevel
+net.minecraft.world.level.storage.PrimaryLevelData
