@@ -8,16 +8,12 @@
 
 package com.axell.voidclient.client.meteor.utils.misc.text;
 
-import com.axell.voidclient.client.mixin.ScreenMixin;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.ClickEvent;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * This class does nothing except ensure that {@link ClickEvent}'s containing Meteor Client commands can only be executed if they come from the client.
  *
- * @see ScreenMixin#onDefaultHandleClickEvent(ClickEvent, Minecraft, Screen, CallbackInfo)
+ * Meteor handles these in ScreenMixin#onDefaultHandleClickEvent; Void handles RunnableClickEvent in ModuleMiscScreenMixin.
  */
 public class MeteorClickEvent implements ClickEvent {
     public final String value;

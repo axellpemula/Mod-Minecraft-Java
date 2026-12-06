@@ -26,13 +26,13 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
 import net.minecraft.network.protocol.common.custom.BrandPayload;
 import net.minecraft.resources.Identifier;
-import org.apache.commons.lang3.Strings;
 
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.List;
+import java.util.Locale;
 
 public class ServerSpoof extends Module {
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
@@ -92,7 +92,7 @@ public class ServerSpoof extends Module {
 
             if (blockChannels.get()) {
                 for (String channel : channels.get()) {
-                    if (Strings.CI.contains(id.toString(), channel)) {
+                    if (id.toString().toLowerCase(Locale.ROOT).contains(channel.toLowerCase(Locale.ROOT))) { // Void: commons-lang3 Strings.CI is not on 1.21.x
                         event.cancel();
                         return;
                     }

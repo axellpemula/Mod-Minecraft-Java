@@ -38,7 +38,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
+//? if >=1.21.11 {
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
+//?} else {
+/*import net.minecraft.world.entity.projectile.ThrownEnderpearl;
+*///?}
 import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
@@ -341,7 +345,7 @@ public class Notifier extends Module {
             while (timer >= notificationDelay.get() && !messageQueue.isEmpty()) {
                 timer = 0;
                 if (simpleNotifications.get()) {
-                    mc.player.sendSystemMessage(messageQueue.removeFirst());
+                    mc.gui.getChat().addMessage(messageQueue.removeFirst()); // Void: LocalPlayer#sendSystemMessage is 26.1 only
                 } else {
                     ChatUtils.sendMsg(messageQueue.removeFirst());
                 }
