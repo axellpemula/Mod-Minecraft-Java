@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Guards the compat layer (names are Mojang mappings): Minecraft APIs that differ between 1.21.x versions may only be called
+# Guards the compat layer (names are Mojang mappings): Minecraft APIs that differ between versions (1.21.x – 26.1.x) may only be called
 # from compat/ (McCompat, client/compat/*). Everywhere else must use the helpers, so porting to
 # another Minecraft version stays a change in a handful of files.
 set -euo pipefail

@@ -4,10 +4,10 @@
 
 # Void Client
 
-**Kumpulan fitur Survival & Hardcore lengkap untuk Minecraft Java 1.21.9 – 1.21.11 (Fabric) —
+**Kumpulan fitur Survival & Hardcore lengkap untuk Minecraft Java 1.21.9 – 26.1.2 (Fabric) —
 dengan dashboard modern, AI Auto Pilot, System Quest ala manhwa, Time Stop sinematik, dan banyak lagi.**
 
-![Minecraft](https://img.shields.io/badge/Minecraft-1.21.9--1.21.11-62B47A?style=for-the-badge&logo=minecraft&logoColor=white)
+![Minecraft](https://img.shields.io/badge/Minecraft-1.21.9--26.1.2-62B47A?style=for-the-badge&logo=minecraft&logoColor=white)
 ![Fabric](https://img.shields.io/badge/Fabric_Loader-0.17.3%2B-DBD0B4?style=for-the-badge)
 ![Java](https://img.shields.io/badge/Java-21%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Version](https://img.shields.io/badge/Versi-2.0.0-A855F7?style=for-the-badge)
@@ -71,15 +71,19 @@ Semua fitur bisa dinyalakan atau dimatikan satu per satu, dan pengaturannya ters
 
 | Komponen | Versi |
 |---|---|
-| Minecraft Java Edition | `1.21.9`, `1.21.10`, atau `1.21.11` (pilih `.jar` yang sesuai, lihat tabel di bawah) |
-| Java | `21` atau lebih baru |
-| [Fabric Loader](https://fabricmc.net/use/installer/) | `0.17.3+` (teruji di `0.17.3`, `0.18.x`, `0.19.x`, `0.20.1+`) |
+| Minecraft Java Edition | `1.21.9` – `1.21.11` atau `26.1` – `26.1.2` (pilih `.jar` yang sesuai, lihat tabel di bawah) |
+| Java | `21` atau lebih baru (`25` untuk Minecraft `26.1.x`) |
+| [Fabric Loader](https://fabricmc.net/use/installer/) | `0.17.3+` (`0.18.4+` untuk Minecraft `26.1.x`) |
 | [Fabric API](https://modrinth.com/mod/fabric-api) | versi untuk Minecraft yang kamu pakai |
 
 | Versi Minecraft | File Void Client | Fabric API (teruji) |
 |---|---|---|
+| `26.1` – `26.1.2` | `void-client-fabric-2.0.0+26.1.2.jar` | `0.155.4+26.1.2` |
 | `1.21.11` | `void-client-fabric-2.0.0+1.21.11.jar` | `0.141.6+1.21.11` |
 | `1.21.9` – `1.21.10` | `void-client-fabric-2.0.0+1.21.10.jar` | `0.138.4+1.21.10` |
+
+> **Catatan 26.1.x:** di Minecraft 26.1 waktu dunia diatur oleh *world clock* di server, jadi saat **Return by Death**
+> memutar balik waktu, langit di sisi client mengikuti server (tidak di-*rewind* sendiri seperti di 1.21.x).
 
 ---
 
@@ -295,7 +299,8 @@ Butuh **JDK 21+**. Jalankan dari root repository:
 
 Project ini memakai [Stonecutter](https://stonecutter.kikugie.dev/) untuk build banyak versi Minecraft dari satu source
 (mapping **Mojang**). `./gradlew build` membangun semua versi; hasilnya ada di `versions/<versi>/build/libs/`, mis.
-`versions/1.21.11/build/libs/void-client-fabric-2.0.0+1.21.11.jar` dan `versions/1.21.10/build/libs/void-client-fabric-2.0.0+1.21.10.jar`.
+`versions/26.1.2/build/libs/void-client-fabric-2.0.0+26.1.2.jar`, `versions/1.21.11/build/libs/void-client-fabric-2.0.0+1.21.11.jar`,
+dan `versions/1.21.10/build/libs/void-client-fabric-2.0.0+1.21.10.jar`. Build untuk 26.1.x butuh **JDK 25**.
 
 Build satu versi saja: `./gradlew :1.21.10:build`.
 
@@ -317,7 +322,7 @@ Build satu versi saja: `./gradlew :1.21.10:build`.
 Setiap push dan pull request otomatis di-build oleh GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
 dan file `.jar`-nya bisa diunduh dari halaman run tersebut.
 
-> **Aturan compat:** API Minecraft yang berubah antar versi 1.21.x (mis. game rule, izin operator, kamera `yRot()`,
+> **Aturan compat:** API Minecraft yang berubah antar versi (mis. game rule, izin operator, kamera `yRot()`,
 > `pose().pushMatrix()`, sampler tekstur, `KeyMapping.Category`) hanya boleh dipanggil dari `compat/` — kode lain memakai `McCompat` / `GuiCompat` / `ClientCompat`.
 > CI menjalankan [`.github/scripts/check-compat.sh`](.github/scripts/check-compat.sh) dan gagal kalau aturan ini dilanggar.
 
@@ -375,7 +380,7 @@ Sejak **v2.0.0**, mod ID berubah dari `hardcore_tools` menjadi `void_client`. Wo
 <details>
 <summary><b>Apakah bisa dipakai di Minecraft Bedrock / Pocket Edition?</b></summary>
 
-Tidak. Void Client adalah mod **Fabric untuk Java Edition** dan hanya jalan di Minecraft Java `1.21.9` – `1.21.11`.
+Tidak. Void Client adalah mod **Fabric untuk Java Edition** dan hanya jalan di Minecraft Java `1.21.9` – `1.21.11` dan `26.1` – `26.1.2`.
 
 </details>
 

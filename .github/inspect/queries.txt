@@ -1,5 +1,0 @@
-res:assets/minecraft/shaders/include/dynamictransforms.glsl
-res:assets/minecraft/shaders/include/projection.glsl
-res:assets/minecraft/shaders/core/position_tex_color.vsh
-res:assets/minecraft/shaders/core/position_tex_color.fsh
-src:net.minecraft.world.entity.player.Player#hurtOrSimulate
