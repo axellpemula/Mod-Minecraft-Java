@@ -27,8 +27,8 @@ import com.mojang.blaze3d.platform.DepthTestFunction;
  * Built from vanilla's own line / position-color snippets. 1.21.10 cannot create render types from outside
  * (package-private CompositeRenderType), so it falls back to the vanilla depth-tested types there.
  */
-public final class VoidRenderTypes {
-	private VoidRenderTypes() {
+public final class VoidRenderLayers {
+	private VoidRenderLayers() {
 	}
 
 	public static final RenderPipeline SEE_THROUGH_LINES_PIPELINE = RenderPipelines.register(
