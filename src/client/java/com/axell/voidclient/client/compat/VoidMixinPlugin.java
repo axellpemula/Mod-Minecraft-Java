@@ -53,6 +53,12 @@ public class VoidMixinPlugin implements IMixinConfigPlugin {
 		//? if <26.1 {
 		mixins.add("ModuleItemBlockRenderTypesMixin");
 		//?}
+		//? if >=1.21.11 {
+		mixins.add("ModuleFoodDataMixin");
+		//?}
+		//? if >=26.1 {
+		/*mixins.add("ModuleEntityFluidInteractionMixin");
+		*///?}
 
 		// Sodium (Xray / WallHack / NoRender fog); not even listed without Sodium, Mixin would log the missing targets
 		if (OptionalMods.SODIUM) addSodium(mixins);

@@ -8,6 +8,38 @@
 
 package com.axell.voidclient.client.meteor.systems.modules;
 
+import com.axell.voidclient.client.meteor.systems.modules.movement.AirJump;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Anchor;
+import com.axell.voidclient.client.meteor.systems.modules.movement.AntiVoid;
+import com.axell.voidclient.client.meteor.systems.modules.movement.AutoJump;
+import com.axell.voidclient.client.meteor.systems.modules.movement.AutoWalk;
+import com.axell.voidclient.client.meteor.systems.modules.movement.AutoWasp;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Blink;
+import com.axell.voidclient.client.meteor.systems.modules.movement.ClickTP;
+import com.axell.voidclient.client.meteor.systems.modules.movement.ElytraBoost;
+import com.axell.voidclient.client.meteor.systems.modules.movement.elytrafly.ElytraFly;
+import com.axell.voidclient.client.meteor.systems.modules.movement.EntityControl;
+import com.axell.voidclient.client.meteor.systems.modules.movement.FastClimb;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Flight;
+import com.axell.voidclient.client.meteor.systems.modules.movement.GUIMove;
+import com.axell.voidclient.client.meteor.systems.modules.movement.HighJump;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Jesus;
+import com.axell.voidclient.client.meteor.systems.modules.movement.LongJump;
+import com.axell.voidclient.client.meteor.systems.modules.movement.NoFall;
+import com.axell.voidclient.client.meteor.systems.modules.movement.NoSlow;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Parkour;
+import com.axell.voidclient.client.meteor.systems.modules.movement.ReverseStep;
+import com.axell.voidclient.client.meteor.systems.modules.movement.SafeWalk;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Scaffold;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Slippy;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Sneak;
+import com.axell.voidclient.client.meteor.systems.modules.movement.speed.Speed;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Spider;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Sprint;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Step;
+import com.axell.voidclient.client.meteor.systems.modules.movement.TridentBoost;
+import com.axell.voidclient.client.meteor.systems.modules.movement.Velocity;
+import com.axell.voidclient.client.meteor.systems.modules.world.Timer;
 import com.axell.voidclient.client.meteor.systems.modules.player.AirPlace;
 import com.axell.voidclient.client.meteor.systems.modules.player.AntiAFK;
 import com.axell.voidclient.client.meteor.systems.modules.player.AntiHunger;
@@ -98,7 +130,48 @@ public class Modules extends System<Modules> {
     @Override
     public void init() {
         initPlayer();
+        initMovement();
+        initWorld();
         initRender();
+    }
+
+    private void initMovement() {
+        add(new AirJump());
+        add(new Anchor());
+        add(new AntiVoid());
+        add(new AutoJump());
+        add(new AutoWalk());
+        add(new AutoWasp());
+        add(new Blink());
+        add(new ClickTP());
+        add(new ElytraBoost());
+        add(new ElytraFly());
+        add(new EntityControl());
+        add(new FastClimb());
+        add(new Flight());
+        add(new GUIMove());
+        add(new HighJump());
+        add(new Jesus());
+        add(new LongJump());
+        add(new NoFall());
+        add(new NoSlow());
+        add(new Parkour());
+        add(new ReverseStep());
+        add(new SafeWalk());
+        add(new Scaffold());
+        add(new Slippy());
+        add(new Sneak());
+        add(new Speed());
+        add(new Spider());
+        add(new Sprint());
+        add(new Step());
+        add(new TridentBoost());
+        add(new Velocity());
+    }
+
+    // F6 adds the rest of the World category
+    private void initWorld() {
+        add(new Timer());
     }
 
     private void initPlayer() {

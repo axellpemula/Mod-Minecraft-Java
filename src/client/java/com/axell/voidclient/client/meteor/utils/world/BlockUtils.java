@@ -8,6 +8,14 @@
 
 package com.axell.voidclient.client.meteor.utils.world;
 
+import com.axell.voidclient.compat.McCompat;
+import com.axell.voidclient.client.meteor.utils.player.FindItemResult;
+import com.axell.voidclient.client.meteor.utils.player.InvUtils;
+import com.axell.voidclient.client.meteor.utils.player.Rotations;
+import com.axell.voidclient.client.meteor.utils.player.SlotUtils;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -79,6 +87,80 @@ public class BlockUtils {
         return blockState.isSolidRender();
     }
 
+    // Placing (Meteor BlockUtils, ported with F4 movement: Scaffold, NoFall, AirPlace users)
+
+    public static boolean place(BlockPos blockPos, FindItemResult findItemResult, int rotationPriority) {
+        return place(blockPos, findItemResult, rotationPriority, true);
+    }
+
+    public static boolean place(BlockPos blockPos, FindItemResult findItemResult, boolean rotate, int rotationPriority) {
+        return place(blockPos, findItemResult, rotate, rotationPriority, true);
+    }
+
+    public static boolean place(BlockPos blockPos, FindItemResult findItemResult, boolean rotate, int rotationPriority, boolean checkEntities) {
+        return place(blockPos, findItemResult, rotate, rotationPriority, true, checkEntities);
+    }
+
+    public static boolean place(BlockPos blockPos, FindItemResult findItemResult, int rotationPriority, boolean checkEntities) {
+        return place(blockPos, findItemResult, true, rotationPriority, true, checkEntities);
+    }
+
+    public static boolean place(BlockPos blockPos, FindItemResult findItemResult, boolean rotate, int rotationPriority, boolean swingHand, boolean checkEntities) {
+        return place(blockPos, findItemResult, rotate, rotationPriority, swingHand, checkEntities, true);
+    }
+
+    public static boolean place(BlockPos blockPos, FindItemResult findItemResult, boolean rotate, int rotationPriority, boolean swingHand, boolean checkEntities, boolean swapBack) {
+        if (findItemResult.isOffhand()) {
+            return place(blockPos, InteractionHand.OFF_HAND, McCompat.selectedSlot(mc.player.getInventory()), rotate, rotationPriority, swingHand, checkEntities, swapBack);
+        } else if (findItemResult.isHotbar()) {
+            return place(blockPos, InteractionHand.MAIN_HAND, findItemResult.slot(), rotate, rotationPriority, swingHand, checkEntities, swapBack);
+        }
+        return false;
+    }
+
+    public static boolean place(BlockPos blockPos, InteractionHand hand, int slot, boolean rotate, int rotationPriority, boolean swingHand, boolean checkEntities, boolean swapBack) {
+        if (slot < 0 || slot > 8) return false;
+
+        Block toPlace = Blocks.OBSIDIAN;
+        ItemStack i = hand == InteractionHand.MAIN_HAND ? mc.player.getInventory().getItem(slot) : mc.player.getInventory().getItem(SlotUtils.OFFHAND);
+        if (i.getItem() instanceof BlockItem blockItem) toPlace = blockItem.getBlock();
+        if (!canPlaceBlock(blockPos, checkEntities, toPlace)) return false;
+
+        Vec3 hitPos = Vec3.atCenterOf(blockPos);
+
+        BlockPos neighbour;
+        Direction side = getPlaceSide(blockPos);
+
+        if (side == null) {
+            side = Direction.UP;
+            neighbour = blockPos;
+        } else {
+            neighbour = blockPos.relative(side);
+            hitPos = hitPos.add(side.getStepX() * 0.5, side.getStepY() * 0.5, side.getStepZ() * 0.5);
+        }
+
+        BlockHitResult bhr = new BlockHitResult(hitPos, side.getOpposite(), neighbour, false);
+
+        if (rotate) {
+            Rotations.rotate(Rotations.getYaw(hitPos), Rotations.getPitch(hitPos), rotationPriority, () -> {
+                InvUtils.swap(slot, swapBack);
+
+                interact(bhr, hand, swingHand);
+
+                if (swapBack) InvUtils.swapBack();
+            });
+        } else {
+            InvUtils.swap(slot, swapBack);
+
+            interact(bhr, hand, swingHand);
+
+            if (swapBack) InvUtils.swapBack();
+        }
+
+
+        return true;
+    }
+
     public static InteractionResult interact(BlockHitResult blockHitResult, InteractionHand hand, boolean swing) {
         boolean wasSneaking = mc.player.isShiftKeyDown();
         mc.player.setShiftKeyDown(false);
@@ -114,6 +196,59 @@ public class BlockUtils {
 
     public static boolean canPlace(BlockPos blockPos) {
         return canPlace(blockPos, true);
+    }
+
+    public static Direction getPlaceSide(BlockPos blockPos) {
+        Vec3 lookVec = blockPos.getCenter().subtract(mc.player.getEyePosition());
+        double bestRelevancy = -Double.MAX_VALUE;
+        Direction bestSide = null;
+
+        for (Direction side : Direction.values()) {
+            BlockPos neighbor = blockPos.relative(side);
+            BlockState state = mc.level.getBlockState(neighbor);
+
+            // Check if neighbour isn't empty
+            if (state.isAir() || isClickable(state.getBlock())) continue;
+
+            // Check if neighbour is a fluid
+            if (!state.getFluidState().isEmpty()) continue;
+
+            double relevancy = side.getAxis().choose(lookVec.x(), lookVec.y(), lookVec.z()) * side.getAxisDirection().getStep();
+            if (relevancy > bestRelevancy) {
+                bestRelevancy = relevancy;
+                bestSide = side;
+            }
+        }
+
+        return bestSide;
+    }
+
+    public static Direction getClosestPlaceSide(BlockPos blockPos) {
+        return getClosestPlaceSide(blockPos, mc.player.getEyePosition());
+    }
+
+    public static Direction getClosestPlaceSide(BlockPos blockPos, Vec3 pos) {
+        Direction closestSide = null;
+        double closestDistance = Double.MAX_VALUE;
+
+        for (Direction side : Direction.values()) {
+            BlockPos neighbor = blockPos.relative(side);
+            BlockState state = mc.level.getBlockState(neighbor);
+
+            // Check if neighbour isn't empty
+            if (state.isAir() || isClickable(state.getBlock())) continue;
+
+            // Check if neighbour is a fluid
+            if (!state.getFluidState().isEmpty()) continue;
+
+            double distance = pos.distanceToSqr(neighbor.getX(), neighbor.getY(), neighbor.getZ());
+            if (distance < closestDistance) {
+                closestDistance = distance;
+                closestSide = side;
+            }
+        }
+
+        return closestSide;
     }
 
     public static boolean canBreak(BlockPos blockPos, BlockState state) {

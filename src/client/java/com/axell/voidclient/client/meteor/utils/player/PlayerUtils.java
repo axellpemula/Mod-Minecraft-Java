@@ -9,6 +9,8 @@
 package com.axell.voidclient.client.meteor.utils.player;
 
 import com.axell.voidclient.client.compat.ClientCompat;
+import com.axell.voidclient.client.meteor.mixininterface.IVec3;
+import com.axell.voidclient.client.meteor.pathing.PathManagers;
 import com.axell.voidclient.client.meteor.systems.config.Config;
 import com.axell.voidclient.client.meteor.systems.friends.Friends;
 import com.axell.voidclient.client.meteor.utils.Utils;
@@ -51,6 +53,54 @@ public class PlayerUtils {
         }
 
         return defaultColor;
+    }
+
+    private static final double diagonal = 1 / Math.sqrt(2);
+    private static final Vec3 horizontalVelocity = new Vec3(0, 0, 0);
+
+    public static Vec3 getHorizontalVelocity(double bps) {
+        float yaw = mc.player.getYRot();
+
+        if (PathManagers.get().isPathing()) {
+            yaw = PathManagers.get().getTargetYaw();
+        }
+
+        Vec3 forward = Vec3.directionFromRotation(0, yaw);
+        Vec3 right = Vec3.directionFromRotation(0, yaw + 90);
+        double velX = 0;
+        double velZ = 0;
+
+        boolean a = false;
+        if (mc.player.input.keyPresses.forward()) {
+            velX += forward.x / 20 * bps;
+            velZ += forward.z / 20 * bps;
+            a = true;
+        }
+        if (mc.player.input.keyPresses.backward()) {
+            velX -= forward.x / 20 * bps;
+            velZ -= forward.z / 20 * bps;
+            a = true;
+        }
+
+        boolean b = false;
+        if (mc.player.input.keyPresses.right()) {
+            velX += right.x / 20 * bps;
+            velZ += right.z / 20 * bps;
+            b = true;
+        }
+        if (mc.player.input.keyPresses.left()) {
+            velX -= right.x / 20 * bps;
+            velZ -= right.z / 20 * bps;
+            b = true;
+        }
+
+        if (a && b) {
+            velX *= diagonal;
+            velZ *= diagonal;
+        }
+
+        ((IVec3) horizontalVelocity).void$setXZ(velX, velZ);
+        return horizontalVelocity;
     }
 
     public static void centerPlayer() {

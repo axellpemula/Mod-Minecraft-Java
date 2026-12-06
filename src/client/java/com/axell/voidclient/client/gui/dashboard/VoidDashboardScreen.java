@@ -130,6 +130,14 @@ public class VoidDashboardScreen extends Screen {
 	EditBox stringInput;
 	/** Setting edited through stringInput (StringSetting, or any setting that parses text, e.g. BlockPosSetting). */
 	Setting<?> editingString;
+
+	/** True while a text field has the keyboard (GUIMove leaves movement keys alone then). */
+	public boolean isTyping() {
+		return editingString != null
+			|| (primaryInput != null && primaryInput.isFocused())
+			|| (navSearchInput != null && navSearchInput.isFocused())
+			|| (stringInput != null && stringInput.isFocused());
+	}
 	ItemStack hoveredTooltipStack = ItemStack.EMPTY;
 
 	// one view per sidebar entry, same order as TABS

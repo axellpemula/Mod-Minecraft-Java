@@ -72,6 +72,9 @@ stonecutter parameters {
 		string(current.parsed >= "1.21.11") {
 			replace("ResourceLocation", "Identifier")
 			replace(".location()", ".identifier()") // ResourceKey
+			// 1.21.11 moved the boats into entity.vehicle.boat
+			replace("import net.minecraft.world.entity.vehicle.AbstractBoat;", "import net.minecraft.world.entity.vehicle.boat.AbstractBoat;")
+			replace("Lnet/minecraft/world/entity/vehicle/AbstractBoat;", "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;") // mixin descriptors
 			// 1.21.11 moved RenderType into renderer.rendertype and its factories into RenderTypes.
 			replace("import net.minecraft.client.renderer.RenderType;", "import net.minecraft.client.renderer.rendertype.RenderType;")
 			replace("import net.minecraft.client.renderer.RenderType; // RenderTypes", "import net.minecraft.client.renderer.rendertype.RenderTypes;")
