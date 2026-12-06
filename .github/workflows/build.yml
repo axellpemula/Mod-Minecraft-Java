@@ -28,6 +28,8 @@ jobs:
         run: bash .github/scripts/check-compat.sh
       - name: settings guard (SettingsRegistry fields exist on both sides)
         run: bash .github/scripts/check-settings.sh
+      - name: meteor credit guard (ported files keep Meteor's header + Void notice)
+        run: bash .github/scripts/check-meteor-headers.sh
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
       - name: build

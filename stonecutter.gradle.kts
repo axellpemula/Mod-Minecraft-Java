@@ -74,6 +74,8 @@ stonecutter parameters {
 			replace("RenderType.eyes(", "RenderTypes.eyes(")
 			replace("RenderType.energySwirl(", "RenderTypes.energySwirl(")
 			replace("RenderType.entityCutoutNoCull(", "RenderTypes.entityCutoutNoCull(")
+			replace("RenderType.lines(", "RenderTypes.lines(") // module system Renderer3D
+			replace("RenderType.debugQuads(", "RenderTypes.debugQuads(")
 			replace("import net.minecraft.client.model.PlayerModel;", "import net.minecraft.client.model.player.PlayerModel;")
 			replace("net.minecraft.world.entity.boss.EnderDragonPart;", "net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;")
 			// 1.21.11 moved many entity classes into sub-packages (imports only; one line per class).

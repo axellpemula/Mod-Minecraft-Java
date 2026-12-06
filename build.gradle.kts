@@ -14,6 +14,11 @@ base.archivesName = property("archives_base_name") as String
 repositories {
 	maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
 	mavenCentral()
+	// Orbit event bus (MIT) used by the module system ported from Meteor Client
+	maven("https://maven.meteordev.org/releases") {
+		name = "MeteorDev"
+		content { includeGroup("meteordevelopment") }
+	}
 }
 
 loom {
@@ -33,6 +38,9 @@ dependencies {
 	loomx.applyMojangMappings()
 	modImplementation("net.fabricmc:fabric-loader:${property("loader_version")}")
 	modImplementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_version")}")
+	// shipped inside the mod jar (jar-in-jar)
+	implementation("meteordevelopment:orbit:${property("orbit_version")}")
+	include("meteordevelopment:orbit:${property("orbit_version")}")
 }
 
 val resourceProps = mapOf(

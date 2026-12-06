@@ -22,6 +22,12 @@
 		"MinecraftClientAimMixin",
 		"MinecraftClientAutoPilotMixin",
 		"ModelPartAccessor",
+		"ModuleClientMixin",
+		"ModuleConnectionMixin",
+		"ModuleKeyboardMixin",
+		"ModuleLocalPlayerMixin",
+		"ModuleMouseMixin",
+		"MultiPlayerGameModeAccessor",
 		"WorldRendererMixin"
 	],
 	"injectors": {
