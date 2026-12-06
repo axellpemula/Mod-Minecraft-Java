@@ -5,6 +5,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -76,5 +77,11 @@ public final class ClientCompat {
 		//?} else {
 		/*player.resetAttackStrengthTicker();
 		*///?}
+	}
+
+	/** Client-side sky time override (Return by Death rewind). 26.1: the client clock just follows the server. */
+	public static void setClientDayTime(ClientLevel level, long time) {
+		//? if <26.1
+		level.getLevelData().setDayTime(time);
 	}
 }
