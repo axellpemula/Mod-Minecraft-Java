@@ -6,11 +6,24 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.StringJoiner;
 import java.util.function.IntConsumer;
 
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.gui.CrimsonTheme;
+import com.axell.voidclient.client.meteor.settings.BlockDataSetting;
+import com.axell.voidclient.client.meteor.settings.BlockListSetting;
 import com.axell.voidclient.client.meteor.settings.BlockPosSetting;
+import com.axell.voidclient.client.meteor.settings.BlockSetting;
+import com.axell.voidclient.client.meteor.settings.EntityTypeListSetting;
+import com.axell.voidclient.client.meteor.settings.GenericSetting;
+import com.axell.voidclient.client.meteor.settings.IBlockData;
+import com.axell.voidclient.client.meteor.settings.ItemListSetting;
+import com.axell.voidclient.client.meteor.settings.ItemSetting;
+import com.axell.voidclient.client.meteor.settings.ParticleTypeListSetting;
+import com.axell.voidclient.client.meteor.settings.StringListSetting;
 import com.axell.voidclient.client.meteor.settings.BoolSetting;
 import com.axell.voidclient.client.meteor.settings.ColorSetting;
 import com.axell.voidclient.client.meteor.settings.DoubleSetting;
@@ -26,12 +39,19 @@ import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.marker.BaseMarker;
 import com.axell.voidclient.client.meteor.systems.modules.render.marker.Marker;
+import com.axell.voidclient.client.meteor.utils.misc.IChangeable;
+import com.axell.voidclient.client.meteor.utils.misc.ICopyable;
+import com.axell.voidclient.client.meteor.utils.misc.ISerializable;
 import com.axell.voidclient.client.meteor.utils.render.color.SettingColor;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -84,6 +104,10 @@ final class ModuleListView extends DashboardTab {
 	/** Slider values of settings that only apply on release (DoubleSetting#onSliderRelease). */
 	private final Map<String, Double> pendingDoubles = new HashMap<>();
 	private final java.util.Set<String> openColors = new java.util.HashSet<>();
+	/** Unsaved per-block copies (BlockDataSetting rows), keyed by row id; stored in the setting on first change. */
+	private final Map<String, Object> pendingBlockData = new HashMap<>();
+	/** Settings currently being drawn by settingGroups. */
+	private Settings rowSettings;
 
 	ModuleListView(VoidDashboardScreen dash) {
 		super(dash);
@@ -234,6 +258,7 @@ final class ModuleListView extends DashboardTab {
 
 	/** All visible settings of {@code settings}, with group titles when there is more than one group. */
 	private int settingGroups(GuiGraphics ctx, String idPrefix, Settings settings, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		rowSettings = settings;
 		boolean groupTitles = settings.sizeGroups() > 1;
 		for (SettingGroup group : settings) {
 			boolean any = false;
@@ -249,7 +274,10 @@ final class ModuleListView extends DashboardTab {
 				y += 13;
 			}
 			for (Setting<?> st : group) {
-				if (st.isVisible()) y = settingRow(ctx, idPrefix, st, x, y, w, clipTop, clipBot, mx, my);
+				if (st.isVisible()) {
+					y = settingRow(ctx, idPrefix, st, x, y, w, clipTop, clipBot, mx, my);
+					rowSettings = settings; // nested editors draw their own Settings
+				}
 			}
 		}
 		return y;
@@ -302,6 +330,7 @@ final class ModuleListView extends DashboardTab {
 
 	// ------------------------------------------------------------------ setting rows
 
+	@SuppressWarnings({"unchecked", "rawtypes"})
 	private int settingRow(GuiGraphics ctx, String idPrefix, Setting<?> st, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		String id = idPrefix + "/" + st.name;
 		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
@@ -344,8 +373,109 @@ final class ModuleListView extends DashboardTab {
 		if (st instanceof StringSetting ss) {
 			return stringRow(ctx, ss, x, y, w, clipTop, clipBot, mx, my);
 		}
-		// lists, single block/item: summary only for now
+		if (st instanceof BlockListSetting || st instanceof ItemListSetting || st instanceof EntityTypeListSetting
+				|| st instanceof ParticleTypeListSetting || st instanceof StringListSetting
+				|| st instanceof BlockSetting || st instanceof ItemSetting) {
+			return idListRow(ctx, st, x, y, w, clipTop, clipBot, mx, my);
+		}
+		if (st instanceof GenericSetting<?> gs) {
+			return genericRow(ctx, id, gs, x, y, w, clipTop, clipBot, mx, my);
+		}
+		if (st instanceof BlockDataSetting<?> bds) {
+			return blockDataRow(ctx, id, (BlockDataSetting) bds, x, y, w, clipTop, clipBot, mx, my);
+		}
+		// other values: summary only for now
 		return valueRow(ctx, x, y, w, st.title, summary(st.get()), false, clipTop, clipBot, mx, my, null);
+	}
+
+	/** Registry lists as comma-separated ids ("stone, diamond_ore"); the summary shows until clicked. */
+	private int idListRow(GuiGraphics ctx, Setting<?> st, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		if (dash.editingString == st) return textEditRow(ctx, st.title, x, y, w, mx, my);
+		String ids = idText(st.get());
+		return valueRow(ctx, x, y, w, st.title, summary(st.get()), false, clipTop, clipBot, mx, my, () -> dash.beginTextEdit(st, ids));
+	}
+
+	/** Expandable row; the value's own settings (IGeneric#createSettings) are drawn underneath. */
+	private int genericRow(GuiGraphics ctx, String id, GenericSetting<?> gs, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		boolean open = openColors.contains(id);
+		y = expandRow(ctx, id, gs.title, open ? "−" : "+", open, x, y, w, clipTop, clipBot, mx, my);
+		if (open) y = settingGroups(ctx, id, gs.createSettings(), x + 8, y, w - 8, clipTop, clipBot, mx, my);
+		return y;
+	}
+
+	/**
+	 * Per-block values (Meteor: BlockDataSetting screen). Lists the blocks of the module's block list plus any block
+	 * that already has its own value; a block without one edits a copy of the default that is stored on first change.
+	 */
+	private <T extends ICopyable<T> & ISerializable<T> & IChangeable & IBlockData<T>> int blockDataRow(GuiGraphics ctx, String id,
+			BlockDataSetting<T> bds, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		Settings owner = rowSettings;
+		Set<Block> blocks = new LinkedHashSet<>();
+		if (owner != null) {
+			for (SettingGroup group : owner) {
+				for (Setting<?> other : group) {
+					if (other instanceof BlockListSetting bl) blocks.addAll(bl.get());
+				}
+			}
+		}
+		blocks.addAll(bds.get().keySet());
+
+		boolean open = openColors.contains(id);
+		y = expandRow(ctx, id, bds.title, bds.get().size() + " custom", open, x, y, w, clipTop, clipBot, mx, my);
+		if (!open) return y;
+
+		int ix = x + 8, iw = w - 8;
+		if (blocks.isEmpty()) {
+			ctx.drawString(textRenderer, "Add blocks first", ix + 2, y + 2, CrimsonTheme.TEXT_MUTED);
+			return y + 14;
+		}
+		for (Block block : blocks) {
+			String bid = id + "/" + BuiltInRegistries.BLOCK.getKey(block);
+			T custom = bds.get().get(block);
+			boolean bopen = openColors.contains(bid);
+			int rowY = y;
+			y = expandRow(ctx, bid, block.getName().getString(), custom != null ? "Custom" : "Default", bopen, ix, y, custom != null ? iw - 20 : iw,
+					clipTop, clipBot, mx, my);
+			if (custom != null) {
+				boolean delHov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, ix + iw - 16, rowY, 16, ROW_H);
+				ctx.drawString(textRenderer, "✕", ix + iw - 12, rowY + 6, delHov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+				addClippedClick(ix + iw - 16, rowY, 16, ROW_H, clipTop, clipBot, () -> {
+					bds.get().remove(block);
+					pendingBlockData.remove(bid);
+					bds.onChanged();
+				});
+			}
+			if (!bopen) continue;
+			T data = custom;
+			if (data == null) {
+				@SuppressWarnings("unchecked")
+				T pending = (T) pendingBlockData.get(bid);
+				if (pending == null) {
+					pending = bds.defaultData.get().copy();
+					pendingBlockData.put(bid, pending);
+				}
+				data = pending;
+			} else {
+				pendingBlockData.remove(bid);
+			}
+			y = settingGroups(ctx, bid, data.createSettings(block, bds), ix + 8, y, iw - 8, clipTop, clipBot, mx, my);
+		}
+		return y;
+	}
+
+	/** Card that toggles {@code id} in the open set; {@code value} is shown on the right. */
+	private int expandRow(GuiGraphics ctx, String id, String title, String value, boolean open, int x, int y, int w,
+						  int clipTop, int clipBot, int mx, int my) {
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || open, 0);
+		String v = trimToWidth(value, Math.max(30, w / 2 - 8));
+		int vw = textRenderer.width(v);
+		ctx.drawString(textRenderer, trimToWidth(title, w - vw - 24), x + 8, y + 6, hov || open ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(textRenderer, v, x + w - vw - 8, y + 6, CrimsonTheme.CRIMSON_BRIGHT);
+		addClippedClick(x, y, w, ROW_H, clipTop, clipBot, () -> {
+			if (!openColors.remove(id)) openColors.add(id);
+		});
+		return y + ROW_H + 3;
 	}
 
 	private int doubleRow(GuiGraphics ctx, String id, DoubleSetting ds, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
@@ -463,6 +593,26 @@ final class ModuleListView extends DashboardTab {
 		Enum<?> cur = (Enum<?>) es.get();
 		Object[] values = cur.getDeclaringClass().getEnumConstants();
 		es.set(values[(cur.ordinal() + 1) % values.length]);
+	}
+
+	private static String idText(Object value) {
+		if (value instanceof Collection<?> c) {
+			StringJoiner j = new StringJoiner(", ");
+			for (Object o : c) j.add(shortId(o));
+			return j.toString();
+		}
+		return value == null ? "" : shortId(value);
+	}
+
+	/** Registry id without the "minecraft:" namespace. */
+	private static String shortId(Object o) {
+		Identifier key = null;
+		if (o instanceof Block b) key = BuiltInRegistries.BLOCK.getKey(b);
+		else if (o instanceof Item i) key = BuiltInRegistries.ITEM.getKey(i);
+		else if (o instanceof EntityType<?> e) key = BuiltInRegistries.ENTITY_TYPE.getKey(e);
+		else if (o instanceof ParticleType<?> p) key = BuiltInRegistries.PARTICLE_TYPE.getKey(p);
+		if (key == null) return String.valueOf(o);
+		return "minecraft".equals(key.getNamespace()) ? key.getPath() : key.toString();
 	}
 
 	private static String summary(Object value) {

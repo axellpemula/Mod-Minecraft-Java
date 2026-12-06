@@ -11,15 +11,19 @@ package com.axell.voidclient.client.meteor.utils;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.world.TickEvent;
 import com.axell.voidclient.client.meteor.utils.render.color.Color;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientChunkCache;
+import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -115,6 +119,19 @@ public class Utils {
         }
 
         return list;
+    }
+
+    public static Iterable<ChunkAccess> chunks() {
+        return chunks(false);
+    }
+
+    /** Level of an enchantment on a stack (0 when absent). Void: reads the stack's enchantment component directly. */
+    public static int getEnchantmentLevel(ItemStack itemStack, ResourceKey<Enchantment> enchantment) {
+        if (itemStack.isEmpty()) return 0;
+        for (Object2IntMap.Entry<Holder<Enchantment>> entry : itemStack.getEnchantments().entrySet()) {
+            if (entry.getKey().is(enchantment)) return entry.getIntValue();
+        }
+        return 0;
     }
 
     public static Iterable<BlockEntity> blockEntities() {

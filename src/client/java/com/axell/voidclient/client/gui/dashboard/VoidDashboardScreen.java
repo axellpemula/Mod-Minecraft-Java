@@ -198,7 +198,7 @@ public class VoidDashboardScreen extends Screen {
 		});
 
 		this.stringInput = new EditBox(this.font, 0, 0, 80, 10, Component.literal("Value"));
-		this.stringInput.setMaxLength(256);
+		this.stringInput.setMaxLength(4096); // registry id lists can be long
 		this.stringInput.setBordered(false);
 		this.stringInput.setTextColor(0xFFFFFFFF);
 		configureInputForActiveTab();

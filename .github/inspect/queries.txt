@@ -1,25 +1,8 @@
-pgrep:net.minecraft.client.multiplayer.MultiPlayerGameMode#destroyProgress|destroyBlockPos
-pgrep:net.minecraft.client.renderer.LevelRenderer#destructionProgress|getLevelRenderState|levelRenderState
-pgrep:net.minecraft.client.multiplayer.ClientLevel#destructionProgress|tickRateManager|entitiesForRendering
-pgrep:net.minecraft.world.level.chunk.LevelChunk#setBlockState
-pgrep:net.minecraft.client.multiplayer.ClientPacketListener#handleLevelChunkWithLight
-pgrep:net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket#int
-pgrep:com.mojang.blaze3d.vertex.VertexConsumer#abstract
-pgrep:net.minecraft.client.renderer.SubmitNodeStorage#submitModel|submitCustomGeometry|submitsPerOrder|public net
-pgrep:net.minecraft.client.renderer.SubmitNodeCollector$CustomGeometryRenderer#
-pgrep:net.minecraft.client.renderer.entity.EntityRenderer#submit\(|createRenderState|getRenderOffset
-pgrep:net.minecraft.client.renderer.GameRenderer#RenderState|gameRenderState
-pgrep:net.minecraft.client.renderer.state.LevelRenderState#cameraRenderState
-pgrep:net.minecraft.client.renderer.state.level.LevelRenderState#cameraRenderState
-pgrep:net.minecraft.client.model.Model#renderToBuffer|setupAnim
-pgrep:net.minecraft.client.renderer.RenderType#isOutline
-pgrep:net.minecraft.client.renderer.rendertype.RenderType#isOutline
-pgrep:net.minecraft.world.entity.TamableAnimal#getOwnerReference
-pgrep:net.minecraft.world.entity.EntityReference#public
-pgrep:net.minecraft.client.player.AbstractClientPlayer#playerInfo|getPlayerInfo
-pgrep:net.minecraft.client.player.RemotePlayer#RemotePlayer\(
-pgrep:net.minecraft.world.entity.Entity#int id;|unsetRemoved|xOld
-pgrep:net.minecraft.world.item.CrossbowItem#getShootingPower
-pgrep:net.minecraft.world.entity.projectile.AbstractArrow#isInGround
-pgrep:net.minecraft.world.entity.projectile.arrow.AbstractArrow#isInGround
-grep:class net.minecraft.world.entity.projectile.*(ThrownTrident|Arrow|WindCharge|ThrownEnderpearl|AbstractHurtingProjectile|ThrowableItemProjectile|Snowball|FishingHook|LlamaSpit|ThrownPotion|ThrownExperienceBottle|ThrownEgg|ShulkerBullet|DragonFireball|WitherSkull) .*:: .*public .*\(\);$
+pgrep:net.minecraft.world.level.Level#clipIncludingBorder
+pgrep:net.minecraft.world.level.BlockGetter#clip
+pgrep:net.minecraft.world.entity.projectile.ProjectileUtil#getManyEntityHitResult|getEntityHitResult
+pgrep:net.minecraft.world.entity.projectile.Projectile#shouldBounceOnWorldBorder|deflection
+pgrep:net.minecraft.world.phys.BlockHitResult#isWorldBorderHit
+pgrep:net.minecraft.world.entity.Entity#deflection|getKnownMovement|getYRot\(float|getXRot\(float|getUpVector|getEyeHeight
+pgrep:net.minecraft.world.entity.ai.attributes.AttributeMap#assignAllValues|assignBaseValues
+pgrep:net.minecraft.world.entity.player.Inventory#replaceWith

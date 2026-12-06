@@ -9,6 +9,7 @@
 package com.axell.voidclient.client.meteor.systems.modules;
 
 import com.axell.voidclient.client.meteor.systems.modules.render.*;
+import com.axell.voidclient.client.meteor.systems.modules.render.blockesp.BlockESP;
 import com.axell.voidclient.client.meteor.systems.modules.render.marker.Marker;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.datafixers.util.Pair;
@@ -70,11 +71,14 @@ public class Modules extends System<Modules> {
 
     private void initRender() {
         add(new BetterTab());
+        add(new BlockESP());
         add(new BlockSelection());
         add(new BossStack());
+        add(new BreakIndicators());
         add(new Breadcrumbs());
         add(new CameraTweaks());
         add(new CityESP());
+        add(new EntityOwner());
         add(new ESP());
         add(new Freecam());
         add(new FreeLook());
@@ -84,9 +88,11 @@ public class Modules extends System<Modules> {
         add(new LightOverlay());
         add(new LogoutSpots());
         add(new Marker());
+        add(new PopChams());
         add(new TimeChanger());
         add(new Tracers());
         add(new Trail());
+        add(new Trajectories());
         add(new TunnelESP());
         add(new VoidESP());
         add(new WeatherChanger());

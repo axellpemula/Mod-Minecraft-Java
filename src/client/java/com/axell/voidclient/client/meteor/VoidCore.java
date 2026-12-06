@@ -114,8 +114,12 @@ public final class VoidCore {
         NametagUtils.onRender(modelView);
     }
 
+    /** Last level render state seen by {@link #onRenderLevel} (camera state for entity re-submits). */
+    public static LevelRenderState levelState;
+
     /** WorldRendererMixin (LevelRenderer#submitEntities): modules draw boxes/lines through Render3DEvent. */
     public static void onRenderLevel(PoseStack matrices, LevelRenderState state, SubmitNodeCollector queue) {
+        levelState = state;
         if (mc == null || !Utils.canUpdate() || state == null || state.cameraRenderState == null || state.cameraRenderState.pos == null) return;
 
         long now = System.nanoTime();
