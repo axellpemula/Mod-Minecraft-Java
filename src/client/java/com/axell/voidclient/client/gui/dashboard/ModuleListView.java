@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.gui.dashboard;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -12,6 +13,7 @@ import java.util.StringJoiner;
 import java.util.function.IntConsumer;
 
 import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.client.compat.ClientCompat;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.meteor.settings.BlockDataSetting;
 import com.axell.voidclient.client.meteor.settings.BlockListSetting;
@@ -45,6 +47,8 @@ import com.axell.voidclient.client.meteor.settings.StringSetting;
 import com.axell.voidclient.client.meteor.settings.Vector3dSetting;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.systems.modules.misc.Notebot;
+import com.axell.voidclient.client.meteor.systems.modules.misc.swarm.Swarm;
 import com.axell.voidclient.client.meteor.systems.modules.render.marker.BaseMarker;
 import com.axell.voidclient.client.meteor.systems.modules.render.marker.Marker;
 import com.axell.voidclient.client.meteor.utils.misc.IChangeable;
@@ -251,6 +255,8 @@ final class ModuleListView extends DashboardTab {
 	private int settingsPanel(GuiGraphics ctx, Module m, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		y = settingGroups(ctx, m.name, m.settings, x, y, w, clipTop, clipBot, mx, my);
 		if (m instanceof Marker marker) y = markerList(ctx, marker, x, y, w, clipTop, clipBot, mx, my);
+		if (m instanceof Notebot notebot) y = notebotPanel(ctx, notebot, x, y, w, clipTop, clipBot, mx, my);
+		if (m instanceof Swarm swarm) y = swarmPanel(ctx, swarm, x, y, w, clipTop, clipBot, mx, my);
 
 		boolean binding = dash.bindingTarget == m.keybind;
 		y = valueRow(ctx, x, y, w, "Bind", binding ? "Press a key" : m.keybind.toString(), binding, clipTop, clipBot, mx, my,
@@ -334,6 +340,63 @@ final class ModuleListView extends DashboardTab {
 				Modules.get().save();
 			});
 		}
+		return y + 22;
+	}
+
+	// ------------------------------------------------------------------ Notebot (Meteor: Notebot#getWidget + NotebotSongsScreen)
+
+	private int notebotPanel(GuiGraphics ctx, Notebot notebot, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		ctx.drawString(textRenderer, trimToWidth(notebot.getStatus(), w - 4), x + 2, y + 2, CrimsonTheme.TEXT_SECONDARY);
+		y += 14;
+
+		int third = (w - 8) / 3;
+		drawActionBtn(ctx, x, y, third, 16, notebot.isPlaying() ? "Pause" : "Resume", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, notebot::pause);
+		drawActionBtn(ctx, x + third + 4, y, third, 16, "Stop", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, notebot::stop);
+		drawActionBtn(ctx, x + 2 * (third + 4), y, w - 2 * (third + 4), 16, "Align Center", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, notebot::alignCenter);
+		y += 20;
+
+		int half = (w - 4) / 2;
+		drawActionBtn(ctx, x, y, half, 16, "Random Song", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, notebot::playRandomSong);
+		drawActionBtn(ctx, x + half + 4, y, w - half - 4, 16, "Open Songs Folder", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my,
+				() -> ClientCompat.openFile(Notebot.songsFolder()));
+		y += 20;
+
+		List<File> songs = Notebot.getSongFiles();
+		if (songs.isEmpty()) {
+			ctx.drawString(textRenderer, "No .nbs / .txt songs in config/void_client/notebot", x + 2, y + 2, CrimsonTheme.TEXT_MUTED);
+			return y + 16;
+		}
+
+		String listId = "notebot/songs";
+		boolean all = openColors.contains(listId);
+		int shown = all ? songs.size() : Math.min(songs.size(), 12);
+		for (int i = 0; i < shown; i++) {
+			File song = songs.get(i);
+			boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+			CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov, 0);
+			ctx.drawString(textRenderer, trimToWidth(song.getName(), w - 120), x + 8, y + 6, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+			drawActionBtn(ctx, x + w - 108, y + 2, 52, ROW_H - 4, "Preview", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> notebot.previewSong(song));
+			drawActionBtn(ctx, x + w - 52, y + 2, 48, ROW_H - 4, "Play", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> notebot.loadSong(song));
+			y += ROW_H + 3;
+		}
+		if (songs.size() > 12) {
+			drawActionBtn(ctx, x, y, w, 16, all ? "Show less" : "Show all " + songs.size() + " songs", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+				if (!openColors.remove(listId)) openColors.add(listId);
+			});
+			y += 20;
+		}
+		return y + 2;
+	}
+
+	// ------------------------------------------------------------------ Swarm (Meteor: Swarm#getWidget)
+
+	private int swarmPanel(GuiGraphics ctx, Swarm swarm, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		ctx.drawString(textRenderer, trimToWidth(swarm.getStatus(), w - 4), x + 2, y + 2, CrimsonTheme.TEXT_SECONDARY);
+		y += 14;
+		int third = (w - 8) / 3;
+		drawActionBtn(ctx, x, y, third, 16, "Start", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, swarm::start);
+		drawActionBtn(ctx, x + third + 4, y, third, 16, "Stop", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, swarm::close);
+		drawActionBtn(ctx, x + 2 * (third + 4), y, w - 2 * (third + 4), 16, "Guide", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, swarm::openGuide);
 		return y + 22;
 	}
 

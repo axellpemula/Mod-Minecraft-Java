@@ -71,6 +71,8 @@ import com.axell.voidclient.client.meteor.systems.modules.misc.AntiPacketKick;
 import com.axell.voidclient.client.meteor.systems.modules.misc.AutoReconnect;
 import com.axell.voidclient.client.meteor.systems.modules.misc.BetterBeacons;
 import com.axell.voidclient.client.meteor.systems.modules.misc.BetterChat;
+import com.axell.voidclient.client.meteor.systems.modules.misc.Notebot;
+import com.axell.voidclient.client.meteor.systems.modules.misc.swarm.Swarm;
 import com.axell.voidclient.client.meteor.systems.modules.misc.BookBot;
 import com.axell.voidclient.client.meteor.systems.modules.misc.InventoryTweaks;
 import com.axell.voidclient.client.meteor.systems.modules.misc.MessageAura;
@@ -273,12 +275,14 @@ public class Modules extends System<Modules> {
         add(new BookBot());
         add(new InventoryTweaks());
         add(new MessageAura());
+        add(new Notebot());
         add(new Notifier());
         add(new PacketCanceller());
         add(new PacketLogger());
         add(new ServerSpoof());
         add(new SoundBlocker());
         add(new Spam());
+        add(new Swarm());
     }
 
     // Meteor VeinMiner and InfinityMiner are not ported (Void has its own); Excavator needs Baritone (F9)

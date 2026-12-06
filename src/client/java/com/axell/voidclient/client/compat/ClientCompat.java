@@ -12,6 +12,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
+//? if >=1.21.11 {
+import net.minecraft.util.Util;
+//?} else {
+/*import net.minecraft.Util;
+*///?}
+
+import java.io.File;
 
 /**
  * Client-only APIs that differ between 1.21.x releases.
@@ -141,5 +148,15 @@ public final class ClientCompat {
 	public static void setClientDayTime(ClientLevel level, long time) {
 		//? if <26.1
 		level.getLevelData().setDayTime(time);
+	}
+
+	/** Opens a link in the system browser ({@code Util} moved from net.minecraft to net.minecraft.util in 1.21.11). */
+	public static void openUri(String uri) {
+		Util.getPlatform().openUri(uri);
+	}
+
+	/** Opens a file or folder with the system file manager. */
+	public static void openFile(File file) {
+		Util.getPlatform().openFile(file);
 	}
 }
