@@ -88,6 +88,22 @@ if (voidAudit.isPresent) {
 	loom.runs.named("client") { vmArg("-Dvoid.mixinAudit=true") }
 }
 
+// CI production audit (audit workflow, mode "prod"): runs the remapped release jar like a normal install (intermediary
+// names, jar-in-jar libraries, Fabric API + Sodium as regular mods) instead of the dev environment of runClient
+if (sc.current.parsed < "26.1") {
+	val productionMods = configurations.create("productionMods") { isTransitive = false }
+	dependencies {
+		productionMods("net.fabricmc.fabric-api:fabric-api:${property("fabric_version")}")
+		productionMods("maven.modrinth:sodium:${property("sodium_version")}")
+	}
+	tasks.register<net.fabricmc.loom.task.prod.ClientProductionRunTask>("runProductionClient") {
+		mods.from(productionMods)
+		mods.from(tasks.named<AbstractArchiveTask>("remapJar").flatMap { it.archiveFile })
+		jvmArgs.add("-Dvoid.mixinAudit=true")
+		runDir.set(layout.projectDirectory.dir("run-prod"))
+	}
+}
+
 val resourceProps = mapOf(
 	"version" to project.version.toString(),
 	"minecraft" to property("mc_compat").toString(),

@@ -102,12 +102,19 @@ final class ScreenTour {
 		return screen == null ? "null" : screen.getClass().getName();
 	}
 
-	/** Reads the main render target back (Screenshot#takeScreenshot, found by reflection: its parameters vary per version). */
+	/**
+	 * Reads the main render target back (Screenshot#takeScreenshot). Found by its parameters, not its name: they vary
+	 * per version and the release jar runs with intermediary names.
+	 */
 	private static void capture(Minecraft mc, String screen, Runnable then) {
 		Method take = null;
 		for (Method m : Screenshot.class.getMethods()) {
 			Class<?>[] p = m.getParameterTypes();
-			if (m.getName().equals("takeScreenshot") && p.length >= 2 && p[p.length - 1] == Consumer.class) take = m;
+			if (!java.lang.reflect.Modifier.isStatic(m.getModifiers()) || p.length < 2 || p[p.length - 1] != Consumer.class) continue;
+			if (!p[0].isInstance(mc.getMainRenderTarget())) continue;
+			boolean ints = true;
+			for (int i = 1; i < p.length - 1; i++) ints &= p[i] == int.class;
+			if (ints) take = m;
 		}
 		if (take == null) {
 			System.out.println("VOID-AUDIT screen " + screen + " capture unavailable");
@@ -138,12 +145,18 @@ final class ScreenTour {
 	}
 
 	private static void report(String screen, NativeImage image) throws ReflectiveOperationException {
-		Method pixel;
-		try {
-			pixel = NativeImage.class.getMethod("getPixel", int.class, int.class);
-		} catch (NoSuchMethodException e) {
-			pixel = NativeImage.class.getMethod("getPixelRGBA", int.class, int.class);
+		// NativeImage#getPixel (ARGB) by name in dev; with intermediary names the first int(int, int) method
+		Method pixel = null;
+		for (Method m : NativeImage.class.getMethods()) {
+			Class<?>[] p = m.getParameterTypes();
+			if (m.getReturnType() != int.class || p.length != 2 || p[0] != int.class || p[1] != int.class) continue;
+			if (m.getName().equals("getPixel")) {
+				pixel = m;
+				break;
+			}
+			if (pixel == null) pixel = m;
 		}
+		if (pixel == null) throw new NoSuchMethodException("NativeImage pixel getter");
 		int w = image.getWidth(), h = image.getHeight(), lit = 0, total = 0;
 		for (int y = 0; y < h; y += 4) {
 			for (int x = 0; x < w; x += 4) {

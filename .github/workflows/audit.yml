@@ -12,7 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         version: ['1.21.10', '1.21.11', '26.1.2']
-        mode: ['plain', 'sodium']
+        mode: ['plain', 'sodium', 'prod']
+        exclude:
+          - { version: '26.1.2', mode: 'prod' }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -25,9 +27,15 @@ jobs:
           set +e
           chmod +x ./gradlew
           # an existing install: no accessibility onboarding, the game opens the title screen itself
-          mkdir -p "versions/${{ matrix.version }}/run" && printf 'onboardAccessibility:false\n' > "versions/${{ matrix.version }}/run/options.txt"
+          for d in run run-prod; do mkdir -p "versions/${{ matrix.version }}/$d" && printf 'onboardAccessibility:false\n' > "versions/${{ matrix.version }}/$d/options.txt"; done
+          if [ "${{ matrix.mode }}" = prod ]; then
+            # release jar + Fabric API + Sodium (runProductionClient starts its own xvfb-run on CI)
+            task=":${{ matrix.version }}:runProductionClient"; extra=""
+          else
+            task=":${{ matrix.version }}:runClient"; extra="-PvoidAudit=${{ matrix.mode }}"
+          fi
           timeout 25m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --init-script gradle/maven-central-mirror.init.gradle \
-            ":${{ matrix.version }}:runClient" -PvoidAudit=${{ matrix.mode }} > run.log 2>&1
+            "$task" $extra > run.log 2>&1
           echo "exit $?" >> run.log
           {
             echo "### ${{ matrix.version }} ${{ matrix.mode }}"
