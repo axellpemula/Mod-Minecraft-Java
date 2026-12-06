@@ -12,8 +12,8 @@ import com.axell.voidclient.client.meteor.settings.BoolSetting;
 import com.axell.voidclient.client.meteor.settings.EnumSetting;
 import com.axell.voidclient.client.meteor.settings.Setting;
 import com.axell.voidclient.client.meteor.settings.SettingGroup;
-import com.axell.voidclient.client.meteor.systems.config.Config;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
+import com.axell.voidclient.client.meteor.utils.player.ChatUtils;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.utils.player.InvUtils;
 import net.minecraft.core.component.DataComponents;
@@ -141,7 +141,7 @@ public class ChestSwap extends Module {
     @Override
     public void sendToggledMsg() {
         if (stayOn.get()) super.sendToggledMsg();
-        else if (Config.get().chatFeedback.get() && chatFeedback) info("Triggered (highlight)%s(default).", title);
+        else if (ChatUtils.chatFeedback && chatFeedback) info("Triggered (highlight)%s(default).", title);
     }
 
     public enum Chestplate {

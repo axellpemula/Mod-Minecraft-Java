@@ -10,6 +10,10 @@ package com.axell.voidclient.client.meteor.utils.world;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
+import com.axell.voidclient.client.meteor.utils.player.SwingMode;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
@@ -70,6 +74,22 @@ public class BlockUtils {
         if (block instanceof StairBlock && blockState.getValue(StairBlock.HALF) == Half.TOP) return true;
 
         return blockState.isSolidRender();
+    }
+
+    public static InteractionResult interact(BlockHitResult blockHitResult, InteractionHand hand, boolean swing) {
+        boolean wasSneaking = mc.player.isShiftKeyDown();
+        mc.player.setShiftKeyDown(false);
+
+        InteractionResult result = mc.gameMode.useItemOn(mc.player, hand, blockHitResult);
+
+        // Void: Meteor (26.3) checks Success#swingSource() == PREDICTED; 1.21.10-26.1 swing on any consuming result
+        if (result.consumesAction()) {
+            SwingMode.of(swing).interactSwing(hand);
+        }
+
+        mc.player.setShiftKeyDown(wasSneaking);
+
+        return result;
     }
 
     // Finds the best block direction to get when interacting with the block.

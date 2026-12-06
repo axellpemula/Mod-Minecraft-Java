@@ -4,13 +4,14 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/e558115690/src/main/java/meteordevelopment/meteorclient/mixin/MinecraftMixin.java
- * Player-module hooks: FastUse, DoItemUseEvent (GhostHand), Multitask.
+ * Player-module hooks: FastUse, DoItemUseEvent (GhostHand), Multitask, IMinecraft click helpers (AutoClicker).
  */
 
 package com.axell.voidclient.client.mixin;
 
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.entity.player.DoItemUseEvent;
+import com.axell.voidclient.client.meteor.mixininterface.IMinecraft;
 import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
 import com.axell.voidclient.client.meteor.systems.modules.player.FastUse;
 import com.axell.voidclient.client.meteor.systems.modules.player.Multitask;
@@ -26,9 +27,59 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
-public abstract class ModulePlayerMinecraftMixin {
+public abstract class ModulePlayerMinecraftMixin implements IMinecraft {
 	@Shadow
 	private int rightClickDelay;
+
+	@Shadow
+	protected int missTime;
+
+	@Shadow
+	protected abstract boolean startAttack();
+
+	@Shadow
+	protected abstract void startUseItem();
+
+	@Unique
+	private boolean void$startUseItemCalled;
+
+	@Unique
+	private boolean void$rightClick;
+
+	@Override
+	public void void$rightClick() {
+		void$rightClick = true;
+	}
+
+	@Override
+	public void void$preTick(boolean pre) {
+		if (pre) {
+			void$startUseItemCalled = false;
+			return;
+		}
+		if (void$rightClick && !void$startUseItemCalled && ((Minecraft) (Object) this).gameMode != null) startUseItem();
+		void$rightClick = false;
+	}
+
+	@Override
+	public int void$getMissTime() {
+		return missTime;
+	}
+
+	@Override
+	public void void$setMissTime(int missTime) {
+		this.missTime = missTime;
+	}
+
+	@Override
+	public boolean void$startAttack() {
+		return startAttack();
+	}
+
+	@Inject(method = "startUseItem", at = @At("HEAD"))
+	private void void$onStartUseItem(CallbackInfo ci) {
+		void$startUseItemCalled = true;
+	}
 
 	// FastUse (the only ItemStack local in scope at this call is the held item of the current hand)
 	@Inject(method = "startUseItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;isItemEnabled(Lnet/minecraft/world/flag/FeatureFlagSet;)Z"))

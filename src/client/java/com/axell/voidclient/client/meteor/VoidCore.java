@@ -8,6 +8,7 @@
  */
 package com.axell.voidclient.client.meteor;
 
+import com.axell.voidclient.client.meteor.mixininterface.IMinecraft;
 import com.axell.voidclient.client.render.VoidRenderLayers;
 import com.axell.voidclient.client.meteor.events.game.GameJoinedEvent;
 import com.axell.voidclient.client.meteor.events.game.GameLeftEvent;
@@ -91,7 +92,12 @@ public final class VoidCore {
         Systems.load();
         RenderUtils.init();
 
-        ClientTickEvents.START_CLIENT_TICK.register(client -> EVENT_BUS.post(TickEvent.Pre.get()));
+        ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            IMinecraft im = (IMinecraft) client;
+            im.void$preTick(true);
+            EVENT_BUS.post(TickEvent.Pre.get());
+            im.void$preTick(false);
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> EVENT_BUS.post(TickEvent.Post.get()));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
             client.execute(() -> EVENT_BUS.post(GameJoinedEvent.get())));

@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.utils;
 
+import com.axell.voidclient.client.meteor.mixininterface.IMinecraft;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.world.TickEvent;
 import com.axell.voidclient.client.meteor.systems.modules.render.BetterTooltips;
@@ -138,6 +139,38 @@ public class Utils {
             if (entry.getKey().is(enchantment)) return entry.getIntValue();
         }
         return 0;
+    }
+
+    @SafeVarargs
+    public static boolean hasEnchantments(ItemStack itemStack, ResourceKey<Enchantment>... enchantments) {
+        if (itemStack.isEmpty()) return false;
+        for (ResourceKey<Enchantment> enchantment : enchantments) {
+            if (getEnchantmentLevel(itemStack, enchantment) <= 0) return false;
+        }
+        return true;
+    }
+
+    public static boolean hasEnchantment(ItemStack itemStack, ResourceKey<Enchantment> enchantmentKey) {
+        return getEnchantmentLevel(itemStack, enchantmentKey) > 0;
+    }
+
+    public static void leftClick() {
+        // check if a screen is open
+        // see net.minecraft.client.Mouse.lockCursor
+        // see net.minecraft.client.MinecraftClient.tick
+        IMinecraft im = (IMinecraft) mc;
+        int attackCooldown = im.void$getMissTime();
+        if (attackCooldown == 10000) {
+            im.void$setMissTime(0);
+        }
+
+        mc.options.keyAttack.setDown(true);
+        im.void$startAttack();
+        mc.options.keyAttack.setDown(false);
+    }
+
+    public static void rightClick() {
+        ((IMinecraft) mc).void$rightClick();
     }
 
     /** Void: reads only the container component (Meteor also reads raw block-entity NBT). */
