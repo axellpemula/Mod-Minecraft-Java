@@ -49,7 +49,8 @@ tasks.processResources {
 // ship the GPL-3.0 license inside the mod jar (as LICENSE_<archivesName>)
 val licenseName = "LICENSE_" + property("archives_base_name")
 tasks.withType<Jar>().configureEach {
-	from(rootProject.file("LICENSE")) { rename { licenseName } }
+	val target = licenseName // local copy: lambdas must not capture the build script (configuration cache)
+	from(rootProject.file("LICENSE")) { rename { target } }
 }
 
 tasks.withType<JavaCompile>().configureEach {
