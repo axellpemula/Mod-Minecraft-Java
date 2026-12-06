@@ -45,7 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          grep -E "\.java:[0-9]+: error:" -A2 gradle.log | head -c 60000 > errors.txt || true
+          grep -E "\.java:[0-9]+: error:" -A5 gradle.log | head -c 60000 > errors.txt || true
           [ -s errors.txt ] || tail -c 60000 gradle.log > errors.txt
           jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --rawfile text errors.txt \
             '{name: "compile-errors", head_sha: $sha, status: "completed", conclusion: "failure",

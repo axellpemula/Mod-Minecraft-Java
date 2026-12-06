@@ -21,7 +21,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
@@ -33,7 +32,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.storage.PrimaryLevelData;
 import net.minecraft.world.level.storage.WorldData;
 import net.minecraft.world.phys.AABB;
@@ -611,38 +609,19 @@ public final class ActionDispatcher {
 			// 12. Quick Console & GameRules
 			case "console_gamerule" -> {
 				String rule = getStr(obj, "rule", "");
-				GameRules gr = server.overworld().getGameRules();
-				switch (rule) {
-					case "keepInventory" -> {
-						boolean next = !Boolean.TRUE.equals(gr.get(GameRules.KEEP_INVENTORY));
-						gr.set(GameRules.KEEP_INVENTORY, next, server);
-						toast = "keepInventory: " + next;
-					}
-					case "mobGriefing" -> {
-						boolean next = !Boolean.TRUE.equals(gr.get(GameRules.MOB_GRIEFING));
-						gr.set(GameRules.MOB_GRIEFING, next, server);
-						toast = "mobGriefing: " + next;
-					}
-					case "daylightCycle" -> {
-						boolean next = !Boolean.TRUE.equals(gr.get(GameRules.ADVANCE_TIME));
-						gr.set(GameRules.ADVANCE_TIME, next, server);
-						toast = "advance_time: " + next;
-					}
-					case "weatherCycle" -> {
-						boolean next = !Boolean.TRUE.equals(gr.get(GameRules.ADVANCE_WEATHER));
-						gr.set(GameRules.ADVANCE_WEATHER, next, server);
-						toast = "advance_weather: " + next;
-					}
-					case "immediateRespawn" -> {
-						boolean next = !Boolean.TRUE.equals(gr.get(GameRules.IMMEDIATE_RESPAWN));
-						gr.set(GameRules.IMMEDIATE_RESPAWN, next, server);
-						toast = "doImmediateRespawn: " + next;
-					}
-					case "pvp" -> {
-						boolean next = !Boolean.TRUE.equals(gr.get(GameRules.PVP));
-						gr.set(GameRules.PVP, next, server);
-						toast = "PvP: " + next;
-					}
+				String label = switch (rule) {
+					case "keepInventory" -> "keepInventory";
+					case "mobGriefing" -> "mobGriefing";
+					case "daylightCycle" -> "advance_time";
+					case "weatherCycle" -> "advance_weather";
+					case "immediateRespawn" -> "doImmediateRespawn";
+					case "pvp" -> "PvP";
+					default -> null;
+				};
+				if (label != null) {
+					boolean next = !McCompat.getBoolRule(server, rule);
+					McCompat.setBoolRule(server, rule, next);
+					toast = label + ": " + next;
 				}
 			}
 			case "console_quick" -> {
@@ -720,7 +699,7 @@ public final class ActionDispatcher {
 					if (normalized.equals("gamemode hardcore")) {
 						toast = applyGameMode(player, "hardcore");
 					} else {
-						CommandSourceStack elevated = player.createCommandSourceStack().withPermission(LevelBasedPermissionSet.OWNER);
+						CommandSourceStack elevated = McCompat.ownerSource(player);
 						String cleanCmd = rawCmd.startsWith("/") ? rawCmd.substring(1) : rawCmd;
 						server.getCommands().performPrefixedCommand(elevated, cleanCmd);
 						toast = "Executed: " + (rawCmd.startsWith("/") ? rawCmd : "/" + rawCmd);

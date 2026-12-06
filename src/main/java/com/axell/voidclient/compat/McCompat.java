@@ -1,9 +1,17 @@
 package com.axell.voidclient.compat;
 
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+//? if >=1.21.11 {
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.gamerules.GameRules;
+//?} else {
+/*import net.minecraft.world.level.GameRules;
+*///?}
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.Level;
@@ -66,13 +74,78 @@ public final class McCompat {
 
 	// ------------------------------------------------------------------ permissions
 
-	/** Operator / game-master check. (1.21.11+: permission sets; earlier: {@code hasPermissionLevel(2)}) */
+	/** Operator / game-master check. (1.21.11+: permission sets; earlier: permission level 2) */
 	public static boolean isOperator(ServerPlayer player) {
+		//? if >=1.21.11 {
 		return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		//?} else {
+		/*return player.hasPermissions(2);
+		*///?}
 	}
 
-	/** True if the player hosts this (LAN / integrated) server. (1.21.9+: {@code getPlayerConfigEntry()}; earlier: {@code getGameProfile()}) */
+	/** The player's command source with owner (level 4) permissions, for the Quick Console. */
+	public static CommandSourceStack ownerSource(ServerPlayer player) {
+		//? if >=1.21.11 {
+		return player.createCommandSourceStack().withPermission(LevelBasedPermissionSet.OWNER);
+		//?} else {
+		/*return player.createCommandSourceStack().withPermission(4);
+		*///?}
+	}
+
+	/** True if the player hosts this (LAN / integrated) server. (1.21.9+: {@code nameAndId()}; earlier: {@code getGameProfile()}) */
 	public static boolean isHost(MinecraftServer server, ServerPlayer player) {
 		return server.isSingleplayerOwner(player.nameAndId());
 	}
+
+	// ------------------------------------------------------------------ game rules
+
+	/**
+	 * Boolean game rules used by the Quick Console, by dashboard key: keepInventory, mobGriefing,
+	 * daylightCycle, weatherCycle, immediateRespawn, pvp. (1.21.11 replaced GameRules.Key with GameRule.)
+	 */
+	public static boolean getBoolRule(MinecraftServer server, String key) {
+		var rule = boolRule(key);
+		if (rule == null) return false;
+		//? if >=1.21.11 {
+		return Boolean.TRUE.equals(server.overworld().getGameRules().get(rule));
+		//?} else {
+		/*return server.overworld().getGameRules().getBoolean(rule);
+		*///?}
+	}
+
+	public static void setBoolRule(MinecraftServer server, String key, boolean value) {
+		var rule = boolRule(key);
+		if (rule == null) return;
+		//? if >=1.21.11 {
+		server.overworld().getGameRules().set(rule, value, server);
+		//?} else {
+		/*server.overworld().getGameRules().getRule(rule).set(value, server);
+		*///?}
+	}
+
+	//? if >=1.21.11 {
+	private static GameRule<Boolean> boolRule(String key) {
+		return switch (key) {
+			case "keepInventory" -> GameRules.KEEP_INVENTORY;
+			case "mobGriefing" -> GameRules.MOB_GRIEFING;
+			case "daylightCycle" -> GameRules.ADVANCE_TIME;
+			case "weatherCycle" -> GameRules.ADVANCE_WEATHER;
+			case "immediateRespawn" -> GameRules.IMMEDIATE_RESPAWN;
+			case "pvp" -> GameRules.PVP;
+			default -> null;
+		};
+	}
+	//?} else {
+	/*private static GameRules.Key<GameRules.BooleanValue> boolRule(String key) {
+		return switch (key) {
+			case "keepInventory" -> GameRules.RULE_KEEPINVENTORY;
+			case "mobGriefing" -> GameRules.RULE_MOBGRIEFING;
+			case "daylightCycle" -> GameRules.RULE_DAYLIGHT;
+			case "weatherCycle" -> GameRules.RULE_WEATHER_CYCLE;
+			case "immediateRespawn" -> GameRules.RULE_DO_IMMEDIATE_RESPAWN;
+			case "pvp" -> GameRules.RULE_PVP;
+			default -> null;
+		};
+	}
+	*///?}
 }

@@ -50,7 +50,6 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.gamerules.GameRules;
 
 public final class VoidNetworking {
 	private static final Gson GSON = new Gson();
@@ -700,14 +699,13 @@ public final class VoidNetworking {
 			root.add("waypoints", wpArr);
 
 			// GameRules
-			GameRules gr = server.overworld().getGameRules();
 			JsonObject rulesObj = new JsonObject();
-			rulesObj.addProperty("keepInventory", Boolean.TRUE.equals(gr.get(GameRules.KEEP_INVENTORY)));
-			rulesObj.addProperty("mobGriefing", Boolean.TRUE.equals(gr.get(GameRules.MOB_GRIEFING)));
-			rulesObj.addProperty("daylightCycle", Boolean.TRUE.equals(gr.get(GameRules.ADVANCE_TIME)));
-			rulesObj.addProperty("weatherCycle", Boolean.TRUE.equals(gr.get(GameRules.ADVANCE_WEATHER)));
-			rulesObj.addProperty("immediateRespawn", Boolean.TRUE.equals(gr.get(GameRules.IMMEDIATE_RESPAWN)));
-			rulesObj.addProperty("pvp", Boolean.TRUE.equals(gr.get(GameRules.PVP)));
+			rulesObj.addProperty("keepInventory", McCompat.getBoolRule(server, "keepInventory"));
+			rulesObj.addProperty("mobGriefing", McCompat.getBoolRule(server, "mobGriefing"));
+			rulesObj.addProperty("daylightCycle", McCompat.getBoolRule(server, "daylightCycle"));
+			rulesObj.addProperty("weatherCycle", McCompat.getBoolRule(server, "weatherCycle"));
+			rulesObj.addProperty("immediateRespawn", McCompat.getBoolRule(server, "immediateRespawn"));
+			rulesObj.addProperty("pvp", McCompat.getBoolRule(server, "pvp"));
 			root.add("gamerules", rulesObj);
 		}
 
