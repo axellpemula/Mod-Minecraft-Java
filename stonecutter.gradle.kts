@@ -27,8 +27,6 @@ stonecutter parameters {
 			replace("import net.minecraft.world.level.block.WaterlilyBlock;", "import net.minecraft.world.level.block.LilyPadBlock;")
 			replace("instanceof WaterlilyBlock", "instanceof LilyPadBlock")
 			replace("ChunkPos.asLong(", "ChunkPos.pack(")
-			replace("import net.minecraft.world.inventory.ClickType;", "import net.minecraft.world.inventory.ContainerInput;")
-			replace("ClickType.", "ContainerInput.")
 			replace("import net.minecraft.client.renderer.LightTexture;", "import net.minecraft.util.LightCoordsUtil;")
 			replace("LightTexture.FULL_BRIGHT", "LightCoordsUtil.FULL_BRIGHT")
 			replace("LightTexture.pack(", "LightCoordsUtil.pack(")
@@ -47,13 +45,14 @@ stonecutter parameters {
 			replace(".renderItemDecorations(", ".itemDecorations(")
 			replace(".renderFakeItem(", ".fakeItem(")
 			replace(".renderItem(", ".item(")
-			replace("void render(GuiGraphics", "void extractRenderState(GuiGraphics")
-			replace("void renderBackground(GuiGraphics", "void extractBackground(GuiGraphics")
+			replace("void render(GuiGraphics ", "void extractRenderState(GuiGraphicsExtractor ")
+			replace("void renderBackground(GuiGraphics ", "void extractBackground(GuiGraphicsExtractor ")
 			replace("Input.render(", "Input.extractRenderState(") // EditBox widgets
 			replace("Field.render(", "Field.extractRenderState(")
 		}
 		regex(current.parsed >= "26.1") {
 			replace("\\bGuiGraphics\\b", "GuiGraphicsExtractor", "\\bGuiGraphicsExtractor\\b", "GuiGraphics")
+			replace("\\bClickType\\b", "ContainerInput", "\\bContainerInput\\b", "ClickType")
 		}
 		// Mojang renamed ResourceLocation -> Identifier in 1.21.11.
 		string(current.parsed >= "1.21.11") {
