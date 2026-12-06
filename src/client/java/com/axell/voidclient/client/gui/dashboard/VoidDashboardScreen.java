@@ -189,6 +189,19 @@ public class VoidDashboardScreen extends Screen {
 		return new VoidDashboardScreen();
 	}
 
+	/** Screen shown again when the dashboard closes (Accounts button of the multiplayer screen), null = none. */
+	private Screen returnTo;
+
+	/** A dashboard opened on the Accounts page that returns to {@code parent} when closed. */
+	public static VoidDashboardScreen forAccounts(Screen parent) {
+		DashboardPrefs.category = NavCategory.ACCOUNTS;
+		DashboardPrefs.save();
+		pageOpen = false;
+		VoidDashboardScreen screen = new VoidDashboardScreen();
+		screen.returnTo = parent;
+		return screen;
+	}
+
 	/** A dashboard opened on the HUD page with the settings of {@code element} expanded (HUD editor right-click). */
 	public static VoidDashboardScreen forHudElement(HudElement element) {
 		DashboardPrefs.category = NavCategory.HUD;
@@ -984,6 +997,10 @@ public class VoidDashboardScreen extends Screen {
 			Modules.get().save();
 		}
 		if (ModuleListView.hudReady()) Hud.get().save();
+		if (this.returnTo != null && this.minecraft != null) {
+			this.minecraft.setScreen(this.returnTo);
+			return;
+		}
 		super.onClose();
 	}
 

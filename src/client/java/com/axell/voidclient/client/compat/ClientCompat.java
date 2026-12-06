@@ -167,6 +167,11 @@ public final class ClientCompat {
 		Util.getPlatform().openUri(uri);
 	}
 
+	/** Minecraft's IO worker pool ({@code Util} moved in 1.21.11). */
+	public static java.util.concurrent.Executor ioPool() {
+		return Util.ioPool();
+	}
+
 	/** Opens a file or folder with the system file manager. */
 	public static void openFile(File file) {
 		Util.getPlatform().openFile(file);

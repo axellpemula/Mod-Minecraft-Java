@@ -4,7 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/SwarmCommand.java
- * Void: no infinity-miner subcommand (Void keeps its own miner); follow/goto/scatter need a path manager (Baritone, F9).
+ * Void: no infinity-miner subcommand (Void keeps its own miner); follow/goto/scatter need Baritone (PathManagers).
  */
 
 package com.axell.voidclient.client.meteor.commands.commands;

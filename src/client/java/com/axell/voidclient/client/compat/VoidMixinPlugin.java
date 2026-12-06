@@ -17,6 +17,7 @@ import java.util.Set;
  * <ul>
  *   <li>Mixins in {@code .sodium} only apply when Sodium is installed, mixins in {@code .indigo} only with Fabric Indigo
  *   (the same gating Meteor uses for its optional renderer mixins).</li>
+ *   <li>Mixins in {@code .baritone} only apply when Baritone is installed.</li>
  *   <li>The Sodium / Indigo renderer internals differ per Minecraft version, so those mixins are not listed in the JSON
  *   config but added here per version (the other versions compile them as empty files).</li>
  * </ul>
@@ -24,6 +25,7 @@ import java.util.Set;
 public class VoidMixinPlugin implements IMixinConfigPlugin {
 	private static final String SODIUM_PACKAGE = "com.axell.voidclient.client.mixin.sodium.";
 	private static final String INDIGO_PACKAGE = "com.axell.voidclient.client.mixin.indigo.";
+	private static final String BARITONE_PACKAGE = "com.axell.voidclient.client.mixin.baritone.";
 
 	@Override
 	public void onLoad(String mixinPackage) {
@@ -38,6 +40,7 @@ public class VoidMixinPlugin implements IMixinConfigPlugin {
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
 		if (mixinClassName.startsWith(SODIUM_PACKAGE)) return OptionalMods.SODIUM;
 		if (mixinClassName.startsWith(INDIGO_PACKAGE)) return OptionalMods.INDIGO;
+		if (mixinClassName.startsWith(BARITONE_PACKAGE)) return OptionalMods.BARITONE;
 		return true;
 	}
 
@@ -69,6 +72,8 @@ public class VoidMixinPlugin implements IMixinConfigPlugin {
 		// Sodium (Xray / WallHack / NoRender fog); not even listed without Sodium, Mixin would log the missing targets
 		if (OptionalMods.SODIUM) addSodium(mixins);
 		if (OptionalMods.INDIGO) addIndigo(mixins);
+		// Baritone (optional soft dependency): Baritone's own classes, Mixin must not see them without Baritone
+		if (OptionalMods.BARITONE) mixins.add("baritone.BaritoneComeCommandMixin");
 		return mixins;
 	}
 

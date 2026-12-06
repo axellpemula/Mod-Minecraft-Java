@@ -25,9 +25,13 @@ import com.axell.voidclient.client.meteor.utils.render.RenderUtils;
 import com.axell.voidclient.client.meteor.utils.render.color.SettingColor;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.ChatFormatting;
+import com.axell.voidclient.client.meteor.pathing.BaritoneUtils;
+import com.axell.voidclient.client.meteor.pathing.PathManagers;
+import com.axell.voidclient.client.meteor.utils.misc.text.RunnableClickEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.level.ChunkPos;
@@ -337,8 +341,14 @@ public class StashFinder extends Module {
     }
 
     private void sendChatNotification(Chunk chunk) {
-        MutableComponent coords = Component.literal(chunk.x + ", " + chunk.z)
-            .setStyle(Style.EMPTY.withColor(ChatFormatting.WHITE)); // Void: no click-to-path until Baritone (F9)
+        Style style = Style.EMPTY.withColor(ChatFormatting.WHITE);
+        if (BaritoneUtils.IS_AVAILABLE) { // Void: plain coordinates without a path manager
+            style = style
+                .applyFormat(ChatFormatting.UNDERLINE)
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Path to stash")))
+                .withClickEvent(new RunnableClickEvent(() -> PathManagers.get().moveTo(new BlockPos(chunk.x, 0, chunk.z), true)));
+        }
+        MutableComponent coords = Component.literal(chunk.x + ", " + chunk.z).setStyle(style);
 
         MutableComponent message = Component.literal("Found stash at ")
             .withStyle(ChatFormatting.GRAY)

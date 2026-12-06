@@ -22,6 +22,19 @@ repositories {
 			includeGroup("org.meteordev")
 		}
 	}
+	// Baritone API (compile only): optional path manager, Excavator and Baritone settings page
+	maven("https://maven.meteordev.org/snapshots") {
+		name = "MeteorDevSnapshots"
+		content { includeModule("meteordevelopment", "baritone") }
+	}
+	// MinecraftAuth (Microsoft account login) and its HTTP client, if Maven Central lags behind
+	maven("https://repo.viaversion.com") {
+		name = "ViaVersion"
+		content {
+			includeGroup("net.raphimc")
+			includeGroupByRegex("net\\.lenni0451.*")
+		}
+	}
 	// Sodium (compile only): optional compat mixins for Xray / WallHack / NoRender
 	maven("https://api.modrinth.com/maven") {
 		name = "Modrinth"
@@ -51,6 +64,17 @@ dependencies {
 	include("meteordevelopment:orbit:${property("orbit_version")}")
 	implementation("org.meteordev:starscript:${property("starscript_version")}")
 	include("org.meteordev:starscript:${property("starscript_version")}")
+	// Account manager: Microsoft login (LGPL-3.0, https://github.com/RaphiMC/MinecraftAuth); Gson comes with Minecraft
+	for (lib in listOf(
+		"net.raphimc:MinecraftAuth:${property("minecraftauth_version")}",
+		"net.lenni0451.commons:httpclient:${property("lenni_commons_version")}",
+		"net.lenni0451.commons:gson:${property("lenni_commons_version")}",
+	)) {
+		implementation(lib) { isTransitive = false }
+		include(lib) { isTransitive = false }
+	}
+	// optional at runtime: Baritone integration (PathManagers, Excavator) only loads when Baritone is installed
+	modCompileOnly("meteordevelopment:baritone:${property("baritone_version")}") { isTransitive = false }
 	// optional at runtime: the compat mixins only apply when Sodium is installed
 	modCompileOnly("maven.modrinth:sodium:${property("sodium_version")}") { isTransitive = false }
 }

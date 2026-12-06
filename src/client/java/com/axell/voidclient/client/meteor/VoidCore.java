@@ -115,8 +115,12 @@ public final class VoidCore {
             im.void$preTick(false);
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> EVENT_BUS.post(TickEvent.Post.get()));
-        // Commands read mc.options, which does not exist yet while mods initialize
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> Commands.init());
+        // Commands read mc.options, which does not exist yet while mods initialize; Baritone (optional) needs the
+        // finished Minecraft instance before its primary IBaritone can be used
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            com.axell.voidclient.client.meteor.pathing.PathManagers.init();
+            Commands.init();
+        });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
             client.execute(() -> EVENT_BUS.post(GameJoinedEvent.get())));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->

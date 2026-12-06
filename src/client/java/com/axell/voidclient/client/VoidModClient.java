@@ -247,6 +247,9 @@ public class VoidModClient implements ClientModInitializer {
 				}
 		);
 
+		// Meteor account manager: "Accounts" button on the multiplayer screen
+		com.axell.voidclient.client.gui.MultiplayerAccountsButton.register();
+
 		// Auto Pilot's visible mouse cursor inside the menus it opens
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->
 				ScreenEvents.afterRender(screen).register((scr, ctx, mouseX, mouseY, tickDelta) -> BotCursor.render(scr, ctx)));

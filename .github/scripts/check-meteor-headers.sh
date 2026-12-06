@@ -11,6 +11,7 @@ VOID_ONLY=(
   "$PKG/VoidCore.java"
   "$PKG/systems/config/Config.java"
   "$PKG/systems/modules/ModuleHooks.java"
+  "$PKG/mixininterface/ISkinManager.java"
 )
 
 is_void_only() {

@@ -18,6 +18,8 @@ import com.axell.voidclient.client.meteor.events.meteor.MouseScrollEvent;
 import com.axell.voidclient.client.meteor.events.packets.PacketEvent;
 import com.axell.voidclient.client.meteor.events.world.ChunkOcclusionEvent;
 import com.axell.voidclient.client.meteor.events.world.TickEvent;
+import com.axell.voidclient.client.meteor.pathing.BaritoneUtils;
+import com.axell.voidclient.client.meteor.pathing.PathManagers;
 import com.axell.voidclient.client.meteor.settings.BoolSetting;
 import com.axell.voidclient.client.meteor.settings.DoubleSetting;
 import com.axell.voidclient.client.meteor.settings.Setting;
@@ -37,6 +39,9 @@ import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.*;
 import org.joml.Vector3d;
 
@@ -44,6 +49,7 @@ import static com.mojang.blaze3d.platform.InputConstants.KEY_F3;
 
 public class Freecam extends Module {
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
+    private final SettingGroup sgPathing = settings.createGroup("Pathing");
 
     private final Setting<Double> speed = sgGeneral.add(new DoubleSetting.Builder()
         .name("speed")
@@ -119,7 +125,23 @@ public class Freecam extends Module {
         .build()
     );
 
-    // Void: Meteor's "Pathing" group (click-to-path) needs Baritone, which is not ported yet
+    private final Setting<Boolean> baritoneClick = sgPathing.add(new BoolSetting.Builder()
+        .name("click-to-path")
+        .description("Sets a pathfinding goal to any block/entity you click at.")
+        .defaultValue(false)
+        .visible(() -> BaritoneUtils.IS_AVAILABLE) // Void: hidden without Baritone
+        .build()
+    );
+
+    private final Setting<Boolean> requireDoubleClick = sgPathing.add(new BoolSetting.Builder()
+        .name("double-click")
+        .description("Require two clicks to start pathing.")
+        .defaultValue(false)
+        .visible(() -> BaritoneUtils.IS_AVAILABLE && baritoneClick.get())
+        .build()
+    );
+
+    private long clickTs = 0;
 
     public final Vector3d pos = new Vector3d();
     public final Vector3d prevPos = new Vector3d();
@@ -298,9 +320,68 @@ public class Freecam extends Module {
         if (onInput(event.key(), event.action)) event.cancel();
     }
 
+    private BlockPos rayCastEntity(Vec3 posVec, Vec3 max, short maxDist) {
+        EntityHitResult res = ProjectileUtil.getEntityHitResult(
+            mc.player,
+            posVec,
+            max,
+            AABB.encapsulatingFullBlocks(BlockPos.containing(posVec.x, posVec.y, posVec.z), BlockPos.containing(max.x, max.y, max.z)),
+            entity -> true,
+            maxDist
+        );
+
+        if (res == null) return null;
+
+        Vec3 vec = res.getLocation();
+
+        return BlockPos.containing(vec.x, vec.y, vec.z);
+    }
+
+    private BlockPos rayCastBlock(Vec3 posVec, Vec3 max) {
+        ClipContext ctx = new ClipContext(
+            posVec,
+            max,
+            ClipContext.Block.VISUAL,
+            ClipContext.Fluid.SOURCE_ONLY,
+            CollisionContext.empty()
+        );
+
+        BlockHitResult res = mc.level.clip(ctx);
+        if (res.getType() == HitResult.Type.MISS) return null;
+
+        // Don't move inside block
+        return res.getBlockPos().relative(res.getDirection());
+    }
+
+    private void setGoal() {
+        long prevClick = clickTs;
+        clickTs = System.currentTimeMillis();
+
+        if (requireDoubleClick.get() && clickTs - prevClick > 500) return;
+
+        // Void: from the freecam position / rotation (the Camera API differs between versions)
+        Vec3 posVec = new Vec3(pos.x, pos.y, pos.z);
+        Vec3 lookVec = Vec3.directionFromRotation(pitch, yaw);
+        short maxDist = 256;
+        Vec3 max = posVec.add(lookVec.scale(maxDist));
+
+        BlockPos target = rayCastEntity(posVec, max, maxDist);
+        if (target == null) {
+            target = rayCastBlock(posVec, max);
+        }
+
+        if (target == null) return;
+
+        PathManagers.get().moveTo(target);
+    }
+
     @EventHandler(priority = EventPriority.HIGH)
     private void onMouseClick(MouseClickEvent event) {
         if (checkGuiMove()) return;
+
+        if (BaritoneUtils.IS_AVAILABLE && baritoneClick.get() && event.action == KeyAction.Press && mc.options.keyAttack.matchesMouse(event.click)) {
+            setGoal();
+        }
 
         if (onInput(event.button(), event.action)) event.cancel();
     }

@@ -82,6 +82,8 @@ import com.axell.voidclient.client.meteor.systems.modules.misc.PacketLogger;
 import com.axell.voidclient.client.meteor.systems.modules.misc.ServerSpoof;
 import com.axell.voidclient.client.meteor.systems.modules.misc.SoundBlocker;
 import com.axell.voidclient.client.meteor.systems.modules.misc.Spam;
+import com.axell.voidclient.client.meteor.pathing.BaritoneUtils;
+import com.axell.voidclient.client.meteor.systems.modules.world.Excavator;
 import com.axell.voidclient.client.meteor.systems.modules.world.Ambience;
 import com.axell.voidclient.client.meteor.systems.modules.world.AutoBreed;
 import com.axell.voidclient.client.meteor.systems.modules.world.AutoBrewer;
@@ -266,7 +268,7 @@ public class Modules extends System<Modules> {
         add(new Velocity());
     }
 
-    // Meteor DiscordPresence comes with F9; Notebot and Swarm are not ported yet
+    // Meteor DiscordPresence is not ported
     private void initMisc() {
         add(new AntiPacketKick());
         add(new AutoReconnect());
@@ -285,7 +287,7 @@ public class Modules extends System<Modules> {
         add(new Swarm());
     }
 
-    // Meteor VeinMiner and InfinityMiner are not ported (Void has its own); Excavator needs Baritone (F9)
+    // Meteor VeinMiner and InfinityMiner are not ported (Void has its own); Excavator only exists with Baritone
     private void initWorld() {
         add(new Ambience());
         add(new AutoBreed());
@@ -299,6 +301,7 @@ public class Modules extends System<Modules> {
         add(new Collisions());
         add(new EChestFarmer());
         add(new EndermanLook());
+        if (BaritoneUtils.IS_AVAILABLE) add(new Excavator());
         add(new Flamethrower());
         add(new HighwayBuilder());
         add(new LiquidFiller());

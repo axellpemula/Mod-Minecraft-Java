@@ -37,6 +37,7 @@ public class Systems {
         add(new Friends());
         add(new Profiles());
         add(new com.axell.voidclient.client.meteor.systems.hud.Hud());
+        add(new com.axell.voidclient.client.meteor.systems.accounts.Accounts());
 
         VoidCore.EVENT_BUS.subscribe(Systems.class);
     }

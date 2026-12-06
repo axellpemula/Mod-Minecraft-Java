@@ -4,7 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/utils/misc/MeteorStarscript.java
- * Void: no Baritone variables (until the Baritone integration); {meteor.prefix} is "/vc "; started from VoidCore.init.
+ * Void: the Baritone variables live in pathing/BaritoneStarscript; {meteor.prefix} is "/vc "; started from VoidCore.init.
  */
 
 package com.axell.voidclient.client.meteor.utils.misc;
@@ -93,7 +93,7 @@ public class MeteorStarscript {
             .set("prefix", MeteorStarscript::getMeteorPrefix)
         );
 
-        // Void: no Baritone variables yet (F9)
+        // Baritone: {baritone.*} is added by PathManagers#init (BaritoneStarscript) when Baritone is installed
 
         // Camera
         ss.set("camera", new ValueMap()

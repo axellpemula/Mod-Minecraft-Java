@@ -12,6 +12,10 @@ import com.mojang.brigadier.StringReader;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.mixininterface.IChatHud;
+import com.axell.voidclient.client.meteor.pathing.BaritoneUtils;
+import com.axell.voidclient.client.meteor.pathing.PathManagers;
+import com.axell.voidclient.client.meteor.utils.misc.text.RunnableClickEvent;
+import net.minecraft.core.BlockPos;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.*;
 import net.minecraft.world.phys.Vec3;
@@ -252,6 +256,18 @@ public class ChatUtils {
     public static MutableComponent formatCoords(Vec3 pos) {
         String coordsString = String.format("(highlight)(underline)%.0f, %.0f, %.0f(default)", pos.x, pos.y, pos.z);
         MutableComponent coordsText = formatMsg(coordsString, ChatFormatting.GRAY);
+
+        if (BaritoneUtils.IS_AVAILABLE) {
+            // Void: runs the path manager directly instead of sending "<baritone prefix>goto x y z"
+            BlockPos target = BlockPos.containing(pos.x, pos.y, pos.z);
+            Style style = coordsText.getStyle().applyFormats(ChatFormatting.BOLD)
+                .withHoverEvent(new HoverEvent.ShowText(
+                    Component.literal("Set as Baritone goal")
+                ))
+                .withClickEvent(new RunnableClickEvent(() -> PathManagers.get().moveTo(target)));
+
+            coordsText.setStyle(style);
+        }
 
         return coordsText;
     }

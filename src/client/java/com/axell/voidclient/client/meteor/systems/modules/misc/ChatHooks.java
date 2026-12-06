@@ -12,6 +12,7 @@
 package com.axell.voidclient.client.meteor.systems.modules.misc;
 
 import com.axell.voidclient.client.meteor.VoidCore;
+import com.axell.voidclient.client.meteor.pathing.BaritoneUtils;
 import com.axell.voidclient.client.meteor.events.game.ReceiveMessageEvent;
 import com.axell.voidclient.client.meteor.events.game.SendMessageEvent;
 import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
@@ -41,6 +42,9 @@ public final class ChatHooks {
     /** Runs the send filters; returns the message to send, or null when it was cancelled. */
     public static @Nullable String onSendChat(String message) {
         if (VoidCore.EVENT_BUS == null) return message;
+        // Baritone commands ("#goto ...") must reach Baritone unchanged (Meteor: ClientPacketListenerMixin#onSendChatMessage)
+        if (BaritoneUtils.IS_AVAILABLE && !BaritoneUtils.getPrefix().isEmpty()
+            && message.startsWith(BaritoneUtils.getPrefix())) return message;
         SendMessageEvent event = VoidCore.EVENT_BUS.post(SendMessageEvent.get(message));
         return event.isCancelled() ? null : event.message;
     }

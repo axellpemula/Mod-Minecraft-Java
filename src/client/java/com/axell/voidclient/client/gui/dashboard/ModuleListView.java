@@ -7,6 +7,17 @@ import com.axell.voidclient.client.meteor.systems.hud.HudElementInfo;
 import com.axell.voidclient.client.meteor.systems.hud.elements.keyboard.KeyboardHud;
 import com.axell.voidclient.client.meteor.systems.hud.screens.HudEditorScreen;
 import com.axell.voidclient.client.meteor.systems.Systems;
+import com.axell.voidclient.client.meteor.pathing.BaritoneUtils;
+import com.axell.voidclient.client.meteor.pathing.IPathManager;
+import com.axell.voidclient.client.meteor.pathing.PathManagers;
+import com.axell.voidclient.client.meteor.systems.accounts.Account;
+import com.axell.voidclient.client.meteor.systems.accounts.Accounts;
+import com.axell.voidclient.client.meteor.systems.accounts.AccountsController;
+import com.axell.voidclient.client.meteor.systems.accounts.TokenAccount;
+import com.axell.voidclient.client.meteor.systems.accounts.types.CrackedAccount;
+import com.axell.voidclient.client.meteor.systems.accounts.types.SessionAccount;
+import com.axell.voidclient.client.meteor.systems.accounts.types.TheAlteningAccount;
+import com.axell.voidclient.client.meteor.utils.render.PlayerHeadUtils;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -203,6 +214,8 @@ final class ModuleListView extends DashboardTab {
 		y += 18;
 
 		if (q.isEmpty() && cat == NavCategory.HUD) return hudPanel(ctx, x, y, w, clipTop, clipBot, mx, my);
+		if (q.isEmpty() && cat == NavCategory.ACCOUNTS) return accountsPanel(ctx, x, y, w, clipTop, clipBot, mx, my);
+		if (q.isEmpty() && cat == NavCategory.BARITONE) return baritonePanel(ctx, x, y, w, clipTop, clipBot, mx, my);
 
 		if (list.isEmpty()) {
 			String empty = !q.isEmpty() ? "No results" : (cat == NavCategory.FAVORITES ? "Star a feature to pin it here" : "Nothing here yet");
@@ -750,6 +763,178 @@ final class ModuleListView extends DashboardTab {
 					if (e.autoAnchors) e.box.updateAnchors();
 				});
 		return y + 22;
+	}
+
+	// ------------------------------------------------------------------ Accounts (Meteor: AccountsScreen, WAccount, Add*AccountScreen)
+
+	static boolean accountsReady() {
+		try {
+			return Systems.get(Accounts.class) != null;
+		} catch (Throwable t) {
+			return false;
+		}
+	}
+
+	/** Text boxes of the "add account" rows; committing the text (Enter) adds the account. */
+	private final StringSetting addCracked = accountInput("cracked", value -> {
+		String username = value.trim();
+		if (username.isEmpty()) return;
+		/// @see net.minecraft.util.StringUtil#isValidPlayerName
+		if (username.length() > 16 || !username.chars().allMatch(c -> c > 32 && c < 127)) {
+			AccountsController.status = "Usernames are 1-16 characters without spaces";
+			AccountsController.statusError = true;
+			return;
+		}
+		AccountsController.add(new CrackedAccount(username));
+	});
+	private final StringSetting addSession = accountInput("session", value -> {
+		if (!value.isBlank()) AccountsController.add(new SessionAccount(value.trim()));
+	});
+	private final StringSetting addAltening = accountInput("altening", value -> {
+		if (!value.isBlank()) AccountsController.add(new TheAlteningAccount(value.trim()));
+	});
+	/** Account whose remove button was clicked once (second click removes, Meteor: WConfirmedMinus). */
+	private Account<?> confirmRemove;
+
+	private static StringSetting accountInput(String name, java.util.function.Consumer<String> onCommit) {
+		return new StringSetting.Builder().name(name).defaultValue("").onChanged(onCommit).build();
+	}
+
+	private int accountsPanel(GuiGraphics ctx, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		if (!accountsReady()) {
+			ctx.drawString(textRenderer, "Accounts not loaded", x + 6, y + 2, CrimsonTheme.TEXT_MUTED);
+			return y + 14;
+		}
+
+		// current session
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, false, CrimsonTheme.EMERALD);
+		String user = client.getUser().getName();
+		ctx.drawString(textRenderer, "Logged in as", x + 8, y + 6, CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(textRenderer, trimToWidth(user, w - 90), x + 14 + textRenderer.width("Logged in as"), y + 6, CrimsonTheme.TEXT_PRIMARY);
+		y += ROW_H + 3;
+
+		String status = AccountsController.busy() && AccountsController.status.isEmpty() ? "Working..." : AccountsController.status;
+		if (!status.isEmpty()) {
+			int color = AccountsController.statusError ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED;
+			ctx.drawString(textRenderer, trimToWidth((AccountsController.busy() ? "… " : "") + status, w - 8), x + 4, y + 2, color);
+			y += 14;
+		}
+
+		y += 2;
+		List<Account<?>> list = new ArrayList<>();
+		for (Account<?> account : Accounts.get()) list.add(account);
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ACCOUNTS (" + list.size() + ")");
+		y += 18;
+		if (list.isEmpty()) {
+			ctx.drawString(textRenderer, "No accounts yet, add one below", x + 6, y + 2, CrimsonTheme.TEXT_MUTED);
+			y += 16;
+		}
+		for (Account<?> account : list) y = accountRow(ctx, account, user, x, y, w, clipTop, clipBot, mx, my);
+
+		y += 4;
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ADD ACCOUNT");
+		y += 18;
+		y = accountInputRow(ctx, addCracked, "Cracked", "username", x, y, w, clipTop, clipBot, mx, my);
+		y = accountInputRow(ctx, addSession, "Session", "access token", x, y, w, clipTop, clipBot, mx, my);
+		y = accountInputRow(ctx, addAltening, "TheAltening", "token", x, y, w, clipTop, clipBot, mx, my);
+
+		if (!AccountsController.microsoftPending) {
+			drawActionBtn(ctx, x, y, w, 16, "Microsoft (browser login)", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, AccountsController::startMicrosoft);
+			y += 22;
+		} else {
+			String url = AccountsController.microsoftUrl;
+			int half = (w - 4) / 2;
+			drawActionBtn(ctx, x, y, half, 16, url == null ? "Opening browser..." : "Copy link", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+				if (url != null) client.keyboardHandler.setClipboard(url);
+			});
+			drawActionBtn(ctx, x + half + 4, y, w - half - 4, 16, "Cancel", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, AccountsController::cancelMicrosoft);
+			y += 22;
+			ctx.drawString(textRenderer, trimToWidth("If the link does not open, copy it into your browser", w - 8), x + 4, y, CrimsonTheme.TEXT_MUTED);
+			y += 14;
+		}
+		return y;
+	}
+
+	private int accountRow(GuiGraphics ctx, Account<?> account, String user, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		boolean current = user.equalsIgnoreCase(account.getUsername());
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov, current ? CrimsonTheme.EMERALD : 0);
+
+		// head
+		PlayerHeadUtils.Skin head = account.getCache().getHeadTexture();
+		if (head != null) {
+			PlayerHeadUtils.drawHead(ctx, head, x + 5, y + 3, 14);
+		} else {
+			CrimsonTheme.drawRoundedRect(ctx, x + 5, y + 3, 14, 14, 3.0F, CrimsonTheme.BG_INPUT);
+			String initial = account.getUsername().isEmpty() ? "?" : account.getUsername().substring(0, 1).toUpperCase(Locale.ROOT);
+			ctx.drawString(textRenderer, initial, x + 12 - textRenderer.width(initial) / 2, y + 6, CrimsonTheme.TEXT_SECONDARY);
+		}
+
+		// buttons from the right: remove, login, copy token
+		int bx = x + w - 4;
+		boolean confirming = confirmRemove == account;
+		int rw = confirming ? 46 : 16;
+		bx -= rw;
+		drawActionBtn(ctx, bx, y + 2, rw, 16, confirming ? "Sure?" : "✕", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+			if (confirmRemove == account) {
+				confirmRemove = null;
+				AccountsController.remove(account);
+			} else {
+				confirmRemove = account;
+			}
+		});
+		bx -= 44;
+		drawActionBtn(ctx, bx, y + 2, 40, 16, AccountsController.busy() ? "..." : "Login", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my,
+				() -> AccountsController.login(account));
+		if (account instanceof TokenAccount token) {
+			bx -= 44;
+			drawActionBtn(ctx, bx, y + 2, 40, 16, "Token", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+				client.keyboardHandler.setClipboard(token.getToken());
+				AccountsController.status = "Copied the " + account.getType() + " token of " + account.getUsername();
+				AccountsController.statusError = false;
+			});
+			if (hov && inRect(mx, my, bx, y + 2, 40, 16)) dash.hoveredCustomTip = "Copy the token to the clipboard";
+		}
+
+		String type = "(" + account.getType() + ")";
+		int tw = textRenderer.width(type);
+		int nameX = x + 24;
+		int typeX = bx - 6 - tw;
+		ctx.drawString(textRenderer, trimToWidth(account.getUsername(), Math.max(20, typeX - nameX - 6)), nameX, y + 6,
+				current ? CrimsonTheme.EMERALD : (hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY));
+		if (typeX > nameX + 30) ctx.drawString(textRenderer, type, typeX, y + 6, CrimsonTheme.TEXT_MUTED);
+		return y + ROW_H + 3;
+	}
+
+	private int accountInputRow(GuiGraphics ctx, StringSetting input, String title, String hint, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		if (dash.editingString == input) return textEditRow(ctx, title, x, y, w, mx, my);
+		return valueRow(ctx, x, y, w, "Add " + title, "+ " + hint, false, clipTop, clipBot, mx, my, () -> dash.beginTextEdit(input, ""));
+	}
+
+	// ------------------------------------------------------------------ Baritone (Meteor: PathManagerTab)
+
+	/** Baritone's values are read into the wrappers once per dashboard (Meteor: PathManagerTab calls onActivated). */
+	private boolean baritoneSynced;
+
+	private int baritonePanel(GuiGraphics ctx, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		if (!BaritoneUtils.IS_AVAILABLE) {
+			ctx.drawString(textRenderer, "Baritone is not installed.", x + 6, y + 2, CrimsonTheme.TEXT_SECONDARY);
+			ctx.drawString(textRenderer, trimToWidth("Install a Baritone api-fabric build for this Minecraft version", w - 12), x + 6, y + 16, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(textRenderer, trimToWidth("to enable Excavator, Swarm pathing and click-to-path.", w - 12), x + 6, y + 28, CrimsonTheme.TEXT_MUTED);
+			return y + 44;
+		}
+		IPathManager.ISettings pathSettings = PathManagers.get().getSettings();
+		Settings settings = pathSettings.get();
+		if (!baritoneSynced) {
+			baritoneSynced = true;
+			settings.onActivated();
+		}
+
+		ctx.drawString(textRenderer, trimToWidth("Path manager: " + PathManagers.get().getName(), w - 8), x + 4, y + 2, CrimsonTheme.TEXT_MUTED);
+		y += 14;
+		drawActionBtn(ctx, x, y, w, 16, "Save to Baritone settings.txt", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, pathSettings::save);
+		y += 22;
+		return settingGroups(ctx, "baritone", settings, x, y, w, clipTop, clipBot, mx, my);
 	}
 
 	/** Custom keys of the Keyboard HUD (Meteor: KeyboardHud#fillTable + CustomKeySettingScreen). */

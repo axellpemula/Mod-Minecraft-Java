@@ -16,10 +16,14 @@ enum NavCategory {
 	WORLD("World", Categories.World),
 	MISC("Misc", Categories.Misc),
 	/** Meteor HUD: element list, global HUD settings and the drag editor (ModuleListView#hudPanel). */
-	HUD("HUD", null);
+	HUD("HUD", null),
+	/** Meteor account manager (ModuleListView#accountsPanel). */
+	ACCOUNTS("Accounts", null),
+	/** Baritone settings when Baritone is installed (ModuleListView#baritonePanel). */
+	BARITONE("Baritone", null);
 
 	final String label;
-	/** Module category shown in this entry, null for {@link #FAVORITES} and {@link #HUD}. */
+	/** Module category shown in this entry, null for {@link #FAVORITES}, {@link #HUD}, {@link #ACCOUNTS} and {@link #BARITONE}. */
 	final Category modules;
 
 	NavCategory(String label, Category modules) {

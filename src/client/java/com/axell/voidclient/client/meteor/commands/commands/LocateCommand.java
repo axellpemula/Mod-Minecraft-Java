@@ -4,13 +4,16 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/LocateCommand.java
- * Void: structures without a map are found by scanning the loaded chunks (Meteor uses Baritone's world scanner).
+ * Void: structures without a map are found by scanning the loaded chunks (Meteor uses Baritone's world scanner), so
+ * they work without Baritone; with Baritone the stronghold search follows the thrown eye like Meteor.
  */
 
 package com.axell.voidclient.client.meteor.commands.commands;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.axell.voidclient.client.meteor.VoidCore;
+import com.axell.voidclient.client.meteor.pathing.BaritoneUtils;
+import com.axell.voidclient.client.meteor.pathing.PathManagers;
 import com.axell.voidclient.client.meteor.commands.Command;
 import com.axell.voidclient.client.meteor.events.entity.EntityRemovedEvent;
 import com.axell.voidclient.client.meteor.events.packets.PacketEvent;
@@ -180,6 +183,7 @@ public class LocateCommand extends Command {
             boolean foundEye = InvUtils.testInHotbar(Items.ENDER_EYE);
 
             if (foundEye) {
+                if (BaritoneUtils.IS_AVAILABLE) PathManagers.get().follow(entity -> entity.getType() == EntityType.EYE_OF_ENDER);
                 firstStart = null;
                 firstEnd = null;
                 secondStart = null;
@@ -366,6 +370,7 @@ public class LocateCommand extends Command {
     }
 
     private void findStronghold() {
+        PathManagers.get().stop();
         if (this.firstStart == null || this.firstEnd == null || this.secondStart == null || this.secondEnd == null) {
             error("Missing position data");
             cancel();
