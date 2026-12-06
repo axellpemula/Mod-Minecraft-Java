@@ -9,6 +9,7 @@
 
 package com.axell.voidclient.client.mixin;
 
+import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.commands.Commands;
 import com.axell.voidclient.client.meteor.utils.misc.text.MeteorClickEvent;
 import com.axell.voidclient.client.meteor.utils.misc.text.RunnableClickEvent;
@@ -32,7 +33,7 @@ public abstract class ModuleMiscScreenMixin {
 			try {
 				Commands.dispatch(clickEvent.value.substring(Commands.PREFIX.length()));
 			} catch (CommandSyntaxException e) {
-				Commands.LOG.error("Failed to run command", e);
+				VoidCore.LOG.error("Failed to run command", e);
 			} finally {
 				ci.cancel();
 			}

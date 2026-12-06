@@ -4,7 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/ServerCommand.java
- * Void: plugins are read from the client's command tree; local difficulty uses Level#getCurrentDifficultyAt.
+ * Void: plugins are read from the client's command tree; no local difficulty (its moon phase input differs between versions).
  */
 
 package com.axell.voidclient.client.meteor.commands.commands;
@@ -145,10 +145,7 @@ public class ServerCommand extends Command {
         info("Motd: %s", server.motd != null ? server.motd.getString() : "unknown");
         info("Version: %s", server.version.getString());
         info("Protocol version: %d", server.protocol);
-        info("Difficulty: %s (Local: %.2f)",
-            mc.level.getDifficulty().getDisplayName().getString(),
-            mc.level.getCurrentDifficultyAt(mc.player.blockPosition()).getEffectiveDifficulty()
-        );
+        info("Difficulty: %s", mc.level.getDifficulty().getDisplayName().getString());
         info("Day: %d", mc.level.getGameTime() / 24000L);
         info("Permission level: %s", formatPerms());
     }

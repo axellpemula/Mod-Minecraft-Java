@@ -17,6 +17,7 @@ import com.axell.voidclient.client.meteor.commands.Command;
 import com.axell.voidclient.client.meteor.utils.player.InvUtils;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import net.minecraft.client.player.LocalPlayer;
+import com.axell.voidclient.client.compat.ClientCompat;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -72,7 +73,7 @@ public class DropCommand extends Command {
         })));
 
         // Specific item
-        builder.then(argument("item", ItemArgument.item(REGISTRY_ACCESS))
+        builder.then(argument("item", ClientCompat.itemArgument(REGISTRY_ACCESS))
             .executes(context -> drop(player -> {
                 dropItem(player, context, Integer.MAX_VALUE);
             }))
@@ -85,7 +86,7 @@ public class DropCommand extends Command {
     }
 
     private void dropItem(LocalPlayer player, CommandContext<ClientSuggestionProvider> context, int amount) throws CommandSyntaxException {
-        ItemStack stack = ItemArgument.getItem(context, "item").createItemStack(1);
+        ItemStack stack = ClientCompat.createStack(ItemArgument.getItem(context, "item"), 1);
         if (stack == null || stack.getItem() == Items.AIR) throw NO_SUCH_ITEM.create();
 
         for (int i = 0; i < player.getInventory().getContainerSize() && amount > 0; i++) {

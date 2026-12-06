@@ -16,6 +16,7 @@ import com.axell.voidclient.client.meteor.commands.Command;
 import com.axell.voidclient.client.meteor.utils.player.FindItemResult;
 import com.axell.voidclient.client.meteor.utils.player.InvUtils;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
+import com.axell.voidclient.client.compat.ClientCompat;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
@@ -31,17 +32,17 @@ public class GiveCommand extends Command {
 
     @Override
     public void build(LiteralArgumentBuilder<ClientSuggestionProvider> builder) {
-        builder.then(argument("item", ItemArgument.item(REGISTRY_ACCESS)).executes(context -> {
+        builder.then(argument("item", ClientCompat.itemArgument(REGISTRY_ACCESS)).executes(context -> {
             if (!mc.player.getAbilities().instabuild) throw NOT_IN_CREATIVE.create();
 
-            ItemStack item = ItemArgument.getItem(context, "item").createItemStack(1);
+            ItemStack item = ClientCompat.createStack(ItemArgument.getItem(context, "item"), 1);
             giveItem(item);
 
             return SINGLE_SUCCESS;
         }).then(argument("number", IntegerArgumentType.integer(1, 99)).executes(context -> {
             if (!mc.player.getAbilities().instabuild) throw NOT_IN_CREATIVE.create();
 
-            ItemStack item = ItemArgument.getItem(context, "item").createItemStack(IntegerArgumentType.getInteger(context, "number"));
+            ItemStack item = ClientCompat.createStack(ItemArgument.getItem(context, "item"), IntegerArgumentType.getInteger(context, "number"));
             giveItem(item);
 
             return SINGLE_SUCCESS;

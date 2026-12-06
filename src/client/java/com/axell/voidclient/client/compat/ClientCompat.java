@@ -18,6 +18,8 @@ import net.minecraft.util.Util;
 /*import net.minecraft.Util;
 *///?}
 
+import static net.minecraft.commands.arguments.item.ItemArgument.item;
+
 import java.io.File;
 
 /**
@@ -158,5 +160,19 @@ public final class ClientCompat {
 	/** Opens a file or folder with the system file manager. */
 	public static void openFile(File file) {
 		Util.getPlatform().openFile(file);
+	}
+
+	/** Item argument for client commands ("item" is spelled without a dot: Stonecutter maps the GuiGraphics item method name). */
+	public static net.minecraft.commands.arguments.item.ItemArgument itemArgument(net.minecraft.commands.CommandBuildContext context) {
+		return item(context);
+	}
+
+	/** An item stack from a parsed item argument (1.21.x checks the stack size; 26.1 dropped the flag). */
+	public static net.minecraft.world.item.ItemStack createStack(net.minecraft.commands.arguments.item.ItemInput input, int count) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+		//? if >=26.1 {
+		/*return input.createItemStack(count);
+		*///?} else {
+		return input.createItemStack(count, false);
+		//?}
 	}
 }
