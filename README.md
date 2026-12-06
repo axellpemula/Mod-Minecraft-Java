@@ -290,15 +290,20 @@ beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Po
 
 | Kategori | Modul |
 |---|---|
+| Player | Air Place, Anti AFK, Anti Hunger, Auto Clicker, Auto Eat, Auto Fish, Auto Gap, Auto Mend, Auto Replenish, Auto Respawn, Auto Tool, Break Delay, Chest Swap, EXP Thrower, Fake Player, Fast Use, Ghost Hand, Instant Rebreak, Liquid Interact, Middle Click Extra, Multitask, Name Protect, No Interact, No Mining Trace, No Rotate, No Status Effects, Portals, Potion Saver, Reach, Rotation, Speed Mine |
 | Render | Better Tab, Better Tooltips (inti), Block ESP, Block Selection, Blur (blur vanilla), Boss Stack, Break Indicators, Breadcrumbs, Camera Tweaks, Chams, City ESP, Entity Owner, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Item Physics, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Nametags, No Render, Pop Chams, Time Changer, Tracers, Trail, Trajectories, Tunnel ESP, Void ESP, Wall Hack, Weather Changer, Xray, Zoom |
 
 Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright dan Waypoints) tetap memakai versi Void.
+
+Auto Replenish tidak mengisi offhand selama Auto Totem Void (mode offhand) aktif, dan Auto Tool diam saat Auto Pilot
+mengendalikan pemain. Fake Player: aktifkan modul untuk memunculkan satu fake player, matikan untuk menghapus semuanya.
+Jeda aura di Auto Eat / Auto Gap baru berfungsi setelah modul Combat di-port.
 
 Xray, Wall Hack, dan No Render juga bekerja dengan **[Sodium](https://modrinth.com/mod/sodium)** (opsional): mixin
 kompatibilitasnya hanya aktif kalau Sodium terpasang. Dengan shader Iris aktif, blok yang disembunyikan Xray tidak digambar
 sama sekali (tanpa transparansi).
 
-> ⚠️ Beberapa modul (ESP, Tracers, dan sejenisnya) bisa dianggap curang dan terdeteksi anticheat di server multiplayer.
+> ⚠️ Beberapa modul (ESP, Tracers, Reach, Speed Mine, dan sejenisnya) bisa dianggap curang dan terdeteksi anticheat di server multiplayer.
 > Gunakan sesuai aturan server.
 
 ---
