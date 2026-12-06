@@ -22,6 +22,7 @@ import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
 *///?}
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -77,6 +78,23 @@ public final class McCompat {
 	// ------------------------------------------------------------------ inventory
 
 	/** Selected hotbar slot 0–8. (1.21.5+: {@code getSelectedSlot()}; earlier: the {@code selectedSlot} field) */
+	/** ChunkPos x / z (26.1 turned ChunkPos into a record: x() / z()). */
+	public static int chunkX(ChunkPos pos) {
+		//? if >=26.1 {
+		/*return pos.x();
+		*///?} else {
+		return pos.x;
+		//?}
+	}
+
+	public static int chunkZ(ChunkPos pos) {
+		//? if >=26.1 {
+		/*return pos.z();
+		*///?} else {
+		return pos.z;
+		//?}
+	}
+
 	public static int selectedSlot(Inventory inventory) {
 		return inventory.getSelectedSlot();
 	}

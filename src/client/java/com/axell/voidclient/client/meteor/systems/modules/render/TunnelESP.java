@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.systems.modules.render;
 
+import com.axell.voidclient.compat.McCompat;
 import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
@@ -212,11 +213,11 @@ public class TunnelESP extends Module {
             int added = 0;
 
             for (ChunkAccess chunk : Utils.chunks(true)) {
-                long key = ChunkPos.pack(chunk.getPos().x(), chunk.getPos().z());
+                long key = ChunkPos.asLong(McCompat.chunkX(chunk.getPos()), McCompat.chunkZ(chunk.getPos()));
 
                 if (chunks.containsKey(key)) chunks.get(key).marked = true;
                 else if (added < 48) {
-                    TChunk tChunk = new TChunk(chunk.getPos().x(), chunk.getPos().z());
+                    TChunk tChunk = new TChunk(McCompat.chunkX(chunk.getPos()), McCompat.chunkZ(chunk.getPos()));
                     chunks.put(tChunk.getKey(), tChunk);
 
                     MeteorExecutor.execute(() -> searchChunk(chunk, tChunk));
@@ -239,16 +240,16 @@ public class TunnelESP extends Module {
         int key;
 
         if (x == -1) {
-            chunk = chunks.get(ChunkPos.pack(chunk.x - 1, chunk.z));
+            chunk = chunks.get(ChunkPos.asLong(chunk.x - 1, chunk.z));
             key = pack(15, y, z);
         } else if (x == 16) {
-            chunk = chunks.get(ChunkPos.pack(chunk.x + 1, chunk.z));
+            chunk = chunks.get(ChunkPos.asLong(chunk.x + 1, chunk.z));
             key = pack(0, y, z);
         } else if (z == -1) {
-            chunk = chunks.get(ChunkPos.pack(chunk.x, chunk.z - 1));
+            chunk = chunks.get(ChunkPos.asLong(chunk.x, chunk.z - 1));
             key = pack(x, y, 15);
         } else if (z == 16) {
-            chunk = chunks.get(ChunkPos.pack(chunk.x, chunk.z + 1));
+            chunk = chunks.get(ChunkPos.asLong(chunk.x, chunk.z + 1));
             key = pack(x, y, 0);
         } else key = pack(x, y, z);
 
@@ -295,7 +296,7 @@ public class TunnelESP extends Module {
         }
 
         public long getKey() {
-            return ChunkPos.pack(x, z);
+            return ChunkPos.asLong(x, z);
         }
     }
 
@@ -316,7 +317,7 @@ public class TunnelESP extends Module {
 
             ChunkAccess chunk;
 
-            if (lastChunk != null && lastChunk.getPos().x() == cx && lastChunk.getPos().z() == cz) chunk = lastChunk;
+            if (lastChunk != null && McCompat.chunkX(lastChunk.getPos()) == cx && McCompat.chunkZ(lastChunk.getPos()) == cz) chunk = lastChunk;
             else chunk = world.getChunk(cx, cz, ChunkStatus.FULL, false);
 
             if (chunk == null) return Blocks.VOID_AIR.defaultBlockState();
