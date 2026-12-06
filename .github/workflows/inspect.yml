@@ -60,6 +60,13 @@ jobs:
                 java -jar vf.jar -log=ERROR one/cls dsrc >/dev/null 2>&1
                 j=$(find dsrc -name '*.java' | head -1)
                 if [[ "$spec" == *#* ]]; then grep -n -E -B2 -A12 -- "${spec#*#}" "$j" | head -200 >> $out; else head -c 15000 "$j" >> $out; fi ;;
+              full:*) # full:<class> whole decompiled file (with inner classes)
+                cls=${q#full:}; f=${cls//./\/}.class
+                mkdir -p dsrc && rm -rf dsrc/* && mkdir -p one && rm -rf one/*
+                cp --parents cls/$f one/ 2>/dev/null; for x in cls/${cls//./\/}\$*.class; do [ -f "$x" ] && cp --parents "$x" one/; done
+                java -jar vf.jar -log=ERROR one/cls dsrc >/dev/null 2>&1
+                j=$(find dsrc -name '*.java' | head -1)
+                head -c 90000 "$j" >> $out ;;
               find:*) (cd cls && find . -name '*.class' | sed 's/^\.\///;s/\.class$//;s/\//./g' | grep -v '\$[0-9]' | grep -E -- "${q#find:}" | head -60) >> $out ;;
               priv:*) javap -p -cp cls "${q#priv:}" >> $out 2>&1 ;;
               pgrep:*) spec=${q#pgrep:}; javap -p -cp cls "${spec%%#*}" 2>&1 | grep -E -- "${spec#*#}" >> $out ;;
