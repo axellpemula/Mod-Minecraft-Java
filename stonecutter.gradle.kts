@@ -10,3 +10,12 @@ stonecutter parameters {
 	// `/*$ mc_version*/ "1.21.11"` in Java code becomes the version being built.
 	swaps["mc_version"] = "\"${current.version}\";"
 }
+
+stonecutter parameters {
+	replacements {
+		// Mojang renamed ResourceLocation -> Identifier in 1.21.11 (src/ uses the new name).
+		string(current.parsed >= "1.21.11") {
+			replace("ResourceLocation", "Identifier")
+		}
+	}
+}

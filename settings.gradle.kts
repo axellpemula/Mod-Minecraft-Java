@@ -19,7 +19,7 @@ plugins {
 stonecutter {
 	create(rootProject) {
 		// Each version needs versions/<version>/gradle.properties (Fabric API, compat range).
-		versions("1.21.11")
+		versions("1.21.10", "1.21.11")
 		// The version the code in src/ is written for (what you see in the IDE by default).
 		vcsVersion = "1.21.11"
 	}
