@@ -16,6 +16,10 @@ public interface MultiPlayerGameModeAccessor {
 	@Accessor("destroyProgress")
 	float void$getDestroyProgress();
 
+	/** SpeedMine (damage mode). */
+	@Accessor("destroyProgress")
+	void void$setDestroyProgress(float progress);
+
 	/** BreakIndicators: block being mined by the local player. */
 	@Accessor("destroyBlockPos")
 	BlockPos void$getDestroyBlockPos();

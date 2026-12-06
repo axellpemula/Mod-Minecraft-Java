@@ -92,6 +92,26 @@ public class BlockUtils {
         return result;
     }
 
+    public static boolean canInstaBreak(BlockPos blockPos, float breakSpeed) {
+        return mc.player.isCreative() || calcBlockBreakingDelta2(blockPos, breakSpeed) >= 1;
+    }
+
+    public static boolean canInstaBreak(BlockPos blockPos) {
+        BlockState state = mc.level.getBlockState(blockPos);
+        return canInstaBreak(blockPos, mc.player.getDestroySpeed(state));
+    }
+
+    public static float calcBlockBreakingDelta2(BlockPos blockPos, float breakSpeed) {
+        BlockState state = mc.level.getBlockState(blockPos);
+        float f = state.getDestroySpeed(mc.level, blockPos);
+        if (f == -1.0F) {
+            return 0.0F;
+        } else {
+            int i = mc.player.hasCorrectToolForDrops(state) ? 30 : 100;
+            return breakSpeed / f / i;
+        }
+    }
+
     // Finds the best block direction to get when interacting with the block.
     public static Direction getDirection(BlockPos pos) {
         double eyePos = mc.player.getY() + mc.player.getEyeHeight(mc.player.getPose());

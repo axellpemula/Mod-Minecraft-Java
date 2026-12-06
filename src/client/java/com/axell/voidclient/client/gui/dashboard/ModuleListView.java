@@ -24,6 +24,7 @@ import com.axell.voidclient.client.meteor.settings.IBlockData;
 import com.axell.voidclient.client.meteor.settings.ItemListSetting;
 import com.axell.voidclient.client.meteor.settings.ItemSetting;
 import com.axell.voidclient.client.meteor.settings.ParticleTypeListSetting;
+import com.axell.voidclient.client.meteor.settings.StatusEffectListSetting;
 import com.axell.voidclient.client.meteor.settings.StringListSetting;
 import com.axell.voidclient.client.meteor.settings.BoolSetting;
 import com.axell.voidclient.client.meteor.settings.ColorSetting;
@@ -377,7 +378,7 @@ final class ModuleListView extends DashboardTab {
 		}
 		if (st instanceof BlockListSetting || st instanceof ItemListSetting || st instanceof EntityTypeListSetting
 				|| st instanceof ParticleTypeListSetting || st instanceof StringListSetting || st instanceof EnchantmentListSetting
-				|| st instanceof BlockSetting || st instanceof ItemSetting) {
+				|| st instanceof StatusEffectListSetting || st instanceof BlockSetting || st instanceof ItemSetting) {
 			return idListRow(ctx, st, x, y, w, clipTop, clipBot, mx, my);
 		}
 		if (st instanceof GenericSetting<?> gs) {
@@ -613,6 +614,7 @@ final class ModuleListView extends DashboardTab {
 		else if (o instanceof Item i) key = BuiltInRegistries.ITEM.getKey(i);
 		else if (o instanceof EntityType<?> e) key = BuiltInRegistries.ENTITY_TYPE.getKey(e);
 		else if (o instanceof ParticleType<?> p) key = BuiltInRegistries.PARTICLE_TYPE.getKey(p);
+		else if (o instanceof net.minecraft.world.effect.MobEffect e) key = BuiltInRegistries.MOB_EFFECT.getKey(e);
 		else if (o instanceof ResourceKey<?> rk) key = rk.identifier();
 		if (key == null) return String.valueOf(o);
 		return "minecraft".equals(key.getNamespace()) ? key.getPath() : key.toString();

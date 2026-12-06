@@ -1,15 +1,10 @@
-pgrep:net.minecraft.client.renderer.GameRenderer#pick|HitResult
-pgrep:net.minecraft.client.player.LocalPlayer#pick|HitResult|Nausea|Portal|Confusion|handle.*Effect
-src:net.minecraft.client.player.LocalPlayer#minecraft.screen|this.minecraft.screen
-src:net.minecraft.client.renderer.GameRenderer#HitResult pick|\.pick\(|hitResult|entityHitResult
-pgrep:net.minecraft.client.Minecraft#startUseItem|continueAttack|handleKeybinds|rightClickDelay|startAttack
-src:net.minecraft.client.Minecraft#isItemEnabled|isDestroying\(\)|isUsingItem\(\)|InteractionHand.values|rightClickDelay = 
-pgrep:net.minecraft.client.multiplayer.MultiPlayerGameMode#destroyDelay|startDestroyBlock|continueDestroyBlock|lambda|method_
-src:net.minecraft.client.multiplayer.MultiPlayerGameMode#destroyDelay = |getDestroyProgress
-priv:net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
-pgrep:net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket#getAction|START_SPRINTING
-pgrep:net.minecraft.world.entity.player.Player#blockInteractionRange|entityInteractionRange
-pgrep:net.minecraft.client.multiplayer.ClientPacketListener#handleMovePlayer
-pgrep:net.minecraft.client.player.LocalPlayer#respawn
-pgrep:net.minecraft.world.phys.HitResult#getLocation
-pgrep:net.minecraft.client.DeltaTracker#getGameTimeDeltaPartialTick
+pgrep:net.minecraft.client.multiplayer.MultiPlayerGameMode#interact|attack|useItem|startPrediction|destroyBlock
+pgrep:net.minecraft.world.item.ItemStack#finishUsingItem|releaseUsing
+pgrep:net.minecraft.world.entity.LivingEntity#hasEffect|public void swing
+pgrep:net.minecraft.world.effect.MobEffectInstance#tickDownDuration|Duration
+pgrep:net.minecraft.client.multiplayer.PlayerInfo#getSkin|getProfile
+pgrep:net.minecraft.util.StringDecomposer#iterateFormatted
+pgrep:net.minecraft.world.entity.player.Player#getDestroySpeed
+priv:net.minecraft.world.entity.projectile.FishingHook
+pgrep:net.minecraft.client.Minecraft#missTime|hitResult
+src:net.minecraft.client.Minecraft#this.hitResult

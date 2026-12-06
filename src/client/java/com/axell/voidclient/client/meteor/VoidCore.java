@@ -9,6 +9,7 @@
 package com.axell.voidclient.client.meteor;
 
 import com.axell.voidclient.client.meteor.mixininterface.IMinecraft;
+import com.axell.voidclient.client.meteor.utils.world.TickRate;
 import com.axell.voidclient.client.render.VoidRenderLayers;
 import com.axell.voidclient.client.meteor.events.game.GameJoinedEvent;
 import com.axell.voidclient.client.meteor.events.game.GameLeftEvent;
@@ -91,6 +92,7 @@ public final class VoidCore {
         Modules.get().sortModules();
         Systems.load();
         RenderUtils.init();
+        TickRate.INSTANCE.getClass(); // subscribes itself to the event bus
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             IMinecraft im = (IMinecraft) client;
