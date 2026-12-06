@@ -105,6 +105,7 @@ public class VoidModClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		com.axell.voidclient.client.compat.MixinAuditTemp.install(); // TEMPORARY (audit workflow)
 		GuiVectorRenderer.init();
 		// module system (Combat/Player/Movement/Render/World/Misc), ported from Meteor Client
 		VoidCore.init();

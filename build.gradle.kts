@@ -57,6 +57,15 @@ tasks.register("inspectCp") {
 	doLast { files.forEach { println("CP " + it.absolutePath) } }
 }
 
+// TEMPORARY (audit workflow): -PvoidAudit runs the client with the runtime mixin audit, -PvoidAudit=sodium adds Sodium
+val voidAudit = providers.gradleProperty("voidAudit")
+if (voidAudit.isPresent) {
+	if (voidAudit.get() == "sodium") {
+		dependencies { "modLocalRuntime"("maven.modrinth:sodium:${property("sodium_version")}") { isTransitive = false } }
+	}
+	loom.runs.named("client") { vmArg("-Dvoid.mixinAudit=true") }
+}
+
 val resourceProps = mapOf(
 	"version" to project.version.toString(),
 	"minecraft" to property("mc_compat").toString(),

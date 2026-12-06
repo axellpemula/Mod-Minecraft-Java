@@ -1,0 +1,46 @@
+# TEMPORARY: starts the real client (Xvfb + Mesa) and applies every Void mixin (MixinAuditTemp), with and without Sodium.
+name: audit
+on: push
+permissions:
+  contents: read
+  checks: write
+jobs:
+  audit:
+    if: contains(github.event.head_commit.message, '[audit]')
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.21.10', '1.21.11', '26.1.2']
+        mode: ['plain', 'sodium']
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '25', distribution: 'microsoft', cache: 'gradle' }
+      - name: install xvfb + mesa
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils > /dev/null
+      - name: run client audit
+        env: { LIBGL_ALWAYS_SOFTWARE: '1' }
+        run: |
+          set +e
+          chmod +x ./gradlew
+          timeout 25m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --init-script gradle/maven-central-mirror.init.gradle \
+            ":${{ matrix.version }}:runClient" -PvoidAudit=${{ matrix.mode }} > run.log 2>&1
+          echo "exit $?" >> run.log
+          {
+            echo "### ${{ matrix.version }} ${{ matrix.mode }}"
+            grep -E "VOID-AUDIT (targets|FAIL|  |done)" run.log
+            echo "### errors"
+            grep -E "ERROR|Mixin.*(fail|error)|InvalidInjection|InjectionError|MixinApplyError|Critical injection|Exception|Caused by|exit [0-9]" run.log | grep -v "VOID-AUDIT" | sort | uniq -c | sort -rn | head -80
+            echo "### tail"
+            tail -n 40 run.log
+          } > out.txt
+          cat out.txt
+      - name: publish
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          head -c 60000 out.txt > o.txt
+          jq -n --arg sha "${{ github.sha }}" --arg n "audit-${{ matrix.version }}-${{ matrix.mode }}" --rawfile text o.txt \
+            '{name: $n, head_sha: $sha, status: "completed", conclusion: "neutral", output: {title: $n, summary: "audit", text: $text}}' \
+            | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
