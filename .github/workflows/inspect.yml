@@ -1,0 +1,80 @@
+# TEMPORARY: inspects the Minecraft jar API for porting (removed once the port compiles).
+name: inspect
+on: push
+permissions:
+  contents: read
+  checks: write
+jobs:
+  inspect:
+    if: contains(github.event.head_commit.message, '[inspect]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '25', distribution: 'microsoft' }
+      - name: run queries
+        run: |
+          set +e
+          chmod +x ./gradlew
+          curl -sL https://piston-meta.mojang.com/mc/game/version_manifest_v2.json -o m.json
+          curl -sL https://repo1.maven.org/maven2/org/vineflower/vineflower/1.11.1/vineflower-1.11.1.jar -o vf.jar
+          out=out.txt; : > $out
+          # 1.21.x jars are obfuscated: only the 26.1+ (unobfuscated) jars give Mojang names here
+          for V in $(cat .github/inspect/version); do
+          rm -rf cls idx.txt list.txt part_* mc.jar
+          mkdir cls
+          ./gradlew -q ":$V:inspectCp" 2>/dev/null | grep '^CP ' | cut -c4- > cp.txt
+          case "$V" in
+            1.*) # obfuscated upstream: use the Mojang-mapped jars Loom produces for that Stonecutter project
+              for j in $(find ~/.gradle/caches/fabric-loom .gradle -name "minecraft-*.jar" 2>/dev/null | grep -- "$V" | grep -v sources); do
+                (cd cls && unzip -qo "$j" 'net/minecraft/*' 'com/mojang/*' 2>/dev/null)
+              done
+              (cd cls && unzip -qo "$(find ~/.gradle/caches -name "blaze3d-*.jar" | head -1)" 2>/dev/null) ;;
+            *)
+              U=$(jq -r --arg v "$V" '.versions[]|select(.id==$v)|.url' m.json)
+              curl -sL "$U" -o v.json
+              curl -sL "$(jq -r .downloads.client.url v.json)" -o mc.jar
+              (cd cls && unzip -q ../mc.jar 'net/minecraft/*' 'com/mojang/*') ;;
+          esac
+          for j in $(grep -E 'sodium|indigo' cp.txt); do (cd cls && unzip -qo "$j" 'net/*' 2>/dev/null); done
+          echo "cp: $(grep -cE 'sodium|indigo' cp.txt) $(grep -E 'sodium|indigo' cp.txt | xargs -n1 basename | tr '\n' ' ')" >> $out
+          echo "classes: $(find cls -name '*.class' | wc -l)" >> $out
+          echo "################ VERSION $V" >> $out
+          while IFS= read -r q; do
+            [ -z "$q" ] && continue
+            case "$q" in \#*) continue;; esac
+            echo "##### $q" >> $out
+            case "$q" in
+              grep:*) # grep:<regex> over public signatures of all classes (index built once)
+                if [ ! -f idx.txt ]; then
+                  find cls -name '*.class' | sed 's/^cls\///;s/\.class$//' | grep -v '\$[0-9]' > list.txt
+                  split -l 400 list.txt part_
+                  for p in part_*; do javap -public -cp cls $(sed 's/\//./g' $p) 2>/dev/null; done \
+                    | awk '/^(public |final |abstract |interface |class |sealed |non-sealed )*.*(class|interface|enum|record) /{c=$0; next} {print c " :: " $0}' > idx.txt
+                fi
+                grep -E -- "${q#grep:}" idx.txt | head -150 >> $out ;;
+              src:*) # src:<class> decompile (optionally src:<class>#<regex> to filter lines with context)
+                spec=${q#src:}; cls=${spec%%#*}; f=${cls//./\/}.class
+                mkdir -p dsrc && rm -rf dsrc/* && mkdir -p one && rm -rf one/* 
+                cp --parents cls/$f one/ 2>/dev/null; for x in cls/${cls//./\/}\$*.class; do [ -f "$x" ] && cp --parents "$x" one/; done
+                java -jar vf.jar -log=ERROR one/cls dsrc >/dev/null 2>&1
+                j=$(find dsrc -name '*.java' | head -1)
+                if [[ "$spec" == *#* ]]; then grep -n -E -B2 -A12 -- "${spec#*#}" "$j" | head -200 >> $out; else head -c 15000 "$j" >> $out; fi ;;
+              find:*) (cd cls && find . -name '*.class' | sed 's/^\.\///;s/\.class$//;s/\//./g' | grep -v '\$[0-9]' | grep -E -- "${q#find:}" | head -60) >> $out ;;
+              priv:*) javap -p -cp cls "${q#priv:}" >> $out 2>&1 ;;
+              pgrep:*) spec=${q#pgrep:}; javap -p -cp cls "${spec%%#*}" 2>&1 | grep -E -- "${spec#*#}" >> $out ;;
+              res:*) unzip -p mc.jar "${q#res:}" >> $out 2>&1 ;;
+              *) javap -public -cp cls "$q" >> $out 2>&1 ;;
+            esac
+          done < .github/inspect/queries.txt
+          done
+          wc -c $out
+      - name: publish
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          split -b 60000 -d out.txt chunk_
+          for c in chunk_*; do
+            jq -n --arg sha "${{ github.sha }}" --arg n "inspect-${c#chunk_}" --rawfile text $c \
+              '{name: $n, head_sha: $sha, status: "completed", conclusion: "neutral", output: {title: $n, summary: "inspect", text: $text}}' \
+              | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
+          done

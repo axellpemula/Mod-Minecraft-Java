@@ -1,0 +1,35 @@
+pgrep:net.minecraft.network.CompressionDecoder#decode|MAXIMUM
+pgrep:net.minecraft.network.FriendlyByteBuf#readNbt
+find:BundlerInfo
+src:net.minecraft.network.protocol.BundlerInfo#4096|addPacket
+pgrep:net.minecraft.network.Connection#exceptionCaught
+pgrep:net.minecraft.client.gui.screens.DisconnectedScreen#.
+src:net.minecraft.client.gui.screens.DisconnectedScreen#arrangeElements|init\(
+pgrep:net.minecraft.client.gui.screens.ConnectScreen#connect|startConnecting
+priv:net.minecraft.client.gui.screens.inventory.BeaconScreen
+src:net.minecraft.client.gui.screens.inventory.BeaconScreen#clear\(\)|BeaconPowerButton\(|renderBg|extractBackground
+pgrep:net.minecraft.client.gui.screens.inventory.BeaconScreen$BeaconPowerButton#BeaconPowerButton
+pgrep:net.minecraft.client.resources.server.DownloadedPackSource#onReloadSuccess|pushPack
+pgrep:net.minecraft.client.sounds.SoundEngine#play|tickInGameSound|stop\(
+src:net.minecraft.client.sounds.SoundEngine#TickableSoundInstance
+pgrep:net.minecraft.client.gui.BundleMouseActions#.
+src:net.minecraft.client.gui.BundleMouseActions#getNumberOfItemsToShow
+pgrep:com.mojang.blaze3d.systems.RenderSystem#flipFrame
+pgrep:net.minecraft.client.Minecraft#handleKeybinds|continueAttack|void tick
+pgrep:net.minecraft.client.gui.screens.inventory.AbstractContainerScreen#init|mouseDragged|mouseClicked|getHoveredSlot|doubleclick|slotClicked|hoveredSlot|showTooltipWithItemInHand
+pgrep:net.minecraft.client.player.LocalPlayer#drop
+pgrep:net.minecraft.client.multiplayer.MultiPlayerGameMode#handleInventoryMouseClick|handleContainerInput|handleCreativeModeItemDrop
+pgrep:net.minecraft.world.entity.player.Player#ItemEntity drop
+pgrep:net.minecraft.client.multiplayer.ClientPacketListener#handleContainerContent|sendChat|sendCommand
+pgrep:net.minecraft.client.gui.screens.Screen#ClickEvent|defaultHandle|handleComponentClicked
+src:net.minecraft.client.gui.screens.Screen#defaultHandleClickEvent|LOGGER.error
+pgrep:net.minecraft.network.ProtocolInfo$DetailsProvider#.
+pgrep:net.minecraft.network.ProtocolInfo$Details#.
+pgrep:net.minecraft.network.protocol.game.GameProtocols#TEMPLATE
+pgrep:net.minecraft.world.inventory.Slot#index|slot;|getContainerSlot
+pgrep:net.minecraft.client.gui.components.ChatComponent#.
+pgrep:net.minecraft.client.gui.screens.ChatScreen#handleChatInput|init|input
+pgrep:net.minecraft.client.gui.Gui#onDisconnected
+pgrep:net.minecraft.util.StringUtil#trimChatMessage
+pgrep:net.minecraft.client.GuiMessage#.
+pgrep:net.minecraft.client.multiplayer.chat.GuiMessage#.
