@@ -1,68 +1,28 @@
-pgrep:net.minecraft.client.renderer.block.ModelBlockRenderer#\(
-src:net.minecraft.client.renderer.block.ModelBlockRenderer#putBulkData|quadInstance\.|\.put\(|void tesselate|void putQuad|void renderModelFace|shouldRenderFace\(
-pgrep:net.minecraft.client.renderer.ItemBlockRenderTypes#static
-pgrep:net.minecraft.client.renderer.block.LiquidBlockRenderer#\(
-src:net.minecraft.client.renderer.block.LiquidBlockRenderer#void tesselate|isFaceOccludedByNeighbor\(|getBuilder|void vertex|addVertex|isNeighborSameFluid\(|shouldRenderFace\(
-pgrep:net.minecraft.client.renderer.block.FluidRenderer#\(
-pgrep:net.minecraft.client.renderer.block.BlockRenderDispatcher#\(
-pgrep:net.minecraft.world.level.block.Block#shouldRenderFace
-pgrep:net.minecraft.world.level.block.state.BlockBehaviour#getShadeBrightness|getSeed
-pgrep:net.minecraft.world.level.block.state.BlockBehaviour$BlockStateBase#getOffset|getSeed
-pgrep:net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher#submit
-pgrep:net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState#.
-pgrep:net.minecraft.client.renderer.blockentity.AbstractSignRenderer#\(
-src:net.minecraft.client.renderer.blockentity.AbstractSignRenderer#< 4|void submitSignText|void renderSignText
-pgrep:net.minecraft.client.renderer.blockentity.BannerRenderer#\(
-src:net.minecraft.client.renderer.blockentity.BannerRenderer#public void submit\(|submitBanner\(|submitPatterns\(
-pgrep:net.minecraft.client.renderer.blockentity.BeaconRenderer#submitBeaconBeam|renderBeaconBeam
-pgrep:net.minecraft.client.renderer.LevelRenderer#eather|orldBorder|lambda|lockDestroy|ddSkyPass|ddMainPass|renderLevel|extractLevel|setLevel|allChanged
-src:net.minecraft.client.renderer.LevelRenderer#weatherEffectRenderer\.|worldBorderRenderer\.|doesMobEffectBlockSky|BlockDestroy|destructionProgress
-pgrep:net.minecraft.client.gui.components.BossHealthOverlay#render|extract
-pgrep:net.minecraft.client.Camera#getFluidInCamera
-find:ChatComponent
-src:net.minecraft.client.gui.components.ChatComponent#tag\(\)|public void accept
-pgrep:net.minecraft.client.multiplayer.ClientLevel#nimateTick|addDestroyBlockEffect|addBreakingBlockEffect
-src:net.minecraft.client.multiplayer.ClientLevel#this.doAnimateTick\(
-pgrep:net.minecraft.client.multiplayer.ClientPacketListener#handleAddEntity
-pgrep:net.minecraft.client.renderer.entity.layers.CustomHeadLayer#submit|render
-pgrep:net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer#submit|render
-src:net.minecraft.client.renderer.blockentity.EnchantTableRenderer#submitModel|public void submit
-pgrep:net.minecraft.world.entity.Entity#isInvisibleTo|isCurrentlyGlowing
-pgrep:net.minecraft.client.renderer.entity.EntityRenderer#shouldRender|finalizeRenderState|extractShadow|getNameTag
-find:FireworkParticles
-pgrep:net.minecraft.client.particle.FireworkParticles$SparkParticle#\(
-pgrep:net.minecraft.client.particle.FireworkParticles$OverlayParticle#\(
-src:net.minecraft.client.renderer.fog.FogRenderer#fogEnabled
-src:net.minecraft.client.gui.Font#isObfuscated
-src:net.minecraft.client.renderer.GameRenderer#void displayItemActivation|Math.max\(|void renderLevel
-pgrep:net.minecraft.client.gui.Gui#render|extract|displayScoreboardSidebar
-src:net.minecraft.client.gui.Gui#TextureOverlay\(
-pgrep:net.minecraft.client.renderer.entity.ItemRenderer#static
-pgrep:net.minecraft.client.renderer.feature.ItemFeatureRenderer#\(
-src:net.minecraft.client.renderer.feature.ItemFeatureRenderer#FoilType|foilType
-pgrep:net.minecraft.client.renderer.LightTexture#getDarkness|update
-pgrep:net.minecraft.world.entity.LivingEntity#spawnItemParticles
+pgrep:net.minecraft.client.gui.Font#Glyph
+priv:net.minecraft.client.renderer.LightTexture
+src:net.minecraft.client.renderer.LightTexture#arkness
+find:Lightmap
+pgrep:net.minecraft.client.renderer.WeatherEffectRenderer#\(
+pgrep:net.minecraft.client.renderer.WorldBorderRenderer#\(
+pgrep:net.minecraft.client.GuiMessage$Line#tag|record
+pgrep:net.minecraft.client.multiplayer.chat.GuiMessage$Line#tag|record
+pgrep:net.minecraft.client.renderer.entity.EntityRenderer#extractRenderState
+pgrep:net.minecraft.client.renderer.state.level.CameraEntityRenderState#.
+src:net.minecraft.client.renderer.LevelRenderer#doesMobEffectBlockSky|void extractBlockDestroyAnimation|blockBreakingRenderStates
+pgrep:net.minecraft.client.gui.components.BossHealthOverlay#extract|render
+pgrep:net.minecraft.client.gui.Gui#extract|displayScoreboardSidebar
+pgrep:net.minecraft.client.renderer.blockentity.BannerRenderer#submit
+src:net.minecraft.client.renderer.blockentity.BannerRenderer#submitPatterns\(|submitBanner\(
+src:net.minecraft.client.renderer.blockentity.EnchantTableRenderer#submitModel
+pgrep:net.minecraft.client.renderer.blockentity.AbstractSignRenderer#submitSignText
 pgrep:net.minecraft.client.renderer.MapRenderer#render
-src:net.minecraft.client.renderer.MapRenderer#decorations
-pgrep:net.minecraft.client.renderer.fog.environment.MobEffectFogEnvironment#\(
-pgrep:net.minecraft.client.particle.ParticleEngine#createParticle|add\(
-pgrep:net.minecraft.client.renderer.ScreenEffectRenderer#\(
-pgrep:net.minecraft.client.gui.screens.Screen#ransparent|nGameBackground
-pgrep:net.minecraft.client.renderer.blockentity.SpawnerRenderer#\(
-find:indigo.renderer.render
-pgrep:net.fabricmc.fabric.impl.client.indigo.renderer.render.AbstractTerrainRenderContext#\(|blockInfo
-src:net.fabricmc.fabric.impl.client.indigo.renderer.render.AbstractTerrainRenderContext#bufferQuad
-pgrep:net.fabricmc.fabric.impl.client.indigo.renderer.render.BlockRenderInfo#\(|blockState|blockPos|blockView
-pgrep:net.fabricmc.fabric.impl.client.indigo.renderer.render.AltModelBlockRendererImpl#\(|blockState|pos;|level;
-find:sodium.client.render.chunk.compile.pipeline|AbstractBlockRenderContext|LightDataAccess$|SodiumWorldRenderer$|FluidRendererImpl|InnerPartitionBSPNode$|BlockOcclusionCache$|DefaultMaterials$|util.FogParameters$
-pgrep:net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.BlockRenderer#renderModel|bufferQuad|processQuad
-pgrep:net.caffeinemc.mods.sodium.client.render.model.AbstractBlockRenderContext#shouldDrawSide|state;|pos;|slice;|level;
-pgrep:net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.BlockOcclusionCache#shouldDrawSide
-pgrep:net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.DefaultFluidRenderer#render|updateQuad|writeQuad|quadColors|isFullBlockFluidSideVisible|isFluidSideExposed|getUpFaceExposureByNeighbors
-pgrep:net.caffeinemc.mods.sodium.fabric.render.FluidRendererImpl#render
-pgrep:net.caffeinemc.mods.sodium.client.model.light.data.LightDataAccess#compute|level;|pos;
-src:net.caffeinemc.mods.sodium.client.model.light.data.LightDataAccess#int bl|int sl
-pgrep:net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer#setupTerrain
-pgrep:net.caffeinemc.mods.sodium.client.util.FogParameters#.
-pgrep:net.caffeinemc.mods.sodium.client.render.model.MutableQuadViewImpl#baseColor|setColor
-src:net.caffeinemc.mods.sodium.client.render.chunk.translucent_sorting.bsp_tree.InnerPartitionBSPNode#splitPlaneEdgeDot|void interpolateAttributes
+pgrep:net.minecraft.client.renderer.ScreenEffectRenderer#render
+pgrep:net.minecraft.client.renderer.fog.environment.MobEffectFogEnvironment#isApplicable
+pgrep:net.minecraft.client.renderer.blockentity.SpawnerRenderer#submitEntityInSpawner
+pgrep:net.minecraft.client.gui.screens.Screen#ransparent
+pgrep:net.minecraft.client.particle.FireworkParticles$SparkParticle#extract
+pgrep:net.minecraft.world.level.block.state.BlockBehaviour#getShadeBrightness|getSeed
+pgrep:net.minecraft.client.renderer.chunk.VisGraph#setOpaque
+src:net.minecraft.client.renderer.block.ModelBlockRenderer#quadInstance|BlockQuadOutput;|void tesselateFlat|void tesselateAmbientOcclusion|void putQuadWithTint|output.put|shouldRenderFace\(
+pgrep:net.minecraft.client.resources.model.geometry.BakedQuad$MaterialInfo#.
+src:net.minecraft.client.renderer.block.FluidRenderer#getBuilder|isFaceOccludedByNeighbor\(|void vertex
