@@ -48,6 +48,7 @@ jobs:
                 java -jar vf.jar -log=ERROR one/cls dsrc >/dev/null 2>&1
                 j=$(find dsrc -name '*.java' | head -1)
                 if [[ "$spec" == *#* ]]; then grep -n -E -B2 -A12 -- "${spec#*#}" "$j" | head -200 >> $out; else head -c 15000 "$j" >> $out; fi ;;
+              find:*) (cd cls && find . -name '*.class' | sed 's/^\.\///;s/\.class$//;s/\//./g' | grep -v '\$[0-9]' | grep -E -- "${q#find:}" | head -60) >> $out ;;
               priv:*) javap -p -cp cls "${q#priv:}" >> $out 2>&1 ;;
               *) javap -public -cp cls "$q" >> $out 2>&1 ;;
             esac
