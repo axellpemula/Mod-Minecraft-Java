@@ -204,10 +204,12 @@ public final class StructureModelMeshBuilder {
 			return this;
 		}
 
+		//? if >=1.21.11 {
 		@Override
 		public VertexConsumer setLineWidth(float width) {
 			return this;
 		}
+		//?}
 	}
 
 	private static final class FloatBuilder {

@@ -56,6 +56,7 @@ tasks.withType<Jar>().configureEach {
 tasks.withType<JavaCompile>().configureEach {
 	options.encoding = "UTF-8"
 	options.release = javaVersion
+	options.compilerArgs.addAll(listOf("-Xmaxerrs", "2000"))
 }
 
 java {

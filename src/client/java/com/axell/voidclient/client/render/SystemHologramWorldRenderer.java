@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.render;
 
+import com.axell.voidclient.client.compat.ClientCompat;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -1641,8 +1642,8 @@ public final class SystemHologramWorldRenderer {
 		double aspect = (double) win.getWidth() / (double) Math.max(1, win.getHeight());
 		double tanHalfFov = Math.tan(Math.toRadians(lastRenderedFovDeg * 0.5D));
 
-		Vector3fc f = camera.forwardVector();
-		Vector3fc u = camera.upVector();
+		Vector3fc f = ClientCompat.camForward(camera);
+		Vector3fc u = ClientCompat.camUp(camera);
 		Vec3 forward = new Vec3(f.x(), f.y(), f.z());
 		Vec3 up = new Vec3(u.x(), u.y(), u.z());
 		Vec3 right = forward.cross(up).normalize();

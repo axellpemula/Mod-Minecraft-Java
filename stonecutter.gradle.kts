@@ -16,6 +16,15 @@ stonecutter parameters {
 		string(current.parsed >= "1.21.11") {
 			replace("ResourceLocation", "Identifier")
 			replace(".location()", ".identifier()") // ResourceKey
+			// 1.21.11 moved RenderType into renderer.rendertype and its factories into RenderTypes.
+			replace("import net.minecraft.client.renderer.RenderType;", "import net.minecraft.client.renderer.rendertype.RenderType;")
+			replace("import net.minecraft.client.renderer.RenderType; // RenderTypes", "import net.minecraft.client.renderer.rendertype.RenderTypes;")
+			replace("RenderType.entityTranslucent(", "RenderTypes.entityTranslucent(")
+			replace("RenderType.entityTranslucentEmissive(", "RenderTypes.entityTranslucentEmissive(")
+			replace("RenderType.eyes(", "RenderTypes.eyes(")
+			replace("RenderType.energySwirl(", "RenderTypes.energySwirl(")
+			replace("RenderType.entityCutoutNoCull(", "RenderTypes.entityCutoutNoCull(")
+			replace("import net.minecraft.client.model.PlayerModel;", "import net.minecraft.client.model.player.PlayerModel;")
 			replace("net.minecraft.world.entity.boss.EnderDragonPart;", "net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;")
 			// 1.21.11 moved many entity classes into sub-packages (imports only; one line per class).
 			replace("net.minecraft.world.entity.npc.AbstractVillager;", "net.minecraft.world.entity.npc.villager.AbstractVillager;")

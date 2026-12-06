@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.render;
 
+import com.axell.voidclient.client.compat.ClientCompat;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Camera;
@@ -158,8 +159,8 @@ public final class WaypointWorldRenderer {
 
 		String worldDim = mc.level.dimension().identifier().toString();
 		Camera cam = mc.gameRenderer.getMainCamera();
-		Vec3 camPos = cam.position();
-		Vec3 forward = Vec3.directionFromRotation(cam.xRot(), cam.yRot()).normalize();
+		Vec3 camPos = ClientCompat.camPos(cam);
+		Vec3 forward = Vec3.directionFromRotation(ClientCompat.camPitch(cam), ClientCompat.camYaw(cam)).normalize();
 		Vec3 worldUp = new Vec3(0.0D, 1.0D, 0.0D);
 		Vec3 right = forward.cross(worldUp);
 		if (right.lengthSqr() < 1.0E-6D) {

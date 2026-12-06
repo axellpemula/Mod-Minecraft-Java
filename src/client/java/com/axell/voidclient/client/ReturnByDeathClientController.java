@@ -1,5 +1,6 @@
 package com.axell.voidclient.client;
 
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.compat.McCompat;
 import java.util.ArrayList;
 import java.util.List;
@@ -679,10 +680,7 @@ public final class ReturnByDeathClientController {
 					RenderSystem.getDevice().createCommandEncoder()
 							.copyTextureToTexture(srcTex, dstTex, 0, 0, 0, 0, 0, fbW, fbH);
 
-					TextureSetup texSetup = TextureSetup.singleTexture(
-							dstView,
-							RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
-					);
+					TextureSetup texSetup = GuiCompat.singleTextureLinear(dstTex, dstView);
 
 					int segs = 72; // even count -> pairs into 36 QUADS
 					float innerSolidR = Math.max(0.0F, coreRadius - featherW * 0.5F);

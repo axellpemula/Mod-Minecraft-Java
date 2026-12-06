@@ -1,5 +1,6 @@
 package com.axell.voidclient.client;
 
+import com.axell.voidclient.client.compat.GuiCompat;
 import java.util.Locale;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -408,10 +409,7 @@ public final class TimeStopClientController {
 					RenderSystem.getDevice().createCommandEncoder()
 							.copyTextureToTexture(srcTex, dstTex, 0, 0, 0, 0, 0, fbW, fbH);
 
-					TextureSetup texSetup = TextureSetup.singleTexture(
-							dstView,
-							RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
-					);
+					TextureSetup texSetup = GuiCompat.singleTextureLinear(dstTex, dstView);
 
 					int rByte = Mth.clamp(Math.round(waveFrac * 255.0F), 0, 255);
 					int gByte = Mth.clamp(Math.round(monoFrac * 255.0F), 0, 255);

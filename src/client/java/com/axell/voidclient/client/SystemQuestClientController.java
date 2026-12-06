@@ -1,5 +1,6 @@
 package com.axell.voidclient.client;
 
+import com.axell.voidclient.client.compat.ClientCompat;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import net.minecraft.client.Camera;
@@ -147,8 +148,8 @@ public final class SystemQuestClientController {
 		Minecraft client = Minecraft.getInstance();
 		if (!thirdPerson) {
 			acc.void$setRotation(
-					camera.yRot() + orbitYaw,
-					Mth.clamp(camera.xRot() + orbitPitch, -85.0F, 85.0F)
+					ClientCompat.camYaw(camera) + orbitYaw,
+					Mth.clamp(ClientCompat.camPitch(camera) + orbitPitch, -85.0F, 85.0F)
 			);
 		} else if (client != null && client.player != null) {
 			Vec3 eyePos = client.player.getEyePosition(tickProgress);
@@ -157,8 +158,8 @@ public final class SystemQuestClientController {
 			Vec3 midPivot = eyePos.add(forward.scale(0.48D));
 			acc.void$setPos(midPivot);
 			acc.void$setRotation(
-					camera.yRot() + orbitYaw,
-					Mth.clamp(camera.xRot() + orbitPitch, -75.0F, 75.0F)
+					ClientCompat.camYaw(camera) + orbitYaw,
+					Mth.clamp(ClientCompat.camPitch(camera) + orbitPitch, -75.0F, 75.0F)
 			);
 			acc.void$moveBy(-acc.void$clipToSpace(2.65F), 0.0F, 0.0F);
 		}

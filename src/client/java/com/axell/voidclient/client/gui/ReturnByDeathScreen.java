@@ -480,7 +480,7 @@ public class ReturnByDeathScreen extends Screen {
 		int bg = hovered ? 0xE03A1420 : 0xD81A1016;
 		ctx.fill(x, y, x + w, y + h, bg);
 		int borderCol = crackP > 0.05D ? 0xB894A3B8 : (hovered ? 0xFFF87171 : 0xFF7F1D1D);
-		ctx.renderOutline(x, y, w, h, borderCol);
+		GuiCompat.outline(ctx, x, y, w, h, borderCol);
 		ctx.fill(x + 1, y + 1, x + w - 1, y + 2, hovered ? 0x66FCA5A5 : 0x38FCA5A5);
 
 		int textColor = hovered ? 0xFFFFFFFF : 0xFFE5E7EB;
@@ -518,9 +518,9 @@ public class ReturnByDeathScreen extends Screen {
 		if (overlayA > 0) {
 			ctx.fill(x + 1, y + 1, x + w - 1, y + h - 1, (overlayA << 24) | 0x08090E);
 		}
-		ctx.renderOutline(x, y, w, h, (a << 24) | 0x94A3B8);
+		GuiCompat.outline(ctx, x, y, w, h, (a << 24) | 0x94A3B8);
 		if (w > 4 && h > 4) {
-			ctx.renderOutline(x + 1, y + 1, w - 2, h - 2, ((a * 3 / 5) << 24) | 0xF87171);
+			GuiCompat.outline(ctx, x + 1, y + 1, w - 2, h - 2, ((a * 3 / 5) << 24) | 0xF87171);
 		}
 
 		int tint = (a << 24) | 0x00FFFFFF;

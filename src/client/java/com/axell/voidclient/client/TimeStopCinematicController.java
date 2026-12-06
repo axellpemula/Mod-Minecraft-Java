@@ -1,5 +1,6 @@
 package com.axell.voidclient.client;
 
+import com.axell.voidclient.client.compat.ClientCompat;
 import com.axell.voidclient.client.mixin.CameraAccessor;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
@@ -231,9 +232,9 @@ public final class TimeStopCinematicController {
 			baseYaw = lockedYaw;
 			basePitch = lockedPitch;
 		} else {
-			basePos = camera.position();
-			baseYaw = camera.yRot();
-			basePitch = camera.xRot();
+			basePos = ClientCompat.camPos(camera);
+			baseYaw = ClientCompat.camYaw(camera);
+			basePitch = ClientCompat.camPitch(camera);
 		}
 
 		// 2. Orbit pose: camera faces the caster's front (yaw + 180) offset by orbitDeg, at a low hero angle.
@@ -255,7 +256,7 @@ public final class TimeStopCinematicController {
 		acc.void$setRotation(orbitYaw, orbitPitch);
 		// Vanilla-style wall collision so the camera never ends up inside blocks
 		acc.void$moveBy(-acc.void$clipToSpace(dist), 0.0F, 0.0F);
-		Vec3 orbitPos = camera.position();
+		Vec3 orbitPos = ClientCompat.camPos(camera);
 
 		// 3. Blend home -> orbit. Rotation leads position so we never stare at the inside of the head.
 		float wRot = 1.0F - (1.0F - out) * (1.0F - out);

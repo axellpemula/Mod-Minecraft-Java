@@ -1,5 +1,6 @@
 package com.axell.voidclient.client;
 
+import com.axell.voidclient.client.compat.ClientCompat;
 import java.util.Locale;
 
 import com.axell.voidclient.client.compat.GuiCompat;
@@ -154,7 +155,7 @@ public final class CombatAimClientController {
 			o.addProperty("targetId", target.getId());
 			ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("silent_melee_hit", o.toString()));
 		}
-		player.resetOnlyAttackStrengthTicker();
+		ClientCompat.resetAttackTicker(player);
 		player.swing(InteractionHand.MAIN_HAND);
 	}
 
@@ -208,8 +209,8 @@ public final class CombatAimClientController {
 		if (hasLock) {
 			// Project 3D locked target point onto screen inside the FOV circle
 			Camera cam = mc.gameRenderer.getMainCamera();
-			Vec3 camPos = cam.position();
-			Vec3 forward = Vec3.directionFromRotation(cam.xRot(), cam.yRot()).normalize();
+			Vec3 camPos = ClientCompat.camPos(cam);
+			Vec3 forward = Vec3.directionFromRotation(ClientCompat.camPitch(cam), ClientCompat.camYaw(cam)).normalize();
 			Vec3 worldUp = new Vec3(0.0, 1.0, 0.0);
 			Vec3 right = forward.cross(worldUp);
 			if (right.lengthSqr() < 1e-6) {

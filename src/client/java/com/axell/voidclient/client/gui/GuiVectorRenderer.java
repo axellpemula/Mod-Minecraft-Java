@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.gui;
 
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.VoidMod;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -105,7 +106,7 @@ public final class GuiVectorRenderer {
 		try {
 			AbstractTexture texture = client.getTextureManager().getTexture(atlasId);
 			if (texture != null) {
-				return TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler());
+				return GuiCompat.singleTexture(texture);
 			}
 		} catch (Throwable ignored) {
 			// Fall back to empty setup if the texture isn't loaded yet.
