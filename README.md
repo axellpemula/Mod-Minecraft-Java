@@ -4,10 +4,10 @@
 
 # Void Client
 
-**Kumpulan fitur Survival & Hardcore lengkap untuk Minecraft Java 1.21.11 (Fabric) —
+**Kumpulan fitur Survival & Hardcore lengkap untuk Minecraft Java 1.21.9 – 1.21.11 (Fabric) —
 dengan dashboard modern, AI Auto Pilot, System Quest ala manhwa, Time Stop sinematik, dan banyak lagi.**
 
-![Minecraft](https://img.shields.io/badge/Minecraft-1.21.11-62B47A?style=for-the-badge&logo=minecraft&logoColor=white)
+![Minecraft](https://img.shields.io/badge/Minecraft-1.21.9--1.21.11-62B47A?style=for-the-badge&logo=minecraft&logoColor=white)
 ![Fabric](https://img.shields.io/badge/Fabric_Loader-0.17.3%2B-DBD0B4?style=for-the-badge)
 ![Java](https://img.shields.io/badge/Java-21%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Version](https://img.shields.io/badge/Versi-2.0.0-A855F7?style=for-the-badge)
@@ -71,20 +71,25 @@ Semua fitur bisa dinyalakan atau dimatikan satu per satu, dan pengaturannya ters
 
 | Komponen | Versi |
 |---|---|
-| Minecraft Java Edition | `1.21.11` |
+| Minecraft Java Edition | `1.21.9`, `1.21.10`, atau `1.21.11` (pilih `.jar` yang sesuai, lihat tabel di bawah) |
 | Java | `21` atau lebih baru |
 | [Fabric Loader](https://fabricmc.net/use/installer/) | `0.17.3+` (teruji di `0.17.3`, `0.18.x`, `0.19.x`, `0.20.1+`) |
-| [Fabric API](https://modrinth.com/mod/fabric-api) | `0.141.6+1.21.11` atau versi lain untuk `1.21.11` |
+| [Fabric API](https://modrinth.com/mod/fabric-api) | versi untuk Minecraft yang kamu pakai |
+
+| Versi Minecraft | File Void Client | Fabric API (teruji) |
+|---|---|---|
+| `1.21.11` | `void-client-fabric-2.0.0+1.21.11.jar` | `0.141.6+1.21.11` |
+| `1.21.9` – `1.21.10` | `void-client-fabric-2.0.0+1.21.10.jar` | `0.138.4+1.21.10` |
 
 ---
 
 ## 📦 Instalasi
 
-1. Install **Fabric Loader** untuk Minecraft `1.21.11` lewat [Fabric Installer](https://fabricmc.net/use/installer/).
-2. Unduh **Fabric API** untuk `1.21.11`.
+1. Install **Fabric Loader** untuk versi Minecraft kamu lewat [Fabric Installer](https://fabricmc.net/use/installer/).
+2. Unduh **Fabric API** untuk versi Minecraft yang sama.
 3. Ambil file `.jar` Void Client. Kamu bisa [build sendiri](#️-build-dari-source) atau mengunduhnya dari tab
    **Actions** di GitHub (artifact **Artifacts** dari build terbaru).
-4. Salin `void-client-fabric-2.0.0+1.21.11.jar` dan `fabric-api-*.jar` ke folder `.minecraft/mods/`.
+4. Salin `.jar` Void Client yang cocok dengan versi Minecraft-mu (lihat tabel [Persyaratan](#-persyaratan)) dan `fabric-api-*.jar` ke folder `.minecraft/mods/`.
    Pakai file yang **tidak** berakhiran `-sources.jar`.
 5. Jalankan Minecraft dengan profil **Fabric**, masuk ke world, lalu tekan **`H`**.
 
@@ -288,13 +293,32 @@ Butuh **JDK 21+**. Jalankan dari root repository:
 .\gradlew.bat build
 ```
 
-Hasilnya ada di `build/libs/void-client-fabric-2.0.0+1.21.11.jar`.
+Project ini memakai [Stonecutter](https://stonecutter.kikugie.dev/) untuk build banyak versi Minecraft dari satu source
+(mapping **Mojang**). `./gradlew build` membangun semua versi; hasilnya ada di `versions/<versi>/build/libs/`, mis.
+`versions/1.21.11/build/libs/void-client-fabric-2.0.0+1.21.11.jar` dan `versions/1.21.10/build/libs/void-client-fabric-2.0.0+1.21.10.jar`.
+
+Build satu versi saja: `./gradlew :1.21.10:build`.
+
+> **Kode khusus versi:** source di `src/` selalu ditulis untuk versi aktif (`1.21.11`). Perbedaan kecil (nama class/paket
+> yang pindah) ditangani lewat `replacements` di [`stonecutter.gradle.kts`](stonecutter.gradle.kts); perbedaan logika memakai
+> komentar Stonecutter, contoh:
+>
+> ```java
+> //? if >=1.21.11 {
+> return camera.yRot();
+> //?} else {
+> /*return camera.getYRot();
+> *///?}
+> ```
+>
+> Pengaturan per versi (versi Fabric API, rentang Minecraft) ada di `versions/<versi>/gradle.properties`.
+> Sebelum commit, pastikan versi aktif kembali ke `1.21.11` (`stonecutter active "1.21.11"` di `stonecutter.gradle.kts`).
 
 Setiap push dan pull request otomatis di-build oleh GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
 dan file `.jar`-nya bisa diunduh dari halaman run tersebut.
 
-> **Aturan compat:** API Minecraft yang berubah antar versi 1.21.x (mis. `getEntityWorld()`, `getMatrices().pushMatrix()`,
-> `KeyBinding.Category`) hanya boleh dipanggil dari `compat/` — kode lain memakai `McCompat` / `GuiCompat` / `ClientCompat`.
+> **Aturan compat:** API Minecraft yang berubah antar versi 1.21.x (mis. game rule, izin operator, kamera `yRot()`,
+> `pose().pushMatrix()`, sampler tekstur, `KeyMapping.Category`) hanya boleh dipanggil dari `compat/` — kode lain memakai `McCompat` / `GuiCompat` / `ClientCompat`.
 > CI menjalankan [`.github/scripts/check-compat.sh`](.github/scripts/check-compat.sh) dan gagal kalau aturan ini dilanggar.
 
 > **Menambah toggle / slider sederhana:** cukup satu baris `toggle(...)` / `slider(...)` di
@@ -323,9 +347,11 @@ src/
 │   │   └── dashboard/                   #   Dashboard: VoidDashboardScreen (kerangka) + 1 kelas per tab
 │   ├── render/                          #   Hologram & efek visual
 │   └── mixin/                           #   Mixin client
-└── main/resources/
-    ├── fabric.mod.json
-    └── assets/void_client/              #   Ikon, tekstur, model, shader, suara, terjemahan
+├── main/resources/
+│   ├── fabric.mod.json
+│   └── assets/void_client/              #   Ikon, tekstur, model, shader, suara, terjemahan
+versions/<mc>/gradle.properties          # Pengaturan per versi Minecraft (Fabric API, rentang versi)
+stonecutter.gradle.kts                   # Versi aktif + replacement nama class antar versi
 ```
 
 </details>
@@ -349,7 +375,7 @@ Sejak **v2.0.0**, mod ID berubah dari `hardcore_tools` menjadi `void_client`. Wo
 <details>
 <summary><b>Apakah bisa dipakai di Minecraft Bedrock / Pocket Edition?</b></summary>
 
-Tidak. Void Client adalah mod **Fabric untuk Java Edition** dan hanya jalan di Minecraft Java `1.21.11`.
+Tidak. Void Client adalah mod **Fabric untuk Java Edition** dan hanya jalan di Minecraft Java `1.21.9` – `1.21.11`.
 
 </details>
 

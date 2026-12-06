@@ -14,6 +14,13 @@ rules=(
   '\.nameAndId\(\)|isSingleplayerOwner\( => McCompat.isHost(server, player)'
   '\.pose\(\)\.(pushMatrix|popMatrix|translate|scale|rotate)\( => GuiCompat.push/pop/translate/scale/rotate'
   'KeyMapping\.Category => ClientCompat.registerKey(...)'
+  'GameRules\.|\bGameRule\b => McCompat.getBoolRule/setBoolRule(server, key)'
+  'LevelBasedPermissionSet|\.withPermission\( => McCompat.ownerSource(player)'
+  '\.needsSync\b => McCompat.markNeedsSync(entity)'
+  '\b(cam|camera)\.(position|yRot|xRot|forwardVector|upVector|getPosition|getYRot|getXRot|getLookVector|getUpVector)\(\) => ClientCompat.camPos/camYaw/camPitch/camForward/camUp'
+  'AttackStrengthTicker\( => ClientCompat.resetAttackTicker(player)'
+  '\.renderOutline\(|\.drawStrokedRectangle\( => GuiCompat.outline(...)'
+  'getSamplerCache\(|\.getSampler\(\) => GuiCompat.singleTexture/singleTextureLinear'
 )
 
 fail=0
