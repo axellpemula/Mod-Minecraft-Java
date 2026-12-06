@@ -1,12 +1,11 @@
-grep:class net\.minecraft\.world\.entity\.Entity .*(Tag|tags)
-grep:EntityType<T.* :: .*(boolean is\(|Holder)
-grep:net\.minecraft\.world\.item\.Items .*:: .*static.*(register|Item [a-z])
-grep:net\.minecraft\.world\.item\.Item implements.* :: .*(Name|Description|Remainder)
-grep:clockManager|ClockManager|WorldClocks|getTotalTicks|setTotalTicks|DayTime|dayTime|getTimeOfDay|getGameTime
-grep:Weather|setWeather|thunder|Thunder|rainTime|RainTime
-grep:StateHolder.* :: .*(getValues|Properties|values)
-grep:LevelSettings|WorldData :: .*(hardcore|Hardcore)
-net.minecraft.world.item.ItemStackTemplate
-net.minecraft.world.level.LevelSettings
-net.minecraft.server.level.ServerLevel
-net.minecraft.world.level.storage.PrimaryLevelData
+priv:net.minecraft.world.level.storage.PrimaryLevelData
+priv:net.minecraft.world.level.LevelSettings$DifficultySettings
+net.minecraft.world.item.Items
+net.minecraft.server.MinecraftServer
+net.minecraft.client.gui.GuiGraphicsExtractor
+net.minecraft.client.gui.screens.Screen
+net.minecraft.client.Camera
+net.minecraft.client.renderer.texture.AbstractTexture
+grep:TextureSetup|GuiElementRenderState
+net.minecraft.client.renderer.entity.layers.RenderLayer
+net.minecraft.client.renderer.rendertype.RenderTypes
