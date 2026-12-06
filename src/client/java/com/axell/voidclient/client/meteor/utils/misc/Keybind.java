@@ -261,7 +261,7 @@ public class Keybind implements ISerializable<Keybind>, ICopyable<Keybind> {
     }
 
     private static InputConstants.Key keyboard(int key) {
-        return InputConstants.Type.KEYBOARD.getOrCreate(key);
+        return InputConstants.Type.KEYSYM.getOrCreate(key);
     }
 
     private static InputConstants.Key mouse(int button) {

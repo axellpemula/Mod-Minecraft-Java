@@ -9,7 +9,7 @@
 package com.axell.voidclient.client.meteor.utils.misc;
 
 import it.unimi.dsi.fastutil.io.FastByteArrayInputStream;
-import it.unimi.dsi.fastutil.io.FastByteArrayOutputStream;
+import java.io.ByteArrayOutputStream;
 import com.axell.voidclient.client.meteor.VoidCore;
 import net.minecraft.nbt.*;
 
@@ -52,7 +52,7 @@ public class NbtUtils {
     public static boolean toClipboard(CompoundTag tag) {
         String preClipboard = mc.keyboardHandler.getClipboard();
         try {
-            var byteArrayOutputStream = new FastByteArrayOutputStream();
+            var byteArrayOutputStream = new ByteArrayOutputStream();
             NbtIo.writeCompressed(tag, byteArrayOutputStream);
             mc.keyboardHandler.setClipboard(Base64.getEncoder().encodeToString(byteArrayOutputStream.toByteArray()));
             return true;
