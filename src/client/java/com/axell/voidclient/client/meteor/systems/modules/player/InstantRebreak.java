@@ -22,7 +22,9 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
-import net.minecraft.network.protocol.game.ServerboundPunchPacket;
+import net.minecraft.network.protocol.game.ServerboundSwingPacket;
+import net.minecraft.world.InteractionHand;
+import com.axell.voidclient.client.mixin.MultiPlayerGameModeAccessor;
 import net.minecraft.tags.ItemTags;
 
 public class InstantRebreak extends Module {
@@ -112,7 +114,7 @@ public class InstantRebreak extends Module {
                     Rotations.rotate(Rotations.getYaw(blockPos), Rotations.getPitch(blockPos), this::sendPacket);
                 else sendPacket();
 
-                mc.getConnection().send(new ServerboundPunchPacket());
+                mc.getConnection().send(new ServerboundSwingPacket(InteractionHand.MAIN_HAND)); // Void: 26.3 uses ServerboundPunchPacket
             }
         } else {
             ticks++;
@@ -120,7 +122,7 @@ public class InstantRebreak extends Module {
     }
 
     public void sendPacket() {
-        mc.gameMode.startPrediction(mc.level, sequence ->
+        ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence ->
             new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, blockPos, direction == null ? Direction.UP : direction, sequence)
         );
     }

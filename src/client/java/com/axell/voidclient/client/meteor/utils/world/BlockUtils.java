@@ -20,6 +20,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import static com.axell.voidclient.client.meteor.VoidCore.mc;
 
@@ -90,6 +93,36 @@ public class BlockUtils {
         mc.player.setShiftKeyDown(wasSneaking);
 
         return result;
+    }
+
+    public static boolean canPlaceBlock(BlockPos blockPos, boolean checkEntities, Block block) {
+        if (blockPos == null) return false;
+
+        // Check y level
+        if (!Level.isInSpawnableBounds(blockPos)) return false;
+
+        // Check if current block is replaceable
+        if (!mc.level.getBlockState(blockPos).canBeReplaced()) return false;
+
+        // Check if intersects entities
+        return !checkEntities || mc.level.isUnobstructed(block.defaultBlockState(), blockPos, CollisionContext.empty());
+    }
+
+    public static boolean canPlace(BlockPos blockPos, boolean checkEntities) {
+        return canPlaceBlock(blockPos, checkEntities, Blocks.OBSIDIAN);
+    }
+
+    public static boolean canPlace(BlockPos blockPos) {
+        return canPlace(blockPos, true);
+    }
+
+    public static boolean canBreak(BlockPos blockPos, BlockState state) {
+        if (!mc.player.isCreative() && state.getDestroySpeed(mc.level, blockPos) < 0) return false;
+        return state.getShape(mc.level, blockPos) != Shapes.empty();
+    }
+
+    public static boolean canBreak(BlockPos blockPos) {
+        return canBreak(blockPos, mc.level.getBlockState(blockPos));
     }
 
     public static boolean canInstaBreak(BlockPos blockPos, float breakSpeed) {
