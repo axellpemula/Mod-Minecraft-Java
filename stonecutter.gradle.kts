@@ -107,6 +107,10 @@ stonecutter parameters {
 			replace("net.minecraft.world.entity.projectile.Arrow;", "net.minecraft.world.entity.projectile.arrow.Arrow;")
 			replace("net.minecraft.world.entity.projectile.SpectralArrow;", "net.minecraft.world.entity.projectile.arrow.SpectralArrow;")
 			replace("net.minecraft.world.entity.animal.Parrot;", "net.minecraft.world.entity.animal.parrot.Parrot;")
+			replace("net.minecraft.world.entity.animal.Pig;", "net.minecraft.world.entity.animal.pig.Pig;")
+			replace("net.minecraft.world.entity.animal.horse.Llama;", "net.minecraft.world.entity.animal.equine.Llama;")
+			replace("net.minecraft.world.entity.animal.horse.SkeletonHorse;", "net.minecraft.world.entity.animal.equine.SkeletonHorse;")
+			replace("net.minecraft.world.entity.animal.horse.ZombieHorse;", "net.minecraft.world.entity.animal.equine.ZombieHorse;")
 			replace("net.minecraft.world.entity.animal.horse.AbstractHorse;", "net.minecraft.world.entity.animal.equine.AbstractHorse;")
 			replace("net.minecraft.world.entity.animal.AbstractGolem;", "net.minecraft.world.entity.animal.golem.AbstractGolem;")
 		}

@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.systems.modules.world;
 
+import com.axell.voidclient.client.mixin.MultiPlayerGameModeAccessor;
 import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.client.meteor.events.entity.player.StartBreakingBlockEvent;
 import com.axell.voidclient.client.meteor.events.render.Render3DEvent;
@@ -253,8 +254,8 @@ public class PacketMine extends Module {
         private void sendMinePackets() {
             if (timer <= 0) {
                 if (!mining) {
-                    mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, blockPos, direction, sequence));
-                    mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, blockPos, direction, sequence));
+                    ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, blockPos, direction, sequence));
+                    ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, blockPos, direction, sequence));
 
                     mining = true;
                     startTime = mc.player.tickCount;

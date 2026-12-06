@@ -8,6 +8,8 @@
 
 package com.axell.voidclient.client.meteor.systems.modules.render;
 
+import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.systems.modules.world.PacketMine;
 import com.axell.voidclient.client.meteor.events.render.Render3DEvent;
 import com.axell.voidclient.client.meteor.renderer.ShapeMode;
 import com.axell.voidclient.client.meteor.settings.*;
@@ -36,7 +38,12 @@ public class BreakIndicators extends Module {
         .build()
     );
 
-    // Void: the "packet-mine" toggle returns together with the PacketMine / HighwayBuilder modules (World phase).
+    public final Setting<Boolean> packetMine = sgGeneral.add(new BoolSetting.Builder()
+        .name("packet-mine")
+        .description("Whether or not to render blocks being packet mined.")
+        .defaultValue(true)
+        .build()
+    );
 
     private final Setting<SettingColor> startSideColor = sgGeneral.add(new ColorSetting.Builder()
         .name("start-side-color")
@@ -80,6 +87,30 @@ public class BreakIndicators extends Module {
     @EventHandler
     private void onRender(Render3DEvent event) {
         renderNormal(event);
+
+        PacketMine packetMineModule = Modules.get().get(PacketMine.class);
+        if (packetMine.get() && packetMineModule != null && !packetMineModule.blocks.isEmpty()) {
+            renderPacket(event, packetMineModule.blocks);
+        }
+
+        // Void: HighwayBuilder mining progress is added with HighwayBuilder (F6c)
+    }
+
+    private void renderPacket(Render3DEvent event, java.util.List<PacketMine.MyBlock> blocks) {
+        for (PacketMine.MyBlock block : blocks) {
+            if (block.mining && block.progress() != Double.POSITIVE_INFINITY) {
+                VoxelShape shape = block.blockState.getShape(mc.level, block.blockPos);
+                if (shape == null || shape.isEmpty()) return;
+
+                AABB orig = shape.bounds();
+
+                double progressNormalised = Math.min(1, block.progress());
+                double shrinkFactor = 1d - progressNormalised;
+                BlockPos pos = block.blockPos;
+
+                renderBlock(event, orig, pos, shrinkFactor, progressNormalised);
+            }
+        }
     }
 
     private void renderNormal(Render3DEvent event) {

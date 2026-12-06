@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.systems.modules.world;
 
+import com.axell.voidclient.client.mixin.MultiPlayerGameModeAccessor;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import com.axell.voidclient.client.meteor.events.entity.player.BlockBreakingCooldownEvent;
 import com.axell.voidclient.client.meteor.events.meteor.KeyInputEvent;
@@ -509,12 +510,12 @@ public class Nuker extends Module {
             interacted.add(blockPos);
         } else if (packetMine.get()) {
             // Packet mine mode
-            mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, blockPos, BlockUtils.getDirection(blockPos), sequence));
+            ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, blockPos, BlockUtils.getDirection(blockPos), sequence));
 
             if (swing.get()) mc.player.swing(InteractionHand.MAIN_HAND);
             else mc.getConnection().send(new ServerboundSwingPacket(InteractionHand.MAIN_HAND));
 
-            mc.gameMode.startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, blockPos, BlockUtils.getDirection(blockPos), sequence));
+            ((MultiPlayerGameModeAccessor) mc.gameMode).void$startPrediction(mc.level, sequence -> new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, blockPos, BlockUtils.getDirection(blockPos), sequence));
         } else {
             // Legit mine mode
             BlockUtils.breakBlock(blockPos, swing.get());
