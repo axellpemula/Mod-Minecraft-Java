@@ -294,7 +294,7 @@ beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Po
 | Movement | Air Jump, Anchor, Anti Void, Auto Jump, Auto Walk, Auto Wasp, Blink, Click TP, Elytra Boost, Elytra Fly (Vanilla / Packet / Pitch40 / Bounce), Entity Control, Fast Climb, Flight, GUI Move, High Jump, Jesus, Long Jump, No Fall, No Slow, Parkour, Reverse Step, Safe Walk, Scaffold, Slippy, Sneak, Speed (Strafe / Vanilla), Spider, Sprint, Step, Trident Boost, Velocity |
 | Player | Air Place, Anti AFK, Anti Hunger, Auto Clicker, Auto Eat, Auto Fish, Auto Gap, Auto Mend, Auto Replenish, Auto Respawn, Auto Tool, Break Delay, Chest Swap, EXP Thrower, Fake Player, Fast Use, Ghost Hand, Instant Rebreak, Liquid Interact, Middle Click Extra, Multitask, Name Protect, No Interact, No Mining Trace, No Rotate, No Status Effects, Portals, Potion Saver, Reach, Rotation, Speed Mine |
 | World | Ambience, Auto Breed, Auto Brewer, Auto Mount, Auto Nametag, Auto Shearer, Auto Sign, Auto Smelter, Build Height, Collisions, EChest Farmer, Enderman Look, Flamethrower, Highway Builder, Liquid Filler, No Ghost Blocks, Nuker, Packet Mine, Spawn Proofer, Stash Finder, Timer |
-| Misc | Anti Packet Kick, Auto Reconnect, Better Beacons, Book Bot, Inventory Tweaks, Message Aura, Notifier, Packet Canceller, Packet Logger, Server Spoof, Sound Blocker, Spam |
+| Misc | Anti Packet Kick, Auto Reconnect, Better Beacons, Better Chat, Book Bot, Inventory Tweaks, Message Aura, Notifier, Packet Canceller, Packet Logger, Server Spoof, Sound Blocker, Spam |
 | Render | Better Tab, Better Tooltips (inti), Block ESP, Block Selection, Blur (blur vanilla), Boss Stack, Break Indicators, Breadcrumbs, Camera Tweaks, Chams, City ESP, Entity Owner, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Item Physics, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Nametags, No Render, Pop Chams, Time Changer, Tracers, Trail, Trajectories, Tunnel ESP, Void ESP, Wall Hack, Weather Changer, Xray, Zoom |
 
 Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright, Waypoints, Auto Totem, Criticals, Vein Miner, dan Infinity Miner) tetap memakai versi Void. Excavator menyusul bersama integrasi Baritone.
@@ -304,6 +304,9 @@ mengendalikan pemain. Fake Player: aktifkan modul untuk memunculkan satu fake pl
 Auto Eat / Auto Gap menjeda Kill Aura, Crystal Aura, Anchor Aura, dan Bed Aura selama makan. Offhand menganggap Auto
 Totem Void (mode offhand) sebagai pengunci totem, dan Auto Log mematikan Auto Reconnect saat logout
 (opsi *toggle-auto-reconnect*).
+Better Chat (filter regex, anti spam, anti clear, timestamp, kepala pemain, chat lebih panjang, prefix/suffix, fancy,
+proteksi koordinat, simpan riwayat) berjalan di ketiga versi; pesan Void (`[Void]`) memakai emblem Void sebagai
+kepala, dan tombol *[SEND ANYWAY]* proteksi koordinat langsung mengirim pesan tanpa sistem command Meteor.
 Tombak (spear) dan enchant Lunge di Kill Aura, Hitboxes, dan Attribute Swap hanya ada di 1.21.11 ke atas.
 
 GUI Move membiarkan pemain bergerak saat inventory atau dashboard Void terbuka (mode *GUI* = dashboard Void), dan
