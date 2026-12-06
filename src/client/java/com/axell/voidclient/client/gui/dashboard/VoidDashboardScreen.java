@@ -113,7 +113,7 @@ public class VoidDashboardScreen extends Screen {
 	String searchQuery = "";
 
 	// sidebar search (all categories) and the category list / module settings
-	EditBox navSearch;
+	EditBox navSearchInput;
 	String navQuery = "";
 	/** true = a Void page is open, false = the category list is shown. Kept while the game runs. */
 	static boolean pageOpen = false;
@@ -182,13 +182,13 @@ public class VoidDashboardScreen extends Screen {
 		this.addWidget(this.primaryInput);
 
 		DashboardPrefs.load();
-		this.navSearch = new EditBox(this.font, panelX + 18, panelY + headerH + 10, sidebarW - 26, 12, Component.literal("Search"));
-		this.navSearch.setMaxLength(48);
-		this.navSearch.setBordered(false);
-		this.navSearch.setTextColor(0xFFFFFFFF);
-		this.navSearch.setHint(Component.literal("Search").withStyle(ChatFormatting.DARK_GRAY));
-		this.navSearch.setValue(this.navQuery);
-		this.navSearch.setResponder(val -> {
+		this.navSearchInput = new EditBox(this.font, panelX + 18, panelY + headerH + 10, sidebarW - 26, 12, Component.literal("Search"));
+		this.navSearchInput.setMaxLength(48);
+		this.navSearchInput.setBordered(false);
+		this.navSearchInput.setTextColor(0xFFFFFFFF);
+		this.navSearchInput.setHint(Component.literal("Search").withStyle(ChatFormatting.DARK_GRAY));
+		this.navSearchInput.setValue(this.navQuery);
+		this.navSearchInput.setResponder(val -> {
 			this.navQuery = val;
 			this.contentScroll = 0;
 			this.targetContentScroll = 0;
@@ -213,9 +213,9 @@ public class VoidDashboardScreen extends Screen {
 			DashboardPrefs.category = TABS.get(tab).cat();
 			DashboardPrefs.save();
 			this.navQuery = "";
-			if (this.navSearch != null) {
-				this.navSearch.setValue("");
-				this.navSearch.setFocused(false);
+			if (this.navSearchInput != null) {
+				this.navSearchInput.setValue("");
+				this.navSearchInput.setFocused(false);
 			}
 		}
 		s.activeTab = tab;
@@ -232,8 +232,8 @@ public class VoidDashboardScreen extends Screen {
 		DashboardPrefs.category = cat;
 		DashboardPrefs.save();
 		pageOpen = false;
-		if (!this.navQuery.isEmpty() && this.navSearch != null) {
-			this.navSearch.setValue("");
+		if (!this.navQuery.isEmpty() && this.navSearchInput != null) {
+			this.navSearchInput.setValue("");
 		}
 		this.navQuery = "";
 		if (changed) {
@@ -593,15 +593,15 @@ public class VoidDashboardScreen extends Screen {
 
 		// search box (fixed, above the category list)
 		int sbY = sideY + 5;
-		boolean searchFocused = this.navSearch.isFocused();
+		boolean searchFocused = this.navSearchInput.isFocused();
 		CrimsonTheme.drawRoundedRect(ctx, rowX, sbY, rowW, 18, 5.0F, CrimsonTheme.BG_INPUT);
 		CrimsonTheme.drawRoundedOutline(ctx, rowX, sbY, rowW, 18, 5.0F, 0.55F,
 				searchFocused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
 		ctx.drawString(this.font, "⌕", rowX + 5, sbY + 5, searchFocused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
-		this.navSearch.setX(rowX + 15);
-		this.navSearch.setY(sbY + 5);
-		this.navSearch.setWidth(rowW - 19);
-		this.navSearch.render(ctx, mouseX, mouseY, delta);
+		this.navSearchInput.setX(rowX + 15);
+		this.navSearchInput.setY(sbY + 5);
+		this.navSearchInput.setWidth(rowW - 19);
+		this.navSearchInput.render(ctx, mouseX, mouseY, delta);
 
 		int listY = sbY + 24;
 		int listH = sideY + sideH - listY;
@@ -999,13 +999,13 @@ public class VoidDashboardScreen extends Screen {
 
 		int nsX = panelX + 6, nsY = panelY + headerH + 6;
 		if (inRect(mouseX, mouseY, nsX, nsY, sidebarW - 10, 18)) {
-			this.navSearch.mouseClicked(click, doubled);
-			this.navSearch.setFocused(true);
-			this.setFocused(this.navSearch);
+			this.navSearchInput.mouseClicked(click, doubled);
+			this.navSearchInput.setFocused(true);
+			this.setFocused(this.navSearchInput);
 			if (this.primaryInput != null) this.primaryInput.setFocused(false);
 			return true;
 		}
-		this.navSearch.setFocused(false);
+		this.navSearchInput.setFocused(false);
 
 		if (this.primaryInput != null && this.primaryInput.isVisible()) {
 			int ibX = panelX + sidebarW + 10;
@@ -1135,9 +1135,9 @@ public class VoidDashboardScreen extends Screen {
 			return true;
 		}
 
-		if (this.navSearch != null && this.navSearch.isFocused()) {
+		if (this.navSearchInput != null && this.navSearchInput.isFocused()) {
 			if (keyCode == 256) {
-				this.navSearch.setFocused(false);
+				this.navSearchInput.setFocused(false);
 				return true;
 			}
 			if (keyCode == 257 || keyCode == 335) {
@@ -1151,10 +1151,10 @@ public class VoidDashboardScreen extends Screen {
 						expandedModule = first.module();
 					}
 				}
-				this.navSearch.setFocused(false);
+				this.navSearchInput.setFocused(false);
 				return true;
 			}
-			this.navSearch.keyPressed(input);
+			this.navSearchInput.keyPressed(input);
 			return true;
 		}
 
@@ -1192,8 +1192,8 @@ public class VoidDashboardScreen extends Screen {
 			this.stringInput.charTyped(input);
 			return true;
 		}
-		if (this.navSearch != null && this.navSearch.isFocused()) {
-			this.navSearch.charTyped(input);
+		if (this.navSearchInput != null && this.navSearchInput.isFocused()) {
+			this.navSearchInput.charTyped(input);
 			return true;
 		}
 		if (this.primaryInput != null && this.primaryInput.isVisible() && this.primaryInput.isFocused()) {
