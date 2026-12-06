@@ -129,6 +129,16 @@ Command bisa dipakai di world **Survival maupun Hardcore tanpa menyalakan cheat*
 | `/vc damage reset` | Kembalikan damage item di tangan ke bawaan |
 | `/vc gamemode <mode>` · `/vc gm <mode>` | Ganti gamemode: `survival`, `creative`, `adventure`, `spectator`, `hardcore` |
 | `/gamemode hardcore` | Tambahan untuk command vanilla: pindah ke mode Hardcore |
+| `/vc help` · `/vc commands` | Daftar command client (dari Meteor Client, lihat di bawah) |
+
+**Command client** (port dari Meteor Client) juga diketik di bawah `/vc` dan dijalankan di sisi client, jadi ikut
+muncul di saran (autocomplete) chat dan bisa dipakai di server mana pun — bahkan yang tidak memasang Void Client:
+`bind`, `binds`, `commands`, `disconnect`, `dismount`, `drop`, `enchant`, `ender-chest`, `fake-player`, `fov`,
+`friends`, `give`, `hclip`, `help`, `input`, `inventory`, `locate`, `macro`, `modules`, `name-history`, `nbt`,
+`notebot`, `peek`, `profiles`, `reload`, `reset`, `rotation`, `save-map`, `say`, `server`, `settings`, `spectate`,
+`swarm`, `toggle`, `vclip`, `wasp`, `waypoint`, serta `selfdamage` (`.damage` Meteor) dan `fake-gamemode` (`.gamemode`
+Meteor) — dua nama terakhir diganti supaya tidak bentrok dengan `/vc damage` dan `/vc gamemode` milik Void.
+Contoh: `/vc toggle kill-aura`, `/vc settings nametags` (membuka modul di dashboard), `/vc waypoint add Rumah`.
 
 ---
 
@@ -309,7 +319,9 @@ proteksi koordinat, simpan riwayat) berjalan di ketiga versi; pesan Void (`[Void
 kepala, dan tombol *[SEND ANYWAY]* proteksi koordinat langsung mengirim pesan tanpa sistem command Meteor.
 Notebot memutar lagu `.nbs` (Note Block Studio) dan `.txt` dari folder `config/void_client/notebot`: daftar lagu
 (Preview / Play), Pause/Resume, Stop, Align Center, dan lagu acak ada di panel modul pada dashboard. Swarm (host/worker
-lewat socket) bisa di-Start/Stop dari dashboard; perintah `swarm` untuk mengendalikan worker menyusul bersama command.
+lewat socket) bisa di-Start/Stop dari dashboard dan dikendalikan dengan `/vc swarm` (follow/goto/scatter menunggu
+integrasi Baritone). Macro (`/vc macro`) dan Profile (`/vc profiles`) juga ikut; `/vc waypoint` memakai waypoint Void,
+dan `/vc locate` memindai chunk yang sudah dimuat untuk struktur yang perlu Baritone di Meteor.
 Tombak (spear) dan enchant Lunge di Kill Aura, Hitboxes, dan Attribute Swap hanya ada di 1.21.11 ke atas.
 
 GUI Move membiarkan pemain bergerak saat inventory atau dashboard Void terbuka (mode *GUI* = dashboard Void), dan
