@@ -15,7 +15,13 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import com.axell.voidclient.mixin.ShapedRecipeAccessor;
+import com.axell.voidclient.mixin.ShapelessRecipeAccessor;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
 //? if >=26.1 {
 /*import net.minecraft.core.Holder;
 import net.minecraft.world.clock.WorldClock;
@@ -238,5 +244,24 @@ public final class McCompat {
 		*///?} else {
 		return !item.getCraftingRemainder().isEmpty();
 		//?}
+	}
+
+	/** Result of a shaped / shapeless crafting recipe as a new stack, EMPTY for other recipes. (26.1: stored as a template) */
+	public static ItemStack craftingResult(CraftingRecipe recipe) {
+		if (recipe instanceof ShapedRecipe shaped) {
+			//? if >=26.1 {
+			/*return ((ShapedRecipeAccessor) shaped).void$getResult().create();
+			*///?} else {
+			return ((ShapedRecipeAccessor) shaped).void$getResult().copy();
+			//?}
+		}
+		if (recipe instanceof ShapelessRecipe shapeless) {
+			//? if >=26.1 {
+			/*return ((ShapelessRecipeAccessor) shapeless).void$getResult().create();
+			*///?} else {
+			return ((ShapelessRecipeAccessor) shapeless).void$getResult().copy();
+			//?}
+		}
+		return ItemStack.EMPTY;
 	}
 }

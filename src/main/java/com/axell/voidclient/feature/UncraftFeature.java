@@ -23,15 +23,11 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraft.world.item.crafting.ShapedRecipe;
-import net.minecraft.world.item.crafting.ShapelessRecipe;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import com.axell.voidclient.compat.McCompat;
-import com.axell.voidclient.mixin.ShapedRecipeAccessor;
-import com.axell.voidclient.mixin.ShapelessRecipeAccessor;
 
 public final class UncraftFeature {
 	// Raw base materials that should NOT reverse-craft into storage blocks or nuggets
@@ -398,13 +394,7 @@ public final class UncraftFeature {
 	}
 
 	private static ItemStack getCraftingResult(CraftingRecipe recipe) {
-		if (recipe instanceof ShapedRecipe shaped) {
-			return ((ShapedRecipeAccessor) shaped).void$getResult();
-		}
-		if (recipe instanceof ShapelessRecipe shapeless) {
-			return ((ShapelessRecipeAccessor) shapeless).void$getResult();
-		}
-		return ItemStack.EMPTY;
+		return McCompat.craftingResult(recipe);
 	}
 
 	private static Item firstMatchingItem(Ingredient ingredient) {
