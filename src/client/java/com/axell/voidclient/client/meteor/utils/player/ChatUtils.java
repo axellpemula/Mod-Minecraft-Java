@@ -11,7 +11,7 @@ package com.axell.voidclient.client.meteor.utils.player;
 import com.mojang.brigadier.StringReader;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import com.axell.voidclient.client.meteor.VoidCore;
-import com.axell.voidclient.compat.McCompat;
+import com.axell.voidclient.client.meteor.mixininterface.IChatHud;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.*;
 import net.minecraft.world.phys.Vec3;
@@ -148,10 +148,8 @@ public class ChatUtils {
         if (prefixTitle != null) message.append(getCustomPrefix(prefixTitle, prefixColor));
         message.append(msg);
 
-        // Meteor replaces the previous message with the same id; vanilla chat has no public hook for that
-        mc.execute(() -> {
-            if (mc.player != null) McCompat.message(mc.player, message, false);
-        });
+        // Meteor's "delete chat feedback" config is always on: a message replaces the previous one with the same id
+        mc.execute(() -> ((IChatHud) mc.gui.getChat()).void$add(message, id));
     }
 
     private static MutableComponent getCustomPrefix(String prefixTitle, ChatFormatting prefixColor) {
