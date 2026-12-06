@@ -35,19 +35,20 @@ dependencies {
 	modImplementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_version")}")
 }
 
+val resourceProps = mapOf(
+	"version" to project.version.toString(),
+	"minecraft" to property("mc_compat").toString(),
+	"java" to javaVersion.toString(),
+)
 tasks.processResources {
-	val props = mapOf(
-		"version" to project.version.toString(),
-		"minecraft" to property("mc_compat").toString(),
-		"java" to javaVersion.toString(),
-	)
+	val props = resourceProps
 	inputs.properties(props)
 	filesMatching("fabric.mod.json") { expand(props) }
 }
 
 // ship the GPL-3.0 license inside the mod jar (as LICENSE_<archivesName>)
+val licenseName = "LICENSE_" + property("archives_base_name")
 tasks.withType<Jar>().configureEach {
-	val licenseName = "LICENSE_" + property("archives_base_name")
 	from(rootProject.file("LICENSE")) { rename { licenseName } }
 }
 
