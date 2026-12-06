@@ -29,7 +29,8 @@ jobs:
           echo "exit $?" >> run.log
           {
             echo "### ${{ matrix.version }} ${{ matrix.mode }}"
-            grep -E "VOID-AUDIT (targets|FAIL|  |done)" run.log
+            grep -E "VOID-AUDIT (targets|FAIL|  |done|screen)" run.log | grep -v "watchdog state" | head -c 40000
+            grep -E "VOID-AUDIT screen watchdog" run.log | tail -n 3
             echo "### errors"
             grep -E "ERROR|Mixin.*(fail|error)|InvalidInjection|InjectionError|MixinApplyError|Critical injection|Exception|Caused by|exit [0-9]" run.log | grep -v "VOID-AUDIT" | sort | uniq -c | sort -rn | head -80
             echo "### tail"

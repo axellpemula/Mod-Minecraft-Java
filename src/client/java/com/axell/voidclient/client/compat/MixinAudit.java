@@ -25,7 +25,8 @@ import java.util.TreeSet;
  * CI mixin audit (.github/workflows/audit.yml, only with -Dvoid.mixinAudit=true): once the client has started, loads
  * every target class of the Void mixin configs (read from the {@code @Mixin} annotations, including the per-version and
  * Sodium / Indigo mixins of VoidMixinPlugin) so each mixin is applied. With defaultRequire 1 a missing injection target
- * fails its class, which would otherwise only show up as a crash in game. Prints one line per class and exits.
+ * fails its class, which would otherwise only show up as a crash in game. Prints one line per class, then walks
+ * through the menus (ScreenTour) to catch black screens and hangs, and exits.
  */
 public final class MixinAudit {
 	private MixinAudit() {
@@ -88,7 +89,15 @@ public final class MixinAudit {
 				for (Throwable c = t; c != null; c = c.getCause()) System.out.println("VOID-AUDIT   " + c);
 			}
 		}
-		System.out.println("VOID-AUDIT done failed=" + failed);
+		mixinFailures = failed;
+		ScreenTour.start();
+	}
+
+	static int mixinFailures;
+
+	/** Final line the workflow checks; ends the client. */
+	static void finish(int extraFailures) {
+		System.out.println("VOID-AUDIT done failed=" + (mixinFailures + extraFailures));
 		System.out.flush();
 		Runtime.getRuntime().halt(0);
 	}
