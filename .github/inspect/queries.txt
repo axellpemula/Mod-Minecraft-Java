@@ -1,0 +1,19 @@
+pgrep:net.minecraft.client.KeyboardHandler#keyPress|charTyped
+pgrep:net.minecraft.client.MouseHandler#onButton|onScroll|onMove
+pgrep:net.minecraft.network.Connection# send\(|channelRead0|genericsFtw|disconnect\(|doSendPacket
+pgrep:net.minecraft.client.Minecraft# tick\(|setScreen|disconnect|public net.minecraft.client.gui.screens.Screen screen|gui;|level;|player;|gameMode;|getConnection
+pgrep:net.minecraft.client.multiplayer.ClientPacketListener#handleLogin|handleRespawn
+pgrep:net.minecraft.nbt.NbtIo#public static
+pgrep:net.minecraft.nbt.CompoundTag#getBooleanOr|getListOrEmpty|getCompoundOrEmpty|getStringOr|getIntOr|getDoubleOr
+pgrep:net.minecraft.client.renderer.SubmitNodeCollector#submitCustomGeometry|order
+pgrep:net.minecraft.client.renderer.rendertype.RenderTypes#lines|debugFilledBox|debugQuads|SeeThrough|debugLine|debugTriangle
+pgrep:net.minecraft.client.renderer.RenderType#static|create
+pgrep:net.minecraft.client.renderer.rendertype.RenderType#static|create
+find:rendertype\.RenderSetup$|renderer\.RenderStateShard$
+pgrep:net.minecraft.client.renderer.rendertype.RenderSetup#static|builder|create
+pgrep:net.minecraft.client.renderer.RenderPipelines#LINES|DEBUG|SEE_THROUGH|register|_SNIPPET
+pgrep:net.minecraft.client.multiplayer.MultiPlayerGameMode#handleInventoryMouseClick|handleContainerInput|carriedIndex|ensureHasSentCarriedItem
+pgrep:net.minecraft.client.player.LocalPlayer#sendPosition|sendIsSprintingIfNeeded|lastSentYRot|yRotLast|xRotLast
+pgrep:net.minecraft.network.protocol.game.ServerboundMovePlayerPacket\$Rot#Rot\(
+pgrep:net.minecraft.client.gui.components.ChatComponent#addMessage
+pgrep:net.minecraft.client.gui.Gui#public|getChat
