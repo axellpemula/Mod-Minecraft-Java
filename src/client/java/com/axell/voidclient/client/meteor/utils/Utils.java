@@ -20,6 +20,7 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 import java.util.Set;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.gui.screens.Screen;
+import com.axell.voidclient.client.meteor.utils.render.PeekScreen;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import com.axell.voidclient.client.meteor.utils.misc.Names;
 import net.minecraft.core.Holder;
@@ -33,6 +34,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -224,6 +226,17 @@ public class Utils {
         ((IMinecraft) mc).void$rightClick();
     }
 
+    public static boolean openContainer(ItemStack itemStack, ItemStack[] contents, boolean pause) {
+        if (hasItems(itemStack) || itemStack.getItem() == Items.ENDER_CHEST) {
+            Utils.getItemsInContainerItem(itemStack, contents);
+            if (pause) screenToOpen = new PeekScreen(itemStack, contents);
+            else mc.setScreen(new PeekScreen(itemStack, contents));
+            return true;
+        }
+
+        return false;
+    }
+
     /** Void: reads only the container component (Meteor also reads raw block-entity NBT). */
     public static void getItemsInContainerItem(ItemStack itemStack, ItemStack[] items) {
         if (itemStack.getItem() == Items.ENDER_CHEST) {
@@ -263,6 +276,21 @@ public class Utils {
     public static boolean hasItems(ItemStack itemStack) {
         ItemContainerContents container = itemStack.get(DataComponents.CONTAINER);
         return container != null && container.nonEmptyItems().iterator().hasNext();
+    }
+
+    public static void addEnchantment(ItemStack itemStack, Holder<Enchantment> enchantment, int level) {
+        ItemEnchantments.Mutable b = new ItemEnchantments.Mutable(EnchantmentHelper.getEnchantmentsForCrafting(itemStack));
+        b.set(enchantment, level);
+
+        EnchantmentHelper.setEnchantments(itemStack, b.toImmutable());
+    }
+
+    public static void clearEnchantments(ItemStack itemStack) {
+        EnchantmentHelper.updateEnchantments(itemStack, components -> components.removeIf(a -> true));
+    }
+
+    public static void removeEnchantment(ItemStack itemStack, Enchantment enchantment) {
+        EnchantmentHelper.updateEnchantments(itemStack, components -> components.removeIf(enchantment1 -> enchantment1.value().equals(enchantment)));
     }
 
     public static String getEnchantSimpleName(Holder<Enchantment> enchantment, int length) {
@@ -404,5 +432,18 @@ public class Utils {
         vec.z = Mth.lerp(tickDelta, entity.zOld, entity.getZ());
 
         return vec;
+    }
+
+    public static boolean nameFilter(String text, char character) {
+        return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '_' || character == '-' || character == '.' || character == ' ';
+    }
+
+    public static boolean fileNameFilter(String text, char character) {
+        return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '_' || character == '-' || character == ' ';
+    }
+
+    public static boolean ipFilter(String text, char character) {
+        if (text.contains(":") && character == ':') return false;
+        return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '.' || character == '-' || character == ':';
     }
 }

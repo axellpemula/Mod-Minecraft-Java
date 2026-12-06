@@ -123,6 +123,22 @@ public final class McCompat {
 		*///?}
 	}
 
+	/** The vanilla permission level 0-4 of any player (client side too, e.g. /vc server). */
+	public static int permissionLevel(net.minecraft.world.entity.player.Player player) {
+		//? if >=1.21.11 {
+		if (player.permissions().hasPermission(Permissions.COMMANDS_OWNER)) return 4;
+		if (player.permissions().hasPermission(Permissions.COMMANDS_ADMIN)) return 3;
+		if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) return 2;
+		if (player.permissions().hasPermission(Permissions.COMMANDS_MODERATOR)) return 1;
+		return 0;
+		//?} else {
+		/*for (int level = 4; level > 0; level--) {
+			if (player.hasPermissions(level)) return level;
+		}
+		return 0;
+		*///?}
+	}
+
 	/** The player's command source with owner (level 4) permissions, for the Quick Console. */
 	public static CommandSourceStack ownerSource(ServerPlayer player) {
 		//? if >=1.21.11 {

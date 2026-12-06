@@ -8,6 +8,7 @@
  */
 package com.axell.voidclient.client.meteor;
 
+import com.axell.voidclient.client.meteor.commands.Commands;
 import com.axell.voidclient.client.meteor.mixininterface.IMinecraft;
 import com.axell.voidclient.client.meteor.utils.world.TickRate;
 import com.axell.voidclient.client.render.VoidRenderLayers;
@@ -32,6 +33,7 @@ import com.axell.voidclient.client.meteor.utils.world.BlockIterator;
 import com.mojang.blaze3d.vertex.PoseStack;
 import meteordevelopment.orbit.EventBus;
 import meteordevelopment.orbit.IEventBus;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -102,6 +104,8 @@ public final class VoidCore {
             im.void$preTick(false);
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> EVENT_BUS.post(TickEvent.Post.get()));
+        // Commands read mc.options, which does not exist yet while mods initialize
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> Commands.init());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
             client.execute(() -> EVENT_BUS.post(GameJoinedEvent.get())));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->

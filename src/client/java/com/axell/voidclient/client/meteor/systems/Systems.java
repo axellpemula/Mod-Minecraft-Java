@@ -12,7 +12,9 @@ import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.game.GameLeftEvent;
 import com.axell.voidclient.client.meteor.systems.friends.Friends;
+import com.axell.voidclient.client.meteor.systems.macros.Macros;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.systems.profiles.Profiles;
 import meteordevelopment.orbit.EventHandler;
 
 import java.io.File;
@@ -31,7 +33,9 @@ public class Systems {
 
     public static void init() {
         add(new Modules());
+        add(new Macros());
         add(new Friends());
+        add(new Profiles());
 
         VoidCore.EVENT_BUS.subscribe(Systems.class);
     }

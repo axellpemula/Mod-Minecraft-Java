@@ -1,0 +1,251 @@
+/*
+ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
+ * Copyright (c) Meteor Development.
+ *
+ * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
+ * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/ServerCommand.java
+ * Void: plugins are read from the client's command tree; local difficulty uses Level#getCurrentDifficultyAt.
+ */
+
+package com.axell.voidclient.client.meteor.commands.commands;
+
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.axell.voidclient.client.meteor.VoidCore;
+import com.axell.voidclient.client.meteor.commands.Command;
+import com.axell.voidclient.client.meteor.events.packets.PacketEvent;
+import com.axell.voidclient.client.meteor.events.world.TickEvent;
+import com.axell.voidclient.client.meteor.utils.world.TickRate;
+import com.axell.voidclient.compat.McCompat;
+import meteordevelopment.orbit.EventHandler;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.multiplayer.ClientSuggestionProvider;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket;
+import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
+
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.Set;
+
+public class ServerCommand extends Command {
+    private static final Set<String> ANTICHEAT_LIST = Set.of("nocheatplus", "negativity", "warden", "horizon", "illegalstack", "coreprotect", "exploitsx", "vulcan", "abc", "spartan", "kauri", "anticheatreloaded", "witherac", "godseye", "matrix", "wraith", "antixrayheuristics", "grimac", "themis", "foxaddition", "guardianac", "ggintegrity", "lightanticheat", "anarchyexploitfixes", "polar");
+    private static final Set<String> VERSION_ALIASES = Set.of("version", "ver", "about", "bukkit:version", "bukkit:ver", "bukkit:about"); // aliases for bukkit:version
+    private String alias;
+    private int ticks = 0;
+    private boolean tick = false;
+    private final List<String> plugins = new ArrayList<>();
+    private final List<String> commandTreePlugins = new ArrayList<>();
+    private static final Random RANDOM = new Random();
+
+
+    public ServerCommand() {
+        super("server", "Prints server information");
+
+        VoidCore.EVENT_BUS.subscribe(this);
+    }
+
+    @Override
+    public void build(LiteralArgumentBuilder<ClientSuggestionProvider> builder) {
+        builder.executes(unused3 -> {
+            basicInfo();
+            return SINGLE_SUCCESS;
+        });
+
+        builder.then(literal("info").executes(unused4 -> {
+            basicInfo();
+            return SINGLE_SUCCESS;
+        }));
+
+        builder.then(literal("plugins").executes(unused5 -> {
+            scanCommandTree();
+            plugins.addAll(commandTreePlugins);
+
+            if (alias != null) {
+                mc.getConnection().send(new ServerboundCommandSuggestionPacket(RANDOM.nextInt(200), alias + " "));
+                tick = true;
+            } else printPlugins();
+
+            return SINGLE_SUCCESS;
+        }));
+
+        builder.then(literal("tps").executes(unused6 -> {
+            float tps = TickRate.INSTANCE.getTickRate();
+            ChatFormatting color;
+            if (tps > 17.0f) color = ChatFormatting.GREEN;
+            else if (tps > 12.0f) color = ChatFormatting.YELLOW;
+            else color = ChatFormatting.RED;
+            info("Current TPS: %s%.2f(default).", color, tps);
+            return SINGLE_SUCCESS;
+        }));
+    }
+
+    private void basicInfo() {
+        if (mc.hasSingleplayerServer()) {
+            IntegratedServer server = mc.getSingleplayerServer();
+
+            info("Singleplayer");
+            if (server != null) info("Version: %s", server.getServerVersion());
+
+            return;
+        }
+
+        ServerData server = mc.getCurrentServer();
+
+        if (server == null) {
+            info("Couldn't obtain any server information.");
+            return;
+        }
+
+        String ipv4 = "";
+        try {
+            ipv4 = InetAddress.getByName(server.ip).getHostAddress();
+        } catch (UnknownHostException unused) {
+        }
+
+        MutableComponent ipText;
+
+        if (ipv4.isEmpty()) {
+            ipText = Component.literal(ChatFormatting.GRAY + server.ip);
+            ipText.setStyle(ipText.getStyle()
+                .withClickEvent(new ClickEvent.CopyToClipboard(server.ip))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Copy to clipboard")))
+            );
+        } else {
+            ipText = Component.literal(ChatFormatting.GRAY + server.ip);
+            ipText.setStyle(ipText.getStyle()
+                .withClickEvent(new ClickEvent.CopyToClipboard(server.ip))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Copy to clipboard")))
+            );
+            MutableComponent ipv4Text = Component.literal(String.format("%s (%s)", ChatFormatting.GRAY, ipv4));
+            ipv4Text.setStyle(ipText.getStyle()
+                .withClickEvent(new ClickEvent.CopyToClipboard(ipv4))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Copy to clipboard")))
+            );
+            ipText.append(ipv4Text);
+        }
+        info(
+            Component.literal(String.format("%sIP: ", ChatFormatting.GRAY))
+                .append(ipText)
+        );
+
+        info("Port: %d", ServerAddress.parseString(server.ip).getPort());
+        info("Type: %s", mc.getConnection().serverBrand() != null ? mc.getConnection().serverBrand() : "unknown");
+        info("Motd: %s", server.motd != null ? server.motd.getString() : "unknown");
+        info("Version: %s", server.version.getString());
+        info("Protocol version: %d", server.protocol);
+        info("Difficulty: %s (Local: %.2f)",
+            mc.level.getDifficulty().getDisplayName().getString(),
+            mc.level.getCurrentDifficultyAt(mc.player.blockPosition()).getEffectiveDifficulty()
+        );
+        info("Day: %d", mc.level.getGameTime() / 24000L);
+        info("Permission level: %s", formatPerms());
+    }
+
+    public String formatPerms() {
+        return switch (McCompat.permissionLevel(mc.player)) {
+            case 4 -> "4 (Owner)";
+            case 3 -> "3 (Admin)";
+            case 2 -> "2 (Gamemaster)";
+            case 1 -> "1 (Moderator)";
+            default -> "0 (No Perms)";
+        };
+    }
+
+    /** Void: the root of the client's command tree (Meteor parses the commands packet through an accessor). */
+    private void scanCommandTree() {
+        commandTreePlugins.clear();
+        alias = null;
+
+        // This gets the root node of the command tree. From there, all of its children have to be of type
+        // LiteralCommandNode, so we don't need to worry about checking or casting and can just grab the name
+        mc.getConnection().getCommands().getRoot().getChildren().forEach(node -> {
+            String[] split = node.getName().split(":");
+            if (split.length > 1) {
+                if (!commandTreePlugins.contains(split[0])) commandTreePlugins.add(split[0]);
+            }
+
+            // checking if any of the bukkit:version commands are available, which we can also grab plugins from
+            if (alias == null && VERSION_ALIASES.contains(node.getName())) {
+                alias = node.getName();
+            }
+        });
+    }
+
+
+    // plugin scanning
+
+    private void printPlugins() {
+        plugins.sort(String.CASE_INSENSITIVE_ORDER);
+        plugins.replaceAll(this::formatName);
+
+        if (!plugins.isEmpty()) {
+            info("Plugins (%d): %s ", plugins.size(), String.join(", ", plugins));
+        } else {
+            error("No plugins found.");
+        }
+
+        tick = false;
+        ticks = 0;
+        plugins.clear();
+    }
+
+    @EventHandler
+    private void onTick(TickEvent.Post event) {
+        if (!tick) return;
+        ticks++;
+
+        if (ticks >= 100) printPlugins();
+    }
+
+    @EventHandler
+    private void onSendPacket(PacketEvent.Send event) {
+        if (tick && event.packet instanceof ServerboundCommandSuggestionPacket) event.cancel();
+    }
+
+    @EventHandler
+    private void onReadPacket(PacketEvent.Receive event) {
+        if (!tick) return;
+
+        try {
+            if (event.packet instanceof ClientboundCommandSuggestionsPacket packet) {
+                Suggestions matches = packet.toSuggestions();
+
+                if (matches.isEmpty()) {
+                    error("An error occurred while trying to find plugins.");
+                    return;
+                }
+
+                for (Suggestion suggestion : matches.getList()) {
+                    String pluginName = suggestion.getText();
+                    if (!plugins.contains(pluginName.toLowerCase())) plugins.add(pluginName);
+                }
+
+                printPlugins();
+            }
+        } catch (Exception unused2) {
+            error("An error occurred while trying to find plugins.");
+        }
+    }
+
+    private String formatName(String name) {
+        if (ANTICHEAT_LIST.contains(name.toLowerCase())) {
+            return String.format("%s%s(default)", ChatFormatting.RED, name);
+        } else if (name.toLowerCase(Locale.ROOT).contains("exploit") || name.toLowerCase(Locale.ROOT).contains("cheat") || name.toLowerCase(Locale.ROOT).contains("illegal")) {
+            return String.format("%s%s(default)", ChatFormatting.RED, name);
+        }
+
+        return String.format("(highlight)%s(default)", name);
+    }
+}

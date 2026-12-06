@@ -11,6 +11,7 @@ package com.axell.voidclient.client.meteor.systems.modules.misc.swarm;
 import com.axell.voidclient.client.meteor.pathing.PathManagers;
 import com.axell.voidclient.client.meteor.utils.player.ChatUtils;
 import net.minecraft.client.Minecraft;
+import com.axell.voidclient.client.meteor.commands.Commands;
 import net.minecraft.world.level.block.Block;
 
 import java.io.DataInputStream;
@@ -47,11 +48,11 @@ public class SwarmWorker extends Thread {
                 if (read.startsWith("swarm")) {
                     ChatUtils.infoPrefix("Swarm", "Received command: (highlight)%s", read);
 
-                    // Void: Meteor's commands run under /vc and on the client thread (Meteor dispatched here, off-thread)
+                    // Void: commands are dispatched on the client thread (Meteor dispatched here, off-thread)
                     Minecraft mc = Minecraft.getInstance();
                     mc.execute(() -> {
                         try {
-                            if (mc.player != null) mc.player.connection.sendCommand("vc " + read);
+                            if (mc.player != null) Commands.dispatch(read);
                         } catch (Exception e) {
                             ChatUtils.error("Error fetching command.");
                             e.printStackTrace();

@@ -170,6 +170,20 @@ public class VoidDashboardScreen extends Screen {
 		super(Component.literal("Void Client"));
 	}
 
+	/** A dashboard opened on the category of {@code module}, with that module's settings expanded. */
+	public static VoidDashboardScreen forModule(Module module) {
+		for (NavCategory nav : NavCategory.values()) {
+			if (nav.modules != null && nav.modules == module.category) {
+				DashboardPrefs.category = nav;
+				DashboardPrefs.save();
+				break;
+			}
+		}
+		pageOpen = false;
+		expandedModule = module;
+		return new VoidDashboardScreen();
+	}
+
 	@Override
 	protected void init() {
 		CrimsonTheme.applyTheme(ClientStateSnapshot.INSTANCE.uiTheme);
