@@ -48,6 +48,8 @@ jobs:
           } > out.txt
           cat out.txt
           grep -q "VOID-AUDIT done failed=0" run.log || { echo "::error::mixin audit failed (${{ matrix.version }} ${{ matrix.mode }})"; exit 1; }
+          # a mixin dropped while the config loads (e.g. an invalid @Shadow) never reaches the class-load audit
+          ! grep -E "ERROR.*void_client\.client\.mixins\.json:" run.log || { echo "::error::a Void mixin was rejected (${{ matrix.version }} ${{ matrix.mode }})"; exit 1; }
       - name: publish
         if: always()
         env: { GH_TOKEN: '${{ github.token }}' }

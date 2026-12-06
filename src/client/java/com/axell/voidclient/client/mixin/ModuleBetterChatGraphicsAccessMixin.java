@@ -22,10 +22,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = {
-    "net.minecraft.client.gui.components.ChatComponent$DrawingFocusedGraphicsAccess",
-    "net.minecraft.client.gui.components.ChatComponent$DrawingBackgroundGraphicsAccess"
-})
+// One mixin per target: Mixin rejects a remappable @Shadow on a multi-target mixin (the field remaps to a different
+// name in each class). The background variant is ModuleBetterChatBackgroundGraphicsAccessMixin.
+@Mixin(targets = "net.minecraft.client.gui.components.ChatComponent$DrawingFocusedGraphicsAccess")
 public abstract class ModuleBetterChatGraphicsAccessMixin {
     @Shadow
     @Final

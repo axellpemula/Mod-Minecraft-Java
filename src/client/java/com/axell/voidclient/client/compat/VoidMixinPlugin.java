@@ -58,6 +58,7 @@ public class VoidMixinPlugin implements IMixinConfigPlugin {
 		//?}
 		//? if >=1.21.11 {
 		mixins.add("ModuleBetterChatGraphicsAccessMixin");
+		mixins.add("ModuleBetterChatBackgroundGraphicsAccessMixin");
 		mixins.add("ModuleFoodDataMixin");
 		mixins.add("ModuleHitboxesAttackRangeMixin");
 		mixins.add("ModuleHitboxesDebugRendererMixin");

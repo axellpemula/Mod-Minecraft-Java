@@ -45,7 +45,13 @@ public abstract class ModuleAmbienceSkyRendererMixin {
 		if (color != null) state.skyColor = color.getPacked();
 	}
 
-	@ModifyArg(method = "renderEndSky", at = @At(value = "INVOKE", target = "writeTransform"), index = 1)
+	// full owner + descriptor: the release jar remaps the target by it (a bare "writeTransform" stays unmapped and
+	// SkyRenderer fails to load: crash on 1.21.10, black screen after the loading overlay on 1.21.11)
+	//? if >=1.21.11 {
+	@ModifyArg(method = "renderEndSky", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/DynamicUniforms;writeTransform(Lorg/joml/Matrix4fc;Lorg/joml/Vector4fc;Lorg/joml/Vector3fc;Lorg/joml/Matrix4fc;)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"), index = 1)
+	//?} else {
+	/*@ModifyArg(method = "renderEndSky", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/DynamicUniforms;writeTransform(Lorg/joml/Matrix4fc;Lorg/joml/Vector4fc;Lorg/joml/Vector3fc;Lorg/joml/Matrix4fc;F)Lcom/mojang/blaze3d/buffers/GpuBufferSlice;"), index = 1)
+	*///?}
 	private Vector4fc void$endSkyColor(Vector4fc original) {
 		SettingColor color = WorldHooks.skyColor();
 		return color != null && WorldHooks.endSky() ? color.getVec4f() : original;
