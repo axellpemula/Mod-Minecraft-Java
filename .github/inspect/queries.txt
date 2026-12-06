@@ -1,0 +1,36 @@
+priv:net.minecraft.world.phys.Vec3
+priv:net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket
+pgrep:net.minecraft.core.Direction#Direction\[\]
+pgrep:net.minecraft.world.level.block.state.BlockBehaviour#hasCollision
+pgrep:net.minecraft.world.entity.LivingEntity#jumping|noJumpDelay|jumpInLiquid|canStandOnFluid|isFallFlying|jumpFromGround|travel
+src:net.minecraft.world.entity.LivingEntity#1.0E-5F|getYRot\(\)|isSprinting\(\)
+pgrep:net.minecraft.client.player.LocalPlayer#positionReminder|modifyInput|isShiftKeyDown|isMovingSlowly|moveTowardsClosestSpace|getJumpRidingScale|jumpableVehicle|canStartSprinting|aiStep|void tick|ClientInput
+src:net.minecraft.client.player.LocalPlayer#setSprinting\(|keyPresses|hasForwardImpulse\(\)|isUsingItem\(\)
+pgrep:net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen#selectedTab
+pgrep:net.minecraft.client.DeltaTracker\$Timer#.
+src:net.minecraft.client.DeltaTracker#lastMs
+src:net.minecraft.client.multiplayer.ClientPacketListener#playerKnockback|handleExplosion
+pgrep:net.minecraft.world.entity.Entity#isInWater|isInLava|BubbleColumn|updateSwimming|void push|getBlockJumpFactor|void move|getBlockSpeedFactor|getPose|isSuppressingBounce|FluidPushing|isUnderWater|fluidInteraction
+src:net.minecraft.world.entity.Entity#isUnderWater\(\)|getFlow\(|\.push\(|getBlock\(\) ==|getBlock\(\);
+pgrep:net.minecraft.world.entity.EntityFluidInteraction#.
+pgrep:net.minecraft.world.entity.player.Player#isStayingOnGroundSurface|getSpeed|getFlyingSpeed|causeExtraKnockback|getAbilities
+src:net.minecraft.world.entity.player.Player#setDeltaMovement\(|setSprinting\(
+pgrep:net.minecraft.world.level.block.Block#getFriction
+src:net.minecraft.world.food.FoodData#6\.0F|hasEnoughFood
+pgrep:net.minecraft.world.level.block.SlimeBlock#stepOn
+pgrep:net.minecraft.world.level.block.SweetBerryBushBlock#entityInside
+pgrep:net.minecraft.world.level.block.WebBlock#entityInside
+pgrep:net.minecraft.world.level.block.PowderSnowBlock#canEntityWalkOnPowderSnow
+src:net.minecraft.world.entity.projectile.FishingHook#pullEntity
+src:net.minecraft.client.Minecraft#releaseAll
+pgrep:net.minecraft.client.KeyMapping#releaseAll|release|ALL|Map
+pgrep:net.minecraft.client.gui.screens.Screen#keyPressed
+pgrep:net.minecraft.client.player.KeyboardInput#tick
+pgrep:net.minecraft.client.player.ClientInput#keyPresses
+src:net.minecraft.world.item.TridentItem#\.push\(|isInWaterOrRain
+pgrep:net.minecraft.world.entity.vehicle.boat.AbstractBoat#controlBoat|inputLeft
+pgrep:net.minecraft.world.entity.vehicle.AbstractBoat#controlBoat|inputLeft
+pgrep:net.minecraft.world.entity.Mob#isSaddled
+pgrep:net.minecraft.world.entity.projectile.FireworkRocketEntity#life|onHit|void tick
+pgrep:net.minecraft.world.entity.projectile.FireworkRocketEntity#.
+src:net.minecraft.world.level.BlockCollisions#getCollisionShape
