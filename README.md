@@ -142,7 +142,11 @@ muncul di saran (autocomplete) chat dan bisa dipakai di server mana pun — bahk
 `swarm`, `toggle`, `vclip`, `wasp`, `waypoint`, serta `selfdamage` (`.damage` Meteor) dan `fake-gamemode` (`.gamemode`
 Meteor) — dua nama terakhir diganti supaya tidak bentrok dengan `/vc damage` dan `/vc gamemode` milik Void.
 Contoh: `/vc toggle kill-aura`, `/vc settings nametags` (membuka modul di dashboard), `/vc settings hud`,
-`/vc toggle hud`, `/vc reset hud`, `/vc waypoint add Rumah`.
+`/vc toggle hud`, `/vc reset hud`, `/vc waypoint add Rumah`. `/vc help <command>` menampilkan penjelasan dan cara pakai
+satu command, dan `/vc fov <angka>` ikut tersimpan di `options.txt` (nilai di luar 30–110 kembali ke bawaan saat game
+dibuka ulang).
+Link chat biasa berisi `/vc ...` (misalnya dari pesan server) tidak langsung dijalankan dan tidak dikirim ke server:
+command-nya dimasukkan ke kotak chat dan baru jalan setelah kamu menekan Enter.
 
 ---
 
@@ -313,8 +317,9 @@ beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Po
 
 Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright, Waypoints, Auto Totem, Criticals, Vein Miner, dan Infinity Miner) tetap memakai versi Void. Excavator hanya muncul kalau Baritone terpasang.
 
-Auto Replenish tidak mengisi offhand selama Auto Totem Void (mode offhand) aktif, dan Auto Tool diam saat Auto Pilot
-mengendalikan pemain. Fake Player: aktifkan modul untuk memunculkan satu fake player, matikan untuk menghapus semuanya.
+Auto Replenish tidak mengisi offhand selama Auto Totem Void (mode offhand) aktif, dan Auto Tool serta sorting Inventory
+Tweaks (klik tengah di inventory/peti) diam saat Auto Pilot mengendalikan pemain. Sort di Void Backpack (sisi server)
+dan sorting Inventory Tweaks (sisi client, untuk peti dan inventory biasa) berjalan terpisah. Fake Player: aktifkan modul untuk memunculkan satu fake player, matikan untuk menghapus semuanya.
 Auto Eat / Auto Gap menjeda Kill Aura, Crystal Aura, Anchor Aura, dan Bed Aura selama makan. Offhand menganggap Auto
 Totem Void (mode offhand) sebagai pengunci totem, dan Auto Log mematikan Auto Reconnect saat logout
 (opsi *toggle-auto-reconnect*).
