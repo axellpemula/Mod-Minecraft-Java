@@ -9,6 +9,7 @@
 package com.axell.voidclient.client.meteor.utils.entity.simulator;
 
 import com.axell.voidclient.client.mixin.CrossbowItemAccessor;
+import com.axell.voidclient.client.mixin.ProjectileAccessor;
 import com.axell.voidclient.client.mixin.ProjectileInGroundAccessor;
 import com.axell.voidclient.client.meteor.utils.Utils;
 import com.axell.voidclient.client.meteor.utils.player.Rotations;
@@ -364,6 +365,9 @@ public class ProjectileEntitySimulator {
 
         /// {@link AbstractArrow#stepMoveAndHit(BlockHitResult)}
         if (simulatingEntity instanceof AbstractArrow) {
+            // Void: 1.21.11 / 26.1 have the 9-argument overload (26.3 adds a trailing flag); 1.21.10 only finds the
+            // closest entity, so piercing is approximated with that single hit there.
+            //? if >=1.21.11 {
             Collection<EntityHitResult> entityCollisions = ProjectileUtil.getManyEntityHitResult(
                 mc.level,
                 simulatingEntity,
@@ -373,9 +377,21 @@ public class ProjectileEntitySimulator {
                 entity -> !entity.isSpectator() && entity.isAlive() && entity.isPickable(),
                 getToleranceMargin(),
                 ClipContext.Block.COLLIDER,
-                false,
-                true
+                false
             );
+            //?} else {
+            /*Collection<EntityHitResult> entityCollisions = new ArrayList<>(1);
+            EntityHitResult closest = ProjectileUtil.getEntityHitResult(
+                mc.level,
+                simulatingEntity,
+                prevPos3d,
+                pos3d,
+                dimensions.makeBoundingBox(prevPos3d).expandTowards(velocity.x, velocity.y, velocity.z).inflate(1.0D),
+                entity -> !entity.isSpectator() && entity.isAlive() && entity.isPickable(),
+                getToleranceMargin()
+            );
+            if (closest != null) entityCollisions.add(closest);
+            *///?}
 
             // prevent simulating projectiles as colliding with ourselves on the first tick of movement
             entityCollisions.removeIf(collision -> tickCount <= 1 && collision.getEntity() == mc.player);
@@ -448,7 +464,7 @@ public class ProjectileEntitySimulator {
         } else if (hitResult instanceof BlockHitResult bhr) {
             Utils.set(pos, bhr.getLocation());
 
-            if (simulatingEntity.shouldBounceOnWorldBorder() && bhr.isWorldBorderHit()) {
+            if (((ProjectileAccessor) simulatingEntity).void$shouldBounceOnWorldBorder() && bhr.isWorldBorderHit()) {
                 velocity.mul(-0.5).mul(0.2);
                 return false;
             }

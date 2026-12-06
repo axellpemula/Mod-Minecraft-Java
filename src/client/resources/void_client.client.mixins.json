@@ -50,6 +50,7 @@
 		"ModulePlayerTabOverlayMixin",
 		"ModuleVisGraphMixin",
 		"MultiPlayerGameModeAccessor",
+		"ProjectileAccessor",
 		"ProjectileInGroundAccessor",
 		"RenderPipelinesAccessor",
 		"RenderTypeInvoker",
