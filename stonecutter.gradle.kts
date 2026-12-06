@@ -50,6 +50,8 @@ stonecutter parameters {
 			replace("Input.render(", "Input.extractRenderState(") // EditBox widgets
 			replace("Field.render(", "Field.extractRenderState(")
 			replace("this.renderBackground(", "this.extractBackground(")
+			replace("InventoryScreen.renderEntityInInventoryFollowsMouse(", "InventoryScreen.extractEntityInInventoryFollowsMouse(")
+			replace(".handleInventoryMouseClick(", ".handleContainerInput(")
 			replace(".guiRenderState.submitGuiElement(", ".guiRenderState.addGuiElement(")
 			// mixin targets in AbstractContainerScreen
 			replace("method = \"renderContents\"", "method = \"extractContents\"")

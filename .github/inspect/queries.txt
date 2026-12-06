@@ -1,6 +1,2 @@
-src:net.minecraft.client.Camera#public void update|private void alignWithEntity|private float calculateFov|this.fov =
-src:net.minecraft.client.renderer.GameRenderer#getFov\(|bobHurt\(|private void bobView|public void renderLevel
-priv:net.minecraft.client.multiplayer.MultiPlayerGameMode
-grep:InventoryScreen :: .*static
-grep:^public class net\.minecraft\.client\.Minecraft .* :: .*(startAttack|continueAttack|startUseItem)
-grep:^public abstract class net\.minecraft\.world\.entity\.Entity .* :: .*( turn\(|displayFireAnimation|isOnFire|setRemainingFireTicks)
+priv:net.minecraft.client.Minecraft
+grep:^public class net\.minecraft\.client\.gui\.screens\.inventory\.InventoryScreen .* :: .*static
