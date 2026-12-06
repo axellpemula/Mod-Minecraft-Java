@@ -1,9 +1,0 @@
-full:net.minecraft.client.gui.components.ChatComponent
-src:net.minecraft.client.multiplayer.chat.ChatListener#showMessageToPlayer|addPlayerMessage|addMessage\(
-src:net.minecraft.client.gui.Gui#onDisconnected
-src:net.minecraft.client.multiplayer.ClientPacketListener#public void sendChat|public void sendCommand
-src:net.minecraft.client.gui.screens.ChatScreen#protected void init|setMaxLength
-src:net.minecraft.util.StringUtil#trimChatMessage
-pgrep:net.minecraft.client.GuiMessage$Line#.
-pgrep:net.minecraft.client.multiplayer.chat.GuiMessage$Line#.
-find:ChatComponent
