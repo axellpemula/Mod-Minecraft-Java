@@ -15,7 +15,7 @@ import com.axell.voidclient.client.meteor.utils.render.color.Color;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 import java.util.Arrays;
 
@@ -100,14 +100,14 @@ public class MeshBuilder {
 
     // Output
 
-    public void submitLines(PoseStack matrices, SubmitNodeCollector queue, float lineWidth) {
+    public void submitLines(PoseStack matrices, SubmitNodeCollector queue, float lineWidth, RenderType type) {
         if (indexCount < 2) return;
         // copies: the submit queue renders after this frame's event has finished and the builder may be reused
         float[] pos = Arrays.copyOf(positions, vertexCount * 3);
         int[] col = Arrays.copyOf(colors, vertexCount);
         int[] idx = Arrays.copyOf(indices, indexCount);
 
-        queue.submitCustomGeometry(matrices, RenderTypes.lines(), (pose, vc) -> {
+        queue.submitCustomGeometry(matrices, type, (pose, vc) -> {
             for (int k = 0; k + 1 < idx.length; k += 2) {
                 int a = idx[k] * 3, b = idx[k + 1] * 3;
                 float nx = pos[b] - pos[a], ny = pos[b + 1] - pos[a + 1], nz = pos[b + 2] - pos[a + 2];
@@ -130,13 +130,13 @@ public class MeshBuilder {
         ;
     }
 
-    public void submitQuads(PoseStack matrices, SubmitNodeCollector queue) {
+    public void submitQuads(PoseStack matrices, SubmitNodeCollector queue, RenderType type) {
         if (indexCount < 4) return;
         float[] pos = Arrays.copyOf(positions, vertexCount * 3);
         int[] col = Arrays.copyOf(colors, vertexCount);
         int[] idx = Arrays.copyOf(indices, indexCount);
 
-        queue.submitCustomGeometry(matrices, RenderTypes.debugQuads(), (pose, vc) -> {
+        queue.submitCustomGeometry(matrices, type, (pose, vc) -> {
             for (int k = 0; k < idx.length; k++) {
                 int v = idx[k] * 3;
                 vc.addVertex(pose, pos[v], pos[v + 1], pos[v + 2]).setColor(col[idx[k]]);

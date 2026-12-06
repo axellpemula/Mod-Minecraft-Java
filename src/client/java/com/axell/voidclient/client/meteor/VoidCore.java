@@ -8,6 +8,7 @@
  */
 package com.axell.voidclient.client.meteor;
 
+import com.axell.voidclient.client.render.VoidRenderTypes;
 import com.axell.voidclient.client.meteor.events.game.GameJoinedEvent;
 import com.axell.voidclient.client.meteor.events.game.GameLeftEvent;
 import com.axell.voidclient.client.meteor.events.render.Render2DEvent;
@@ -70,6 +71,7 @@ public final class VoidCore {
 
         if (!FOLDER.exists()) FOLDER.mkdirs();
 
+        VoidRenderTypes.init();
         Utils.init();
         Rotations.init();
         RainbowColors.init();

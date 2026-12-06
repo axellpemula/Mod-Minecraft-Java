@@ -28,6 +28,8 @@
 		"ModuleLocalPlayerMixin",
 		"ModuleMouseMixin",
 		"MultiPlayerGameModeAccessor",
+		"RenderPipelinesAccessor",
+		"RenderTypeInvoker",
 		"WorldRendererMixin"
 	],
 	"injectors": {

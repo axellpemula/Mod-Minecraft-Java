@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.renderer;
 
+import com.axell.voidclient.client.render.VoidRenderTypes;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.axell.voidclient.client.meteor.utils.render.color.Color;
 import com.axell.voidclient.client.meteor.utils.world.Dir;
@@ -23,7 +24,7 @@ import net.minecraft.world.phys.AABB;
 public class Renderer3D {
     public final MeshBuilder lines = new MeshBuilder();
     public final MeshBuilder triangles = new MeshBuilder();
-    /** Meteor's non-depth renderer draws through walls. F0 still depth-tests both; F2 (ESP) adds the see-through pipeline. */
+    /** Meteor's non-depth renderer draws through walls (see VoidRenderTypes; 1.21.10 stays depth tested). */
     public final boolean seeThrough;
     public float lineWidth = 2f;
 
@@ -37,8 +38,8 @@ public class Renderer3D {
     }
 
     public void render(PoseStack matrices, SubmitNodeCollector queue) {
-        triangles.submitQuads(matrices, queue);
-        lines.submitLines(matrices, queue, lineWidth);
+        triangles.submitQuads(matrices, queue, VoidRenderTypes.quads(seeThrough));
+        lines.submitLines(matrices, queue, lineWidth, VoidRenderTypes.lines(seeThrough));
     }
 
     // Lines
