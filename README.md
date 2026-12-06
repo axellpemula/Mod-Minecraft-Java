@@ -290,9 +290,13 @@ beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Po
 
 | Kategori | Modul |
 |---|---|
-| Render | Better Tab, Better Tooltips (inti), Block ESP, Block Selection, Blur (blur vanilla), Boss Stack, Break Indicators, Breadcrumbs, Camera Tweaks, Chams, City ESP, Entity Owner, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Item Physics, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Nametags, Pop Chams, Time Changer, Tracers, Trail, Trajectories, Tunnel ESP, Void ESP, Weather Changer, Zoom |
+| Render | Better Tab, Better Tooltips (inti), Block ESP, Block Selection, Blur (blur vanilla), Boss Stack, Break Indicators, Breadcrumbs, Camera Tweaks, Chams, City ESP, Entity Owner, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Item Physics, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Nametags, No Render, Pop Chams, Time Changer, Tracers, Trail, Trajectories, Tunnel ESP, Void ESP, Wall Hack, Weather Changer, Xray, Zoom |
 
 Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright dan Waypoints) tetap memakai versi Void.
+
+Xray, Wall Hack, dan No Render juga bekerja dengan **[Sodium](https://modrinth.com/mod/sodium)** (opsional): mixin
+kompatibilitasnya hanya aktif kalau Sodium terpasang. Dengan shader Iris aktif, blok yang disembunyikan Xray tidak digambar
+sama sekali (tanpa transparansi).
 
 > ⚠️ Beberapa modul (ESP, Tracers, dan sejenisnya) bisa dianggap curang dan terdeteksi anticheat di server multiplayer.
 > Gunakan sesuai aturan server.
@@ -343,6 +347,8 @@ Build satu versi saja: `./gradlew :1.21.10:build`.
 
 Setiap push dan pull request otomatis di-build oleh GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
 dan file `.jar`-nya bisa diunduh dari halaman run tersebut.
+Workflow [`audit.yml`](.github/workflows/audit.yml) menjalankan client sungguhan (Xvfb) di ketiga versi, dengan dan tanpa
+Sodium, lalu menerapkan semua mixin — mixin yang target-nya hilang di salah satu versi langsung membuat CI gagal, bukan crash di game.
 
 > **Aturan compat:** API Minecraft yang berubah antar versi (mis. game rule, izin operator, kamera `yRot()`,
 > `pose().pushMatrix()`, sampler tekstur, `KeyMapping.Category`) hanya boleh dipanggil dari `compat/` — kode lain memakai `McCompat` / `GuiCompat` / `ClientCompat`.

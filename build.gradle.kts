@@ -50,14 +50,7 @@ dependencies {
 	modCompileOnly("maven.modrinth:sodium:${property("sodium_version")}") { isTransitive = false }
 }
 
-// TEMPORARY (inspect workflow): prints the client compile classpath
-val inspectCpFiles = sourceSets["client"].compileClasspath
-tasks.register("inspectCp") {
-	val files = inspectCpFiles
-	doLast { files.forEach { println("CP " + it.absolutePath) } }
-}
-
-// TEMPORARY (audit workflow): -PvoidAudit runs the client with the runtime mixin audit, -PvoidAudit=sodium adds Sodium
+// CI mixin audit (audit workflow): -PvoidAudit makes runClient apply every mixin and exit, -PvoidAudit=sodium adds Sodium
 val voidAudit = providers.gradleProperty("voidAudit")
 if (voidAudit.isPresent) {
 	if (voidAudit.get() == "sodium") {

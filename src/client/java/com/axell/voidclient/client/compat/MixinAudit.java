@@ -22,12 +22,13 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * TEMPORARY (audit workflow, -Dvoid.mixinAudit=true): once the client has started, loads every target class of the Void
- * mixin configs so each mixin is applied (with defaultRequire 1 a missing injection target fails the class), prints one
- * line per class and exits.
+ * CI mixin audit (.github/workflows/audit.yml, only with -Dvoid.mixinAudit=true): once the client has started, loads
+ * every target class of the Void mixin configs (read from the {@code @Mixin} annotations, including the per-version and
+ * Sodium / Indigo mixins of VoidMixinPlugin) so each mixin is applied. With defaultRequire 1 a missing injection target
+ * fails its class, which would otherwise only show up as a crash in game. Prints one line per class and exits.
  */
-public final class MixinAuditTemp {
-	private MixinAuditTemp() {
+public final class MixinAudit {
+	private MixinAudit() {
 	}
 
 	public static void install() {
@@ -39,7 +40,7 @@ public final class MixinAuditTemp {
 		Set<String> targets = new TreeSet<>();
 		List<String> mixins = new ArrayList<>();
 		for (String config : new String[] {"void_client.mixins.json", "void_client.client.mixins.json"}) {
-			try (InputStream in = MixinAuditTemp.class.getClassLoader().getResourceAsStream(config)) {
+			try (InputStream in = MixinAudit.class.getClassLoader().getResourceAsStream(config)) {
 				JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
 				String pkg = json.get("package").getAsString();
 				for (String side : new String[] {"mixins", "client", "server"}) {
@@ -52,7 +53,7 @@ public final class MixinAuditTemp {
 			}
 		}
 		for (String mixin : mixins) {
-			try (InputStream in = MixinAuditTemp.class.getClassLoader().getResourceAsStream(mixin.replace('.', '/') + ".class")) {
+			try (InputStream in = MixinAudit.class.getClassLoader().getResourceAsStream(mixin.replace('.', '/') + ".class")) {
 				ClassNode node = new ClassNode();
 				new ClassReader(in.readAllBytes()).accept(node, ClassReader.SKIP_CODE);
 				List<AnnotationNode> annotations = new ArrayList<>();
@@ -79,7 +80,7 @@ public final class MixinAuditTemp {
 		System.out.println("VOID-AUDIT targets " + targets.size() + " sodium=" + OptionalMods.SODIUM + " indigo=" + OptionalMods.INDIGO);
 		for (String target : targets) {
 			try {
-				Class.forName(target, false, MixinAuditTemp.class.getClassLoader());
+				Class.forName(target, false, MixinAudit.class.getClassLoader());
 				System.out.println("VOID-AUDIT ok " + target);
 			} catch (Throwable t) {
 				failed++;

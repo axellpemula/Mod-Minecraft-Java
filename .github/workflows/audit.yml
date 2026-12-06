@@ -1,12 +1,12 @@
-# TEMPORARY: starts the real client (Xvfb + Mesa) and applies every Void mixin (MixinAuditTemp), with and without Sodium.
+# Starts the real client (Xvfb + Mesa) on every version and applies every Void mixin (MixinAudit), with and without
+# Sodium. The build only compiles; a mixin whose injection target is missing for one version only fails at runtime.
 name: audit
-on: push
+on: [push, workflow_dispatch]
 permissions:
   contents: read
   checks: write
 jobs:
   audit:
-    if: contains(github.event.head_commit.message, '[audit]')
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -36,11 +36,12 @@ jobs:
             tail -n 40 run.log
           } > out.txt
           cat out.txt
+          grep -q "VOID-AUDIT done failed=0" run.log || { echo "::error::mixin audit failed (${{ matrix.version }} ${{ matrix.mode }})"; exit 1; }
       - name: publish
         if: always()
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           head -c 60000 out.txt > o.txt
-          jq -n --arg sha "${{ github.sha }}" --arg n "audit-${{ matrix.version }}-${{ matrix.mode }}" --rawfile text o.txt \
-            '{name: $n, head_sha: $sha, status: "completed", conclusion: "neutral", output: {title: $n, summary: "audit", text: $text}}' \
+          jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --arg n "audit-${{ matrix.version }}-${{ matrix.mode }}" --rawfile text o.txt \
+            '{name: $n, head_sha: $sha, status: "completed", conclusion: "neutral", output: {title: $n, summary: "runtime mixin audit", text: $text}}' \
             | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null

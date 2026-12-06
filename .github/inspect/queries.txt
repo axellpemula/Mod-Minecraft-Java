@@ -1,2 +1,0 @@
-pgrep:net.minecraft.world.entity.npc.AbstractVillager#updateTrades|ServerLevel
-pgrep:net.minecraft.world.entity.npc.Villager#updateTrades
