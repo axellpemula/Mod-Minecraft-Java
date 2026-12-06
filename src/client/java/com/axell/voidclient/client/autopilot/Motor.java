@@ -1,10 +1,10 @@
 package com.axell.voidclient.client.autopilot;
 
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.util.PlayerInput;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec2f;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The bot's "hands and eyes": movement keys it wants pressed this tick and a human-like mouse.
@@ -34,43 +34,43 @@ final class Motor {
 		pitchVel = 0.0F;
 	}
 
-	PlayerInput toPlayerInput() {
-		return new PlayerInput(forward, back, left, right, jump, sneak, sprint);
+	Input toPlayerInput() {
+		return new Input(forward, back, left, right, jump, sneak, sprint);
 	}
 
-	Vec2f movementVector() {
+	Vec2 movementVector() {
 		float f = (forward ? 1.0F : 0.0F) - (back ? 1.0F : 0.0F);
 		float s = (left ? 1.0F : 0.0F) - (right ? 1.0F : 0.0F);
-		Vec2f v = new Vec2f(s, f);
-		return v.lengthSquared() > 0.0F ? v.normalize() : Vec2f.ZERO;
+		Vec2 v = new Vec2(s, f);
+		return v.lengthSquared() > 0.0F ? v.normalized() : Vec2.ZERO;
 	}
 
 	// ------------------------------------------------------------------ aiming
 
 	static float yawTo(double dx, double dz) {
-		return (float) (MathHelper.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+		return (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
 	}
 
 	static float pitchTo(double dx, double dy, double dz) {
 		double h = Math.sqrt(dx * dx + dz * dz);
-		return (float) -(MathHelper.atan2(dy, h) * (180.0 / Math.PI));
+		return (float) -(Mth.atan2(dy, h) * (180.0 / Math.PI));
 	}
 
 	/**
 	 * Look at a point. When the point is (almost) straight above/below us the yaw is meaningless
 	 * and would spin wildly, so the current heading is kept and only the pitch changes.
 	 */
-	void lookAt(ClientPlayerEntity p, Vec3d point, float speed) {
-		Vec3d eye = p.getEyePos();
+	void lookAt(LocalPlayer p, Vec3 point, float speed) {
+		Vec3 eye = p.getEyePosition();
 		double dx = point.x - eye.x, dy = point.y - eye.y, dz = point.z - eye.z;
 		double h = Math.sqrt(dx * dx + dz * dz);
-		float yaw = h < 0.45 ? (hasAim ? targetYaw : p.getYaw()) : yawTo(dx, dz);
+		float yaw = h < 0.45 ? (hasAim ? targetYaw : p.getYRot()) : yawTo(dx, dz);
 		look(yaw, pitchTo(dx, dy, dz), speed);
 	}
 
 	void look(float yaw, float pitch, float speed) {
 		this.targetYaw = yaw;
-		this.targetPitch = MathHelper.clamp(pitch, -90.0F, 90.0F);
+		this.targetPitch = Mth.clamp(pitch, -90.0F, 90.0F);
 		this.speedHint = speed;
 		this.urgent = false;
 		this.hasAim = true;
@@ -83,40 +83,40 @@ final class Motor {
 	}
 
 	/** Remaining angle (degrees) between where we look and where we want to look. */
-	float aimError(ClientPlayerEntity p) {
+	float aimError(LocalPlayer p) {
 		if (!hasAim) return 0.0F;
-		float dy = Math.abs(MathHelper.wrapDegrees(targetYaw - p.getYaw()));
-		float dp = Math.abs(targetPitch - p.getPitch());
+		float dy = Math.abs(Mth.wrapDegrees(targetYaw - p.getYRot()));
+		float dp = Math.abs(targetPitch - p.getXRot());
 		return Math.max(dy, dp);
 	}
 
-	float yawError(ClientPlayerEntity p) {
+	float yawError(LocalPlayer p) {
 		if (!hasAim) return 0.0F;
-		return Math.abs(MathHelper.wrapDegrees(targetYaw - p.getYaw()));
+		return Math.abs(Mth.wrapDegrees(targetYaw - p.getYRot()));
 	}
 
 	/** One tick of mouse movement toward the target. */
-	void applyRotation(ClientPlayerEntity p) {
+	void applyRotation(LocalPlayer p) {
 		if (!hasAim) {
 			yawVel *= 0.5F;
 			pitchVel *= 0.5F;
 			return;
 		}
 		// speed hint 4..30 from callers → top speed 2..9 deg/tick (40..180°/s), like a calm hand
-		float cap = urgent ? 32.0F : MathHelper.clamp(speedHint * 0.4F, 2.0F, 9.0F);
+		float cap = urgent ? 32.0F : Mth.clamp(speedHint * 0.4F, 2.0F, 9.0F);
 		float accel = urgent ? 9.0F : Math.max(0.9F, cap * 0.24F);
 
-		float errY = MathHelper.wrapDegrees(targetYaw - p.getYaw());
-		float errP = targetPitch - p.getPitch();
+		float errY = Mth.wrapDegrees(targetYaw - p.getYRot());
+		float errP = targetPitch - p.getXRot();
 		yawVel = axis(errY, yawVel, cap, accel);
 		pitchVel = axis(errP, pitchVel, cap * 0.75F, accel * 0.8F);
 		if (yawVel == 0.0F && pitchVel == 0.0F) return;
 
-		float ny = p.getYaw() + yawVel;
-		float np = MathHelper.clamp(p.getPitch() + pitchVel, -90.0F, 90.0F);
-		p.setYaw(ny);
-		p.setPitch(np);
-		p.setHeadYaw(ny);
+		float ny = p.getYRot() + yawVel;
+		float np = Mth.clamp(p.getXRot() + pitchVel, -90.0F, 90.0F);
+		p.setYRot(ny);
+		p.setXRot(np);
+		p.setYHeadRot(ny);
 	}
 
 	/** Velocity for one axis: accelerate, cruise, brake just in time (v² = 2·a·d), rest when close. */
@@ -128,7 +128,7 @@ final class Motor {
 		float desired = Math.signum(err) * Math.min(cap, (float) Math.sqrt(2.0F * accel * abs));
 		boolean braking = Math.abs(desired) < Math.abs(vel) || Math.signum(desired) != Math.signum(vel);
 		float maxDv = braking ? accel * 1.6F : accel;
-		vel += MathHelper.clamp(desired - vel, -maxDv, maxDv);
+		vel += Mth.clamp(desired - vel, -maxDv, maxDv);
 		if (Math.signum(vel) == Math.signum(err) && Math.abs(vel) > abs) vel = err; // never overshoot
 		return vel;
 	}
@@ -136,12 +136,12 @@ final class Motor {
 	// ------------------------------------------------------------------ movement
 
 	/** Presses the WASD combination that moves the player along a world-space direction. */
-	void moveWorld(ClientPlayerEntity p, double vx, double vz) {
+	void moveWorld(LocalPlayer p, double vx, double vz) {
 		double len = Math.sqrt(vx * vx + vz * vz);
 		if (len < 1.0E-4) return;
 		vx /= len;
 		vz /= len;
-		double yaw = Math.toRadians(p.getYaw());
+		double yaw = Math.toRadians(p.getYRot());
 		double fx = -Math.sin(yaw), fz = Math.cos(yaw);   // forward
 		double lx = Math.cos(yaw), lz = Math.sin(yaw);    // left
 		double f = vx * fx + vz * fz;

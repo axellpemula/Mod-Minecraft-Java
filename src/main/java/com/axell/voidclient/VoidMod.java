@@ -27,11 +27,13 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 public class VoidMod implements ModInitializer {
 	public static final String MOD_ID = "void_client";
+	/** Minecraft version this jar was built for (filled in per version by Stonecutter). */
+	public static final String MC_VERSION = /*$ mc_version*/ "1.21.11";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
 	@Override
@@ -57,7 +59,7 @@ public class VoidMod implements ModInitializer {
 		WeaponDamageFeature.register();
 
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-			ServerPlayerEntity player = handler.getPlayer();
+			ServerPlayer player = handler.getPlayer();
 			server.execute(() -> {
 				PlayerProfile profile = VoidStateManager.getProfile(player);
 				profile.autoPilot = false; // Auto Pilot never resumes by itself after (re)joining
@@ -68,7 +70,7 @@ public class VoidMod implements ModInitializer {
 				if (!profile.welcomed) {
 					profile.welcomed = true;
 					VoidStateManager.save(server);
-					player.sendMessage(Text.translatable("vc.java.hint.join", "H"), false);
+					player.displayClientMessage(Component.translatable("vc.java.hint.join", "H"), false);
 				}
 				SystemQuestFeature.onPlayerJoin(server, player);
 				VoidNetworking.sendCustomBlueprintsSync(player);
@@ -80,19 +82,19 @@ public class VoidMod implements ModInitializer {
 		});
 
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-			ServerPlayerEntity player = handler.getPlayer();
+			ServerPlayer player = handler.getPlayer();
 			TimeStopFeature.onPlayerDisconnect(server, player);
 			ReturnByDeathFeature.onPlayerDisconnect(server, player);
-			AdaptationFeature.onPlayerDisconnect(player.getUuid());
-			SystemQuestFeature.onPlayerDisconnect(server, player.getUuid());
-			HouseBuilderFeature.onPlayerDisconnect(player.getUuid());
-			VoidBackpackFeature.onPlayerDisconnect(player.getUuid());
+			AdaptationFeature.onPlayerDisconnect(player.getUUID());
+			SystemQuestFeature.onPlayerDisconnect(server, player.getUUID());
+			HouseBuilderFeature.onPlayerDisconnect(player.getUUID());
+			VoidBackpackFeature.onPlayerDisconnect(player.getUUID());
 		});
 
 		// Flush debounced state writes roughly every 5 seconds (20 ticks * 5).
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			TimeStopFeature.onServerTick(server);
-			if (server.getTicks() % 100 == 0) {
+			if (server.getTickCount() % 100 == 0) {
 				VoidStateManager.flushPendingSave(server);
 			}
 		});
@@ -108,6 +110,6 @@ public class VoidMod implements ModInitializer {
 			HouseBuilderFeature.clearAll();
 		});
 
-		LOGGER.info("Void Client v2.0.0 initialized for Minecraft 1.21.11");
+		LOGGER.info("Void Client v2.0.0 initialized for Minecraft " + MC_VERSION);
 	}
 }

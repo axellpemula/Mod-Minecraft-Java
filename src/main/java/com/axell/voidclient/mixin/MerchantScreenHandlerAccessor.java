@@ -1,13 +1,12 @@
 package com.axell.voidclient.mixin;
 
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.trading.Merchant;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-import net.minecraft.screen.MerchantScreenHandler;
-import net.minecraft.village.Merchant;
-
-@Mixin(MerchantScreenHandler.class)
+@Mixin(MerchantMenu.class)
 public interface MerchantScreenHandlerAccessor {
-	@Accessor("merchant")
+	@Accessor("trader")
 	Merchant void$getMerchant();
 }

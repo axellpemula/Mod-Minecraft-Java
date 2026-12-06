@@ -4,19 +4,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import com.axell.voidclient.autopilot.AutoPilotOre;
-
-import net.minecraft.block.BlockState;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.world.chunk.ChunkSection;
-import net.minecraft.world.chunk.WorldChunk;
 
 /**
  * "X-ray knowledge" for the Auto Pilot: incrementally scans loaded chunks around the player for
- * the selected ore families. Uses the section palette ({@link ChunkSection#hasAny}) to skip
+ * the selected ore families. Uses the section palette ({@link LevelChunkSection#maybeHas}) to skip
  * sections without any target ore, and spreads the work over several ticks.
  */
 final class OreScanner {
@@ -48,7 +46,7 @@ final class OreScanner {
 		return fullPasses > 0;
 	}
 
-	void tick(ClientWorld world, BlockPos center, int radius, int mask, int minY, int maxY) {
+	void tick(ClientLevel world, BlockPos center, int radius, int mask, int minY, int maxY) {
 		int rc = Math.max(1, (radius + 15) >> 4);
 		if (rc != builtRadiusChunks) {
 			buildSpiral(rc);
@@ -77,10 +75,10 @@ final class OreScanner {
 			}
 		}
 		// forget far-away chunks
-		if ((world.getTime() & 63) == 0) {
+		if ((world.getGameTime() & 63) == 0) {
 			byChunk.keySet().removeIf(key -> {
-				int cx = ChunkPos.getPackedX(key);
-				int cz = ChunkPos.getPackedZ(key);
+				int cx = ChunkPos.getX(key);
+				int cz = ChunkPos.getZ(key);
 				return Math.abs(cx - ccx) > rc + 2 || Math.abs(cz - ccz) > rc + 2;
 			});
 		}
@@ -98,21 +96,21 @@ final class OreScanner {
 		cursor = 0;
 	}
 
-	private void scanChunk(ClientWorld world, int cx, int cz, int mask, int minY, int maxY) {
-		long key = ChunkPos.toLong(cx, cz);
-		WorldChunk chunk = world.getChunkManager().getWorldChunk(cx, cz);
+	private void scanChunk(ClientLevel world, int cx, int cz, int mask, int minY, int maxY) {
+		long key = ChunkPos.asLong(cx, cz);
+		LevelChunk chunk = world.getChunkSource().getChunkNow(cx, cz);
 		if (chunk == null) {
 			byChunk.remove(key);
 			return;
 		}
-		ChunkSection[] sections = chunk.getSectionArray();
+		LevelChunkSection[] sections = chunk.getSections();
 		List<OreHit> hits = new ArrayList<>();
 		for (int i = 0; i < sections.length; i++) {
-			ChunkSection section = sections[i];
-			if (section == null || section.isEmpty()) continue;
-			int baseY = world.sectionIndexToCoord(i) << 4;
+			LevelChunkSection section = sections[i];
+			if (section == null || section.hasOnlyAir()) continue;
+			int baseY = world.getSectionYFromSectionIndex(i) << 4;
 			if (baseY + 15 < minY || baseY > maxY) continue;
-			if (!section.hasAny(st -> matches(st, mask))) continue;
+			if (!section.maybeHas(st -> matches(st, mask))) continue;
 			for (int y = 0; y < 16; y++) {
 				int wy = baseY + y;
 				if (wy < minY || wy > maxY) continue;
@@ -148,14 +146,14 @@ final class OreScanner {
 	 * Removes known ores near {@code center} that no longer exist (e.g. taken by Vein Miner)
 	 * and returns how many were removed, excluding {@code center} itself.
 	 */
-	int sweepGone(ClientWorld world, BlockPos center, int radius) {
+	int sweepGone(ClientLevel world, BlockPos center, int radius) {
 		int removed = 0;
 		int r2 = radius * radius;
 		for (List<OreHit> list : byChunk.values()) {
 			java.util.Iterator<OreHit> it = list.iterator();
 			while (it.hasNext()) {
 				OreHit h = it.next();
-				if (h.pos().equals(center) || h.pos().getSquaredDistance(center) > r2) continue;
+				if (h.pos().equals(center) || h.pos().distSqr(center) > r2) continue;
 				if (AutoPilotOre.byBlock(world.getBlockState(h.pos()).getBlock()) == null) {
 					it.remove();
 					removed++;
@@ -167,7 +165,7 @@ final class OreScanner {
 
 	/** Drops a single position (e.g. after it was mined). */
 	void forget(BlockPos pos) {
-		List<OreHit> list = byChunk.get(ChunkPos.toLong(pos.getX() >> 4, pos.getZ() >> 4));
+		List<OreHit> list = byChunk.get(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
 		if (list != null) {
 			list.removeIf(h -> h.pos().equals(pos));
 		}

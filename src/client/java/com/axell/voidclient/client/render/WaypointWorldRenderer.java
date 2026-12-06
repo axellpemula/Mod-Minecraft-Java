@@ -1,29 +1,29 @@
 package com.axell.voidclient.client.render;
 
+import com.axell.voidclient.client.compat.ClientCompat;
 import java.util.List;
 import java.util.Locale;
-
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.CameraRenderState;
+import net.minecraft.client.renderer.state.LevelRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.ReturnByDeathClientController;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.CrimsonTheme;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
-import net.minecraft.client.render.state.CameraRenderState;
-import net.minecraft.client.render.state.WorldRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
 /**
  * Renders 3D World Waypoint light-pillars in world space and crisp distance-aware
@@ -31,23 +31,23 @@ import net.minecraft.util.math.Vec3d;
  */
 public final class WaypointWorldRenderer {
 	private static final Identifier HOLO_WHITE_TEX =
-			Identifier.of(VoidMod.MOD_ID, "textures/gui/holo_white.png");
-	private static final int FULLBRIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
+			Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/holo_white.png");
+	private static final int FULLBRIGHT = LightTexture.FULL_BRIGHT;
 	private static final double MAX_BEAM_DIST_SQ = 160.0D * 160.0D;
 
 	private WaypointWorldRenderer() {
 	}
 
 	public static void renderWorldBeacons(
-			MatrixStack matrices,
-			WorldRenderState renderStates,
-			OrderedRenderCommandQueue queue
+			PoseStack matrices,
+			LevelRenderState renderStates,
+			SubmitNodeCollector queue
 	) {
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client == null || client.player == null || client.world == null || renderStates == null) {
+		Minecraft client = Minecraft.getInstance();
+		if (client == null || client.player == null || client.level == null || renderStates == null) {
 			return;
 		}
-		if (client.options.hudHidden || ReturnByDeathClientController.isActive()) {
+		if (client.options.hideGui || ReturnByDeathClientController.isActive()) {
 			return;
 		}
 		ClientStateSnapshot snap = ClientStateSnapshot.INSTANCE;
@@ -63,8 +63,8 @@ public final class WaypointWorldRenderer {
 			return;
 		}
 
-		String worldDim = client.world.getRegistryKey().getValue().toString();
-		Vec3d camPos = camState.pos;
+		String worldDim = client.level.dimension().identifier().toString();
+		Vec3 camPos = camState.pos;
 
 		boolean hasAnyInRange = false;
 		for (int i = 0, n = wps.size(); i < n; i++) {
@@ -84,12 +84,12 @@ public final class WaypointWorldRenderer {
 		}
 
 		long nowMs = System.currentTimeMillis();
-		float bob = 0.12F * MathHelper.sin((nowMs % 2800L) / 2800.0F * MathHelper.TAU);
-		float pulse = 0.82F + 0.18F * MathHelper.sin((nowMs % 2000L) / 2000.0F * MathHelper.TAU);
-		RenderLayer layer = RenderLayers.entityTranslucentEmissive(HOLO_WHITE_TEX);
+		float bob = 0.12F * Mth.sin((nowMs % 2800L) / 2800.0F * Mth.TWO_PI);
+		float pulse = 0.82F + 0.18F * Mth.sin((nowMs % 2000L) / 2000.0F * Mth.TWO_PI);
+		RenderType layer = RenderTypes.entityTranslucentEmissive(HOLO_WHITE_TEX);
 
-		matrices.push();
-		queue.getBatchingQueue(2).submitCustom(matrices, layer, (matEntry, vc) -> {
+		matrices.pushPose();
+		queue.order(2).submitCustomGeometry(matrices, layer, (matEntry, vc) -> {
 			for (int i = 0, n = wps.size(); i < n; i++) {
 				ClientStateSnapshot.WaypointItem wp = wps.get(i);
 				if (wp == null || !worldDim.equals(wp.dimension)) {
@@ -108,9 +108,9 @@ public final class WaypointWorldRenderer {
 
 				float fade = 1.0F;
 				if (distSq < 9.0D) {
-					fade = MathHelper.clamp(((float) Math.sqrt(distSq) - 1.0F) / 2.0F, 0.20F, 1.0F);
+					fade = Mth.clamp(((float) Math.sqrt(distSq) - 1.0F) / 2.0F, 0.20F, 1.0F);
 				} else if (distSq > 120.0D * 120.0D) {
-					fade = MathHelper.clamp((160.0F - (float) Math.sqrt(distSq)) / 40.0F, 0.0F, 1.0F);
+					fade = Mth.clamp((160.0F - (float) Math.sqrt(distSq)) / 40.0F, 0.0F, 1.0F);
 				}
 
 				int rgb = wp.color & 0x00FFFFFF;
@@ -137,15 +137,15 @@ public final class WaypointWorldRenderer {
 						(crystalAlpha << 24) | rgb);
 			}
 		});
-		matrices.pop();
+		matrices.popPose();
 	}
 
-	public static void renderHud(DrawContext ctx) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc == null || mc.player == null || mc.world == null || mc.options.hudHidden) {
+	public static void renderHud(GuiGraphics ctx) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.player == null || mc.level == null || mc.options.hideGui) {
 			return;
 		}
-		if (mc.currentScreen != null || ReturnByDeathClientController.isActive()) {
+		if (mc.screen != null || ReturnByDeathClientController.isActive()) {
 			return;
 		}
 		ClientStateSnapshot snap = ClientStateSnapshot.INSTANCE;
@@ -157,27 +157,27 @@ public final class WaypointWorldRenderer {
 			return;
 		}
 
-		String worldDim = mc.world.getRegistryKey().getValue().toString();
-		Camera cam = mc.gameRenderer.getCamera();
-		Vec3d camPos = cam.getCameraPos();
-		Vec3d forward = Vec3d.fromPolar(cam.getPitch(), cam.getYaw()).normalize();
-		Vec3d worldUp = new Vec3d(0.0D, 1.0D, 0.0D);
-		Vec3d right = forward.crossProduct(worldUp);
-		if (right.lengthSquared() < 1.0E-6D) {
-			right = new Vec3d(1.0D, 0.0D, 0.0D);
+		String worldDim = mc.level.dimension().identifier().toString();
+		Camera cam = mc.gameRenderer.getMainCamera();
+		Vec3 camPos = ClientCompat.camPos(cam);
+		Vec3 forward = Vec3.directionFromRotation(ClientCompat.camPitch(cam), ClientCompat.camYaw(cam)).normalize();
+		Vec3 worldUp = new Vec3(0.0D, 1.0D, 0.0D);
+		Vec3 right = forward.cross(worldUp);
+		if (right.lengthSqr() < 1.0E-6D) {
+			right = new Vec3(1.0D, 0.0D, 0.0D);
 		} else {
 			right = right.normalize();
 		}
-		Vec3d up = right.crossProduct(forward).normalize();
+		Vec3 up = right.cross(forward).normalize();
 
-		int sw = ctx.getScaledWindowWidth();
-		int sh = ctx.getScaledWindowHeight();
+		int sw = ctx.guiWidth();
+		int sh = ctx.guiHeight();
 		float cx = sw * 0.5F;
 		float cy = sh * 0.5F;
 
-		double fovDeg = MathHelper.clamp(SystemHologramWorldRenderer.getLastRenderedFov(), 15.0F, 155.0F);
+		double fovDeg = Mth.clamp(SystemHologramWorldRenderer.getLastRenderedFov(), 15.0F, 155.0F);
 		double focal = (sh * 0.5D) / Math.tan(Math.toRadians(fovDeg * 0.5D));
-		TextRenderer tr = mc.textRenderer;
+		Font tr = mc.font;
 
 		for (int i = 0, n = wps.size(); i < n; i++) {
 			ClientStateSnapshot.WaypointItem wp = wps.get(i);
@@ -211,7 +211,7 @@ public final class WaypointWorldRenderer {
 					? String.format(Locale.US, "%.1fkm", trueDist / 1000.0D)
 					: (Math.round(trueDist) + "m");
 
-			float centerDistPx = MathHelper.sqrt((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy));
+			float centerDistPx = Mth.sqrt((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy));
 			boolean focused = centerDistPx <= 36.0F;
 			float scale = focused ? 0.84F : 0.74F;
 			int baseRgb = 0xFF000000 | (wp.color & 0x00FFFFFF);
@@ -220,11 +220,11 @@ public final class WaypointWorldRenderer {
 			int textAlpha = focused ? 255 : 210;
 
 			String label = wp.name + " · " + distStr;
-			int textW = tr.getWidth(label);
+			int textW = tr.width(label);
 			float pillW = (textW + 14) * scale;
 			float pillH = 13.0F * scale; // single line: name · distance (no coordinates)
-			float px = MathHelper.clamp(tx - pillW * 0.5F, 4.0F, sw - pillW - 4.0F);
-			float py = MathHelper.clamp(ty - pillH - 5.0F, 4.0F, sh - pillH - 4.0F);
+			float px = Mth.clamp(tx - pillW * 0.5F, 4.0F, sw - pillW - 4.0F);
+			float py = Mth.clamp(ty - pillH - 5.0F, 4.0F, sh - pillH - 4.0F);
 
 			// Diamond anchor dot at projected 3D anchor
 			CrimsonTheme.drawRoundedRect(ctx, tx - 2.2F, ty - 2.2F, 4.4F, 4.4F, 2.2F,
@@ -237,16 +237,16 @@ public final class WaypointWorldRenderer {
 			CrimsonTheme.drawRoundedRect(ctx, px + 3.0F * scale, py + 3.0F * scale, 3.5F * scale, 7.0F * scale,
 					1.5F, CrimsonTheme.withAlpha(baseRgb, textAlpha));
 
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(px + 9.0F * scale, py + 2.6F * scale);
-			ctx.getMatrices().scale(scale, scale);
-			ctx.drawTextWithShadow(tr, label, 0, 0, CrimsonTheme.withAlpha(0xFFF5F8FF, textAlpha));
-			ctx.getMatrices().popMatrix();
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, px + 9.0F * scale, py + 2.6F * scale);
+			GuiCompat.scale(ctx, scale, scale);
+			ctx.drawString(tr, label, 0, 0, CrimsonTheme.withAlpha(0xFFF5F8FF, textAlpha));
+			GuiCompat.pop(ctx);
 		}
 	}
 
 	private static void emitBox(
-			MatrixStack.Entry entry,
+			PoseStack.Pose entry,
 			VertexConsumer vc,
 			float x0, float y0, float z0,
 			float x1, float y1, float z1,
@@ -285,17 +285,17 @@ public final class WaypointWorldRenderer {
 	}
 
 	private static void vtx(
-			MatrixStack.Entry entry,
+			PoseStack.Pose entry,
 			VertexConsumer vc,
 			float x, float y, float z,
 			int argb,
 			float nx, float ny, float nz
 	) {
-		vc.vertex(entry, x, y, z)
-				.color(argb)
-				.texture(0.5F, 0.5F)
-				.overlay(OverlayTexture.DEFAULT_UV)
-				.light(FULLBRIGHT)
-				.normal(entry, nx, ny, nz);
+		vc.addVertex(entry, x, y, z)
+				.setColor(argb)
+				.setUv(0.5F, 0.5F)
+				.setOverlay(OverlayTexture.NO_OVERLAY)
+				.setLight(FULLBRIGHT)
+				.setNormal(entry, nx, ny, nz);
 	}
 }

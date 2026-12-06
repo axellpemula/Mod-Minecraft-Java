@@ -8,19 +8,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.axell.voidclient.client.render.BuilderPreviewWorldRenderer;
 import com.axell.voidclient.client.render.SystemHologramWorldRenderer;
 import com.axell.voidclient.client.render.WaypointWorldRenderer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.LevelRenderState;
 
-import net.minecraft.client.render.WorldRenderer;
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
-import net.minecraft.client.render.state.WorldRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-
-@Mixin(WorldRenderer.class)
+@Mixin(LevelRenderer.class)
 public abstract class WorldRendererMixin {
-	@Inject(method = "pushEntityRenders", at = @At("TAIL"), require = 0)
+	@Inject(method = "submitEntities", at = @At("TAIL"), require = 0)
 	private void void$pushSystemHolograms(
-			MatrixStack matrices,
-			WorldRenderState renderStates,
-			OrderedRenderCommandQueue queue,
+			PoseStack matrices,
+			LevelRenderState renderStates,
+			SubmitNodeCollector queue,
 			CallbackInfo ci
 	) {
 		BuilderPreviewWorldRenderer.renderWorldPreview(matrices, renderStates, queue);

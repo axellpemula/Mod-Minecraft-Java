@@ -6,18 +6,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.voidclient.client.render.ShadowRenderStateAccess;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.layers.EyesLayer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
-import net.minecraft.client.render.entity.feature.EyesFeatureRenderer;
-import net.minecraft.client.render.entity.state.EntityRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-
-@Mixin(EyesFeatureRenderer.class)
+@Mixin(EyesLayer.class)
 public class EyesFeatureRendererMixin {
-	@Inject(method = "render", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "submit", at = @At("HEAD"), cancellable = true)
 	private void void$suppressVanillaEyesOnShadowSoldier(
-			MatrixStack matrices,
-			OrderedRenderCommandQueue queue,
+			PoseStack matrices,
+			SubmitNodeCollector queue,
 			int light,
 			EntityRenderState state,
 			float limbAngle,

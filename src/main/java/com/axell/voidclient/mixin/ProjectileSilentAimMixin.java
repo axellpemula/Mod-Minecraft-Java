@@ -5,33 +5,33 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.CombatAimFeature;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.phys.Vec3;
 
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-
-@Mixin(ProjectileEntity.class)
+@Mixin(Projectile.class)
 public abstract class ProjectileSilentAimMixin {
-	@Inject(method = "setVelocity(DDDFF)V", at = @At("TAIL"))
+	@Inject(method = "shoot(DDDFF)V", at = @At("TAIL"))
 	private void void$steerSilentAimProjectile(double x, double y, double z, float power, float uncertainty, CallbackInfo ci) {
-		ProjectileEntity self = (ProjectileEntity) (Object) this;
-		if (self.getEntityWorld().isClient()) {
+		Projectile self = (Projectile) (Object) this;
+		if (McCompat.isClient(McCompat.world(self))) {
 			return;
 		}
-		if (!(self.getOwner() instanceof ServerPlayerEntity shooter)) {
+		if (!(self.getOwner() instanceof ServerPlayer shooter)) {
 			return;
 		}
-		Vec3d steered = CombatAimFeature.computeSilentProjectileVelocity(shooter, self, power);
+		Vec3 steered = CombatAimFeature.computeSilentProjectileVelocity(shooter, self, power);
 		if (steered != null) {
-			self.setVelocity(steered);
-			double horiz = steered.horizontalLength();
-			self.setYaw((float) (MathHelper.atan2(steered.x, steered.z) * (180.0 / Math.PI)));
-			self.setPitch((float) (MathHelper.atan2(steered.y, horiz) * (180.0 / Math.PI)));
-			self.lastYaw = self.getYaw();
-			self.lastPitch = self.getPitch();
-			self.velocityDirty = true;
+			self.setDeltaMovement(steered);
+			double horiz = steered.horizontalDistance();
+			self.setYRot((float) (Mth.atan2(steered.x, steered.z) * (180.0 / Math.PI)));
+			self.setXRot((float) (Mth.atan2(steered.y, horiz) * (180.0 / Math.PI)));
+			self.yRotO = self.getYRot();
+			self.xRotO = self.getXRot();
+			McCompat.markNeedsSync(self);
 		}
 	}
 }

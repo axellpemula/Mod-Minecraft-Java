@@ -1,0 +1,66 @@
+// Applied to every Minecraft version under versions/<version>/ (see settings.gradle.kts).
+plugins {
+	id("dev.kikugie.loom-back-compat")
+	`maven-publish`
+}
+
+val mcVersion: String = sc.current.version
+val javaVersion: Int = if (sc.current.parsed >= "26.1") 25 else 21
+
+version = "${property("mod_version")}+$mcVersion"
+group = property("maven_group") as String
+base.archivesName = property("archives_base_name") as String
+
+repositories {
+	maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
+	mavenCentral()
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		register("void_client") {
+			sourceSet(sourceSets["main"])
+			sourceSet(sourceSets["client"])
+		}
+	}
+}
+
+dependencies {
+	minecraft("com.mojang:minecraft:$mcVersion")
+	// Mojang names on obfuscated versions (1.21.x); 26.x is unobfuscated and already uses them.
+	loomx.applyMojangMappings()
+	modImplementation("net.fabricmc:fabric-loader:${property("loader_version")}")
+	modImplementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_version")}")
+}
+
+val resourceProps = mapOf(
+	"version" to project.version.toString(),
+	"minecraft" to property("mc_compat").toString(),
+	"java" to javaVersion.toString(),
+)
+tasks.processResources {
+	val props = resourceProps
+	inputs.properties(props)
+	filesMatching("fabric.mod.json") { expand(props) }
+}
+
+// ship the GPL-3.0 license inside the mod jar (as LICENSE_<archivesName>)
+val licenseName = "LICENSE_" + property("archives_base_name")
+tasks.withType<Jar>().configureEach {
+	val target = licenseName // local copy: lambdas must not capture the build script (configuration cache)
+	from(rootProject.file("LICENSE")) { rename { target } }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+	options.encoding = "UTF-8"
+	options.release = javaVersion
+	options.compilerArgs.addAll(listOf("-Xmaxerrs", "2000"))
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.toVersion(javaVersion)
+	targetCompatibility = JavaVersion.toVersion(javaVersion)
+}

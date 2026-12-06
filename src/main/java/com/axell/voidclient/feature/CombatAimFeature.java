@@ -6,47 +6,46 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-
-import com.axell.voidclient.state.VoidStateManager;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.animal.allay.Allay;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.golem.AbstractGolem;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.piglin.PiglinBrute;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ProjectileWeaponItem;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.PlayerProfile;
-
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.SpawnGroup;
-import net.minecraft.entity.Tameable;
-import net.minecraft.entity.boss.dragon.EnderDragonEntity;
-import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.mob.AbstractPiglinEntity;
-import net.minecraft.entity.mob.Angerable;
-import net.minecraft.entity.mob.EndermanEntity;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.mob.PiglinBruteEntity;
-import net.minecraft.entity.passive.AbstractHorseEntity;
-import net.minecraft.entity.passive.AllayEntity;
-import net.minecraft.entity.passive.GolemEntity;
-import net.minecraft.entity.passive.MerchantEntity;
-import net.minecraft.entity.passive.TameableEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.FireworkRocketEntity;
-import net.minecraft.entity.projectile.PersistentProjectileEntity;
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.item.BowItem;
-import net.minecraft.item.CrossbowItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.RangedWeaponItem;
-import net.minecraft.item.TridentItem;
-import net.minecraft.registry.Registries;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
+import com.axell.voidclient.state.VoidStateManager;
 
 public final class CombatAimFeature {
 	public static final double RANGED_MAX_DISTANCE = 52.0;
@@ -92,7 +91,7 @@ public final class CombatAimFeature {
 
 	public record AimTargetResult(
 			LivingEntity entity,
-			Vec3d aimPoint,
+			Vec3 aimPoint,
 			double centerAngleDeg,
 			double edgeAngleDeg,
 			double distance
@@ -110,11 +109,11 @@ public final class CombatAimFeature {
 	private CombatAimFeature() {
 	}
 
-	public static boolean isHoldingCombatWeapon(PlayerEntity player, boolean requireWeapon) {
+	public static boolean isHoldingCombatWeapon(Player player, boolean requireWeapon) {
 		if (!requireWeapon) {
 			return true;
 		}
-		ItemStack main = player.getMainHandStack();
+		ItemStack main = player.getMainHandItem();
 		if (main.isEmpty()) {
 			return false;
 		}
@@ -122,41 +121,41 @@ public final class CombatAimFeature {
 				|| WeaponDamageFeature.isCustomItemWeapon(main);
 	}
 
-	public static boolean isRangedWeaponHeld(PlayerEntity player) {
-		ItemStack main = player.getMainHandStack();
+	public static boolean isRangedWeaponHeld(Player player) {
+		ItemStack main = player.getMainHandItem();
 		if (main.isEmpty()) return false;
 		Item item = main.getItem();
-		if (item instanceof BowItem || item instanceof CrossbowItem || item instanceof RangedWeaponItem) {
+		if (item instanceof BowItem || item instanceof CrossbowItem || item instanceof ProjectileWeaponItem) {
 			return true;
 		}
 		// Trident counts as ranged when the player is actively drawing it back to throw
 		return item instanceof TridentItem && player.isUsingItem();
 	}
 
-	public static double getEffectiveRange(PlayerEntity player, AimConfig cfg) {
+	public static double getEffectiveRange(Player player, AimConfig cfg) {
 		if (isRangedWeaponHeld(player)) {
 			return Math.max(cfg.aimMaxReach(), RANGED_MAX_DISTANCE);
 		}
 		return cfg.aimMaxReach();
 	}
 
-	public static boolean isAllowedTarget(PlayerEntity attacker, LivingEntity candidate, AimConfig cfg) {
+	public static boolean isAllowedTarget(Player attacker, LivingEntity candidate, AimConfig cfg) {
 		if (candidate == null || candidate == attacker || !candidate.isAlive() || candidate.isSpectator() || candidate.isInvulnerable()) {
 			return false;
 		}
-		if (candidate instanceof ArmorStandEntity) {
+		if (candidate instanceof ArmorStand) {
 			return false;
 		}
 		if (attacker.getVehicle() == candidate || candidate.hasPassenger(attacker)) {
 			return false;
 		}
 
-		String typeId = Registries.ENTITY_TYPE.getId(candidate.getType()).toString();
+		String typeId = BuiltInRegistries.ENTITY_TYPE.getKey(candidate.getType()).toString();
 		if (cfg.excludedMobIds() != null && cfg.excludedMobIds().contains(typeId)) {
 			return false;
 		}
 
-		if (candidate instanceof PlayerEntity) {
+		if (candidate instanceof Player) {
 			return !cfg.protectPlayers();
 		}
 
@@ -165,26 +164,26 @@ public final class CombatAimFeature {
 		}
 
 		if (cfg.protectPets()) {
-			if (candidate instanceof TameableEntity tame && tame.isTamed()) {
+			if (candidate instanceof TamableAnimal tame && tame.isTame()) {
 				return false;
 			}
-			if (candidate instanceof AbstractHorseEntity horse && horse.isTame()) {
+			if (candidate instanceof AbstractHorse horse && horse.isTamed()) {
 				return false;
 			}
-			if (candidate instanceof Tameable t && t.getOwnerReference() != null) {
+			if (candidate instanceof OwnableEntity t && t.getOwnerReference() != null) {
 				return false;
 			}
 		}
 
 		if (cfg.protectVillagers()) {
-			if (candidate instanceof MerchantEntity || candidate instanceof GolemEntity || candidate instanceof AllayEntity) {
+			if (candidate instanceof AbstractVillager || candidate instanceof AbstractGolem || candidate instanceof Allay) {
 				return false;
 			}
 		}
 
 		boolean isProvoked = isEntityAngryOrAttacking(candidate);
-		boolean isMonster = (candidate instanceof Monster)
-				|| candidate.getType().getSpawnGroup() == SpawnGroup.MONSTER;
+		boolean isMonster = (candidate instanceof Enemy)
+				|| candidate.getType().getCategory() == MobCategory.MONSTER;
 
 		if (cfg.protectPassive() && !isMonster && !isProvoked) {
 			return false;
@@ -198,22 +197,22 @@ public final class CombatAimFeature {
 	}
 
 	private static boolean isNeutralSpecies(LivingEntity entity) {
-		if (entity instanceof PiglinBruteEntity) {
+		if (entity instanceof PiglinBrute) {
 			return false;
 		}
-		return (entity instanceof EndermanEntity)
-				|| (entity instanceof Angerable)
-				|| (entity instanceof AbstractPiglinEntity);
+		return (entity instanceof EnderMan)
+				|| (entity instanceof NeutralMob)
+				|| (entity instanceof AbstractPiglin);
 	}
 
 	private static boolean isEntityAngryOrAttacking(LivingEntity entity) {
-		if (entity instanceof EndermanEntity enderman && enderman.isAngry()) {
+		if (entity instanceof EnderMan enderman && enderman.isCreepy()) {
 			return true;
 		}
-		if (entity instanceof Angerable ang && ang.hasAngerTime()) {
+		if (entity instanceof NeutralMob ang && ang.isAngry()) {
 			return true;
 		}
-		if (entity instanceof MobEntity mob && mob.isAttacking()) {
+		if (entity instanceof Mob mob && mob.isAggressive()) {
 			return true;
 		}
 		return false;
@@ -224,26 +223,26 @@ public final class CombatAimFeature {
 	 * anchor points along the target's hitbox using collider raycasting so peeking mobs are still detected
 	 * while mobs fully behind solid blocks are ignored.
 	 */
-	public static Vec3d resolveAimPoint(PlayerEntity viewer, LivingEntity target, boolean requireVisible, float tickDelta) {
-		Vec3d eyePos = tickDelta >= 0.999F ? viewer.getEyePos() : viewer.getCameraPosVec(tickDelta);
-		Vec3d basePos = tickDelta >= 0.999F ? target.getEntityPos() : target.getLerpedPos(tickDelta);
-		double h = target.getHeight();
+	public static Vec3 resolveAimPoint(Player viewer, LivingEntity target, boolean requireVisible, float tickDelta) {
+		Vec3 eyePos = tickDelta >= 0.999F ? viewer.getEyePosition() : viewer.getEyePosition(tickDelta);
+		Vec3 basePos = tickDelta >= 0.999F ? McCompat.pos(target) : target.getPosition(tickDelta);
+		double h = target.getBbHeight();
 
-		Vec3d upperChest = new Vec3d(basePos.x, basePos.y + h * 0.72, basePos.z);
+		Vec3 upperChest = new Vec3(basePos.x, basePos.y + h * 0.72, basePos.z);
 		if (!requireVisible) {
 			return upperChest;
 		}
 
-		Vec3d headPt = new Vec3d(basePos.x, basePos.y + Math.min(h * 0.90, target.getStandingEyeHeight()), basePos.z);
-		Vec3d midPt = new Vec3d(basePos.x, basePos.y + h * 0.50, basePos.z);
-		Vec3d lowPt = new Vec3d(basePos.x, basePos.y + h * 0.22, basePos.z);
+		Vec3 headPt = new Vec3(basePos.x, basePos.y + Math.min(h * 0.90, target.getEyeHeight()), basePos.z);
+		Vec3 midPt = new Vec3(basePos.x, basePos.y + h * 0.50, basePos.z);
+		Vec3 lowPt = new Vec3(basePos.x, basePos.y + h * 0.22, basePos.z);
 
-		for (Vec3d candidatePt : new Vec3d[] { upperChest, headPt, midPt, lowPt }) {
-			BlockHitResult hit = viewer.getEntityWorld().raycast(new RaycastContext(
+		for (Vec3 candidatePt : new Vec3[] { upperChest, headPt, midPt, lowPt }) {
+			BlockHitResult hit = McCompat.world(viewer).clip(new ClipContext(
 					eyePos,
 					candidatePt,
-					RaycastContext.ShapeType.COLLIDER,
-					RaycastContext.FluidHandling.NONE,
+					ClipContext.Block.COLLIDER,
+					ClipContext.Fluid.NONE,
 					viewer
 			));
 			if (hit.getType() == HitResult.Type.MISS) {
@@ -253,19 +252,19 @@ public final class CombatAimFeature {
 		return null;
 	}
 
-	public static AimTargetResult findBestTarget(PlayerEntity viewer, AimConfig cfg, double maxRange, float tickDelta) {
-		if (viewer == null || viewer.getEntityWorld() == null) {
+	public static AimTargetResult findBestTarget(Player viewer, AimConfig cfg, double maxRange, float tickDelta) {
+		if (viewer == null || McCompat.world(viewer) == null) {
 			return null;
 		}
 		if (!isHoldingCombatWeapon(viewer, cfg.aimWeaponOnly())) {
 			return null;
 		}
 
-		Vec3d eyePos = tickDelta >= 0.999F ? viewer.getEyePos() : viewer.getCameraPosVec(tickDelta);
-		Vec3d lookVec = (tickDelta >= 0.999F ? viewer.getRotationVector() : viewer.getRotationVec(tickDelta)).normalize();
+		Vec3 eyePos = tickDelta >= 0.999F ? viewer.getEyePosition() : viewer.getEyePosition(tickDelta);
+		Vec3 lookVec = (tickDelta >= 0.999F ? viewer.getLookAngle() : viewer.getViewVector(tickDelta)).normalize();
 
-		Box searchBox = viewer.getBoundingBox().expand(maxRange + 2.5);
-		List<LivingEntity> candidates = viewer.getEntityWorld().getEntitiesByClass(
+		AABB searchBox = viewer.getBoundingBox().inflate(maxRange + 2.5);
+		List<LivingEntity> candidates = McCompat.world(viewer).getEntitiesOfClass(
 				LivingEntity.class,
 				searchBox,
 				e -> isAllowedTarget(viewer, e, cfg)
@@ -276,13 +275,13 @@ public final class CombatAimFeature {
 		double fovLimit = cfg.aimFovDegrees();
 
 		for (LivingEntity cand : candidates) {
-			Box targetBox = getInterpolatedBox(cand, tickDelta).expand(cand.getTargetingMargin());
-			double dist = Math.sqrt(targetBox.squaredMagnitude(eyePos));
+			AABB targetBox = getInterpolatedBox(cand, tickDelta).inflate(cand.getPickRadius());
+			double dist = Math.sqrt(targetBox.distanceToSqr(eyePos));
 			if (dist > maxRange) {
 				continue;
 			}
 
-			Vec3d aimPt = resolveAimPoint(viewer, cand, cfg.aimVisibleOnly(), tickDelta);
+			Vec3 aimPt = resolveAimPoint(viewer, cand, cfg.aimVisibleOnly(), tickDelta);
 			if (aimPt == null) {
 				continue;
 			}
@@ -303,66 +302,66 @@ public final class CombatAimFeature {
 		return best;
 	}
 
-	private static Box getInterpolatedBox(LivingEntity e, float tickDelta) {
+	private static AABB getInterpolatedBox(LivingEntity e, float tickDelta) {
 		if (tickDelta >= 0.999F) {
 			return e.getBoundingBox();
 		}
-		Vec3d cur = e.getEntityPos();
-		Vec3d lerp = e.getLerpedPos(tickDelta);
-		return e.getBoundingBox().offset(lerp.x - cur.x, lerp.y - cur.y, lerp.z - cur.z);
+		Vec3 cur = McCompat.pos(e);
+		Vec3 lerp = e.getPosition(tickDelta);
+		return e.getBoundingBox().move(lerp.x - cur.x, lerp.y - cur.y, lerp.z - cur.z);
 	}
 
-	public static double angleBetweenDegrees(Vec3d normalizedLook, Vec3d toTarget) {
-		double lenSq = toTarget.lengthSquared();
+	public static double angleBetweenDegrees(Vec3 normalizedLook, Vec3 toTarget) {
+		double lenSq = toTarget.lengthSqr();
 		if (lenSq < 1e-8) return 0.0;
-		double dot = normalizedLook.dotProduct(toTarget.multiply(1.0 / Math.sqrt(lenSq)));
-		dot = MathHelper.clamp(dot, -1.0, 1.0);
+		double dot = normalizedLook.dot(toTarget.scale(1.0 / Math.sqrt(lenSq)));
+		dot = Mth.clamp(dot, -1.0, 1.0);
 		return Math.toDegrees(Math.acos(dot));
 	}
 
-	private static double hitboxEdgeAngleDegrees(Vec3d eyePos, Vec3d lookVec, Box box, double centerAngle) {
+	private static double hitboxEdgeAngleDegrees(Vec3 eyePos, Vec3 lookVec, AABB box, double centerAngle) {
 		if (box.contains(eyePos)) {
 			return 0.0;
 		}
-		Vec3d center = box.getCenter();
-		double t = Math.max(0.05, center.subtract(eyePos).dotProduct(lookVec));
-		Vec3d rayPt = eyePos.add(lookVec.multiply(t));
-		double cx = MathHelper.clamp(rayPt.x, box.minX, box.maxX);
-		double cy = MathHelper.clamp(rayPt.y, box.minY, box.maxY);
-		double cz = MathHelper.clamp(rayPt.z, box.minZ, box.maxZ);
-		double edge = angleBetweenDegrees(lookVec, new Vec3d(cx - eyePos.x, cy - eyePos.y, cz - eyePos.z));
+		Vec3 center = box.getCenter();
+		double t = Math.max(0.05, center.subtract(eyePos).dot(lookVec));
+		Vec3 rayPt = eyePos.add(lookVec.scale(t));
+		double cx = Mth.clamp(rayPt.x, box.minX, box.maxX);
+		double cy = Mth.clamp(rayPt.y, box.minY, box.maxY);
+		double cz = Mth.clamp(rayPt.z, box.minZ, box.maxZ);
+		double edge = angleBetweenDegrees(lookVec, new Vec3(cx - eyePos.x, cy - eyePos.y, cz - eyePos.z));
 		return Math.min(centerAngle, edge);
 	}
 
-	public static Vec3d solveBallisticAimPoint(Vec3d shooterEye, LivingEntity target, Vec3d baseAimPt, double speed, double gravityPerTick) {
+	public static Vec3 solveBallisticAimPoint(Vec3 shooterEye, LivingEntity target, Vec3 baseAimPt, double speed, double gravityPerTick) {
 		if (speed <= 0.1) {
 			return baseAimPt;
 		}
 		double dist = shooterEye.distanceTo(baseAimPt);
 		double flightTicks = dist / speed;
-		Vec3d vel = target.getVelocity();
+		Vec3 vel = target.getDeltaMovement();
 		double leadX = baseAimPt.x + vel.x * flightTicks * 0.82;
 		double leadZ = baseAimPt.z + vel.z * flightTicks * 0.82;
 		double dropComp = 0.5 * gravityPerTick * flightTicks * flightTicks * 1.03;
 		double leadY = baseAimPt.y + dropComp;
-		return new Vec3d(leadX, leadY, leadZ);
+		return new Vec3(leadX, leadY, leadZ);
 	}
 
-	public static float[] directionToYawPitch(Vec3d from, Vec3d to) {
+	public static float[] directionToYawPitch(Vec3 from, Vec3 to) {
 		double dx = to.x - from.x;
 		double dy = to.y - from.y;
 		double dz = to.z - from.z;
 		double horiz = Math.sqrt(dx * dx + dz * dz);
-		float yaw = (float) (MathHelper.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
-		float pitch = (float) (-(MathHelper.atan2(dy, horiz) * (180.0 / Math.PI)));
-		return new float[] { yaw, MathHelper.clamp(pitch, -90.0F, 90.0F) };
+		float yaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
+		float pitch = (float) (-(Mth.atan2(dy, horiz) * (180.0 / Math.PI)));
+		return new float[] { yaw, Mth.clamp(pitch, -90.0F, 90.0F) };
 	}
 
 	/**
 	 * Server-side validated Silent Aim melee strike.
 	 */
-	public static boolean executeSilentMeleeStrike(ServerPlayerEntity player, int suggestedEntityId) {
-		if (player == null || player.getEntityWorld().getServer() == null || !VoidStateManager.canUseTools(player)) {
+	public static boolean executeSilentMeleeStrike(ServerPlayer player, int suggestedEntityId) {
+		if (player == null || McCompat.server(player) == null || !VoidStateManager.canUseTools(player)) {
 			return false;
 		}
 		PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -379,15 +378,15 @@ public final class CombatAimFeature {
 		LivingEntity resolved = null;
 
 		if (suggestedEntityId >= 0) {
-			Entity cand = player.getEntityWorld().getEntityById(suggestedEntityId);
+			Entity cand = McCompat.world(player).getEntity(suggestedEntityId);
 			if (cand instanceof LivingEntity liv && isAllowedTarget(player, liv, cfg)) {
-				Box box = liv.getBoundingBox().expand(liv.getTargetingMargin());
-				double dist = Math.sqrt(box.squaredMagnitude(player.getEyePos()));
-				Vec3d aimPt = resolveAimPoint(player, liv, cfg.aimVisibleOnly(), 1.0F);
+				AABB box = liv.getBoundingBox().inflate(liv.getPickRadius());
+				double dist = Math.sqrt(box.distanceToSqr(player.getEyePosition()));
+				Vec3 aimPt = resolveAimPoint(player, liv, cfg.aimVisibleOnly(), 1.0F);
 				if (dist <= maxReach && aimPt != null) {
-					Vec3d look = player.getRotationVector().normalize();
-					double edgeAng = hitboxEdgeAngleDegrees(player.getEyePos(), look, box,
-							angleBetweenDegrees(look, aimPt.subtract(player.getEyePos())));
+					Vec3 look = player.getLookAngle().normalize();
+					double edgeAng = hitboxEdgeAngleDegrees(player.getEyePosition(), look, box,
+							angleBetweenDegrees(look, aimPt.subtract(player.getEyePosition())));
 					if (edgeAng <= cfg.aimFovDegrees() + 10.0) {
 						resolved = liv;
 					}
@@ -406,7 +405,7 @@ public final class CombatAimFeature {
 			return false;
 		}
 
-		if (resolved instanceof EnderDragonEntity dragon) {
+		if (resolved instanceof EnderDragon dragon) {
 			player.attack(dragon.head);
 		} else {
 			player.attack(resolved);
@@ -417,11 +416,11 @@ public final class CombatAimFeature {
 	/**
 	 * Server-side Silent Aim projectile steering for Bow, Crossbow (arrows & rockets), and Thrown Trident.
 	 */
-	public static Vec3d computeSilentProjectileVelocity(ServerPlayerEntity shooter, ProjectileEntity projectile, double speed) {
-		if (shooter == null || shooter.getEntityWorld().getServer() == null || projectile == null || speed <= 0.05) {
+	public static Vec3 computeSilentProjectileVelocity(ServerPlayer shooter, Projectile projectile, double speed) {
+		if (shooter == null || McCompat.server(shooter) == null || projectile == null || speed <= 0.05) {
 			return null;
 		}
-		if (!(projectile instanceof PersistentProjectileEntity) && !(projectile instanceof FireworkRocketEntity)) {
+		if (!(projectile instanceof AbstractArrow) && !(projectile instanceof FireworkRocketEntity)) {
 			return null;
 		}
 		if (!VoidStateManager.canUseTools(shooter)) {
@@ -439,13 +438,13 @@ public final class CombatAimFeature {
 		}
 
 		double gravity = (projectile instanceof FireworkRocketEntity) ? 0.0 : 0.05;
-		Vec3d start = projectile.getEntityPos();
-		Vec3d solved = solveBallisticAimPoint(start, best.entity(), best.aimPoint(), speed, gravity);
-		Vec3d dir = solved.subtract(start);
-		if (dir.lengthSquared() < 1e-6) {
+		Vec3 start = McCompat.pos(projectile);
+		Vec3 solved = solveBallisticAimPoint(start, best.entity(), best.aimPoint(), speed, gravity);
+		Vec3 dir = solved.subtract(start);
+		if (dir.lengthSqr() < 1e-6) {
 			return null;
 		}
-		return dir.normalize().multiply(speed);
+		return dir.normalize().scale(speed);
 	}
 
 	/**
@@ -477,20 +476,20 @@ public final class CombatAimFeature {
 
 	private static List<MobFilterEntry> buildMobCatalogBase() {
 		List<MobFilterEntry> list = new ArrayList<>();
-		for (EntityType<?> type : Registries.ENTITY_TYPE) {
-			SpawnGroup sg = type.getSpawnGroup();
-			Identifier id = Registries.ENTITY_TYPE.getId(type);
+		for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+			MobCategory sg = type.getCategory();
+			Identifier id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
 			String path = id.getPath();
 			boolean specialLiving = path.equals("villager") || path.equals("wandering_trader")
 					|| path.equals("iron_golem") || path.equals("snow_golem")
 					|| path.equals("allay") || path.equals("ender_dragon") || path.equals("wither");
-			if (sg == SpawnGroup.MISC && !specialLiving) {
+			if (sg == MobCategory.MISC && !specialLiving) {
 				continue;
 			}
 
 			String group = classifyMobGroup(sg, path);
 			String idStr = id.toString();
-			list.add(new MobFilterEntry(idStr, type.getName().getString(), group, false));
+			list.add(new MobFilterEntry(idStr, type.getDescription().getString(), group, false));
 		}
 
 		list.sort(Comparator
@@ -499,7 +498,7 @@ public final class CombatAimFeature {
 		return java.util.Collections.unmodifiableList(list);
 	}
 
-	private static String classifyMobGroup(SpawnGroup sg, String path) {
+	private static String classifyMobGroup(MobCategory sg, String path) {
 		if (path.equals("villager") || path.equals("wandering_trader") || path.equals("iron_golem")
 				|| path.equals("snow_golem") || path.equals("allay")) {
 			return "friendly";
@@ -510,7 +509,7 @@ public final class CombatAimFeature {
 				|| path.equals("dolphin") || path.equals("goat")) {
 			return "neutral";
 		}
-		if (sg == SpawnGroup.MONSTER || path.equals("ender_dragon") || path.equals("wither")) {
+		if (sg == MobCategory.MONSTER || path.equals("ender_dragon") || path.equals("wither")) {
 			return "hostile";
 		}
 		return "passive";

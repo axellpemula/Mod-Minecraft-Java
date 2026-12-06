@@ -10,33 +10,32 @@ import com.axell.voidclient.client.CombatAimClientController;
 import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.TimeStopClientController;
 import com.axell.voidclient.client.render.SystemHologramWorldRenderer;
-
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.util.Mth;
 
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
-	@Inject(method = "renderWorld", at = @At("HEAD"))
-	private void void$beforeRenderWorld(RenderTickCounter tickCounter, CallbackInfo ci) {
+	@Inject(method = "renderLevel", at = @At("HEAD"))
+	private void void$beforeRenderWorld(DeltaTracker tickCounter, CallbackInfo ci) {
 		ReturnByDeathClientController.onBeforeWorldRender();
 		CombatAimClientController.onBeforeWorldRender(tickCounter);
 	}
 
-	@Inject(method = "tiltViewWhenHurt", at = @At("HEAD"))
-	private void void$applyDeathCollapseRoll(MatrixStack matrices, float tickDelta, CallbackInfo ci) {
+	@Inject(method = "bobHurt", at = @At("HEAD"))
+	private void void$applyDeathCollapseRoll(PoseStack matrices, float tickDelta, CallbackInfo ci) {
 		float rollDeg = ReturnByDeathClientController.getDeathCameraRollDegrees()
 				+ TimeStopClientController.getTemporalCameraRollDegrees();
 		if (Math.abs(rollDeg) > 0.01F) {
-			matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(rollDeg));
+			matrices.mulPose(Axis.ZP.rotationDegrees(rollDeg));
 		}
 	}
 
 	@Inject(
-			method = "getFov(Lnet/minecraft/client/render/Camera;FZ)F",
+			method = "getFov(Lnet/minecraft/client/Camera;FZ)F",
 			at = @At("RETURN"),
 			cancellable = true
 	)
@@ -49,7 +48,7 @@ public abstract class GameRendererMixin {
 		float fov = cir.getReturnValueF();
 		float mult = TimeStopClientController.getFovMultiplier();
 		if (Math.abs(mult - 1.0F) > 0.0005F) {
-			fov = MathHelper.clamp(fov * mult, 15.0F, 155.0F);
+			fov = Mth.clamp(fov * mult, 15.0F, 155.0F);
 			cir.setReturnValue(fov);
 		}
 		SystemHologramWorldRenderer.setLastRenderedFov(fov, tickDelta);

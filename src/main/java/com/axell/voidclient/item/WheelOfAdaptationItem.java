@@ -1,49 +1,48 @@
 package com.axell.voidclient.item;
 
 import java.util.function.Consumer;
-
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
+import net.minecraft.world.level.Level;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.AdaptationFeature;
 
-import net.minecraft.component.type.TooltipDisplayComponent;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.world.World;
-
 public class WheelOfAdaptationItem extends Item {
-	public WheelOfAdaptationItem(Settings settings) {
+	public WheelOfAdaptationItem(Properties settings) {
 		super(settings);
 	}
 
 	@Override
-	public ActionResult use(World world, PlayerEntity user, Hand hand) {
-		if (world.isClient()) {
-			return ActionResult.SUCCESS;
+	public InteractionResult use(Level world, Player user, InteractionHand hand) {
+		if (McCompat.isClient(world)) {
+			return InteractionResult.SUCCESS;
 		}
-		if (user instanceof ServerPlayerEntity serverPlayer) {
+		if (user instanceof ServerPlayer serverPlayer) {
 			if (AdaptationFeature.equipFromHand(serverPlayer, hand)) {
-				return ActionResult.SUCCESS;
+				return InteractionResult.SUCCESS;
 			}
 		}
-		return ActionResult.PASS;
+		return InteractionResult.PASS;
 	}
 
 	@Override
-	public void appendTooltip(
+	public void appendHoverText(
 			ItemStack stack,
 			TooltipContext context,
-			TooltipDisplayComponent displayComponent,
-			Consumer<Text> textConsumer,
-			TooltipType type
+			TooltipDisplay displayComponent,
+			Consumer<Component> textConsumer,
+			TooltipFlag type
 	) {
-		textConsumer.accept(Text.translatable("item.void_client.wheel_of_adaptation.desc1").formatted(Formatting.GOLD));
-		textConsumer.accept(Text.translatable("item.void_client.wheel_of_adaptation.desc2").formatted(Formatting.GRAY));
-		textConsumer.accept(Text.translatable("item.void_client.wheel_of_adaptation.desc3", Text.keybind("key.inventory")).formatted(Formatting.DARK_GRAY));
+		textConsumer.accept(Component.translatable("item.void_client.wheel_of_adaptation.desc1").withStyle(ChatFormatting.GOLD));
+		textConsumer.accept(Component.translatable("item.void_client.wheel_of_adaptation.desc2").withStyle(ChatFormatting.GRAY));
+		textConsumer.accept(Component.translatable("item.void_client.wheel_of_adaptation.desc3", Component.keybind("key.inventory")).withStyle(ChatFormatting.DARK_GRAY));
 	}
 }

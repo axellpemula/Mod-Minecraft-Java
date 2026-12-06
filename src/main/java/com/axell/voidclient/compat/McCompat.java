@@ -1,0 +1,157 @@
+package com.axell.voidclient.compat;
+
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+//? if >=1.21.11 {
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.gamerules.GameRules;
+//?} else {
+/*import net.minecraft.world.level.GameRules;
+*///?}
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * The one place for Minecraft APIs that were renamed or reshaped between 1.21.x releases.
+ * <p>
+ * Feature code calls these helpers instead of the vanilla method, so supporting another Minecraft
+ * version means changing this file (and {@code client.compat.*}) — not 100+ call sites spread over
+ * the whole mod. The comments note what each helper maps to on older versions.
+ */
+public final class McCompat {
+	private McCompat() {
+	}
+
+	// ------------------------------------------------------------------ entity → world / server
+
+	/** World the entity is in. (1.21.9+: {@code getEntityWorld()}; earlier: {@code getWorld()}) */
+	public static Level world(Entity entity) {
+		return entity.level();
+	}
+
+	/** Server world of a player. (1.21.9+: {@code getEntityWorld()}; earlier: {@code getServerWorld()}) */
+	public static ServerLevel world(ServerPlayer player) {
+		return player.level();
+	}
+
+	/** Server the entity lives on, or {@code null} on the client. (earlier: {@code entity.getServer()}) */
+	public static MinecraftServer server(Entity entity) {
+		return entity.level().getServer();
+	}
+
+	/** Server of a player. (earlier: {@code player.getServer()}) */
+	public static MinecraftServer server(ServerPlayer player) {
+		return player.level().getServer();
+	}
+
+	/** Entity position (feet). (1.21.9+: {@code getEntityPos()}; earlier: {@code getPos()}) */
+	public static Vec3 pos(Entity entity) {
+		return entity.position();
+	}
+
+	/** True on the logical client. (1.21.9+: {@code isClient()}; earlier: the {@code isClient} field) */
+	public static boolean isClient(Level world) {
+		return world.isClientSide();
+	}
+
+	/** Forces a movement/velocity resync of the entity (1.21.11+ {@code needsSync}; older versions have only {@code hurtMarked}). */
+	public static void markNeedsSync(Entity entity) {
+		//? if >=1.21.11
+		entity.needsSync = true;
+	}
+
+	// ------------------------------------------------------------------ inventory
+
+	/** Selected hotbar slot 0–8. (1.21.5+: {@code getSelectedSlot()}; earlier: the {@code selectedSlot} field) */
+	public static int selectedSlot(Inventory inventory) {
+		return inventory.getSelectedSlot();
+	}
+
+	/** Selects hotbar slot 0–8. (1.21.5+: {@code setSelectedSlot()}; earlier: assign {@code selectedSlot}) */
+	public static void setSelectedSlot(Inventory inventory, int slot) {
+		inventory.setSelectedSlot(slot);
+	}
+
+	// ------------------------------------------------------------------ permissions
+
+	/** Operator / game-master check. (1.21.11+: permission sets; earlier: permission level 2) */
+	public static boolean isOperator(ServerPlayer player) {
+		//? if >=1.21.11 {
+		return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		//?} else {
+		/*return player.hasPermissions(2);
+		*///?}
+	}
+
+	/** The player's command source with owner (level 4) permissions, for the Quick Console. */
+	public static CommandSourceStack ownerSource(ServerPlayer player) {
+		//? if >=1.21.11 {
+		return player.createCommandSourceStack().withPermission(LevelBasedPermissionSet.OWNER);
+		//?} else {
+		/*return player.createCommandSourceStack().withPermission(4);
+		*///?}
+	}
+
+	/** True if the player hosts this (LAN / integrated) server. (1.21.9+: {@code nameAndId()}; earlier: {@code getGameProfile()}) */
+	public static boolean isHost(MinecraftServer server, ServerPlayer player) {
+		return server.isSingleplayerOwner(player.nameAndId());
+	}
+
+	// ------------------------------------------------------------------ game rules
+
+	/**
+	 * Boolean game rules used by the Quick Console, by dashboard key: keepInventory, mobGriefing,
+	 * daylightCycle, weatherCycle, immediateRespawn, pvp. (1.21.11 replaced GameRules.Key with GameRule.)
+	 */
+	public static boolean getBoolRule(MinecraftServer server, String key) {
+		var rule = boolRule(key);
+		if (rule == null) return false;
+		//? if >=1.21.11 {
+		return Boolean.TRUE.equals(server.overworld().getGameRules().get(rule));
+		//?} else {
+		/*return server.overworld().getGameRules().getBoolean(rule);
+		*///?}
+	}
+
+	public static void setBoolRule(MinecraftServer server, String key, boolean value) {
+		var rule = boolRule(key);
+		if (rule == null) return;
+		//? if >=1.21.11 {
+		server.overworld().getGameRules().set(rule, value, server);
+		//?} else {
+		/*server.overworld().getGameRules().getRule(rule).set(value, server);
+		*///?}
+	}
+
+	//? if >=1.21.11 {
+	private static GameRule<Boolean> boolRule(String key) {
+		return switch (key) {
+			case "keepInventory" -> GameRules.KEEP_INVENTORY;
+			case "mobGriefing" -> GameRules.MOB_GRIEFING;
+			case "daylightCycle" -> GameRules.ADVANCE_TIME;
+			case "weatherCycle" -> GameRules.ADVANCE_WEATHER;
+			case "immediateRespawn" -> GameRules.IMMEDIATE_RESPAWN;
+			case "pvp" -> GameRules.PVP;
+			default -> null;
+		};
+	}
+	//?} else {
+	/*private static GameRules.Key<GameRules.BooleanValue> boolRule(String key) {
+		return switch (key) {
+			case "keepInventory" -> GameRules.RULE_KEEPINVENTORY;
+			case "mobGriefing" -> GameRules.RULE_MOBGRIEFING;
+			case "daylightCycle" -> GameRules.RULE_DAYLIGHT;
+			case "weatherCycle" -> GameRules.RULE_WEATHER_CYCLE;
+			case "immediateRespawn" -> GameRules.RULE_DO_IMMEDIATE_RESPAWN;
+			case "pvp" -> GameRules.RULE_PVP;
+			default -> null;
+		};
+	}
+	*///?}
+}

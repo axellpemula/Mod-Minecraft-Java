@@ -3,7 +3,7 @@
 	"id": "void_client",
 	"version": "${version}",
 	"name": "Void Client",
-	"description": "Suite utilitas Hardcore & Survival Minecraft 1.21.11 dengan Modern Frosted Dashboard GUI (5 Tema), Void Backpack (270 Slot + Quick-Stack), House Builder v2 & Blueprint Scanner (308+ Struktur + Custom Blueprints + Auto-Foundation), 3D System Quest Hologram, Instant Smelt, Chrono Time Stop, dan Return by Death.",
+	"description": "Suite utilitas Hardcore & Survival Minecraft dengan Modern Frosted Dashboard GUI (5 Tema), Void Backpack (270 Slot + Quick-Stack), House Builder v2 & Blueprint Scanner (308+ Struktur + Custom Blueprints + Auto-Foundation), 3D System Quest Hologram, Instant Smelt, Chrono Time Stop, dan Return by Death.",
 	"authors": [
 		"xVoid Axell"
 	],
@@ -27,8 +27,8 @@
 	],
 	"depends": {
 		"fabricloader": ">=0.17.3",
-		"minecraft": "~1.21.11",
-		"java": ">=21",
+		"minecraft": "${minecraft}",
+		"java": ">=${java}",
 		"fabric-api": "*"
 	}
 }

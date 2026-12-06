@@ -11,21 +11,21 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Renders and handles the dedicated Pop-out Head Sub-Slot next to the Helmet slot
@@ -33,13 +33,13 @@ import net.minecraft.util.Identifier;
  * sacrificing the vanilla Helmet armor slot.
  */
 public final class InventoryHeadSubSlotOverlay {
-	private static final Identifier WHEEL_ICON_TEX = Identifier.of(VoidMod.MOD_ID, "textures/gui/icons/adaptation.png");
+	private static final Identifier WHEEL_ICON_TEX = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/icons/adaptation.png");
 	private static final int HELMET_SLOT_INDEX = 5;
 
 	private InventoryHeadSubSlotOverlay() {
 	}
 
-	public static boolean isTargetScreen(HandledScreen<?> screen) {
+	public static boolean isTargetScreen(AbstractContainerScreen<?> screen) {
 		return screen instanceof InventoryScreen;
 	}
 
@@ -59,7 +59,7 @@ public final class InventoryHeadSubSlotOverlay {
 		return topPos + 5;
 	}
 
-	public static boolean isPointOnSubSlotUi(HandledScreen<?> screen, double mx, double my, int leftPos, int topPos) {
+	public static boolean isPointOnSubSlotUi(AbstractContainerScreen<?> screen, double mx, double my, int leftPos, int topPos) {
 		if (!isTargetScreen(screen)) return false;
 		if (inRect(mx, my, badgeX(leftPos), badgeY(topPos), 6, 14)) {
 			return true;
@@ -71,9 +71,9 @@ public final class InventoryHeadSubSlotOverlay {
 	}
 
 	public static void renderAfterSlots(
-			HandledScreen<?> screen,
-			DrawContext ctx,
-			TextRenderer textRenderer,
+			AbstractContainerScreen<?> screen,
+			GuiGraphics ctx,
+			Font textRenderer,
 			int leftPos,
 			int topPos,
 			int mouseX,
@@ -132,10 +132,10 @@ public final class InventoryHeadSubSlotOverlay {
 
 		if (equipped) {
 			ItemStack displayStack = new ItemStack(VoidItems.WHEEL_OF_ADAPTATION);
-			ctx.drawItem(displayStack, wellX + 1, wellY + 1);
+			ctx.renderItem(displayStack, wellX + 1, wellY + 1);
 		} else {
 			// Subtle golden Dharma Wheel silhouette watermark when empty
-			ctx.drawTexture(
+			ctx.blit(
 					RenderPipelines.GUI_TEXTURED,
 					WHEEL_ICON_TEX,
 					wellX + 2,
@@ -158,33 +158,33 @@ public final class InventoryHeadSubSlotOverlay {
 	}
 
 	public static void renderTooltips(
-			HandledScreen<?> screen,
-			DrawContext ctx,
-			TextRenderer textRenderer,
+			AbstractContainerScreen<?> screen,
+			GuiGraphics ctx,
+			Font textRenderer,
 			int leftPos,
 			int topPos,
 			int mouseX,
 			int mouseY
 	) {
 		if (!isTargetScreen(screen)) return;
-		ScreenHandler handler = screen.getScreenHandler();
-		if (handler != null && !handler.getCursorStack().isEmpty()) {
+		AbstractContainerMenu handler = screen.getMenu();
+		if (handler != null && !handler.getCarried().isEmpty()) {
 			return;
 		}
 
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (inRect(mouseX, mouseY, badgeX(leftPos), badgeY(topPos), 6, 14)) {
-			List<Text> tip = new ArrayList<>();
-			tip.add(Text.translatable("vc.java.wheel.subslot.title").formatted(Formatting.GOLD));
-			tip.add(Text.translatable(s.headSubSlotOpen ? "vc.java.wheel.subslot.collapse" : "vc.java.wheel.subslot.expand")
-					.formatted(Formatting.GRAY));
-			ctx.drawTooltip(textRenderer, tip, mouseX, mouseY);
+			List<Component> tip = new ArrayList<>();
+			tip.add(Component.translatable("vc.java.wheel.subslot.title").withStyle(ChatFormatting.GOLD));
+			tip.add(Component.translatable(s.headSubSlotOpen ? "vc.java.wheel.subslot.collapse" : "vc.java.wheel.subslot.expand")
+					.withStyle(ChatFormatting.GRAY));
+			ctx.setComponentTooltipForNextFrame(textRenderer, tip, mouseX, mouseY);
 			return;
 		}
 
 		if (s.headSubSlotOpen && inRect(mouseX, mouseY, subBoxX(leftPos), subBoxY(topPos), 22, 22)) {
-			List<Text> tip = new ArrayList<>();
-			tip.add(Text.translatable("item.void_client.wheel_of_adaptation").formatted(Formatting.GOLD));
+			List<Component> tip = new ArrayList<>();
+			tip.add(Component.translatable("item.void_client.wheel_of_adaptation").withStyle(ChatFormatting.GOLD));
 			if (s.wheelEquipped) {
 				String modeName = switch (s.adaptationMode) {
 					case AdaptationFeature.MODE_DEFENSE -> "Defense";
@@ -192,23 +192,23 @@ public final class InventoryHeadSubSlotOverlay {
 					default -> "Balance";
 				};
 				long adaptedCnt = s.adaptations.stream().filter(a -> a.adapted).count();
-				tip.add(Text.literal("Status: ").formatted(Formatting.GRAY)
-						.append(Text.literal("Equipped (Head Sub-Slot)").formatted(Formatting.GREEN)));
-				tip.add(Text.literal("Mode: ").formatted(Formatting.GRAY)
-						.append(Text.literal(modeName).formatted(Formatting.YELLOW))
-						.append(Text.literal(" • Adapted: " + adaptedCnt + "/" + s.adaptationMaxSlots).formatted(Formatting.AQUA)));
-				tip.add(Text.translatable("vc.java.wheel.subslot.unequip_hint").formatted(Formatting.DARK_GRAY));
+				tip.add(Component.literal("Status: ").withStyle(ChatFormatting.GRAY)
+						.append(Component.literal("Equipped (Head Sub-Slot)").withStyle(ChatFormatting.GREEN)));
+				tip.add(Component.literal("Mode: ").withStyle(ChatFormatting.GRAY)
+						.append(Component.literal(modeName).withStyle(ChatFormatting.YELLOW))
+						.append(Component.literal(" • Adapted: " + adaptedCnt + "/" + s.adaptationMaxSlots).withStyle(ChatFormatting.AQUA)));
+				tip.add(Component.translatable("vc.java.wheel.subslot.unequip_hint").withStyle(ChatFormatting.DARK_GRAY));
 			} else {
-				tip.add(Text.translatable("vc.java.wheel.subslot.empty_desc").formatted(Formatting.GRAY));
-				tip.add(Text.translatable("vc.java.wheel.subslot.equip_hint").formatted(Formatting.DARK_GRAY));
+				tip.add(Component.translatable("vc.java.wheel.subslot.empty_desc").withStyle(ChatFormatting.GRAY));
+				tip.add(Component.translatable("vc.java.wheel.subslot.equip_hint").withStyle(ChatFormatting.DARK_GRAY));
 			}
-			ctx.drawTooltip(textRenderer, tip, mouseX, mouseY);
+			ctx.setComponentTooltipForNextFrame(textRenderer, tip, mouseX, mouseY);
 		}
 	}
 
 	public static boolean handleMouseClicked(
-			HandledScreen<?> screen,
-			Click click,
+			AbstractContainerScreen<?> screen,
+			MouseButtonEvent click,
 			int leftPos,
 			int topPos,
 			Slot hoveredSlot
@@ -217,11 +217,11 @@ public final class InventoryHeadSubSlotOverlay {
 		double mx = click.x();
 		double my = click.y();
 		int button = click.button();
-		boolean shift = click.hasShift();
+		boolean shift = click.hasShiftDown();
 
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
-		ScreenHandler handler = screen.getScreenHandler();
-		ItemStack cursor = (handler != null) ? handler.getCursorStack() : ItemStack.EMPTY;
+		AbstractContainerMenu handler = screen.getMenu();
+		ItemStack cursor = (handler != null) ? handler.getCarried() : ItemStack.EMPTY;
 
 		// 1. Click on the Golden Dharma Toggle Tab beside Helmet Slot
 		if (inRect(mx, my, badgeX(leftPos), badgeY(topPos), 6, 14)) {
@@ -242,8 +242,8 @@ public final class InventoryHeadSubSlotOverlay {
 		// 3. Direct click on the Helmet Slot (index 5 at x+8, y+8):
 		//    - Holding Wheel of Adaptation on cursor -> open Head Sub-Slot AND equip directly!
 		//    - Empty cursor & (empty Helmet slot OR Right-Click) -> toggle Pop-out Head Sub-Slot!
-		if (hoveredSlot != null && hoveredSlot.id == HELMET_SLOT_INDEX) {
-			if (cursor.isOf(VoidItems.WHEEL_OF_ADAPTATION)) {
+		if (hoveredSlot != null && hoveredSlot.index == HELMET_SLOT_INDEX) {
+			if (cursor.is(VoidItems.WHEEL_OF_ADAPTATION)) {
 				s.headSubSlotOpen = true;
 				if (!s.wheelEquipped) {
 					sendSlotClickAction(button, false);
@@ -251,7 +251,7 @@ public final class InventoryHeadSubSlotOverlay {
 				playUiClick(1.18F);
 				return true;
 			}
-			if (cursor.isEmpty() && (!hoveredSlot.hasStack() || button == 1)) {
+			if (cursor.isEmpty() && (!hoveredSlot.hasItem() || button == 1)) {
 				s.headSubSlotOpen = !s.headSubSlotOpen;
 				playUiClick(s.headSubSlotOpen ? 1.15F : 0.92F);
 				return true;
@@ -259,12 +259,12 @@ public final class InventoryHeadSubSlotOverlay {
 		}
 
 		// 4. Shift-Clicking a Wheel of Adaptation anywhere in Inventory -> snap into Head Sub-Slot & open!
-		if (shift && (button == 0 || button == 1) && hoveredSlot != null && hoveredSlot.hasStack()) {
-			if (hoveredSlot.getStack().isOf(VoidItems.WHEEL_OF_ADAPTATION) && !s.wheelEquipped) {
+		if (shift && (button == 0 || button == 1) && hoveredSlot != null && hoveredSlot.hasItem()) {
+			if (hoveredSlot.getItem().is(VoidItems.WHEEL_OF_ADAPTATION) && !s.wheelEquipped) {
 				s.headSubSlotOpen = true;
 				if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 					JsonObject obj = new JsonObject();
-					obj.addProperty("slot", hoveredSlot.id);
+					obj.addProperty("slot", hoveredSlot.index);
 					ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("wheel_shift_equip", obj.toString()));
 				}
 				playUiClick(1.22F);
@@ -285,9 +285,9 @@ public final class InventoryHeadSubSlotOverlay {
 	}
 
 	private static void playUiClick(float pitch) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc != null) {
-			mc.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
+			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
 		}
 	}
 

@@ -1,5 +1,6 @@
 package com.axell.voidclient.command;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.feature.ActionDispatcher;
 import com.axell.voidclient.feature.TeleportFeature;
 import com.axell.voidclient.feature.WeaponDamageFeature;
@@ -12,12 +13,12 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.CommandNode;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.minecraft.item.ItemStack;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 public final class VoidCommands {
 	private static final String[] MODES = {"creative", "survival", "hardcore", "spectator", "adventure"};
@@ -29,15 +30,15 @@ public final class VoidCommands {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
 			// /vc (permission level 0 — works in Hardcore & Survival without Cheats!)
 			for (String rootName : new String[]{"vc"}) {
-				LiteralArgumentBuilder<ServerCommandSource> root = CommandManager.literal(rootName)
+				LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(rootName)
 						.executes(VoidCommands::openDashboard)
-						.then(CommandManager.literal("config").executes(VoidCommands::openDashboard))
-						.then(CommandManager.literal("back").executes(VoidCommands::warpBack))
-						.then(CommandManager.literal("damage")
-								.then(CommandManager.literal("reset").executes(VoidCommands::resetHeldDamage))
-								.then(CommandManager.argument("amount", DoubleArgumentType.doubleArg(0.0, WeaponDamageFeature.MAX_CUSTOM_DAMAGE))
+						.then(Commands.literal("config").executes(VoidCommands::openDashboard))
+						.then(Commands.literal("back").executes(VoidCommands::warpBack))
+						.then(Commands.literal("damage")
+								.then(Commands.literal("reset").executes(VoidCommands::resetHeldDamage))
+								.then(Commands.argument("amount", DoubleArgumentType.doubleArg(0.0, WeaponDamageFeature.MAX_CUSTOM_DAMAGE))
 										.executes(ctx -> setHeldDamage(ctx, DoubleArgumentType.getDouble(ctx, "amount"), null))
-										.then(CommandManager.argument("speed", DoubleArgumentType.doubleArg(WeaponDamageFeature.MIN_CUSTOM_SPEED, WeaponDamageFeature.MAX_CUSTOM_SPEED))
+										.then(Commands.argument("speed", DoubleArgumentType.doubleArg(WeaponDamageFeature.MIN_CUSTOM_SPEED, WeaponDamageFeature.MAX_CUSTOM_SPEED))
 												.executes(ctx -> setHeldDamage(ctx,
 														DoubleArgumentType.getDouble(ctx, "amount"),
 														DoubleArgumentType.getDouble(ctx, "speed"))))))
@@ -47,13 +48,13 @@ public final class VoidCommands {
 			}
 
 			// /vc:config parity alias
-			dispatcher.register(CommandManager.literal("vc:config").executes(VoidCommands::openDashboard));
+			dispatcher.register(Commands.literal("vc:config").executes(VoidCommands::openDashboard));
 
 			// Extend Vanilla's /gamemode with a native "hardcore" literal!
-			CommandNode<ServerCommandSource> vanillaGm = dispatcher.getRoot().getChild("gamemode");
+			CommandNode<CommandSourceStack> vanillaGm = dispatcher.getRoot().getChild("gamemode");
 			if (vanillaGm != null && vanillaGm.getChild("hardcore") == null) {
 				vanillaGm.addChild(
-						CommandManager.literal("hardcore")
+						Commands.literal("hardcore")
 								.executes(ctx -> switchMode(ctx, "hardcore"))
 								.build()
 				);
@@ -61,121 +62,121 @@ public final class VoidCommands {
 		});
 	}
 
-	private static LiteralArgumentBuilder<ServerCommandSource> buildGameModeBranch(String branchLiteral) {
-		LiteralArgumentBuilder<ServerCommandSource> branch = CommandManager.literal(branchLiteral);
+	private static LiteralArgumentBuilder<CommandSourceStack> buildGameModeBranch(String branchLiteral) {
+		LiteralArgumentBuilder<CommandSourceStack> branch = Commands.literal(branchLiteral);
 		for (String m : MODES) {
 			final String targetMode = m;
-			branch.then(CommandManager.literal(targetMode).executes(ctx -> switchMode(ctx, targetMode)));
+			branch.then(Commands.literal(targetMode).executes(ctx -> switchMode(ctx, targetMode)));
 		}
 		return branch;
 	}
 
-	private static int switchMode(CommandContext<ServerCommandSource> ctx, String mode) {
-		ServerPlayerEntity player = ctx.getSource().getPlayer();
+	private static int switchMode(CommandContext<CommandSourceStack> ctx, String mode) {
+		ServerPlayer player = ctx.getSource().getPlayer();
 		if (player == null) {
-			ctx.getSource().sendError(Text.literal("Only players can switch game mode."));
+			ctx.getSource().sendFailure(Component.literal("Only players can switch game mode."));
 			return 0;
 		}
 		if (!VoidStateManager.canUseTools(player)) {
-			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Client on this server.").formatted(Formatting.RED));
+			ctx.getSource().sendFailure(Component.literal("You do not have permission to use Void Client on this server.").withStyle(ChatFormatting.RED));
 			return 0;
 		}
 		String msg = ActionDispatcher.applyGameMode(player, mode);
 		if (msg == null) {
 			return 0;
 		}
-		player.sendMessage(Text.literal(msg).formatted("hardcore".equals(mode) ? Formatting.RED : Formatting.GOLD), true);
+		player.displayClientMessage(Component.literal(msg).withStyle("hardcore".equals(mode) ? ChatFormatting.RED : ChatFormatting.GOLD), true);
 		VoidNetworking.sendSyncState(player, msg, true);
 		return 1;
 	}
 
-	private static int openDashboard(CommandContext<ServerCommandSource> ctx) {
-		ServerPlayerEntity player = ctx.getSource().getPlayer();
+	private static int openDashboard(CommandContext<CommandSourceStack> ctx) {
+		ServerPlayer player = ctx.getSource().getPlayer();
 		if (player == null) {
-			ctx.getSource().sendError(Text.literal("Only players can open Void Client."));
+			ctx.getSource().sendFailure(Component.literal("Only players can open Void Client."));
 			return 0;
 		}
 		if (!VoidStateManager.canUseTools(player)) {
-			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Client on this server.").formatted(Formatting.RED));
+			ctx.getSource().sendFailure(Component.literal("You do not have permission to use Void Client on this server.").withStyle(ChatFormatting.RED));
 			return 0;
 		}
 		VoidNetworking.sendOpenScreen(player);
 		return 1;
 	}
 
-	private static int warpBack(CommandContext<ServerCommandSource> ctx) {
-		ServerPlayerEntity player = ctx.getSource().getPlayer();
+	private static int warpBack(CommandContext<CommandSourceStack> ctx) {
+		ServerPlayer player = ctx.getSource().getPlayer();
 		if (player == null) {
-			ctx.getSource().sendError(Text.literal("Only players can use /vc back."));
+			ctx.getSource().sendFailure(Component.literal("Only players can use /vc back."));
 			return 0;
 		}
 		if (!VoidStateManager.canUseTools(player)) {
-			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Client on this server.").formatted(Formatting.RED));
+			ctx.getSource().sendFailure(Component.literal("You do not have permission to use Void Client on this server.").withStyle(ChatFormatting.RED));
 			return 0;
 		}
 		WaypointEntry target = TeleportFeature.teleportBack(player);
 		if (target == null) {
-			player.sendMessage(Text.literal("✦ No previous teleport location saved yet.").formatted(Formatting.RED), true);
+			player.displayClientMessage(Component.literal("✦ No previous teleport location saved yet.").withStyle(ChatFormatting.RED), true);
 			return 0;
 		}
-		player.sendMessage(
-				Text.literal("↩ Returned to ")
-						.formatted(Formatting.GOLD)
-						.append(Text.literal((int) target.x + ", " + (int) target.y + ", " + (int) target.z + " (" + target.dimension.replace("minecraft:", "") + ")").formatted(Formatting.YELLOW)),
+		player.displayClientMessage(
+				Component.literal("↩ Returned to ")
+						.withStyle(ChatFormatting.GOLD)
+						.append(Component.literal((int) target.x + ", " + (int) target.y + ", " + (int) target.z + " (" + target.dimension.replace("minecraft:", "") + ")").withStyle(ChatFormatting.YELLOW)),
 				true
 		);
 		VoidNetworking.sendSyncState(player, "", true);
 		return 1;
 	}
 
-	private static int setHeldDamage(CommandContext<ServerCommandSource> ctx, double amount, Double speedOverride) {
-		ServerPlayerEntity player = ctx.getSource().getPlayer();
+	private static int setHeldDamage(CommandContext<CommandSourceStack> ctx, double amount, Double speedOverride) {
+		ServerPlayer player = ctx.getSource().getPlayer();
 		if (player == null) {
-			ctx.getSource().sendError(Text.literal("Only players can customize held weapon damage."));
+			ctx.getSource().sendFailure(Component.literal("Only players can customize held weapon damage."));
 			return 0;
 		}
 		if (!VoidStateManager.canUseTools(player)) {
-			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Client on this server.").formatted(Formatting.RED));
+			ctx.getSource().sendFailure(Component.literal("You do not have permission to use Void Client on this server.").withStyle(ChatFormatting.RED));
 			return 0;
 		}
-		int slot = player.getInventory().getSelectedSlot();
-		ItemStack held = player.getMainHandStack();
+		int slot = McCompat.selectedSlot(player.getInventory());
+		ItemStack held = player.getMainHandItem();
 		if (held.isEmpty()) {
-			player.sendMessage(Text.literal("✦ Hold a weapon or item in your main hand first.").formatted(Formatting.RED), true);
+			player.displayClientMessage(Component.literal("✦ Hold a weapon or item in your main hand first.").withStyle(ChatFormatting.RED), true);
 			return 0;
 		}
 		WeaponDamageFeature.WeaponStats cur = WeaponDamageFeature.readCurrentStackStats(
 				held,
-				VoidStateManager.get(player.getEntityWorld().getServer())
+				VoidStateManager.get(McCompat.server(player))
 		);
 		double spd = speedOverride != null ? speedOverride : cur.speed();
 		WeaponDamageFeature.applyCustomStatsToSlot(player, slot, amount, spd);
-		String msg = "⚔ Forged " + held.getName().getString() + " → " + WeaponDamageFeature.clampDamage(amount)
+		String msg = "⚔ Forged " + held.getHoverName().getString() + " → " + WeaponDamageFeature.clampDamage(amount)
 				+ " DMG · " + WeaponDamageFeature.clampSpeed(spd) + " SPD";
-		player.sendMessage(Text.literal(msg).formatted(Formatting.GOLD), true);
+		player.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.GOLD), true);
 		VoidNetworking.sendSyncState(player, msg, true);
 		return 1;
 	}
 
-	private static int resetHeldDamage(CommandContext<ServerCommandSource> ctx) {
-		ServerPlayerEntity player = ctx.getSource().getPlayer();
+	private static int resetHeldDamage(CommandContext<CommandSourceStack> ctx) {
+		ServerPlayer player = ctx.getSource().getPlayer();
 		if (player == null) {
-			ctx.getSource().sendError(Text.literal("Only players can reset held weapon damage."));
+			ctx.getSource().sendFailure(Component.literal("Only players can reset held weapon damage."));
 			return 0;
 		}
 		if (!VoidStateManager.canUseTools(player)) {
-			ctx.getSource().sendError(Text.literal("You do not have permission to use Void Client on this server.").formatted(Formatting.RED));
+			ctx.getSource().sendFailure(Component.literal("You do not have permission to use Void Client on this server.").withStyle(ChatFormatting.RED));
 			return 0;
 		}
-		int slot = player.getInventory().getSelectedSlot();
-		ItemStack held = player.getMainHandStack();
+		int slot = McCompat.selectedSlot(player.getInventory());
+		ItemStack held = player.getMainHandItem();
 		if (held.isEmpty()) {
-			player.sendMessage(Text.literal("✦ Hold a weapon or item in your main hand first.").formatted(Formatting.RED), true);
+			player.displayClientMessage(Component.literal("✦ Hold a weapon or item in your main hand first.").withStyle(ChatFormatting.RED), true);
 			return 0;
 		}
 		WeaponDamageFeature.resetSlotWeaponToDefault(player, slot);
-		String msg = "↺ Reset " + held.getName().getString() + " to default stats";
-		player.sendMessage(Text.literal(msg).formatted(Formatting.AQUA), true);
+		String msg = "↺ Reset " + held.getHoverName().getString() + " to default stats";
+		player.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.AQUA), true);
 		VoidNetworking.sendSyncState(player, msg, true);
 		return 1;
 	}

@@ -5,26 +5,27 @@ import java.util.List;
 import java.util.Locale;
 
 import com.axell.voidclient.VoidMod;
-import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.builder.HouseBuilderCatalog.StructureEntry;
+import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.item.VoidItems;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.item.ItemStack;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Dedicated Architectural Blueprint Scanner Screen for capturing Pos 1, Pos 2,
@@ -43,7 +44,7 @@ public class BlueprintScannerScreen extends Screen {
 	private final int headerH = 32;
 	private int leftW;
 
-	private TextFieldWidget nameInput;
+	private EditBox nameInput;
 	private String blueprintName = "";
 	private double listScroll = 0.0;
 	private double targetListScroll = 0.0;
@@ -53,19 +54,19 @@ public class BlueprintScannerScreen extends Screen {
 	private final List<ClickZone> clickZones = new ArrayList<>();
 
 	public BlueprintScannerScreen() {
-		super(Text.literal("Blueprint Scanner"));
+		super(Component.literal("Blueprint Scanner"));
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
 	@Override
-	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-		if (this.client != null && this.client.world != null) {
+	public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
+		if (this.minecraft != null && this.minecraft.level != null) {
 			try {
-				this.applyBlur(context);
+				this.renderBlurredBackground(context);
 			} catch (Exception ignored) {
 			}
 		}
@@ -87,19 +88,19 @@ public class BlueprintScannerScreen extends Screen {
 		int ny = this.panelY + this.panelH - 52;
 		int nw = Math.max(80, this.leftW - 28);
 
-		this.nameInput = new TextFieldWidget(this.textRenderer, nx, ny, nw, 12, Text.literal("Blueprint Name"));
+		this.nameInput = new EditBox(this.font, nx, ny, nw, 12, Component.literal("Blueprint Name"));
 		this.nameInput.setMaxLength(42);
-		this.nameInput.setDrawsBackground(false);
-		this.nameInput.setEditableColor(0xFFFFFFFF);
-		this.nameInput.setPlaceholder(Text.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...")
-				.formatted(Formatting.DARK_GRAY));
-		this.nameInput.setText(this.blueprintName);
-		this.nameInput.setChangedListener(val -> this.blueprintName = val == null ? "" : val);
-		this.addSelectableChild(this.nameInput);
+		this.nameInput.setBordered(false);
+		this.nameInput.setTextColor(0xFFFFFFFF);
+		this.nameInput.setHint(Component.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...")
+				.withStyle(ChatFormatting.DARK_GRAY));
+		this.nameInput.setValue(this.blueprintName);
+		this.nameInput.setResponder(val -> this.blueprintName = val == null ? "" : val);
+		this.addWidget(this.nameInput);
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		this.renderBackground(ctx, mouseX, mouseY, delta);
 		this.clickZones.clear();
 
@@ -126,42 +127,42 @@ public class BlueprintScannerScreen extends Screen {
 					CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 140));
 
 			CrimsonTheme.drawCircle(ctx, panelX + 18, panelY + 16, 10.5F, 0x342AE4FF);
-			ctx.drawItem(new ItemStack(VoidItems.BLUEPRINT_SCANNER), panelX + 10, panelY + 8);
+			ctx.renderItem(new ItemStack(VoidItems.BLUEPRINT_SCANNER), panelX + 10, panelY + 8);
 
 			String title = "BLUEPRINT SCANNER";
 			String sub = langIndonesian ? "Maks 64x64x64 · Lintas-Dunia" : "Max 64x64x64 · Cross-World";
-			ctx.drawTextWithShadow(this.textRenderer, title, panelX + 33, panelY + 7, CrimsonTheme.TEXT_PRIMARY);
-			ctx.drawTextWithShadow(this.textRenderer, sub, panelX + 33, panelY + 18, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(this.font, title, panelX + 33, panelY + 7, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawString(this.font, sub, panelX + 33, panelY + 18, CrimsonTheme.TEXT_MUTED);
 
 			// Header Right Buttons: [Builder] [EN/ID] [✕]
 			int closeX = panelX + panelW - 24;
 			int btnY = panelY + 7;
-			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, closeX, btnY, 18, 18, "✕", false,
+			CrimsonTheme.drawSubtleButton(ctx, this.font, closeX, btnY, 18, 18, "✕", false,
 					inRect(mouseX, mouseY, closeX, btnY, 18, 18));
-			clickZones.add(new ClickZone(closeX, btnY, 18, 18, this::close));
+			clickZones.add(new ClickZone(closeX, btnY, 18, 18, this::onClose));
 
 			int langW = 28;
 			int langX = closeX - 4 - langW;
-			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, langX, btnY, langW, 18,
+			CrimsonTheme.drawSubtleButton(ctx, this.font, langX, btnY, langW, 18,
 					langIndonesian ? "ID" : "EN", langIndonesian, inRect(mouseX, mouseY, langX, btnY, langW, 18));
 			clickZones.add(new ClickZone(langX, btnY, langW, 18, () -> {
 				langIndonesian = !langIndonesian;
 				if (this.nameInput != null) {
-					this.nameInput.setPlaceholder(Text.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...")
-							.formatted(Formatting.DARK_GRAY));
+					this.nameInput.setHint(Component.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...")
+							.withStyle(ChatFormatting.DARK_GRAY));
 				}
 			}));
 
 			String studioLbl = "Builder";
-			int studioW = this.textRenderer.getWidth(studioLbl) + 14;
+			int studioW = this.font.width(studioLbl) + 14;
 			int studioX = langX - 4 - studioW;
-			CrimsonTheme.drawButton(ctx, this.textRenderer, studioX, btnY, studioW, 18, studioLbl, 0xFF19A96B,
+			CrimsonTheme.drawButton(ctx, this.font, studioX, btnY, studioW, 18, studioLbl, 0xFF19A96B,
 					inRect(mouseX, mouseY, studioX, btnY, studioW, 18));
 			clickZones.add(new ClickZone(studioX, btnY, studioW, 18, () -> {
 				s.builderInspectMode = false;
 				s.builderCategoryIdx = 5; // Custom category tab!
-				if (this.client != null) {
-					this.client.setScreen(new BuilderWandScreen());
+				if (this.minecraft != null) {
+					this.minecraft.setScreen(new BuilderWandScreen());
 				}
 			}));
 
@@ -178,12 +179,12 @@ public class BlueprintScannerScreen extends Screen {
 		}
 	}
 
-	private void renderLeftCapturePane(DrawContext ctx, ClientStateSnapshot s, int mx, int my, float delta) {
+	private void renderLeftCapturePane(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my, float delta) {
 		int lx = panelX + 8;
 		int lw = leftW - 14;
 		int curY = panelY + headerH + 6;
 
-		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, lx, curY, lw,
+		CrimsonTheme.drawSectionHeader(ctx, this.font, lx, curY, lw,
 				langIndonesian ? "SELEKSI" : "SELECTION");
 		curY += 16;
 
@@ -227,10 +228,10 @@ public class BlueprintScannerScreen extends Screen {
 		CrimsonTheme.drawRoundedRect(ctx, lx, curY, volW, 16, 4.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_CARD, 210));
 		CrimsonTheme.drawRoundedOutline(ctx, lx, curY, volW, 16, 4.0F, 0.5F,
 				bothSet ? CrimsonTheme.withAlpha(volCol, 150) : CrimsonTheme.BORDER_SUBTLE);
-		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(volTxt, volW - 10), lx + 6, curY + 4, volCol);
+		ctx.drawString(this.font, trimToWidth(volTxt, volW - 10), lx + 6, curY + 4, volCol);
 
 		String clrLbl = langIndonesian ? "Reset" : "Clear";
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, lx + volW + 4, curY, clrW, 16, clrLbl, false,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, lx + volW + 4, curY, clrW, 16, clrLbl, false,
 				inRect(mx, my, lx + volW + 4, curY, clrW, 16));
 		clickZones.add(new ClickZone(lx + volW + 4, curY, clrW, 16,
 				() -> sendAction("scanner_clear", new JsonObject())));
@@ -242,7 +243,7 @@ public class BlueprintScannerScreen extends Screen {
 		CrimsonTheme.drawRoundedRect(ctx, lx, inputBoxY, lw, 18, 4.5F, CrimsonTheme.BG_INPUT);
 		CrimsonTheme.drawRoundedOutline(ctx, lx, inputBoxY, lw, 18, 4.5F, 0.55F,
 				(nameInput != null && nameInput.isFocused()) ? 0xFF2AE4FF : CrimsonTheme.BORDER_SUBTLE);
-		ctx.drawTextWithShadow(this.textRenderer, "✎", lx + 5, inputBoxY + 5, 0xFF2AE4FF);
+		ctx.drawString(this.font, "✎", lx + 5, inputBoxY + 5, 0xFF2AE4FF);
 		if (this.nameInput != null) {
 			this.nameInput.setX(lx + 16);
 			this.nameInput.setY(inputBoxY + 5);
@@ -252,7 +253,7 @@ public class BlueprintScannerScreen extends Screen {
 
 		String saveLbl = langIndonesian ? "💾 Simpan" : "💾 Save Blueprint";
 		int saveColor = sizeOk ? 0xFF0E9F6E : 0xFF2A3342;
-		CrimsonTheme.drawButton(ctx, this.textRenderer, lx, saveY, lw, 19, saveLbl, saveColor,
+		CrimsonTheme.drawButton(ctx, this.font, lx, saveY, lw, 19, saveLbl, saveColor,
 				inRect(mx, my, lx, saveY, lw, 19));
 		clickZones.add(new ClickZone(lx, saveY, lw, 19, () -> {
 			JsonObject o = new JsonObject();
@@ -261,7 +262,7 @@ public class BlueprintScannerScreen extends Screen {
 		}));
 	}
 
-	private int drawMarkerRow(DrawContext ctx, int x, int y, int w, String badge, String val, int accent,
+	private int drawMarkerRow(GuiGraphics ctx, int x, int y, int w, String badge, String val, int accent,
 							  boolean set, int mx, int my, Runnable onHere) {
 		int rowH = 22;
 		CrimsonTheme.drawRoundedRect(ctx, x, y, w, rowH, 4.5F, CrimsonTheme.BG_CARD);
@@ -271,31 +272,31 @@ public class BlueprintScannerScreen extends Screen {
 
 		int hereW = 38;
 		int textMaxW = w - hereW - 16;
-		ctx.drawTextWithShadow(this.textRenderer, badge, x + 8, y + 3, accent);
+		ctx.drawString(this.font, badge, x + 8, y + 3, accent);
 
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(x + 8, y + 13.0F);
-		ctx.getMatrices().scale(0.76F, 0.76F);
-		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(val, Math.round(textMaxW / 0.76F)),
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, x + 8, y + 13.0F);
+		GuiCompat.scale(ctx, 0.76F, 0.76F);
+		ctx.drawString(this.font, trimToWidth(val, Math.round(textMaxW / 0.76F)),
 				0, 0, set ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_MUTED);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.pop(ctx);
 
 		int hx = x + w - hereW - 4;
 		int hy = y + 3;
 		String hereLbl = langIndonesian ? "Disini" : "Here";
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, hx, hy, hereW, 16, hereLbl, false,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, hx, hy, hereW, 16, hereLbl, false,
 				inRect(mx, my, hx, hy, hereW, 16));
 		clickZones.add(new ClickZone(hx, hy, hereW, 16, onHere));
 		return y + rowH + 4;
 	}
 
-	private void renderRightCustomLibrary(DrawContext ctx, ClientStateSnapshot s, int mx, int my) {
+	private void renderRightCustomLibrary(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my) {
 		int rx = panelX + leftW + 7;
 		int rw = panelW - leftW - 14;
 		int topY = panelY + headerH + 6;
 
 		List<StructureEntry> customs = HouseBuilderCatalog.getCustomEntries();
-		CrimsonTheme.drawSectionHeader(ctx, this.textRenderer, rx, topY, rw,
+		CrimsonTheme.drawSectionHeader(ctx, this.font, rx, topY, rw,
 				(langIndonesian ? "KUSTOM · " : "CUSTOM · ") + customs.size());
 
 		int listTop = topY + 16;
@@ -313,8 +314,8 @@ public class BlueprintScannerScreen extends Screen {
 
 			if (customs.isEmpty()) {
 				String empty1 = langIndonesian ? "Belum ada blueprint." : "No custom blueprints.";
-				ctx.drawTextWithShadow(this.textRenderer, empty1,
-						rx + (rw - this.textRenderer.getWidth(empty1)) / 2, listTop + 22, CrimsonTheme.TEXT_MUTED);
+				ctx.drawString(this.font, empty1,
+						rx + (rw - this.font.width(empty1)) / 2, listTop + 22, CrimsonTheme.TEXT_MUTED);
 			}
 
 			for (StructureEntry e : customs) {
@@ -329,23 +330,23 @@ public class BlueprintScannerScreen extends Screen {
 					int useW = 42;
 					int textW = rw - delW - useW - 18;
 
-					ctx.drawTextWithShadow(this.textRenderer, trimToWidth(e.nameEn, textW),
+					ctx.drawString(this.font, trimToWidth(e.nameEn, textW),
 							rx + 7, curY + 5, CrimsonTheme.TEXT_PRIMARY);
 					String meta = e.sizeX + "x" + e.sizeY + "x" + e.sizeZ + " · " + e.solidBlockCount + " blk";
-					ctx.getMatrices().pushMatrix();
-					ctx.getMatrices().translate(rx + 7, curY + 16.5F);
-					ctx.getMatrices().scale(0.76F, 0.76F);
-					ctx.drawTextWithShadow(this.textRenderer, meta, 0, 0, 0xFF8CD8FF);
-					ctx.getMatrices().popMatrix();
+					GuiCompat.push(ctx);
+					GuiCompat.translate(ctx, rx + 7, curY + 16.5F);
+					GuiCompat.scale(ctx, 0.76F, 0.76F);
+					ctx.drawString(this.font, meta, 0, 0, 0xFF8CD8FF);
+					GuiCompat.pop(ctx);
 
 					int delX = rx + rw - delW - 4;
 					int useX = delX - useW - 3;
 					int by = curY + 5;
 
 					String useLbl = langIndonesian ? "Pakai" : "Build";
-					CrimsonTheme.drawButton(ctx, this.textRenderer, useX, by, useW, 18, useLbl, 0xFF19A96B,
+					CrimsonTheme.drawButton(ctx, this.font, useX, by, useW, 18, useLbl, 0xFF19A96B,
 							my >= listTop && my < listBot && inRect(mx, my, useX, by, useW, 18));
-					CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, delX, by, delW, 18, "🗑", false,
+					CrimsonTheme.drawSubtleButton(ctx, this.font, delX, by, delW, 18, "🗑", false,
 							my >= listTop && my < listBot && inRect(mx, my, delX, by, delW, 18));
 
 					final String targetId = e.id;
@@ -356,8 +357,8 @@ public class BlueprintScannerScreen extends Screen {
 						JsonObject o = new JsonObject();
 						o.addProperty("id", targetId);
 						sendAction("builder_select_structure", o);
-						if (this.client != null) {
-							this.client.setScreen(new BuilderWandScreen());
+						if (this.minecraft != null) {
+							this.minecraft.setScreen(new BuilderWandScreen());
 						}
 					});
 					addClippedClick(delX, by, delW, 18, listTop, listBot, () -> {
@@ -377,37 +378,37 @@ public class BlueprintScannerScreen extends Screen {
 		String getScanLbl = "📐 +Scanner";
 		String getWandLbl = s.builderHasWand ? "🪄 Builder" : "🪄 +Wand";
 
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, botY, half, 19, getScanLbl, !s.builderHasScanner,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx, botY, half, 19, getScanLbl, !s.builderHasScanner,
 				inRect(mx, my, rx, botY, half, 19));
 		clickZones.add(new ClickZone(rx, botY, half, 19,
 				() -> sendAction("builder_claim_scanner", new JsonObject())));
 
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + half + 4, botY, rw - half - 4, 19, getWandLbl,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx + half + 4, botY, rw - half - 4, 19, getWandLbl,
 				!s.builderHasWand, inRect(mx, my, rx + half + 4, botY, rw - half - 4, 19));
 		clickZones.add(new ClickZone(rx + half + 4, botY, rw - half - 4, 19, () -> {
 			if (!s.builderHasWand) {
 				sendAction("builder_claim_wand", new JsonObject());
-			} else if (this.client != null) {
+			} else if (this.minecraft != null) {
 				s.builderInspectMode = false;
-				this.client.setScreen(new BuilderWandScreen());
+				this.minecraft.setScreen(new BuilderWandScreen());
 			}
 		}));
 	}
 
-	private void renderToastBanner(DrawContext ctx, ClientStateSnapshot s) {
+	private void renderToastBanner(GuiGraphics ctx, ClientStateSnapshot s) {
 		long rem = s.toastExpireMs - System.currentTimeMillis();
 		if (rem <= 0L || s.toastText == null || s.toastText.isEmpty()) {
 			return;
 		}
 		float alpha = Math.min(1.0F, rem / 320.0F);
 		int a = Math.round(alpha * 235.0F);
-		int tw = this.textRenderer.getWidth(s.toastText) + 22;
+		int tw = this.font.width(s.toastText) + 22;
 		int tx = (this.width - tw) / 2;
 		int ty = Math.max(4, panelY - 21);
 		int border = s.toastOk ? CrimsonTheme.withAlpha(0xFF23D17B, a) : CrimsonTheme.withAlpha(0xFFFF4264, a);
 		CrimsonTheme.drawRoundedRect(ctx, tx, ty, tw, 17, 5.0F, CrimsonTheme.withAlpha(0xFF09131D, a));
 		CrimsonTheme.drawRoundedOutline(ctx, tx, ty, tw, 17, 5.0F, 0.6F, border);
-		ctx.drawTextWithShadow(this.textRenderer, s.toastText, tx + 11, ty + 4,
+		ctx.drawString(this.font, s.toastText, tx + 11, ty + 4,
 				CrimsonTheme.withAlpha(s.toastOk ? 0xFFE6FFF4 : 0xFFFFE6EA, a));
 	}
 
@@ -421,7 +422,7 @@ public class BlueprintScannerScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		double mx = click.x();
 		double my = click.y();
 
@@ -438,8 +439,8 @@ public class BlueprintScannerScreen extends Screen {
 			for (int i = clickZones.size() - 1; i >= 0; i--) {
 				ClickZone cz = clickZones.get(i);
 				if (cz.contains(mx, my)) {
-					MinecraftClient.getInstance().getSoundManager().play(
-							PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+					Minecraft.getInstance().getSoundManager().play(
+							SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 					cz.action().run();
 					return true;
 				}
@@ -458,7 +459,7 @@ public class BlueprintScannerScreen extends Screen {
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (this.nameInput != null && this.nameInput.isFocused()) {
 			if (input.key() == 256) {
 				this.nameInput.setFocused(false);
@@ -467,7 +468,7 @@ public class BlueprintScannerScreen extends Screen {
 			if (this.nameInput.keyPressed(input)) {
 				return true;
 			}
-			if (this.client != null && this.client.options.inventoryKey.matchesKey(input)) {
+			if (this.minecraft != null && this.minecraft.options.keyInventory.matches(input)) {
 				return true;
 			}
 		}
@@ -475,7 +476,7 @@ public class BlueprintScannerScreen extends Screen {
 	}
 
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		if (this.nameInput != null && this.nameInput.isFocused()) {
 			if (this.nameInput.charTyped(input)) {
 				return true;
@@ -485,10 +486,10 @@ public class BlueprintScannerScreen extends Screen {
 	}
 
 	private String trimToWidth(String text, int maxW) {
-		if (maxW <= 8 || this.textRenderer.getWidth(text) <= maxW) {
+		if (maxW <= 8 || this.font.width(text) <= maxW) {
 			return text;
 		}
-		return this.textRenderer.trimToWidth(text, maxW - 6) + "..";
+		return this.font.plainSubstrByWidth(text, maxW - 6) + "..";
 	}
 
 	private static boolean inRect(double mx, double my, int x, int y, int w, int h) {

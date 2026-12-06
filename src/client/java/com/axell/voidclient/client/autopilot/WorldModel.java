@@ -2,17 +2,16 @@ package com.axell.voidclient.client.autopilot;
 
 import java.util.HashMap;
 import java.util.Map;
-
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.FallingBlock;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.tag.FluidTags;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 
 /**
  * Read-only view of the world used by the Auto Pilot planner and executor. Answers the
@@ -24,12 +23,12 @@ final class WorldModel {
 	/** Blocks that would take longer than this (in ticks) are treated as walls. */
 	static final int MAX_BREAK_TICKS = 220;
 
-	final ClientWorld world;
-	final ClientPlayerEntity player;
-	private final BlockPos.Mutable m = new BlockPos.Mutable();
+	final ClientLevel world;
+	final LocalPlayer player;
+	private final BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
 	private final Map<BlockState, Integer> breakCache = new HashMap<>();
 
-	WorldModel(ClientWorld world, ClientPlayerEntity player) {
+	WorldModel(ClientLevel world, LocalPlayer player) {
 		this.world = world;
 		this.player = player;
 	}
@@ -43,22 +42,22 @@ final class WorldModel {
 	}
 
 	boolean inWorld(int y) {
-		return y > world.getBottomY() && y < world.getTopYInclusive();
+		return y > world.getMinY() && y < world.getMaxY();
 	}
 
 	// ---------------------------------------------------------------- hazards
 
 	static boolean isLavaLike(BlockState s) {
-		if (s.isOf(Blocks.LAVA) || s.isOf(Blocks.FIRE) || s.isOf(Blocks.SOUL_FIRE)
-				|| s.isOf(Blocks.MAGMA_BLOCK) || s.isOf(Blocks.CAMPFIRE) || s.isOf(Blocks.SOUL_CAMPFIRE)) {
+		if (s.is(Blocks.LAVA) || s.is(Blocks.FIRE) || s.is(Blocks.SOUL_FIRE)
+				|| s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.CAMPFIRE) || s.is(Blocks.SOUL_CAMPFIRE)) {
 			return true;
 		}
-		return s.getFluidState().isIn(FluidTags.LAVA);
+		return s.getFluidState().is(FluidTags.LAVA);
 	}
 
 	static boolean isHurtful(BlockState s) {
-		return isLavaLike(s) || s.isOf(Blocks.CACTUS) || s.isOf(Blocks.SWEET_BERRY_BUSH)
-				|| s.isOf(Blocks.POWDER_SNOW) || s.isOf(Blocks.WITHER_ROSE) || s.isOf(Blocks.POINTED_DRIPSTONE);
+		return isLavaLike(s) || s.is(Blocks.CACTUS) || s.is(Blocks.SWEET_BERRY_BUSH)
+				|| s.is(Blocks.POWDER_SNOW) || s.is(Blocks.WITHER_ROSE) || s.is(Blocks.POINTED_DRIPSTONE);
 	}
 
 	boolean isLava(int x, int y, int z) {
@@ -66,7 +65,7 @@ final class WorldModel {
 	}
 
 	boolean isWater(int x, int y, int z) {
-		return state(x, y, z).getFluidState().isIn(FluidTags.WATER);
+		return state(x, y, z).getFluidState().is(FluidTags.WATER);
 	}
 
 	boolean isFluid(BlockState s) {
@@ -79,10 +78,10 @@ final class WorldModel {
 	boolean isPassable(int x, int y, int z) {
 		BlockState s = state(x, y, z);
 		if (s.isAir()) return true;
-		if (isHurtful(s) || s.isOf(Blocks.COBWEB)) return false;
+		if (isHurtful(s) || s.is(Blocks.COBWEB)) return false;
 		FluidState f = s.getFluidState();
 		if (!f.isEmpty()) {
-			return f.isIn(FluidTags.WATER); // swimmable, but costed by the planner
+			return f.is(FluidTags.WATER); // swimmable, but costed by the planner
 		}
 		return s.getCollisionShape(world, m.set(x, y, z)).isEmpty();
 	}
@@ -93,9 +92,9 @@ final class WorldModel {
 		if (s.isAir() || isHurtful(s)) return false;
 		if (!s.getFluidState().isEmpty()) return false;
 		m.set(x, y, z);
-		if (s.isSideSolidFullSquare(world, m, Direction.UP)) return true;
+		if (s.isFaceSturdy(world, m, Direction.UP)) return true;
 		// slabs, stairs, paths, farmland, chests... anything with a decent collision top
-		return !s.getCollisionShape(world, m).isEmpty() && s.getCollisionShape(world, m).getMax(Direction.Axis.Y) >= 0.5;
+		return !s.getCollisionShape(world, m).isEmpty() && s.getCollisionShape(world, m).max(Direction.Axis.Y) >= 0.5;
 	}
 
 	/** Air / plants / lava where a placed block would become a new floor (water is swum instead). */
@@ -103,8 +102,8 @@ final class WorldModel {
 		BlockState s = state(x, y, z);
 		if (s.isAir()) return true;
 		FluidState f = s.getFluidState();
-		if (f.isIn(FluidTags.WATER)) return false;
-		return s.isReplaceable() && (f.isEmpty() || f.isIn(FluidTags.LAVA));
+		if (f.is(FluidTags.WATER)) return false;
+		return s.canBeReplaced() && (f.isEmpty() || f.is(FluidTags.LAVA));
 	}
 
 	boolean isFallingBlock(int x, int y, int z) {
@@ -118,7 +117,7 @@ final class WorldModel {
 		BlockState s = state(x, y, z);
 		if (s.isAir() || isFluid(s)) return false;
 		m.set(x, y, z);
-		float hardness = s.getHardness(world, m);
+		float hardness = s.getDestroySpeed(world, m);
 		if (hardness < 0.0F) return false;            // bedrock, barriers, portals...
 		if (s.hasBlockEntity()) return false;          // never grief chests, spawners, furnaces
 		if (isLavaLike(s)) return false;
@@ -131,7 +130,7 @@ final class WorldModel {
 	 */
 	boolean isDangerousToBreak(int x, int y, int z) {
 		for (Direction d : Direction.values()) {
-			BlockState n = state(x + d.getOffsetX(), y + d.getOffsetY(), z + d.getOffsetZ());
+			BlockState n = state(x + d.getStepX(), y + d.getStepY(), z + d.getStepZ());
 			if (isLavaLike(n)) return true;
 			FluidState f = n.getFluidState();
 			if (!f.isEmpty() && d != Direction.DOWN) {
@@ -164,7 +163,7 @@ final class WorldModel {
 		Integer cached = breakCache.get(s);
 		if (cached != null) return cached;
 		m.set(x, y, z);
-		float hardness = s.getHardness(world, m);
+		float hardness = s.getDestroySpeed(world, m);
 		int ticks;
 		if (hardness < 0) {
 			ticks = Integer.MAX_VALUE / 4;
@@ -172,13 +171,13 @@ final class WorldModel {
 			ticks = 1;
 		} else {
 			float best = 1.0F;
-			boolean harvest = !s.isToolRequired();
+			boolean harvest = !s.requiresCorrectToolForDrops();
 			for (int i = 0; i < 36; i++) {
-				ItemStack st = player.getInventory().getStack(i);
+				ItemStack st = player.getInventory().getItem(i);
 				if (st.isEmpty() || InventoryBrain.isNearlyBroken(st)) continue;
-				float speed = st.getMiningSpeedMultiplier(s);
-				boolean suitable = st.isSuitableFor(s);
-				if (s.isToolRequired() && !suitable) continue;
+				float speed = st.getDestroySpeed(s);
+				boolean suitable = st.isCorrectToolForDrops(s);
+				if (s.requiresCorrectToolForDrops() && !suitable) continue;
 				if (speed > best || (suitable && !harvest)) {
 					best = Math.max(best, speed);
 					harvest = harvest || suitable;

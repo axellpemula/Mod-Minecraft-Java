@@ -7,11 +7,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import com.axell.voidclient.client.gui.BlueprintScannerScreen;
 import com.axell.voidclient.client.gui.BuilderWandScreen;
 import com.axell.voidclient.client.gui.CrimsonTheme;
-import com.axell.voidclient.client.gui.VoidDashboardScreen;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
 import com.axell.voidclient.feature.CombatAimFeature;
 import com.axell.voidclient.feature.UncraftFeature;
@@ -20,14 +26,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
 
 public class ClientStateSnapshot {
 	private static final Gson GSON = new Gson();
@@ -371,11 +369,11 @@ public class ClientStateSnapshot {
 		UncraftFeature.updateClientRecipeCache(null);
 	}
 
-	public boolean shouldSuppressFireOnClient(net.minecraft.entity.Entity entity) {
+	public boolean shouldSuppressFireOnClient(net.minecraft.world.entity.Entity entity) {
 		if (!this.serverModSynced || entity == null) {
 			return false;
 		}
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (mc == null || mc.player == null || entity != mc.player) {
 			return false;
 		}
@@ -575,14 +573,14 @@ public class ClientStateSnapshot {
 				if (!this.toastOk && this.upgraderModalOpen && !this.upgraderHasResult) {
 					this.upgraderModalOpen = false;
 				}
-				MinecraftClient mc = MinecraftClient.getInstance();
-				if (mc != null && mc.inGameHud != null
-						&& !(mc.currentScreen instanceof VoidDashboardScreen)
-						&& !(mc.currentScreen instanceof BuilderWandScreen)
-						&& !(mc.currentScreen instanceof BlueprintScannerScreen)
-						&& !(mc.currentScreen instanceof VoidBackpackScreen)) {
-					mc.inGameHud.setOverlayMessage(
-							Text.literal(incomingToast).formatted(this.toastOk ? Formatting.GREEN : Formatting.RED),
+				Minecraft mc = Minecraft.getInstance();
+				if (mc != null && mc.gui != null
+						&& !(mc.screen instanceof VoidDashboardScreen)
+						&& !(mc.screen instanceof BuilderWandScreen)
+						&& !(mc.screen instanceof BlueprintScannerScreen)
+						&& !(mc.screen instanceof VoidBackpackScreen)) {
+					mc.gui.setOverlayMessage(
+							Component.literal(incomingToast).withStyle(this.toastOk ? ChatFormatting.GREEN : ChatFormatting.RED),
 							false
 					);
 				}
@@ -611,22 +609,15 @@ public class ClientStateSnapshot {
 			this.immortal = bool(r, "immortal", immortal);
 			this.fullbright = bool(r, "fullbright", fullbright);
 			this.autoTotem = bool(r, "autoTotem", autoTotem);
-			this.autoTotemOffhand = bool(r, "autoTotemOffhand", autoTotemOffhand);
-			this.panicSaver = bool(r, "panicSaver", panicSaver);
+			ClientSettings.applyAll(r, this); // all SettingsRegistry toggles/sliders
 			this.panicHpThreshold = numInt(r, "panicHpThreshold", panicHpThreshold);
 			this.returnByDeath = bool(r, "returnByDeath", returnByDeath);
-			this.returnByDeathSeconds = numInt(r, "returnByDeathSeconds", returnByDeathSeconds);
 			this.returnByDeathCooldown = numInt(r, "returnByDeathCooldown", returnByDeathCooldown);
 			this.returnByDeathCooldownLeft = numInt(r, "returnByDeathCooldownLeft", returnByDeathCooldownLeft);
 			this.timeStopEnabled = bool(r, "timeStopEnabled", timeStopEnabled);
 			this.timeStopActive = bool(r, "timeStopActive", timeStopActive);
 
-			this.veinMiner = bool(r, "veinMiner", veinMiner);
-			this.treeCapitator = bool(r, "treeCapitator", treeCapitator);
-			this.veinMaxBlocks = numInt(r, "veinMaxBlocks", veinMaxBlocks);
-			this.veinAutoCollect = bool(r, "veinAutoCollect", veinAutoCollect);
 			this.instantSmelt = bool(r, "instantSmelt", bool(r, "veinAutoSmelt", instantSmelt));
-			this.fastLeafDecay = bool(r, "fastLeafDecay", fastLeafDecay);
 
 			this.autoPilot = bool(r, "autoPilot", autoPilot);
 			this.apOreMask = numInt(r, "apOreMask", apOreMask);
@@ -642,12 +633,6 @@ public class ClientStateSnapshot {
 			this.apCraft = bool(r, "apCraft", apCraft);
 			this.apTrash = bool(r, "apTrash", apTrash);
 			this.apBackpack = bool(r, "apBackpack", apBackpack);
-
-			this.sneakGrow = bool(r, "sneakGrow", sneakGrow);
-			this.sneakGrowInstant = bool(r, "sneakGrowInstant", sneakGrowInstant);
-			this.sneakGrowRadius = numInt(r, "sneakGrowRadius", sneakGrowRadius);
-			this.sneakGrowSpeed = numInt(r, "sneakGrowSpeed", sneakGrowSpeed);
-			this.sneakGrowParticles = bool(r, "sneakGrowParticles", sneakGrowParticles);
 
 			this.orePlusEnabled = bool(r, "orePlusEnabled", orePlusEnabled);
 			this.orePlusMultiplier = numInt(r, "orePlusMultiplier", orePlusMultiplier);
@@ -715,15 +700,6 @@ public class ClientStateSnapshot {
 			}
 
 			this.serverModSynced = true;
-			this.aimbotEnabled = bool(r, "aimbotEnabled", aimbotEnabled);
-			this.aimSilentEnabled = bool(r, "aimSilentEnabled", aimSilentEnabled);
-			this.aimShowFovCircle = bool(r, "aimShowFovCircle", aimShowFovCircle);
-			this.aimVisibleOnly = bool(r, "aimVisibleOnly", aimVisibleOnly);
-			this.aimWeaponOnly = bool(r, "aimWeaponOnly", aimWeaponOnly);
-			this.autoCritEnabled = bool(r, "autoCritEnabled", autoCritEnabled);
-			this.aimFovDegrees = numInt(r, "aimFovDegrees", aimFovDegrees);
-			this.aimSmoothSpeed = numInt(r, "aimSmoothSpeed", aimSmoothSpeed);
-			this.aimMaxReach = numInt(r, "aimMaxReach", aimMaxReach);
 			this.aimProtectPets = bool(r, "aimProtectPets", aimProtectPets);
 			this.aimProtectVillagers = bool(r, "aimProtectVillagers", aimProtectVillagers);
 			this.aimProtectPassive = bool(r, "aimProtectPassive", aimProtectPassive);
@@ -756,7 +732,6 @@ public class ClientStateSnapshot {
 				this.aimMobCatalog = nextMobs;
 			}
 
-			this.bypassEnchantConflicts = bool(r, "bypassEnchantConflicts", bypassEnchantConflicts);
 			this.selectedEnchantSlot = numInt(r, "selectedEnchantSlot", selectedEnchantSlot);
 			this.targetSlotLabel = str(r, "targetSlotLabel", targetSlotLabel);
 			this.damagedCount = numInt(r, "damagedCount", this.damagedCount);
@@ -896,8 +871,8 @@ public class ClientStateSnapshot {
 				Map<Item, UncraftFeature.RecipeBreakdown> parsed = new LinkedHashMap<>();
 				for (String itemKey : uro.keySet()) {
 					Identifier itemId = Identifier.tryParse(itemKey);
-					if (itemId == null || !Registries.ITEM.containsId(itemId)) continue;
-					Item targetIt = Registries.ITEM.get(itemId);
+					if (itemId == null || !BuiltInRegistries.ITEM.containsKey(itemId)) continue;
+					Item targetIt = BuiltInRegistries.ITEM.getValue(itemId);
 					if (!uro.get(itemKey).isJsonObject()) continue;
 					JsonObject rbo = uro.getAsJsonObject(itemKey);
 					int outCnt = Math.max(1, numInt(rbo, "out", 1));
@@ -908,8 +883,8 @@ public class ClientStateSnapshot {
 							JsonObject io = ie.getAsJsonObject();
 							Identifier ingId = Identifier.tryParse(str(io, "id", ""));
 							int cnt = Math.max(1, numInt(io, "count", 1));
-							if (ingId != null && Registries.ITEM.containsId(ingId)) {
-								ings.add(new ItemStack(Registries.ITEM.get(ingId), cnt));
+							if (ingId != null && BuiltInRegistries.ITEM.containsKey(ingId)) {
+								ings.add(new ItemStack(BuiltInRegistries.ITEM.getValue(ingId), cnt));
 							}
 						}
 					}
@@ -1036,7 +1011,7 @@ public class ClientStateSnapshot {
 				this.nearbyVillagers = nextVils;
 			}
 
-			MinecraftClient mc = MinecraftClient.getInstance();
+			Minecraft mc = Minecraft.getInstance();
 			if (mc != null && mc.player != null) {
 				WheelClientController.syncLocalFallback(mc.player.getId(), wheelEquipped, adaptationMode, totalWheelSteps);
 			}
@@ -1238,14 +1213,14 @@ public class ClientStateSnapshot {
 			this.toastText = incomingToast;
 			this.toastOk = ok;
 			this.toastExpireMs = System.currentTimeMillis() + 3200L;
-			MinecraftClient mc = MinecraftClient.getInstance();
-			if (mc != null && mc.inGameHud != null
-					&& !(mc.currentScreen instanceof VoidDashboardScreen)
-					&& !(mc.currentScreen instanceof BuilderWandScreen)
-					&& !(mc.currentScreen instanceof BlueprintScannerScreen)
-					&& !(mc.currentScreen instanceof VoidBackpackScreen)) {
-				mc.inGameHud.setOverlayMessage(
-						Text.literal(incomingToast).formatted(ok ? Formatting.GREEN : Formatting.RED),
+			Minecraft mc = Minecraft.getInstance();
+			if (mc != null && mc.gui != null
+					&& !(mc.screen instanceof VoidDashboardScreen)
+					&& !(mc.screen instanceof BuilderWandScreen)
+					&& !(mc.screen instanceof BlueprintScannerScreen)
+					&& !(mc.screen instanceof VoidBackpackScreen)) {
+				mc.gui.setOverlayMessage(
+						Component.literal(incomingToast).withStyle(ok ? ChatFormatting.GREEN : ChatFormatting.RED),
 						false
 				);
 			}
@@ -1258,8 +1233,8 @@ public class ClientStateSnapshot {
 		List<ItemStack> local = this.backpackItems;
 		for (int i = 0; i < local.size(); i++) {
 			ItemStack s = local.get(i);
-			if (s != null && !s.isEmpty() && s.isOf(target)
-					&& !s.contains(net.minecraft.component.DataComponentTypes.CUSTOM_NAME)) {
+			if (s != null && !s.isEmpty() && s.is(target)
+					&& !s.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) {
 				count += s.getCount();
 			}
 		}

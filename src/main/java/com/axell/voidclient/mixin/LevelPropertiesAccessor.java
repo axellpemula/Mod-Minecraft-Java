@@ -1,11 +1,10 @@
 package com.axell.voidclient.mixin;
 
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.storage.PrimaryLevelData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
-
-import net.minecraft.world.level.LevelInfo;
-import net.minecraft.world.level.LevelProperties;
 
 /**
  * LevelProperties#getLevelInfo() returns a *copy* built with
@@ -14,12 +13,12 @@ import net.minecraft.world.level.LevelProperties;
  * on the LevelProperties so the hardcore flag can be flipped live in-game and
  * persisted into level.dat on the next autosave.
  */
-@Mixin(LevelProperties.class)
+@Mixin(PrimaryLevelData.class)
 public interface LevelPropertiesAccessor {
-	@Accessor("levelInfo")
-	LevelInfo void$getLevelInfo();
+	@Accessor("settings")
+	LevelSettings void$getLevelInfo();
 
 	@Mutable
-	@Accessor("levelInfo")
-	void void$setLevelInfo(LevelInfo levelInfo);
+	@Accessor("settings")
+	void void$setLevelInfo(LevelSettings levelInfo);
 }

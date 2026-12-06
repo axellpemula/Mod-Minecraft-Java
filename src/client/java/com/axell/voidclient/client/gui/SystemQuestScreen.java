@@ -5,15 +5,14 @@ import org.lwjgl.glfw.GLFW;
 import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.SystemQuestClientController;
 import com.axell.voidclient.client.render.SystemHologramWorldRenderer;
-
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 
 /**
  * Transparent 3D Interaction Controller for the Floating Manhwa System Hologram.
@@ -27,18 +26,18 @@ import net.minecraft.text.Text;
 public class SystemQuestScreen extends Screen {
 
 	public SystemQuestScreen() {
-		super(Text.literal("System Hologram"));
+		super(Component.literal("System Hologram"));
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
 	@Override
 	protected void init() {
 		super.init();
-		SystemQuestClientController.notifyWindowOpened(this.client);
+		SystemQuestClientController.notifyWindowOpened(this.minecraft);
 	}
 
 	@Override
@@ -48,18 +47,18 @@ public class SystemQuestScreen extends Screen {
 	}
 
 	@Override
-	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
 		// Intentionally empty: keep the 3D world & floating 3D hologram crystal-clear with zero blur/dimming.
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
 		String perspKey = VoidModClient.getPerspectiveKeyLabel();
 		String sysKey = VoidModClient.getKeyLabel(VoidModClient.systemQuestKey, "J");
 		String hint = "Click: Interact  ·  Right-Drag: Orbit  ·  [" + perspKey + "] View  ·  [C] Center  ·  [" + sysKey + "] Close";
-		String safeHint = this.textRenderer.trimToWidth(hint, Math.max(40, this.width - 16));
-		context.drawCenteredTextWithShadow(
-				this.textRenderer,
+		String safeHint = this.font.plainSubstrByWidth(hint, Math.max(40, this.width - 16));
+		context.drawCenteredString(
+				this.font,
 				safeHint,
 				this.width / 2,
 				this.height - 14,
@@ -68,7 +67,7 @@ public class SystemQuestScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		if (click.button() == 0 && SystemHologramWorldRenderer.handleMouseClick(0)) {
 			return true;
 		}
@@ -79,7 +78,7 @@ public class SystemQuestScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+	public boolean mouseDragged(MouseButtonEvent click, double offsetX, double offsetY) {
 		boolean canOrbit = click.button() == 1
 				|| click.button() == 2
 				|| (click.button() == 0 && !SystemHologramWorldRenderer.isCursorOnPanel());
@@ -100,25 +99,25 @@ public class SystemQuestScreen extends Screen {
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
-		if (VoidModClient.systemQuestKey != null && VoidModClient.systemQuestKey.matchesKey(input)) {
+	public boolean keyPressed(KeyEvent input) {
+		if (VoidModClient.systemQuestKey != null && VoidModClient.systemQuestKey.matches(input)) {
 			playClick(0.92F);
-			this.close();
+			this.onClose();
 			return true;
 		}
 		if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
 			playClick(0.92F);
-			this.close();
+			this.onClose();
 			return true;
 		}
-		if (this.client != null && (this.client.options.togglePerspectiveKey.matchesKey(input) || input.key() == GLFW.GLFW_KEY_F5)) {
-			Perspective next = this.client.options.getPerspective().next();
-			this.client.options.setPerspective(next);
+		if (this.minecraft != null && (this.minecraft.options.keyTogglePerspective.matches(input) || input.key() == GLFW.GLFW_KEY_F5)) {
+			CameraType next = this.minecraft.options.getCameraType().cycle();
+			this.minecraft.options.setCameraType(next);
 			playClick(1.15F);
 			return true;
 		}
 		if (input.key() == GLFW.GLFW_KEY_C) {
-			SystemQuestClientController.recenterWindowToPlayer(this.client);
+			SystemQuestClientController.recenterWindowToPlayer(this.minecraft);
 			playClick(1.22F);
 			return true;
 		}
@@ -126,8 +125,8 @@ public class SystemQuestScreen extends Screen {
 	}
 
 	private void playClick(float pitch) {
-		if (this.client != null && this.client.getSoundManager() != null) {
-			this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, pitch));
+		if (this.minecraft != null && this.minecraft.getSoundManager() != null) {
+			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, pitch));
 		}
 	}
 }

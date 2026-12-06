@@ -7,32 +7,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-
+import net.minecraft.core.Holder;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.level.Level;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.mixin.ShapedRecipeAccessor;
 import com.axell.voidclient.mixin.ShapelessRecipeAccessor;
-
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.recipe.CraftingRecipe;
-import net.minecraft.recipe.Ingredient;
-import net.minecraft.recipe.RecipeEntry;
-import net.minecraft.recipe.ServerRecipeManager;
-import net.minecraft.recipe.ShapedRecipe;
-import net.minecraft.recipe.ShapelessRecipe;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.collection.DefaultedList;
-import net.minecraft.world.World;
 
 public final class UncraftFeature {
 	// Raw base materials that should NOT reverse-craft into storage blocks or nuggets
@@ -67,7 +66,7 @@ public final class UncraftFeature {
 	// Client-side synced recipe breakdowns so Uncraft UI works on dedicated multiplayer servers too
 	private static final Map<Item, RecipeBreakdown> CLIENT_RECIPE_CACHE = new ConcurrentHashMap<>();
 	// Server-side recipe lookup cache tied to the active ServerRecipeManager identity (auto-invalidates on /reload)
-	private static volatile ServerRecipeManager cachedServerRecipeManager = null;
+	private static volatile RecipeManager cachedServerRecipeManager = null;
 	private static final Map<Item, java.util.Optional<RecipeBreakdown>> SERVER_RECIPE_CACHE = new ConcurrentHashMap<>();
 
 	private UncraftFeature() {
@@ -111,7 +110,7 @@ public final class UncraftFeature {
 		}
 	}
 
-	public static List<UncraftCandidate> collectUncraftableSlots(World world, PlayerInventory inv) {
+	public static List<UncraftCandidate> collectUncraftableSlots(Level world, Inventory inv) {
 		List<UncraftCandidate> result = new ArrayList<>();
 		if (world == null || inv == null) {
 			return result;
@@ -122,18 +121,18 @@ public final class UncraftFeature {
 		int[] order = new int[41];
 		int idx = 0;
 		for (int a = 39; a >= 36; a--) order[idx++] = a;
-		order[idx++] = PlayerInventory.OFF_HAND_SLOT;
+		order[idx++] = Inventory.SLOT_OFFHAND;
 		for (int m = 0; m < 36; m++) order[idx++] = m;
 
 		for (int slot : order) {
 			ItemStack stack = getSlotStack(inv, slot);
 			if (stack.isEmpty()) continue;
 
-			ItemEnchantmentsComponent ench = getEnchantComponent(stack);
-			int enchCount = ench.getSize();
+			ItemEnchantments ench = getEnchantComponent(stack);
+			int enchCount = ench.size();
 
 			// Multi-enchanted book can be split into separate Enchanted Books; single-enchant book is already extracted
-			if (stack.isOf(Items.ENCHANTED_BOOK)) {
+			if (stack.is(Items.ENCHANTED_BOOK)) {
 				if (enchCount >= 2) {
 					result.add(new UncraftCandidate(slot, slotTag(slot), stack.copyWithCount(1), 1, 1, 1, enchCount));
 				}
@@ -145,7 +144,7 @@ public final class UncraftFeature {
 				continue;
 			}
 
-			boolean uniqueGear = stack.getMaxCount() == 1 || enchCount > 0 || stack.isDamaged() || slot >= 36;
+			boolean uniqueGear = stack.getMaxStackSize() == 1 || enchCount > 0 || stack.isDamaged() || slot >= 36;
 			int reqPerBatch = recipe != null ? recipe.outputCountPerBatch() : 1;
 
 			if (uniqueGear) {
@@ -155,7 +154,7 @@ public final class UncraftFeature {
 			} else {
 				boolean alreadySeen = false;
 				for (ItemStack prev : seenStackables) {
-					if (ItemStack.areItemsAndComponentsEqual(prev, stack)) {
+					if (ItemStack.isSameItemSameComponents(prev, stack)) {
 						alreadySeen = true;
 						break;
 					}
@@ -173,7 +172,7 @@ public final class UncraftFeature {
 		return result;
 	}
 
-	public static UncraftPlan buildPlan(World world, PlayerInventory inv, int slot, int requestedBatches, boolean splitBooks) {
+	public static UncraftPlan buildPlan(Level world, Inventory inv, int slot, int requestedBatches, boolean splitBooks) {
 		if (world == null || inv == null) {
 			return new UncraftPlan(false, "Unavailable.", 0, 0, List.of(), List.of(), false);
 		}
@@ -182,11 +181,11 @@ public final class UncraftFeature {
 			return new UncraftPlan(false, "Select an item to uncraft below.", 0, 0, List.of(), List.of(), false);
 		}
 
-		ItemEnchantmentsComponent ench = getEnchantComponent(ref);
-		int enchCount = ench.getSize();
+		ItemEnchantments ench = getEnchantComponent(ref);
+		int enchCount = ench.size();
 
 		// Case 1: Multi-Enchanted Book -> Split into individual Enchanted Books
-		if (ref.isOf(Items.ENCHANTED_BOOK)) {
+		if (ref.is(Items.ENCHANTED_BOOK)) {
 			if (enchCount < 2) {
 				return new UncraftPlan(false, "This Enchanted Book already has a single enchantment.", 1, 0, List.of(), List.of(), false);
 			}
@@ -195,7 +194,7 @@ public final class UncraftFeature {
 		}
 
 		RecipeBreakdown recipe = resolveRecipe(world, ref.getItem());
-		boolean uniqueGear = ref.getMaxCount() == 1 || enchCount > 0 || ref.isDamaged() || slot >= 36;
+		boolean uniqueGear = ref.getMaxStackSize() == 1 || enchCount > 0 || ref.isDamaged() || slot >= 36;
 
 		// Case 2: Non-craftable Enchanted Gear (e.g. Trident, Elytra, Chainmail) -> Extract Enchanted Books & return clean item!
 		if (recipe == null) {
@@ -203,7 +202,7 @@ public final class UncraftFeature {
 				return new UncraftPlan(false, "No crafting recipe or enchantments on this item.", 1, 0, List.of(), List.of(), false);
 			}
 			ItemStack cleanBase = ref.copyWithCount(1);
-			cleanBase.set(DataComponentTypes.ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
+			cleanBase.set(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
 			List<ItemStack> books = buildExtractedBooks(ench, splitBooks);
 			return new UncraftPlan(true, "", 1, 1, List.of(cleanBase), books, true);
 		}
@@ -213,7 +212,7 @@ public final class UncraftFeature {
 		int available = uniqueGear ? 1 : countMatchingMainAndOffhand(inv, slot);
 		int maxBatches = available / reqPerBatch;
 		if (maxBatches <= 0) {
-			return new UncraftPlan(false, "Need at least " + reqPerBatch + "x " + ref.getName().getString() + " to uncraft 1 batch!", reqPerBatch, 0, List.of(), List.of(), false);
+			return new UncraftPlan(false, "Need at least " + reqPerBatch + "x " + ref.getHoverName().getString() + " to uncraft 1 batch!", reqPerBatch, 0, List.of(), List.of(), false);
 		}
 
 		int batches = uniqueGear ? 1 : Math.max(1, Math.min(maxBatches, requestedBatches));
@@ -224,16 +223,16 @@ public final class UncraftFeature {
 		return new UncraftPlan(true, "", totalConsume, maxBatches, rawOutputs, books, false);
 	}
 
-	public static String executeUncraft(ServerPlayerEntity player, int slot, int requestedBatches, boolean splitBooks) {
-		ServerWorld world = player.getEntityWorld();
-		PlayerInventory inv = player.getInventory();
+	public static String executeUncraft(ServerPlayer player, int slot, int requestedBatches, boolean splitBooks) {
+		ServerLevel world = McCompat.world(player);
+		Inventory inv = player.getInventory();
 		ItemStack ref = getSlotStack(inv, slot);
 		if (ref.isEmpty()) {
 			return null;
 		}
-		String sourceName = ref.getName().getString();
+		String sourceName = ref.getHoverName().getString();
 		ItemStack matchTemplate = ref.copyWithCount(1);
-		boolean uniqueSlotOnly = ref.getMaxCount() == 1 || getEnchantComponent(ref).getSize() > 0 || ref.isDamaged() || slot >= 36;
+		boolean uniqueSlotOnly = ref.getMaxStackSize() == 1 || getEnchantComponent(ref).size() > 0 || ref.isDamaged() || slot >= 36;
 
 		UncraftPlan plan = buildPlan(world, inv, slot, requestedBatches, splitBooks);
 		if (!plan.canUncraft()) {
@@ -242,7 +241,7 @@ public final class UncraftFeature {
 
 		// Consume source item(s)
 		if (uniqueSlotOnly) {
-			ref.decrement(plan.requiredInputCount());
+			ref.shrink(plan.requiredInputCount());
 		} else {
 			consumeStackableFromBag(inv, slot, matchTemplate, plan.requiredInputCount());
 		}
@@ -251,17 +250,17 @@ public final class UncraftFeature {
 		for (ItemStack out : plan.allOutputs()) {
 			if (out.isEmpty()) continue;
 			ItemStack copy = out.copy();
-			if (!inv.insertStack(copy)) {
-				player.dropItem(copy, false);
+			if (!inv.add(copy)) {
+				player.drop(copy, false);
 			}
 		}
-		player.playerScreenHandler.sendContentUpdates();
+		player.inventoryMenu.broadcastChanges();
 
-		world.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.9F, 1.15F);
+		world.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.GRINDSTONE_USE, SoundSource.PLAYERS, 0.9F, 1.15F);
 		if (!plan.enchantBooks().isEmpty()) {
-			world.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.95F, 1.15F);
+			world.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.95F, 1.15F);
 		}
-		world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 10, 0.35, 0.35, 0.35, 0.04);
+		world.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 10, 0.35, 0.35, 0.35, 0.04);
 
 		int bookCount = plan.enchantBooks().size();
 		if (bookCount > 0 && plan.disenchantOnlyKeepBase()) {
@@ -273,7 +272,7 @@ public final class UncraftFeature {
 		return "Uncrafted " + plan.requiredInputCount() + "x " + sourceName;
 	}
 
-	public static RecipeBreakdown resolveRecipe(World world, Item targetItem) {
+	public static RecipeBreakdown resolveRecipe(Level world, Item targetItem) {
 		if (targetItem == null || targetItem == Items.AIR || RAW_BASE_ITEMS.contains(targetItem)) {
 			return null;
 		}
@@ -284,14 +283,14 @@ public final class UncraftFeature {
 			return netherite;
 		}
 
-		if (world instanceof ServerWorld serverWorld) {
+		if (world instanceof ServerLevel serverWorld) {
 			return resolveRecipeFromManager(serverWorld.getServer().getRecipeManager(), targetItem);
 		}
 
 		return CLIENT_RECIPE_CACHE.get(targetItem);
 	}
 
-	public static RecipeBreakdown resolveRecipeFromManager(ServerRecipeManager recipeManager, Item targetItem) {
+	public static RecipeBreakdown resolveRecipeFromManager(RecipeManager recipeManager, Item targetItem) {
 		if (recipeManager == null || targetItem == null || targetItem == Items.AIR || RAW_BASE_ITEMS.contains(targetItem)) {
 			return null;
 		}
@@ -315,18 +314,18 @@ public final class UncraftFeature {
 		return computed;
 	}
 
-	private static RecipeBreakdown computeRecipeFromManager(ServerRecipeManager recipeManager, Item targetItem) {
+	private static RecipeBreakdown computeRecipeFromManager(RecipeManager recipeManager, Item targetItem) {
 		RecipeBreakdown netherite = resolveNetheriteGearBreakdown(targetItem);
 		if (netherite != null) {
 			return netherite;
 		}
 
-		RecipeEntry<?> bestEntry = null;
+		RecipeHolder<?> bestEntry = null;
 		CraftingRecipe bestRecipe = null;
 		ItemStack bestOut = ItemStack.EMPTY;
 		int bestScore = Integer.MIN_VALUE;
 
-		for (RecipeEntry<?> entry : recipeManager.values()) {
+		for (RecipeHolder<?> entry : recipeManager.getRecipes()) {
 			if (!(entry.value() instanceof CraftingRecipe recipe)) {
 				continue;
 			}
@@ -334,13 +333,13 @@ public final class UncraftFeature {
 			if (out == null || out.isEmpty() || out.getItem() != targetItem) {
 				continue;
 			}
-			List<Ingredient> ingredients = recipe.getIngredientPlacement().getIngredients();
+			List<Ingredient> ingredients = recipe.placementInfo().ingredients();
 			if (ingredients == null || ingredients.isEmpty()) {
 				continue;
 			}
 
-			String path = entry.id().getValue().getPath();
-			String ns = entry.id().getValue().getNamespace();
+			String path = entry.id().identifier().getPath();
+			String ns = entry.id().identifier().getNamespace();
 			int score = 100;
 			if ("minecraft".equals(ns)) score += 20;
 			if (path.contains("_from_")) score -= 250;
@@ -379,10 +378,10 @@ public final class UncraftFeature {
 		int outCount = Math.max(1, bestOut.getCount());
 
 		Map<Item, Integer> tally = new LinkedHashMap<>();
-		for (Ingredient ing : bestRecipe.getIngredientPlacement().getIngredients()) {
+		for (Ingredient ing : bestRecipe.placementInfo().ingredients()) {
 			if (ing == null || ing.isEmpty()) continue;
 			Item ingItem = firstMatchingItem(ing);
-			if (ingItem == null || ingItem == Items.AIR || !ingItem.getRecipeRemainder().isEmpty()) {
+			if (ingItem == null || ingItem == Items.AIR || !ingItem.getCraftingRemainder().isEmpty()) {
 				continue;
 			}
 			tally.merge(ingItem, 1, Integer::sum);
@@ -409,14 +408,15 @@ public final class UncraftFeature {
 	}
 
 	private static Item firstMatchingItem(Ingredient ingredient) {
-		return ingredient.getMatchingItems()
-				.map(RegistryEntry::value)
+		return ingredient.items()
+				.map(Holder::value)
 				.findFirst()
 				.orElse(null);
 	}
 
 	private static RecipeBreakdown resolveNetheriteGearBreakdown(Item item) {
 		if (item == Items.NETHERITE_SWORD) return netheriteWithDiamondsAndSticks(2, 1);
+		//? if >=1.21.11
 		if (item == Items.NETHERITE_SPEAR) return netheriteWithDiamondsAndSticks(1, 2);
 		if (item == Items.NETHERITE_PICKAXE) return netheriteWithDiamondsAndSticks(3, 2);
 		if (item == Items.NETHERITE_AXE) return netheriteWithDiamondsAndSticks(3, 2);
@@ -438,35 +438,35 @@ public final class UncraftFeature {
 		return new RecipeBreakdown(1, list);
 	}
 
-	private static List<ItemStack> buildExtractedBooks(ItemEnchantmentsComponent ench, boolean splitBooks) {
+	private static List<ItemStack> buildExtractedBooks(ItemEnchantments ench, boolean splitBooks) {
 		List<ItemStack> books = new ArrayList<>();
-		if (ench == null || ench.getSize() == 0) {
+		if (ench == null || ench.size() == 0) {
 			return books;
 		}
 
-		List<RegistryEntry<Enchantment>> sortedEntries = new ArrayList<>(ench.getEnchantments());
-		sortedEntries.sort(Comparator.comparing(RegistryEntry::getIdAsString));
+		List<Holder<Enchantment>> sortedEntries = new ArrayList<>(ench.keySet());
+		sortedEntries.sort(Comparator.comparing(Holder::getRegisteredName));
 
 		if (splitBooks) {
-			for (RegistryEntry<Enchantment> entry : sortedEntries) {
+			for (Holder<Enchantment> entry : sortedEntries) {
 				int lv = ench.getLevel(entry);
 				if (lv <= 0) continue;
 				ItemStack book = new ItemStack(Items.ENCHANTED_BOOK, 1);
-				ItemEnchantmentsComponent.Builder b = new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
+				ItemEnchantments.Mutable b = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
 				b.set(entry, lv);
-				book.set(DataComponentTypes.STORED_ENCHANTMENTS, b.build());
+				book.set(DataComponents.STORED_ENCHANTMENTS, b.toImmutable());
 				books.add(book);
 			}
 		} else {
 			ItemStack combinedBook = new ItemStack(Items.ENCHANTED_BOOK, 1);
-			ItemEnchantmentsComponent.Builder b = new ItemEnchantmentsComponent.Builder(ItemEnchantmentsComponent.DEFAULT);
-			for (RegistryEntry<Enchantment> entry : sortedEntries) {
+			ItemEnchantments.Mutable b = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+			for (Holder<Enchantment> entry : sortedEntries) {
 				int lv = ench.getLevel(entry);
 				if (lv > 0) {
 					b.set(entry, lv);
 				}
 			}
-			combinedBook.set(DataComponentTypes.STORED_ENCHANTMENTS, b.build());
+			combinedBook.set(DataComponents.STORED_ENCHANTMENTS, b.toImmutable());
 			books.add(combinedBook);
 		}
 		return books;
@@ -476,7 +476,7 @@ public final class UncraftFeature {
 		List<ItemStack> out = new ArrayList<>();
 		for (ItemStack base : perBatch) {
 			int total = base.getCount() * batches;
-			int maxStack = Math.max(1, base.getMaxCount());
+			int maxStack = Math.max(1, base.getMaxStackSize());
 			while (total > 0) {
 				int chunk = Math.min(maxStack, total);
 				out.add(new ItemStack(base.getItem(), chunk));
@@ -486,53 +486,53 @@ public final class UncraftFeature {
 		return out;
 	}
 
-	public static ItemStack getSlotStack(PlayerInventory inv, int slot) {
-		if (inv == null || slot < 0 || slot > PlayerInventory.OFF_HAND_SLOT) {
+	public static ItemStack getSlotStack(Inventory inv, int slot) {
+		if (inv == null || slot < 0 || slot > Inventory.SLOT_OFFHAND) {
 			return ItemStack.EMPTY;
 		}
-		return inv.getStack(slot);
+		return inv.getItem(slot);
 	}
 
-	private static int countMatchingMainAndOffhand(PlayerInventory inv, int slot) {
+	private static int countMatchingMainAndOffhand(Inventory inv, int slot) {
 		ItemStack ref = getSlotStack(inv, slot);
 		if (ref.isEmpty()) return 0;
 		int sum = 0;
-		DefaultedList<ItemStack> main = inv.getMainStacks();
+		NonNullList<ItemStack> main = inv.getNonEquipmentItems();
 		for (int i = 0; i < main.size(); i++) {
 			ItemStack s = main.get(i);
-			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, ref)) {
+			if (!s.isEmpty() && ItemStack.isSameItemSameComponents(s, ref)) {
 				sum += s.getCount();
 			}
 		}
-		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
-		if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, ref)) {
+		ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
+		if (!off.isEmpty() && ItemStack.isSameItemSameComponents(off, ref)) {
 			sum += off.getCount();
 		}
 		return sum;
 	}
 
-	private static void consumeStackableFromBag(PlayerInventory inv, int selectedSlot, ItemStack template, int amount) {
+	private static void consumeStackableFromBag(Inventory inv, int selectedSlot, ItemStack template, int amount) {
 		int rem = amount;
 		ItemStack first = getSlotStack(inv, selectedSlot);
-		if (!first.isEmpty() && ItemStack.areItemsAndComponentsEqual(first, template)) {
+		if (!first.isEmpty() && ItemStack.isSameItemSameComponents(first, template)) {
 			int take = Math.min(rem, first.getCount());
-			first.decrement(take);
+			first.shrink(take);
 			rem -= take;
 		}
-		DefaultedList<ItemStack> main = inv.getMainStacks();
+		NonNullList<ItemStack> main = inv.getNonEquipmentItems();
 		for (int i = 0; i < main.size() && rem > 0; i++) {
 			ItemStack s = main.get(i);
-			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, template)) {
+			if (!s.isEmpty() && ItemStack.isSameItemSameComponents(s, template)) {
 				int take = Math.min(rem, s.getCount());
-				s.decrement(take);
+				s.shrink(take);
 				rem -= take;
 			}
 		}
 		if (rem > 0) {
-			ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
-			if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, template)) {
+			ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
+			if (!off.isEmpty() && ItemStack.isSameItemSameComponents(off, template)) {
 				int take = Math.min(rem, off.getCount());
-				off.decrement(take);
+				off.shrink(take);
 			}
 		}
 	}
@@ -542,18 +542,18 @@ public final class UncraftFeature {
 		if (slot == 38) return "C";
 		if (slot == 37) return "L";
 		if (slot == 36) return "B";
-		if (slot == PlayerInventory.OFF_HAND_SLOT) return "OH";
+		if (slot == Inventory.SLOT_OFFHAND) return "OH";
 		if (slot >= 0 && slot <= 8) return String.valueOf(slot + 1);
 		return "";
 	}
 
-	public static ItemEnchantmentsComponent getEnchantComponent(ItemStack stack) {
+	public static ItemEnchantments getEnchantComponent(ItemStack stack) {
 		if (stack == null || stack.isEmpty()) {
-			return ItemEnchantmentsComponent.DEFAULT;
+			return ItemEnchantments.EMPTY;
 		}
-		if (stack.isOf(Items.ENCHANTED_BOOK)) {
-			return stack.getOrDefault(DataComponentTypes.STORED_ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
+		if (stack.is(Items.ENCHANTED_BOOK)) {
+			return stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
 		}
-		return EnchantmentHelper.getEnchantments(stack);
+		return EnchantmentHelper.getEnchantmentsForCrafting(stack);
 	}
 }

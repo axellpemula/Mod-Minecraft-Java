@@ -13,35 +13,35 @@ import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.TimeStopCinematicController;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.block.BlockState;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.util.PlayerInput;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec2f;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.LightType;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Auto Pilot: an AI that plays the local player like a real human miner.
@@ -142,11 +142,11 @@ public final class AutoPilotController {
 		return isControlling() && eating;
 	}
 
-	public static PlayerInput playerInput() {
+	public static Input playerInput() {
 		return motor.toPlayerInput();
 	}
 
-	public static Vec2f movementVector() {
+	public static Vec2 movementVector() {
 		return motor.movementVector();
 	}
 
@@ -155,7 +155,7 @@ public final class AutoPilotController {
 	}
 
 	public static void reset() {
-		MinecraftClient client = MinecraftClient.getInstance();
+		Minecraft client = Minecraft.getInstance();
 		if (running && client != null) {
 			stop(client);
 		}
@@ -168,7 +168,7 @@ public final class AutoPilotController {
 
 	// =================================================================== lifecycle
 
-	private static void start(MinecraftClient client) {
+	private static void start(Minecraft client) {
 		running = true;
 		paused = false;
 		phase = Phase.SEARCH;
@@ -205,12 +205,12 @@ public final class AutoPilotController {
 		fullInventoryTicks = 0;
 		status = "Starting";
 		if (client.player != null) {
-			client.player.sendMessage(Text.literal("⛏ Auto Pilot ").formatted(Formatting.LIGHT_PURPLE)
-					.append(Text.literal("engaged").formatted(Formatting.GREEN)), true);
+			client.player.displayClientMessage(Component.literal("⛏ Auto Pilot ").withStyle(ChatFormatting.LIGHT_PURPLE)
+					.append(Component.literal("engaged").withStyle(ChatFormatting.GREEN)), true);
 		}
 	}
 
-	private static void stop(MinecraftClient client) {
+	private static void stop(Minecraft client) {
 		running = false;
 		paused = false;
 		motor.clearKeys();
@@ -221,8 +221,8 @@ public final class AutoPilotController {
 		stopEating(client);
 		Hands.releaseAll(client);
 		closeBotScreen(client);
-		if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
-			client.interactionManager.cancelBlockBreaking();
+		if (client.gameMode != null && client.gameMode.isDestroying()) {
+			client.gameMode.stopDestroyBlock();
 		}
 		if (client.player != null && client.player.isSprinting()) {
 			client.player.setSprinting(false);
@@ -231,35 +231,35 @@ public final class AutoPilotController {
 	}
 
 	/** Bot decides to stop by itself (target reached, died, no pickaxe...). */
-	private static void halt(MinecraftClient client, String reason) {
+	private static void halt(Minecraft client, String reason) {
 		localHalt = true;
 		JsonObject o = new JsonObject();
 		o.addProperty("reason", reason);
 		sendAction("ap_stop", o);
 		if (client.player != null) {
-			client.player.sendMessage(Text.literal("⛏ Auto Pilot: ").formatted(Formatting.LIGHT_PURPLE)
-					.append(Text.literal(reason).formatted(Formatting.WHITE)), true);
+			client.player.displayClientMessage(Component.literal("⛏ Auto Pilot: ").withStyle(ChatFormatting.LIGHT_PURPLE)
+					.append(Component.literal(reason).withStyle(ChatFormatting.WHITE)), true);
 		}
 		stop(client);
 	}
 
 	// =================================================================== main tick
 
-	public static void onClientTick(MinecraftClient client) {
+	public static void onClientTick(Minecraft client) {
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (!s.autoPilot) localHalt = false;
-		boolean want = s.autoPilot && !localHalt && client.player != null && client.world != null;
+		boolean want = s.autoPilot && !localHalt && client.player != null && client.level != null;
 		if (!want) {
 			if (running) stop(client);
 			return;
 		}
 		if (!running) start(client);
 
-		ClientPlayerEntity p = client.player;
+		LocalPlayer p = client.player;
 		tick++;
 		motor.clearKeys();
 
-		if (p.isDead() || p.getHealth() <= 0.0F) {
+		if (p.isDeadOrDying() || p.getHealth() <= 0.0F) {
 			halt(client, "stopped (you died)");
 			return;
 		}
@@ -267,8 +267,8 @@ public final class AutoPilotController {
 		// adopt a menu we asked the server to open (crafting table, furnace, Void Backpack)
 		BotCursor.tick(client);
 		if (expectScreenClass != null) {
-			if (client.currentScreen != null && expectScreenClass.isInstance(client.currentScreen)) {
-				ownScreen(client.currentScreen);
+			if (client.screen != null && expectScreenClass.isInstance(client.screen)) {
+				ownScreen(client.screen);
 				expectScreenClass = null;
 			} else if (tick > expectScreenUntil) {
 				expectScreenClass = null;
@@ -278,15 +278,15 @@ public final class AutoPilotController {
 		String pause = null;
 		if (p.isSpectator()) pause = "spectator";
 		else if (ReturnByDeathClientController.isActive() || TimeStopCinematicController.isInputLocked()) pause = "cinematic";
-		else if (client.currentScreen != null && client.currentScreen != botScreen) pause = "menu open";
+		else if (client.screen != null && client.screen != botScreen) pause = "menu open";
 		if (pause != null) {
 			if (!paused) {
 				breakTarget = null;
 				stopEating(client);
 				Hands.releaseAll(client);
 				motor.resetAim();
-				if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
-					client.interactionManager.cancelBlockBreaking();
+				if (client.gameMode != null && client.gameMode.isDestroying()) {
+					client.gameMode.stopDestroyBlock();
 				}
 			}
 			if (!paused && phase == Phase.CRAFT) workshop.interrupt();
@@ -302,8 +302,8 @@ public final class AutoPilotController {
 			}
 		}
 
-		if (model == null || model.world != client.world || model.player != p) {
-			model = new WorldModel(client.world, p);
+		if (model == null || model.world != client.level || model.player != p) {
+			model = new WorldModel(client.level, p);
 		}
 		if (tick % 40 == 0) model.invalidateToolCache();
 		phaseTicks++;
@@ -312,7 +312,7 @@ public final class AutoPilotController {
 			halt(client, "no ore selected");
 			return;
 		}
-		scanner.tick(client.world, p.getBlockPos(), s.apRadius, s.apOreMask, s.apMinY, s.apMaxY);
+		scanner.tick(client.level, p.blockPosition(), s.apRadius, s.apOreMask, s.apMinY, s.apMaxY);
 
 		// ---- 0. falling to our death? water bucket save (always on)
 		if (blocks.tickMlg(client, p, motor)) {
@@ -355,7 +355,7 @@ public final class AutoPilotController {
 		}
 
 		// ---- 2. maintenance in progress
-		if (botScreen != null && client.currentScreen == botScreen) {
+		if (botScreen != null && client.screen == botScreen) {
 			BotCursor.tickDriver(client);
 		}
 		switch (phase) {
@@ -374,9 +374,9 @@ public final class AutoPilotController {
 		finishTick(client, p);
 	}
 
-	private static void finishTick(MinecraftClient client, ClientPlayerEntity p) {
+	private static void finishTick(Minecraft client, LocalPlayer p) {
 		motor.applyRotation(p);
-		boolean canSprint = p.getHungerManager().getFoodLevel() > 6 || p.getAbilities().allowFlying;
+		boolean canSprint = p.getFoodData().getFoodLevel() > 6 || p.getAbilities().mayfly;
 		if (motor.sprint && motor.forward && canSprint) {
 			if (!p.isSprinting()) p.setSprinting(true);
 		} else if (p.isSprinting() && !motor.forward) {
@@ -392,11 +392,11 @@ public final class AutoPilotController {
 
 	// =================================================================== mining loop
 
-	private static BlockPos feet(ClientPlayerEntity p) {
-		return BlockPos.ofFloored(p.getX(), p.getY() + 0.25, p.getZ());
+	private static BlockPos feet(LocalPlayer p) {
+		return BlockPos.containing(p.getX(), p.getY() + 0.25, p.getZ());
 	}
 
-	private static void tickMining(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	private static void tickMining(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		switch (phase) {
 			case SEARCH -> doSearch(client, p, s);
 			case PLAN -> doPlan(client, p, s);
@@ -429,7 +429,7 @@ public final class AutoPilotController {
 	private static BlockPos exploreGoalPos;
 	private static BlockPos pendingPlanGoal;
 
-	private static void doSearch(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	private static void doSearch(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		breakTarget = null;
 		fetchingDrops = false;
 		OreScanner.OreHit hit = pickTarget(client, p, s);
@@ -442,29 +442,29 @@ public final class AutoPilotController {
 		}
 		if (!scanner.hasFullPass()) {
 			status = "Scanning for ores…";
-			if (Float.isNaN(scanYaw)) scanYaw = p.getYaw();
+			if (Float.isNaN(scanYaw)) scanYaw = p.getYRot();
 			// calm look-around (left/right sweep) while "thinking", never a full spin
-			motor.look(scanYaw + MathHelper.sin(phaseTicks * 0.045F) * 35.0F, 12.0F, 5.0F);
+			motor.look(scanYaw + Mth.sin(phaseTicks * 0.045F) * 35.0F, 12.0F, 5.0F);
 			return;
 		}
 		// nothing in range → strip-mine forward to discover new chunks
 		target = null;
 		if (Float.isNaN(exploreYaw)) {
-			exploreYaw = Math.round(p.getYaw() / 90.0F) * 90.0F;
+			exploreYaw = Math.round(p.getYRot() / 90.0F) * 90.0F;
 		}
 		double rad = Math.toRadians(exploreYaw);
 		BlockPos f = feet(p);
-		int gy = MathHelper.clamp(f.getY(), s.apMinY + 1, Math.max(s.apMinY + 1, s.apMaxY - 1));
+		int gy = Mth.clamp(f.getY(), s.apMinY + 1, Math.max(s.apMinY + 1, s.apMaxY - 1));
 		exploreGoalPos = new BlockPos(
-				MathHelper.floor(f.getX() + 0.5 - Math.sin(rad) * 20.0),
+				Mth.floor(f.getX() + 0.5 - Math.sin(rad) * 20.0),
 				gy,
-				MathHelper.floor(f.getZ() + 0.5 + Math.cos(rad) * 20.0));
+				Mth.floor(f.getZ() + 0.5 + Math.cos(rad) * 20.0));
 		exploring = true;
 		beginPlan(p, exploreGoalPos, s);
 	}
 
-	private static OreScanner.OreHit pickTarget(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
-		PlayerInventory inv = p.getInventory();
+	private static OreScanner.OreHit pickTarget(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
+		Inventory inv = p.getInventory();
 		BlockPos f = feet(p);
 		OreScanner.OreHit best = null;
 		double bestScore = Double.MAX_VALUE;
@@ -475,7 +475,7 @@ public final class AutoPilotController {
 				Long until = blacklist.get(pos.asLong());
 				if (until != null && until > tick) continue;
 				if (Math.abs(pos.getX() - f.getX()) > s.apRadius || Math.abs(pos.getZ() - f.getZ()) > s.apRadius) continue;
-				BlockState st = client.world.getBlockState(pos);
+				BlockState st = client.level.getBlockState(pos);
 				AutoPilotOre ore = AutoPilotOre.byBlock(st.getBlock());
 				if (ore == null || !ore.in(s.apOreMask)) continue;
 				if (!InventoryBrain.canHarvest(inv, st)) {
@@ -503,7 +503,7 @@ public final class AutoPilotController {
 
 	private static boolean lavaTouching(BlockPos pos) {
 		for (Direction d : Direction.values()) {
-			if (WorldModel.isLavaLike(model.state(pos.offset(d)))) return true;
+			if (WorldModel.isLavaLike(model.state(pos.relative(d)))) return true;
 		}
 		return false;
 	}
@@ -519,18 +519,18 @@ public final class AutoPilotController {
 		return out;
 	}
 
-	private static void beginPlan(ClientPlayerEntity p, BlockPos goal, ClientStateSnapshot s) {
+	private static void beginPlan(LocalPlayer p, BlockPos goal, ClientStateSnapshot s) {
 		BlockPos f = feet(p);
 		if (!exploring && PathFinder.isGoalFor(goal, f)) {
 			setPhase(Phase.MINE);
 			return;
 		}
 		finder = new PathFinder(model, f, goal, s.apRadius + 24, 30000, avoidSet())
-				.withBridgeBlocks(p.getAbilities().creativeMode ? 0 : BlockSkills.countBlocks(p.getInventory()));
+				.withBridgeBlocks(p.getAbilities().instabuild ? 0 : BlockSkills.countBlocks(p.getInventory()));
 		setPhase(Phase.PLAN);
 	}
 
-	private static void doPlan(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	private static void doPlan(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		breakTarget = null;
 		if (finder == null) {
 			BlockPos goal = pendingPlanGoal != null ? pendingPlanGoal : (target != null ? target.pos() : null);
@@ -543,7 +543,7 @@ public final class AutoPilotController {
 			if (phase != Phase.PLAN) return;
 		}
 		BlockPos goal = exploring ? exploreGoalPos : (target != null ? target.pos() : null);
-		if (goal != null) motor.lookAt(p, Vec3d.ofCenter(goal), 6.0F);
+		if (goal != null) motor.lookAt(p, Vec3.atCenterOf(goal), 6.0F);
 		status = exploring ? "Exploring · planning" : ("Planning route → " + targetLabel());
 		// ~3 ms of planning per tick: long searches take a few more ticks instead of dropping frames
 		if (!finder.step(8000, 3_000_000L)) return;
@@ -586,7 +586,7 @@ public final class AutoPilotController {
 		replansThisStep = 0;
 	}
 
-	private static void doTravel(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	private static void doTravel(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		BlockPos f = feet(p);
 		// stuck at a wall / pit edge we couldn't climb: tower up one block, then plan again
 		if (rescuePillar) {
@@ -604,7 +604,7 @@ public final class AutoPilotController {
 			breakTarget = null;
 			if (!exploring && target != null && PathFinder.isGoalFor(target.pos(), f)) {
 				setPhase(Phase.MINE);
-			} else if (exploring && exploreGoalPos != null && f.getManhattanDistance(exploreGoalPos) <= 2) {
+			} else if (exploring && exploreGoalPos != null && f.distManhattan(exploreGoalPos) <= 2) {
 				exploring = false;
 				if (fetchingDrops) {
 					fetchingDrops = false;
@@ -619,7 +619,7 @@ public final class AutoPilotController {
 			return;
 		}
 		if (!exploring && target != null && tick % 20 == 0) {
-			AutoPilotOre still = AutoPilotOre.byBlock(client.world.getBlockState(target.pos()).getBlock());
+			AutoPilotOre still = AutoPilotOre.byBlock(client.level.getBlockState(target.pos()).getBlock());
 			if (still == null) {
 				scanner.forget(target.pos());
 				target = null;
@@ -647,14 +647,14 @@ public final class AutoPilotController {
 				&& path.get(stepIdx + 1).dx() == st.dx() && path.get(stepIdx + 1).dz() == st.dz();
 		if (f.getX() == st.to().getX() && f.getZ() == st.to().getZ() && Math.abs(p.getY() - st.to().getY()) < 0.6
 				&& (hdist < 0.42 || (straightNext && hdist < 0.8))
-				&& (p.isOnGround() || p.isTouchingWater())) {
+				&& (p.onGround() || p.isInWater())) {
 			stepIdx++;
 			resetStall();
 			breakTarget = null;
 			doTravel(client, p, s);
 			return;
 		}
-		if (f.getManhattanDistance(st.from()) > 3 && f.getManhattanDistance(st.to()) > 3) {
+		if (f.distManhattan(st.from()) > 3 && f.distManhattan(st.to()) > 3) {
 			restartRoute(); // knocked off the path (mob hit, water...)
 			return;
 		}
@@ -680,7 +680,7 @@ public final class AutoPilotController {
 
 		// 2. bridge: sneak to the edge and place a floor block over the gap / lava
 		if (st.type() == PathFinder.MoveType.BRIDGE) {
-			BlockPos floor = st.to().down();
+			BlockPos floor = st.to().below();
 			if (!model.isStandable(floor.getX(), floor.getY(), floor.getZ())) {
 				motor.sneak = true;
 				int r = blocks.place(client, p, motor, floor, 14.0F, 90);
@@ -692,7 +692,7 @@ public final class AutoPilotController {
 				if (!blocks.hadSpot()) {
 					// creep forward (sneaking can't fall off) until the edge face is visible
 					motor.look(Motor.yawTo(st.dx(), st.dz()), 62.0F, 12.0F);
-					if (motor.yawError(p) < 30.0F && p.isSneaking() && p.isOnGround()) {
+					if (motor.yawError(p) < 30.0F && p.isShiftKeyDown() && p.onGround()) {
 						motor.forward = true;
 					}
 				}
@@ -752,15 +752,15 @@ public final class AutoPilotController {
 			motor.look(yaw, pitch, 20.0F);
 			if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
 		}
-		if (st.type() == PathFinder.MoveType.ASCEND && p.isOnGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
+		if (st.type() == PathFinder.MoveType.ASCEND && p.onGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
 			motor.jump = true;
 		}
-		if (p.isTouchingWater()) motor.jump = true;
-		if (p.horizontalCollision && p.isOnGround() && st.type() == PathFinder.MoveType.WALK && stallTicks > 8) {
+		if (p.isInWater()) motor.jump = true;
+		if (p.horizontalCollision && p.onGround() && st.type() == PathFinder.MoveType.WALK && stallTicks > 8) {
 			motor.jump = true;
 		}
 		motor.sprint = st.type() == PathFinder.MoveType.WALK && clearRunAhead(3);
-		status = fetchingDrops ? "Collecting drops below" : exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.squaredDistanceTo(Vec3d.ofCenter(target.pos()))) + "m");
+		status = fetchingDrops ? "Collecting drops below" : exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.distanceToSqr(Vec3.atCenterOf(target.pos()))) + "m");
 
 		double progress = hdist + Math.abs(p.getY() - st.to().getY());
 		if (progress < bestProgress - 0.04) {
@@ -776,8 +776,8 @@ public final class AutoPilotController {
 				stallStrikes = 1;
 			}
 			// already re-planned once here and still can't get up there → build our way up
-			if (stallStrikes >= 2 && st.to().getY() > f.getY() && p.isOnGround() && !p.isTouchingWater()
-					&& !p.getAbilities().creativeMode && BlockSkills.countBlocks(p.getInventory()) >= 1
+			if (stallStrikes >= 2 && st.to().getY() > f.getY() && p.onGround() && !p.isInWater()
+					&& !p.getAbilities().instabuild && BlockSkills.countBlocks(p.getInventory()) >= 1
 					&& model.isPassable(f.getX(), f.getY() + 2, f.getZ())) {
 				stallTicks = 0;
 				rescuePillar = true;
@@ -802,11 +802,11 @@ public final class AutoPilotController {
 	private static BlockPos nextCellToClear(PathFinder.Step st) {
 		BlockPos from = st.from(), to = st.to();
 		BlockPos[] cells = switch (st.type()) {
-			case WALK, BRIDGE -> new BlockPos[]{to.up(), to};
-			case PILLAR -> new BlockPos[]{from.up(2)};
+			case WALK, BRIDGE -> new BlockPos[]{to.above(), to};
+			case PILLAR -> new BlockPos[]{from.above(2)};
 			case DIG_DOWN -> new BlockPos[]{to};
-			case ASCEND -> new BlockPos[]{from.up(2), to.up(), to};
-			case DESCEND -> new BlockPos[]{to.up(2), to.up(), to};
+			case ASCEND -> new BlockPos[]{from.above(2), to.above(), to};
+			case DESCEND -> new BlockPos[]{to.above(2), to.above(), to};
 			case FALL -> new BlockPos[]{new BlockPos(to.getX(), from.getY() + 1, to.getZ()), new BlockPos(to.getX(), from.getY(), to.getZ())};
 		};
 		for (BlockPos c : cells) {
@@ -815,20 +815,20 @@ public final class AutoPilotController {
 		return null;
 	}
 
-	private static void beginBreak(MinecraftClient client, ClientPlayerEntity p, BlockPos pos) {
-		BlockState st = client.world.getBlockState(pos);
-		PlayerInventory inv = p.getInventory();
+	private static void beginBreak(Minecraft client, LocalPlayer p, BlockPos pos) {
+		BlockState st = client.level.getBlockState(pos);
+		Inventory inv = p.getInventory();
 		int tool = InventoryBrain.bestToolFor(inv, st);
-		if (tool >= 0 && tool != inv.getSelectedSlot()) {
-			int sel = inv.getSelectedSlot();
-			ItemStack held = inv.getStack(sel);
-			boolean heldIsTool = !held.isEmpty() && (held.isDamageable());
+		if (tool >= 0 && tool != McCompat.selectedSlot(inv)) {
+			int sel = McCompat.selectedSlot(inv);
+			ItemStack held = inv.getItem(sel);
+			boolean heldIsTool = !held.isEmpty() && (held.isDamageableItem());
 			InventoryBrain.selectSlot(client, tool, heldIsTool ? sel : InventoryBrain.spareHotbarSlot(inv, -1));
 		}
-		Vec3d eye = p.getEyePos();
-		Vec3d c = Vec3d.ofCenter(pos);
-		Direction side = Direction.getFacing(eye.x - c.x, eye.y - c.y, eye.z - c.z);
-		Vec3d face = c.add(side.getOffsetX() * 0.45, side.getOffsetY() * 0.45, side.getOffsetZ() * 0.45);
+		Vec3 eye = p.getEyePosition();
+		Vec3 c = Vec3.atCenterOf(pos);
+		Direction side = Direction.getApproximateNearest(eye.x - c.x, eye.y - c.y, eye.z - c.z);
+		Vec3 face = c.add(side.getStepX() * 0.45, side.getStepY() * 0.45, side.getStepZ() * 0.45);
 		motor.lookAt(p, face, 16.0F);
 		breakTarget = pos;
 		// something else in front of the crosshair? a player would just mine through it
@@ -836,7 +836,7 @@ public final class AutoPilotController {
 			BlockHitResult hit = Hands.blockUnderCrosshair(p);
 			if (hit != null && !hit.getBlockPos().equals(pos)) {
 				BlockPos in = hit.getBlockPos();
-				if (!in.equals(feet(p).down()) && model.isBreakable(in.getX(), in.getY(), in.getZ())
+				if (!in.equals(feet(p).below()) && model.isBreakable(in.getX(), in.getY(), in.getZ())
 						&& !model.isDangerousToBreak(in.getX(), in.getY(), in.getZ())) {
 					breakTarget = in;
 				}
@@ -856,16 +856,16 @@ public final class AutoPilotController {
 		return breakTicksOnBlock <= Math.min(600, expected * 2 + 80);
 	}
 
-	private static void doMine(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	private static void doMine(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		if (target == null) {
 			setPhase(Phase.SEARCH);
 			return;
 		}
 		BlockPos pos = target.pos();
-		AutoPilotOre ore = AutoPilotOre.byBlock(client.world.getBlockState(pos).getBlock());
+		AutoPilotOre ore = AutoPilotOre.byBlock(client.level.getBlockState(pos).getBlock());
 		if (ore == null) {
 			breakTarget = null;
-			int gone = 1 + scanner.sweepGone(client.world, pos, 6);
+			int gone = 1 + scanner.sweepGone(client.level, pos, 6);
 			mined += gone;
 			scanner.forget(pos);
 			if (s.apTarget > 0 && mined >= s.apTarget) {
@@ -898,7 +898,7 @@ public final class AutoPilotController {
 		}
 	}
 
-	private static void doCollect(MinecraftClient client, ClientPlayerEntity p) {
+	private static void doCollect(Minecraft client, LocalPlayer p) {
 		breakTarget = null;
 		status = "Collecting drops";
 		if (phaseTicks > 50) {
@@ -906,11 +906,11 @@ public final class AutoPilotController {
 			setPhase(Phase.SEARCH);
 			return;
 		}
-		Box box = p.getBoundingBox().expand(5.0, 2.0, 5.0);
+		AABB box = p.getBoundingBox().inflate(5.0, 2.0, 5.0);
 		ItemEntity nearest = null;
 		double bestD = Double.MAX_VALUE;
-		for (ItemEntity it : client.world.getEntitiesByClass(ItemEntity.class, box, e -> e.isAlive())) {
-			double d = p.squaredDistanceTo(it);
+		for (ItemEntity it : client.level.getEntitiesOfClass(ItemEntity.class, box, e -> e.isAlive())) {
+			double d = p.distanceToSqr(it);
 			if (Math.abs(it.getY() - p.getY()) > 1.6) continue;
 			if (d < bestD) {
 				bestD = d;
@@ -925,7 +925,7 @@ public final class AutoPilotController {
 				if (below != null && !fetchingDrops) {
 					fetchingDrops = true;
 					exploring = true;
-					exploreGoalPos = below.getBlockPos();
+					exploreGoalPos = below.blockPosition();
 					restartRoute();
 					return;
 				}
@@ -940,13 +940,13 @@ public final class AutoPilotController {
 	}
 
 	/** Item lying up to 12 blocks below us (fell from a wall / ceiling ore we just mined). */
-	private static ItemEntity droppedBelow(MinecraftClient client, ClientPlayerEntity p) {
-		Box box = new Box(p.getX() - 6, p.getY() - 12, p.getZ() - 6, p.getX() + 6, p.getY() - 1.0, p.getZ() + 6);
+	private static ItemEntity droppedBelow(Minecraft client, LocalPlayer p) {
+		AABB box = new AABB(p.getX() - 6, p.getY() - 12, p.getZ() - 6, p.getX() + 6, p.getY() - 1.0, p.getZ() + 6);
 		ItemEntity best = null;
 		double bestD = Double.MAX_VALUE;
-		for (ItemEntity it : client.world.getEntitiesByClass(ItemEntity.class, box, e -> e.isAlive() && e.isOnGround())) {
-			if (!InventoryBrain.isLoot(it.getStack())) continue; // ore drops (raw iron, diamonds, coal…)
-			double d = p.squaredDistanceTo(it);
+		for (ItemEntity it : client.level.getEntitiesOfClass(ItemEntity.class, box, e -> e.isAlive() && e.onGround())) {
+			if (!InventoryBrain.isLoot(it.getItem())) continue; // ore drops (raw iron, diamonds, coal…)
+			double d = p.distanceToSqr(it);
 			if (d < bestD) {
 				bestD = d;
 				best = it;
@@ -957,11 +957,11 @@ public final class AutoPilotController {
 
 	// =================================================================== maintenance
 
-	private static boolean maybeStartMaintenance(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
-		PlayerInventory inv = p.getInventory();
+	private static boolean maybeStartMaintenance(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
+		Inventory inv = p.getInventory();
 
 		// --- crafting: urgent when the pickaxe is gone, otherwise a periodic check (upgrade, torches)
-		if (s.apCraft && !p.getAbilities().creativeMode && tick >= nextCraftTick && p.isOnGround()) {
+		if (s.apCraft && !p.getAbilities().instabuild && tick >= nextCraftTick && p.onGround()) {
 			boolean urgent = !InventoryBrain.hasPickaxe(inv);
 			boolean idleMoment = phase != Phase.MINE && breakTarget == null && tick % 40 == 0;
 			if ((urgent || idleMoment) && combat.isSafe(10.0)) {
@@ -979,10 +979,10 @@ public final class AutoPilotController {
 			}
 		}
 
-		if (phase == Phase.MINE || breakTarget != null || !p.isOnGround()) return false;
+		if (phase == Phase.MINE || breakTarget != null || !p.onGround()) return false;
 
 		// --- put on better armour / move a shield into the off hand (real right click / F key)
-		if (tick >= nextEquipTick && combat.isSafe(8.0) && !p.getAbilities().creativeMode) {
+		if (tick >= nextEquipTick && combat.isSafe(8.0) && !p.getAbilities().instabuild) {
 			nextEquipTick = tick + 20;
 			if (InventoryBrain.armorUpgrade(inv) >= 0 || InventoryBrain.wantsShieldEquipped(inv)) {
 				subTimer = 0;
@@ -993,10 +993,10 @@ public final class AutoPilotController {
 		}
 
 		// --- eat (also tops the food bar up after damage: health only regenerates at 18+ food)
-		int food = p.getHungerManager().getFoodLevel();
+		int food = p.getFoodData().getFoodLevel();
 		boolean emergency = p.getHealth() <= s.apFleeHp + 2;
 		boolean hurt = p.getHealth() <= p.getMaxHealth() - 4.0F && food < 18;
-		if (s.apEat && tick >= nextEatTick && combat.isSafe(10.0) && !p.getAbilities().creativeMode
+		if (s.apEat && tick >= nextEatTick && combat.isSafe(10.0) && !p.getAbilities().instabuild
 				&& (food <= 14 || hurt || (emergency && food < 20))) {
 			int idx = InventoryBrain.bestFood(inv, emergency);
 			if (idx >= 0) {
@@ -1010,13 +1010,13 @@ public final class AutoPilotController {
 		}
 
 		// --- torches in dark caves
-		if (s.apTorch && tick >= nextTorchTick && !p.isTouchingWater()) {
+		if (s.apTorch && tick >= nextTorchTick && !p.isInWater()) {
 			BlockPos f = feet(p);
-			boolean dark = client.world.getLightLevel(LightType.BLOCK, f) <= 1
-					&& client.world.getLightLevel(LightType.SKY, f) <= 3;
-			boolean farFromLast = lastTorch == null || lastTorch.getSquaredDistance(f) >= 81;
+			boolean dark = client.level.getBrightness(LightLayer.BLOCK, f) <= 1
+					&& client.level.getBrightness(LightLayer.SKY, f) <= 3;
+			boolean farFromLast = lastTorch == null || lastTorch.distSqr(f) >= 81;
 			if (dark && farFromLast && model.state(f).isAir()
-					&& model.state(f.down()).isSideSolidFullSquare(client.world, f.down(), Direction.UP)) {
+					&& model.state(f.below()).isFaceSturdy(client.level, f.below(), Direction.UP)) {
 				int idx = InventoryBrain.findTorch(inv);
 				if (idx >= 0) {
 					InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
@@ -1035,7 +1035,7 @@ public final class AutoPilotController {
 		if (s.apTrash && tick >= nextTrashTick && empty <= 4 && combat.isSafe(12.0)
 				&& countThrowable(inv, s) > 0) {
 			subStep = 0;
-			trashYaw = p.getYaw() + 180.0F;
+			trashYaw = p.getYRot() + 180.0F;
 			setPhase(Phase.TRASH);
 			return true;
 		}
@@ -1061,24 +1061,24 @@ public final class AutoPilotController {
 		return false;
 	}
 
-	private static int countThrowable(PlayerInventory inv, ClientStateSnapshot s) {
+	private static int countThrowable(Inventory inv, ClientStateSnapshot s) {
 		int n = 0;
 		for (int i = 0; i < 36; i++) {
-			if (InventoryBrain.isJunk(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)
+			if (InventoryBrain.isJunk(inv.getItem(i)) && !Workshop.isReserved(inv, i, s.apCraft)
 					&& !BlockSkills.isBuildReserve(inv, i)) n++;
 		}
 		return n;
 	}
 
-	private static int countDepositable(PlayerInventory inv, ClientStateSnapshot s) {
+	private static int countDepositable(Inventory inv, ClientStateSnapshot s) {
 		int n = 0;
 		for (int i = 0; i < 36; i++) {
-			if (InventoryBrain.isLoot(inv.getStack(i)) && !Workshop.isReserved(inv, i, s.apCraft)) n++;
+			if (InventoryBrain.isLoot(inv.getItem(i)) && !Workshop.isReserved(inv, i, s.apCraft)) n++;
 		}
 		return n;
 	}
 
-	private static void tickCraft(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	private static void tickCraft(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		breakTarget = null;
 		Workshop.Result r = workshop.tick(client, p, s);
 		status = workshop.status();
@@ -1100,19 +1100,19 @@ public final class AutoPilotController {
 	private static void finishMaintenance() {
 		subStep = 0;
 		subTimer = 0;
-		closeBotScreen(MinecraftClient.getInstance());
+		closeBotScreen(Minecraft.getInstance());
 		eating = false;
 		restartRoute();
 	}
 
-	private static void tickEat(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	private static void tickEat(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		breakTarget = null;
 		status = "Eating";
-		motor.look(p.getYaw(), 28.0F, 8.0F);
+		motor.look(p.getYRot(), 28.0F, 8.0F);
 		if (phaseTicks >= 3) {
 			eating = true; // finishTick holds the real right-click key while this is set
 		}
-		boolean ate = p.getHungerManager().getFoodLevel() > foodAtStart;
+		boolean ate = p.getFoodData().getFoodLevel() > foodAtStart;
 		if (phaseTicks > 90 || (phaseTicks > 12 && !p.isUsingItem() && (ate || phaseTicks > 25))) {
 			stopEating(client);
 			nextEatTick = tick + (ate ? 30 : 400);
@@ -1121,9 +1121,9 @@ public final class AutoPilotController {
 	}
 
 	/** Wears a better armour piece (right click with it) or puts the shield in the off hand (F). */
-	private static void tickEquip(MinecraftClient client, ClientPlayerEntity p) {
+	private static void tickEquip(Minecraft client, LocalPlayer p) {
 		breakTarget = null;
-		PlayerInventory inv = p.getInventory();
+		Inventory inv = p.getInventory();
 		int armor = InventoryBrain.armorUpgrade(inv);
 		boolean shield = armor < 0 && InventoryBrain.wantsShieldEquipped(inv);
 		if ((armor < 0 && !shield) || phaseTicks > 200 || equipTries > 6) {
@@ -1133,19 +1133,19 @@ public final class AutoPilotController {
 		}
 		int idx = armor >= 0 ? armor : InventoryBrain.findShield(inv);
 		status = armor >= 0 ? "Putting on armour" : "Equipping shield";
-		motor.look(p.getYaw(), 62.0F, 10.0F); // eyes on the floor: the click must not open anything
+		motor.look(p.getYRot(), 62.0F, 10.0F); // eyes on the floor: the click must not open anything
 		if (subTimer > 0) {
 			subTimer--;
 			return;
 		}
-		if (idx >= 9 || inv.getSelectedSlot() != idx) {
+		if (idx >= 9 || McCompat.selectedSlot(inv) != idx) {
 			InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
 			subTimer = 3;
 			return;
 		}
 		if (armor >= 0) {
 			BlockHitResult b = Hands.blockUnderCrosshair(p);
-			if (b != null && BlockSkills.isInteractive(client.world.getBlockState(b.getBlockPos()))) {
+			if (b != null && BlockSkills.isInteractive(client.level.getBlockState(b.getBlockPos()))) {
 				nextEquipTick = tick + 100; // standing on a chest / table: try again elsewhere
 				finishMaintenance();
 				return;
@@ -1159,21 +1159,21 @@ public final class AutoPilotController {
 		subTimer = 6;
 	}
 
-	private static void stopEating(MinecraftClient client) {
+	private static void stopEating(Minecraft client) {
 		if (eating && client.options != null) {
-			client.options.useKey.setPressed(false);
+			client.options.keyUse.setDown(false);
 		}
 		eating = false;
 	}
 
-	private static void tickTorch(MinecraftClient client, ClientPlayerEntity p) {
+	private static void tickTorch(Minecraft client, LocalPlayer p) {
 		breakTarget = null;
 		status = "Placing torch";
 		BlockPos f = feet(p);
-		BlockPos floor = f.down();
-		motor.lookAt(p, new Vec3d(f.getX() + 0.5, f.getY() + 0.02, f.getZ() + 0.5), 14.0F);
-		ItemStack held = p.getMainHandStack();
-		if (!client.world.getBlockState(f).isAir()) {
+		BlockPos floor = f.below();
+		motor.lookAt(p, new Vec3(f.getX() + 0.5, f.getY() + 0.02, f.getZ() + 0.5), 14.0F);
+		ItemStack held = p.getMainHandItem();
+		if (!client.level.getBlockState(f).isAir()) {
 			lastTorch = f; // placed ✓
 			nextTorchTick = tick + 60;
 			finishMaintenance();
@@ -1191,10 +1191,10 @@ public final class AutoPilotController {
 		}
 	}
 
-	private static void tickTrash(MinecraftClient client, ClientPlayerEntity p) {
+	private static void tickTrash(Minecraft client, LocalPlayer p) {
 		breakTarget = null;
 		status = "Trashing junk";
-		PlayerInventory inv = p.getInventory();
+		Inventory inv = p.getInventory();
 		if (phaseTicks > 260) {
 			closeBotScreen(client);
 			nextTrashTick = tick + 200;
@@ -1213,7 +1213,7 @@ public final class AutoPilotController {
 			}
 			case 1 -> {
 				if (botScreen == null && expectScreenClass != null) return; // waiting for E to open it
-				if (client.currentScreen != botScreen || botScreen == null) {
+				if (client.screen != botScreen || botScreen == null) {
 					nextTrashTick = tick + 200;
 					finishMaintenance();
 					return;
@@ -1221,16 +1221,16 @@ public final class AutoPilotController {
 				if (--subTimer > 0) return;
 				ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 				for (int i = 35; i >= 0; i--) {
-					if (InventoryBrain.isJunk(inv.getStack(i)) && i != inv.getSelectedSlot()
+					if (InventoryBrain.isJunk(inv.getItem(i)) && i != McCompat.selectedSlot(inv)
 							&& !Workshop.isReserved(inv, i, s.apCraft) && !BlockSkills.isBuildReserve(inv, i)) {
-						int slot = BotCursor.slotOf(p.playerScreenHandler, inv, i);
-						if (slot >= 0) BotCursor.click(slot, 1, SlotActionType.THROW); // Ctrl+Q on the hovered stack
+						int slot = BotCursor.slotOf(p.inventoryMenu, inv, i);
+						if (slot >= 0) BotCursor.click(slot, 1, ClickType.THROW); // Ctrl+Q on the hovered stack
 					}
 				}
 				subStep = 2;
 			}
 			case 2 -> {
-				if (client.currentScreen != botScreen) {
+				if (client.screen != botScreen) {
 					nextTrashTick = tick + 200;
 					finishMaintenance();
 					return;
@@ -1248,10 +1248,10 @@ public final class AutoPilotController {
 		}
 	}
 
-	private static void tickBackpack(MinecraftClient client, ClientPlayerEntity p) {
+	private static void tickBackpack(Minecraft client, LocalPlayer p) {
 		breakTarget = null;
 		status = "Stashing loot → Backpack";
-		PlayerInventory inv = p.getInventory();
+		Inventory inv = p.getInventory();
 		if (phaseTicks > 400) {
 			closeBotScreen(client);
 			nextBackpackTick = tick + 900;
@@ -1275,7 +1275,7 @@ public final class AutoPilotController {
 				if (--subTimer > 0) return;
 				int idx = -1;
 				for (int i = 0; i < 36; i++) {
-					if (!sentSlots.contains(i) && InventoryBrain.isLoot(inv.getStack(i))
+					if (!sentSlots.contains(i) && InventoryBrain.isLoot(inv.getItem(i))
 							&& !Workshop.isReserved(inv, i, ClientStateSnapshot.INSTANCE.apCraft)) {
 						idx = i;
 						break;
@@ -1303,11 +1303,11 @@ public final class AutoPilotController {
 		}
 	}
 
-	static void closeBotScreen(MinecraftClient client) {
+	static void closeBotScreen(Minecraft client) {
 		BotCursor.clearQueue();
-		if (client != null && botScreen != null && client.currentScreen == botScreen) {
-			if (botScreen instanceof HandledScreen<?> && client.player != null) {
-				client.player.closeHandledScreen();
+		if (client != null && botScreen != null && client.screen == botScreen) {
+			if (botScreen instanceof AbstractContainerScreen<?> && client.player != null) {
+				client.player.closeContainer();
 			} else {
 				client.setScreen(null);
 			}
@@ -1323,7 +1323,7 @@ public final class AutoPilotController {
 
 	static void ownScreen(Screen screen) {
 		botScreen = screen;
-		if (screen instanceof HandledScreen<?>) BotCursor.attach(screen);
+		if (screen instanceof AbstractContainerScreen<?>) BotCursor.attach(screen);
 	}
 
 	static void expectScreen(Class<?> screenClass, int ticks) {
@@ -1339,7 +1339,7 @@ public final class AutoPilotController {
 		return model;
 	}
 
-	static void breakBlock(MinecraftClient client, ClientPlayerEntity p, BlockPos pos) {
+	static void breakBlock(Minecraft client, LocalPlayer p, BlockPos pos) {
 		beginBreak(client, p, pos);
 	}
 
@@ -1351,19 +1351,19 @@ public final class AutoPilotController {
 
 	// =================================================================== HUD
 
-	public static void renderHud(DrawContext ctx) {
+	public static void renderHud(GuiGraphics ctx) {
 		if (!running) return;
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc == null || mc.player == null || mc.options.hudHidden || mc.currentScreen != null && mc.currentScreen != botScreen) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.player == null || mc.options.hideGui || mc.screen != null && mc.screen != botScreen) {
 			return;
 		}
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
-		TextRenderer tr = mc.textRenderer;
+		Font tr = mc.font;
 		String title = "⛏ AUTO PILOT";
 		String line = status == null || status.isEmpty() ? "…" : status;
 		String sub = "Mined " + mined + (s.apTarget > 0 ? "/" + s.apTarget : "") + " · Known " + scanner.knownCount()
 				+ (missingTool.isEmpty() ? "" : " · Need better pickaxe");
-		int w = Math.max(tr.getWidth(title) + 10 + tr.getWidth(line), tr.getWidth(sub)) + 16;
+		int w = Math.max(tr.width(title) + 10 + tr.width(line), tr.width(sub)) + 16;
 		int x = 6, y = 6;
 		// colours follow the dashboard theme (Crimson / Amethyst / Emerald / Gold / Sapphire)
 		boolean alert = combat.mode() != CombatBrain.Mode.NONE;
@@ -1374,10 +1374,10 @@ public final class AutoPilotController {
 				CrimsonTheme.withAlpha(alert ? stateDot : CrimsonTheme.BORDER_OUTER, 0xCC));
 		ctx.fill(x + 3, y + 5, x + 5, y + 21, CrimsonTheme.withAlpha(accent, 0xE6)); // accent strip
 		int tx = x + 10;
-		ctx.drawTextWithShadow(tr, title, tx, y + 4, CrimsonTheme.CRIMSON_BRIGHT);
-		int dx = tx + tr.getWidth(title) + 5;
+		ctx.drawString(tr, title, tx, y + 4, CrimsonTheme.CRIMSON_BRIGHT);
+		int dx = tx + tr.width(title) + 5;
 		ctx.fill(dx, y + 6, dx + 4, y + 10, stateDot); // live state: green = working, gold = paused, red = combat
-		ctx.drawTextWithShadow(tr, line, dx + 9, y + 4, CrimsonTheme.TEXT_PRIMARY);
-		ctx.drawTextWithShadow(tr, sub, tx, y + 15, CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(tr, line, dx + 9, y + 4, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawString(tr, sub, tx, y + 15, CrimsonTheme.TEXT_SECONDARY);
 	}
 }

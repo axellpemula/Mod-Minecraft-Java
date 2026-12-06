@@ -1,28 +1,27 @@
 package com.axell.voidclient.client;
 
+import com.axell.voidclient.client.compat.GuiCompat;
 import java.util.Locale;
-
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.textures.GpuTextureView;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.texture.TextureSetup;
-import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.ColorHelper;
-import net.minecraft.util.math.MathHelper;
 
 /**
  * Hybrid Chrono-Shockwave & Astral Clockwork Client Controller for Time Stop:
@@ -40,7 +39,7 @@ public final class TimeStopClientController {
 	private static final long FREEZE_TRANSITION_MS = 950L;
 	private static final long RESUME_TRANSITION_MS = 720L;
 
-	private static SimpleFramebuffer timestopSnapshotFbo = null;
+	private static TextureTarget timestopSnapshotFbo = null;
 
 	private static boolean active = false;
 	private static boolean collapsing = false;
@@ -213,7 +212,7 @@ public final class TimeStopClientController {
 		}
 	}
 
-	public static void onClientTick(MinecraftClient client) {
+	public static void onClientTick(Minecraft client) {
 		TimeStopCinematicController.onClientTick(client);
 		if (client == null || client.player == null) {
 			return;
@@ -267,7 +266,7 @@ public final class TimeStopClientController {
 	// 3. Full-Screen GLSL Shockwave + Minimalist Astral Chrono Clock + Clean HUD
 	// =========================================================================
 
-	public static void renderTimeStopHud(DrawContext ctx, RenderTickCounter tickCounter) {
+	public static void renderTimeStopHud(GuiGraphics ctx, DeltaTracker tickCounter) {
 		if (ReturnByDeathClientController.isActive()) {
 			return;
 		}
@@ -275,13 +274,13 @@ public final class TimeStopClientController {
 			return;
 		}
 
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc == null || mc.world == null) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.level == null) {
 			return;
 		}
 
-		int sw = mc.getWindow().getScaledWidth();
-		int sh = mc.getWindow().getScaledHeight();
+		int sw = mc.getWindow().getGuiScaledWidth();
+		int sh = mc.getWindow().getGuiScaledHeight();
 		if (sw <= 0 || sh <= 0) {
 			return;
 		}
@@ -360,7 +359,7 @@ public final class TimeStopClientController {
 			long sinceHit = now - lastHitPulseMs;
 			float hitGlow = (sinceHit >= 0L && sinceHit < 260L) ? (1.0F - (sinceHit / 260.0F)) : 0.0F;
 
-			int textW = mc.textRenderer.getWidth(statusText);
+			int textW = mc.font.width(statusText);
 			int pillW = textW + 16;
 			int pillH = 15;
 			int pillX = (sw - pillW) / 2;
@@ -371,14 +370,14 @@ public final class TimeStopClientController {
 					: 0xFF94A3B8;
 			CrimsonTheme.drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 4.5F, 0xCC090B10);
 			CrimsonTheme.drawRoundedOutline(ctx, pillX, pillY, pillW, pillH, 4.5F, 0.55F, borderCol);
-			ctx.drawTextWithShadow(mc.textRenderer, statusText, pillX + 8, pillY + 4,
+			ctx.drawString(mc.font, statusText, pillX + 8, pillY + 4,
 					stackedHits > 0 ? (hitGlow > 0.2F ? CrimsonTheme.GOLD : 0xFFE2E8F0) : 0xFFE2E8F0);
 		}
 	}
 
 	private static void renderWorldShaderComposite(
-			DrawContext ctx,
-			MinecraftClient mc,
+			GuiGraphics ctx,
+			Minecraft mc,
 			int sw,
 			int sh,
 			float waveFrac,
@@ -390,36 +389,33 @@ public final class TimeStopClientController {
 			return;
 		}
 
-		Framebuffer mainFbo = mc.getFramebuffer();
+		RenderTarget mainFbo = mc.getMainRenderTarget();
 		boolean drewShader = false;
 
-		if (mainFbo != null && mainFbo.textureWidth > 0 && mainFbo.textureHeight > 0) {
+		if (mainFbo != null && mainFbo.width > 0 && mainFbo.height > 0) {
 			try {
-				int fbW = mainFbo.textureWidth;
-				int fbH = mainFbo.textureHeight;
+				int fbW = mainFbo.width;
+				int fbH = mainFbo.height;
 				if (timestopSnapshotFbo == null) {
-					timestopSnapshotFbo = new SimpleFramebuffer("void_client_timestop_warp", fbW, fbH, false);
-				} else if (timestopSnapshotFbo.textureWidth != fbW || timestopSnapshotFbo.textureHeight != fbH) {
+					timestopSnapshotFbo = new TextureTarget("void_client_timestop_warp", fbW, fbH, false);
+				} else if (timestopSnapshotFbo.width != fbW || timestopSnapshotFbo.height != fbH) {
 					timestopSnapshotFbo.resize(fbW, fbH);
 				}
 
-				GpuTexture srcTex = mainFbo.getColorAttachment();
-				GpuTexture dstTex = timestopSnapshotFbo.getColorAttachment();
-				GpuTextureView dstView = timestopSnapshotFbo.getColorAttachmentView();
+				GpuTexture srcTex = mainFbo.getColorTexture();
+				GpuTexture dstTex = timestopSnapshotFbo.getColorTexture();
+				GpuTextureView dstView = timestopSnapshotFbo.getColorTextureView();
 				if (srcTex != null && dstTex != null && dstView != null) {
 					RenderSystem.getDevice().createCommandEncoder()
 							.copyTextureToTexture(srcTex, dstTex, 0, 0, 0, 0, 0, fbW, fbH);
 
-					TextureSetup texSetup = TextureSetup.of(
-							dstView,
-							RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
-					);
+					TextureSetup texSetup = GuiCompat.singleTextureLinear(dstTex, dstView);
 
-					int rByte = MathHelper.clamp(Math.round(waveFrac * 255.0F), 0, 255);
-					int gByte = MathHelper.clamp(Math.round(monoFrac * 255.0F), 0, 255);
-					int bByte = MathHelper.clamp(Math.round(warpStrength * 255.0F), 0, 255);
-					int aByte = MathHelper.clamp(Math.round(masterAlpha * 255.0F), 0, 255);
-					int packedParams = ColorHelper.getArgb(aByte, rByte, gByte, bByte);
+					int rByte = Mth.clamp(Math.round(waveFrac * 255.0F), 0, 255);
+					int gByte = Mth.clamp(Math.round(monoFrac * 255.0F), 0, 255);
+					int bByte = Mth.clamp(Math.round(warpStrength * 255.0F), 0, 255);
+					int aByte = Mth.clamp(Math.round(masterAlpha * 255.0F), 0, 255);
+					int packedParams = ARGB.color(aByte, rByte, gByte, bByte);
 
 					GuiVectorRenderer.submitTexturedQuad(
 							ctx,
@@ -440,7 +436,7 @@ public final class TimeStopClientController {
 		}
 	}
 
-	private static void renderFreezeChronoClock(DrawContext ctx, int sw, int sh, float tSec) {
+	private static void renderFreezeChronoClock(GuiGraphics ctx, int sw, int sh, float tSec) {
 		float cx = sw * 0.5F;
 		float cy = sh * 0.5F;
 		float minDim = Math.min(sw, sh);
@@ -467,7 +463,7 @@ public final class TimeStopClientController {
 			float lockU = (tSec - 0.58F) / 0.34F;
 			float burstAlpha = (float) Math.sin(Math.min(1.0F, lockU * 1.35F) * Math.PI) * (1.0F - lockU * 0.45F);
 			float ringRadius = minDim * (0.245F + lockU * 0.46F);
-			int ringA = MathHelper.clamp(Math.round(burstAlpha * 165.0F), 0, 255);
+			int ringA = Mth.clamp(Math.round(burstAlpha * 165.0F), 0, 255);
 			if (ringA > 3) {
 				GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy,
 						Math.max(0.0F, ringRadius - 2.2F), ringRadius + 2.2F, 72,
@@ -480,7 +476,7 @@ public final class TimeStopClientController {
 		}
 	}
 
-	private static void renderResumeChronoClock(DrawContext ctx, int sw, int sh, float tSec) {
+	private static void renderResumeChronoClock(GuiGraphics ctx, int sw, int sh, float tSec) {
 		float cx = sw * 0.5F;
 		float cy = sh * 0.5F;
 		float minDim = Math.min(sw, sh);
@@ -507,7 +503,7 @@ public final class TimeStopClientController {
 			float shatU = (tSec - 0.34F) / 0.36F;
 			float burstA = (float) Math.sin(shatU * Math.PI);
 			float outR = minDim * (0.04F + shatU * 0.62F);
-			int ringAlpha = MathHelper.clamp(Math.round(burstA * 175.0F), 0, 255);
+			int ringAlpha = Mth.clamp(Math.round(burstA * 175.0F), 0, 255);
 			if (ringAlpha > 3) {
 				GuiVectorRenderer.drawAnnulusRing(ctx, true, cx, cy,
 						Math.max(0.0F, outR - 3.0F), outR + 3.0F, 72,
@@ -518,7 +514,7 @@ public final class TimeStopClientController {
 	}
 
 	private static void drawAstralClockDial(
-			DrawContext ctx,
+			GuiGraphics ctx,
 			float cx,
 			float cy,
 			float radius,
@@ -529,10 +525,10 @@ public final class TimeStopClientController {
 		if (alpha <= 0.01F || radius <= 6.0F) {
 			return;
 		}
-		int aRim = MathHelper.clamp(Math.round(alpha * 168.0F), 0, 255);
-		int aGlow = MathHelper.clamp(Math.round(alpha * 64.0F), 0, 255);
-		int aSub = MathHelper.clamp(Math.round(alpha * 95.0F), 0, 255);
-		int aHand = MathHelper.clamp(Math.round(alpha * 232.0F), 0, 255);
+		int aRim = Mth.clamp(Math.round(alpha * 168.0F), 0, 255);
+		int aGlow = Mth.clamp(Math.round(alpha * 64.0F), 0, 255);
+		int aSub = Mth.clamp(Math.round(alpha * 95.0F), 0, 255);
+		int aHand = Mth.clamp(Math.round(alpha * 232.0F), 0, 255);
 
 		int colIce = (aRim << 24) | 0xE2E8F0;
 		int colGold = (aRim << 24) | 0xFDE68A;
@@ -586,7 +582,7 @@ public final class TimeStopClientController {
 	}
 
 	private static void drawClockHand(
-			DrawContext ctx,
+			GuiGraphics ctx,
 			float cx,
 			float cy,
 			float angleDeg,
@@ -624,7 +620,7 @@ public final class TimeStopClientController {
 	}
 
 	private static void drawFourPointStar(
-			DrawContext ctx,
+			GuiGraphics ctx,
 			float cx,
 			float cy,
 			float armLen,
@@ -632,7 +628,7 @@ public final class TimeStopClientController {
 			float alpha,
 			int rgb
 	) {
-		int aCenter = MathHelper.clamp(Math.round(alpha * 230.0F), 0, 255);
+		int aCenter = Mth.clamp(Math.round(alpha * 230.0F), 0, 255);
 		if (aCenter <= 3 || armLen <= 1.0F) {
 			return;
 		}
@@ -670,9 +666,9 @@ public final class TimeStopClientController {
 			float t0 = times[i];
 			float t1 = times[i + 1];
 			if (t >= t0 && t <= t1) {
-				float u = MathHelper.clamp((t - t0) / Math.max(1.0E-4F, t1 - t0), 0.0F, 1.0F);
+				float u = Mth.clamp((t - t0) / Math.max(1.0E-4F, t1 - t0), 0.0F, 1.0F);
 				float smooth = u * u * (3.0F - 2.0F * u);
-				return MathHelper.lerp(smooth, values[i], values[i + 1]);
+				return Mth.lerp(smooth, values[i], values[i + 1]);
 			}
 		}
 		return values[last];
@@ -680,11 +676,11 @@ public final class TimeStopClientController {
 
 	private static void playSound(String vanillaPath, float pitch, float volume) {
 		try {
-			MinecraftClient mc = MinecraftClient.getInstance();
+			Minecraft mc = Minecraft.getInstance();
 			if (mc == null) return;
-			SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.ofVanilla(vanillaPath));
+			SoundEvent ev = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace(vanillaPath));
 			if (ev != null) {
-				mc.getSoundManager().play(PositionedSoundInstance.ui(ev, pitch, volume));
+				mc.getSoundManager().play(SimpleSoundInstance.forUI(ev, pitch, volume));
 			}
 		} catch (Exception ignored) {
 		}

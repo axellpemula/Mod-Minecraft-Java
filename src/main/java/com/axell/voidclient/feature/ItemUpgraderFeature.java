@@ -5,24 +5,23 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.PlayerProfile;
-
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.ItemEnchantmentsComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Identifier;
 
 public final class ItemUpgraderFeature {
 	public static final double MIN_CHANCE = 0.5D;
@@ -257,7 +256,7 @@ public final class ItemUpgraderFeature {
 		if (item == null || item == Items.AIR) {
 			return false;
 		}
-		Identifier id = Registries.ITEM.getId(item);
+		Identifier id = BuiltInRegistries.ITEM.getKey(item);
 		String p = id.getPath();
 		if (BLOCKED_TARGET_PATHS.contains(p) || p.endsWith("_spawn_egg")) {
 			return false;
@@ -274,7 +273,7 @@ public final class ItemUpgraderFeature {
 			return exact;
 		}
 
-		Identifier id = Registries.ITEM.getId(item);
+		Identifier id = BuiltInRegistries.ITEM.getKey(item);
 		String p = id.getPath();
 		if (p.contains("netherite")) return 2800.0;
 		if (p.endsWith("_shulker_box")) return 900.0;
@@ -308,16 +307,16 @@ public final class ItemUpgraderFeature {
 		}
 		double pts = getBaseItemPoints(stack.getItem());
 
-		ItemEnchantmentsComponent comp = getEnchantComponent(stack);
-		if (comp.getSize() > 0) {
-			for (RegistryEntry<Enchantment> entry : comp.getEnchantments()) {
+		ItemEnchantments comp = getEnchantComponent(stack);
+		if (comp.size() > 0) {
+			for (Holder<Enchantment> entry : comp.keySet()) {
 				int lv = comp.getLevel(entry);
 				pts += 60.0 + (Math.min(25, lv) * 35.0);
 			}
 		}
 
-		if (stack.isDamageable() && stack.getMaxDamage() > 0 && stack.isDamaged()) {
-			double durabilityRatio = Math.max(0.25D, 1.0D - (stack.getDamage() / (double) stack.getMaxDamage()) * 0.5D);
+		if (stack.isDamageableItem() && stack.getMaxDamage() > 0 && stack.isDamaged()) {
+			double durabilityRatio = Math.max(0.25D, 1.0D - (stack.getDamageValue() / (double) stack.getMaxDamage()) * 0.5D);
 			pts *= durabilityRatio;
 		}
 		return pts;
@@ -400,27 +399,27 @@ public final class ItemUpgraderFeature {
 		return Math.max(3, Math.min(2500, (int) Math.round(totalPts * 0.12D)));
 	}
 
-	public static List<BagOfferSlot> collectPlayerOffers(PlayerInventory inv) {
+	public static List<BagOfferSlot> collectPlayerOffers(Inventory inv) {
 		List<BagOfferSlot> offers = new ArrayList<>();
 		List<ItemStack> seenStackables = new ArrayList<>();
 
 		// Slots 0..35 = inv.getMainStacks(), Slot 40 = offhand
 		int[] scanOrder = new int[37];
 		for (int i = 0; i < 36; i++) scanOrder[i] = i;
-		scanOrder[36] = PlayerInventory.OFF_HAND_SLOT;
+		scanOrder[36] = Inventory.SLOT_OFFHAND;
 
 		for (int slot : scanOrder) {
 			ItemStack stack = getBagStack(inv, slot);
 			if (stack.isEmpty()) continue;
 
-			int enchCount = getEnchantComponent(stack).getSize();
-			boolean uniqueGear = stack.getMaxCount() == 1 || enchCount > 0 || stack.isDamaged();
+			int enchCount = getEnchantComponent(stack).size();
+			boolean uniqueGear = stack.getMaxStackSize() == 1 || enchCount > 0 || stack.isDamaged();
 			if (uniqueGear) {
 				offers.add(new BagOfferSlot(slot, stack.copyWithCount(1), 1, enchCount));
 			} else {
 				boolean alreadyGrouped = false;
 				for (ItemStack prev : seenStackables) {
-					if (ItemStack.areItemsAndComponentsEqual(prev, stack)) {
+					if (ItemStack.isSameItemSameComponents(prev, stack)) {
 						alreadyGrouped = true;
 						break;
 					}
@@ -435,55 +434,55 @@ public final class ItemUpgraderFeature {
 		return offers;
 	}
 
-	public static ItemStack getBagStack(PlayerInventory inv, int slot) {
+	public static ItemStack getBagStack(Inventory inv, int slot) {
 		if (inv == null) return ItemStack.EMPTY;
-		if ((slot >= 0 && slot < 36) || slot == PlayerInventory.OFF_HAND_SLOT) {
-			return inv.getStack(slot);
+		if ((slot >= 0 && slot < 36) || slot == Inventory.SLOT_OFFHAND) {
+			return inv.getItem(slot);
 		}
 		return ItemStack.EMPTY;
 	}
 
-	public static int countMatchingInBag(PlayerInventory inv, int selectedSlot) {
+	public static int countMatchingInBag(Inventory inv, int selectedSlot) {
 		ItemStack ref = getBagStack(inv, selectedSlot);
 		if (ref.isEmpty()) return 0;
-		int enchCount = getEnchantComponent(ref).getSize();
-		if (ref.getMaxCount() == 1 || enchCount > 0 || ref.isDamaged()) {
+		int enchCount = getEnchantComponent(ref).size();
+		if (ref.getMaxStackSize() == 1 || enchCount > 0 || ref.isDamaged()) {
 			return 1;
 		}
 		int sum = 0;
-		var main = inv.getMainStacks();
+		var main = inv.getNonEquipmentItems();
 		for (int i = 0; i < main.size(); i++) {
 			ItemStack s = main.get(i);
-			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, ref)) {
+			if (!s.isEmpty() && ItemStack.isSameItemSameComponents(s, ref)) {
 				sum += s.getCount();
 			}
 		}
-		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
-		if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, ref)) {
+		ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
+		if (!off.isEmpty() && ItemStack.isSameItemSameComponents(off, ref)) {
 			sum += off.getCount();
 		}
 		return sum;
 	}
 
-	public static RollOutcome executeRoll(ServerPlayerEntity player, PlayerProfile profile, int slotIndex, int requestedAmount,
+	public static RollOutcome executeRoll(ServerPlayer player, PlayerProfile profile, int slotIndex, int requestedAmount,
 										  String targetItemId, boolean bypassConflicts) {
-		PlayerInventory inv = player.getInventory();
+		Inventory inv = player.getInventory();
 		ItemStack ref = getBagStack(inv, slotIndex);
 		if (ref.isEmpty()) {
 			return new RollOutcome(false, "Select a sacrifice item from your bag first!", false, false, 0, 0, targetItemId, "", 0, 0, 0, 0, 0, 0);
 		}
 
 		Identifier targetIdent = Identifier.tryParse(targetItemId);
-		if (targetIdent == null || !Registries.ITEM.containsId(targetIdent)) {
+		if (targetIdent == null || !BuiltInRegistries.ITEM.containsKey(targetIdent)) {
 			return new RollOutcome(false, "Invalid target item.", false, false, 0, 0, targetItemId, "", 0, 0, 0, 0, 0, 0);
 		}
-		Item targetItem = Registries.ITEM.get(targetIdent);
+		Item targetItem = BuiltInRegistries.ITEM.getValue(targetIdent);
 		if (!isAllowedTarget(targetItem)) {
 			return new RollOutcome(false, "That item cannot be forged.", false, false, 0, 0, targetItemId, "", 0, 0, 0, 0, 0, 0);
 		}
 
 		ItemStack sample = ref.copyWithCount(1);
-		int sampleEnchants = getEnchantComponent(sample).getSize();
+		int sampleEnchants = getEnchantComponent(sample).size();
 		if (sample.getItem() == targetItem && sampleEnchants == 0) {
 			return new RollOutcome(false, "Choose a different target item to upgrade into!", false, false, 0, 0, targetItemId, "", 0, 0, 0, 0, 0, 0);
 		}
@@ -500,9 +499,9 @@ public final class ItemUpgraderFeature {
 
 		// Consume the offered items immediately (prevents ESC-cancel exploits)
 		consumeFromBag(inv, slotIndex, sample, amount);
-		player.playerScreenHandler.sendContentUpdates();
+		player.inventoryMenu.broadcastChanges();
 
-		ServerWorld world = player.getEntityWorld();
+		ServerLevel world = McCompat.world(player);
 		boolean won;
 		double displayRoll;
 		if (guaranteedByPity) {
@@ -520,7 +519,7 @@ public final class ItemUpgraderFeature {
 		}
 
 		ItemStack rewardPreview = new ItemStack(targetItem, 1);
-		String targetName = rewardPreview.getName().getString();
+		String targetName = rewardPreview.getHoverName().getString();
 		int inherited = 0;
 		double pityGain;
 		double pityAfter;
@@ -533,11 +532,11 @@ public final class ItemUpgraderFeature {
 				profile.upgraderFailStreak = 0;
 			}
 			inherited = transferEnchantsIfApplicable(sample, rewardPreview, bypassConflicts);
-			if (!inv.insertStack(rewardPreview)) {
-				player.dropItem(rewardPreview, false);
+			if (!inv.add(rewardPreview)) {
+				player.drop(rewardPreview, false);
 			}
-			player.playerScreenHandler.sendContentUpdates();
-			world.spawnParticles(
+			player.inventoryMenu.broadcastChanges();
+			world.sendParticles(
 					guaranteedByPity ? ParticleTypes.TOTEM_OF_UNDYING : ParticleTypes.HAPPY_VILLAGER,
 					player.getX(),
 					player.getY() + 1.0,
@@ -556,9 +555,9 @@ public final class ItemUpgraderFeature {
 				profile.upgraderFailStreak++;
 			}
 			if (failXp > 0) {
-				player.addExperience(failXp);
+				player.giveExperiencePoints(failXp);
 			}
-			world.spawnParticles(
+			world.sendParticles(
 					ParticleTypes.FLAME,
 					player.getX(),
 					player.getY() + 0.9,
@@ -583,51 +582,51 @@ public final class ItemUpgraderFeature {
 		return out;
 	}
 
-	private static void consumeFromBag(PlayerInventory inv, int selectedSlot, ItemStack sample, int amount) {
+	private static void consumeFromBag(Inventory inv, int selectedSlot, ItemStack sample, int amount) {
 		int remaining = amount;
 		ItemStack primary = getBagStack(inv, selectedSlot);
 		if (!primary.isEmpty()) {
 			int take = Math.min(remaining, primary.getCount());
-			primary.decrement(take);
+			primary.shrink(take);
 			remaining -= take;
 		}
 		if (remaining <= 0) return;
 
-		var main = inv.getMainStacks();
+		var main = inv.getNonEquipmentItems();
 		for (int i = 0; i < main.size() && remaining > 0; i++) {
 			ItemStack s = main.get(i);
-			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, sample)) {
+			if (!s.isEmpty() && ItemStack.isSameItemSameComponents(s, sample)) {
 				int take = Math.min(remaining, s.getCount());
-				s.decrement(take);
+				s.shrink(take);
 				remaining -= take;
 			}
 		}
 		if (remaining > 0) {
-			ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
-			if (!off.isEmpty() && ItemStack.areItemsAndComponentsEqual(off, sample)) {
+			ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
+			if (!off.isEmpty() && ItemStack.isSameItemSameComponents(off, sample)) {
 				int take = Math.min(remaining, off.getCount());
-				off.decrement(take);
+				off.shrink(take);
 			}
 		}
 	}
 
 	private static int transferEnchantsIfApplicable(ItemStack source, ItemStack target, boolean bypassConflicts) {
-		ItemEnchantmentsComponent srcComp = getEnchantComponent(source);
-		if (srcComp.getSize() == 0) {
+		ItemEnchantments srcComp = getEnchantComponent(source);
+		if (srcComp.size() == 0) {
 			return 0;
 		}
-		boolean targetIsBook = target.isOf(Items.ENCHANTED_BOOK);
-		boolean targetIsGear = target.isDamageable() || target.isEnchantable() || targetIsBook;
+		boolean targetIsBook = target.is(Items.ENCHANTED_BOOK);
+		boolean targetIsGear = target.isDamageableItem() || target.isEnchantable() || targetIsBook;
 		if (!targetIsGear) {
 			return 0;
 		}
 
 		int[] copied = {0};
-		EnchantmentHelper.apply(target, builder -> {
-			for (RegistryEntry<Enchantment> entry : srcComp.getEnchantments()) {
+		EnchantmentHelper.updateEnchantments(target, builder -> {
+			for (Holder<Enchantment> entry : srcComp.keySet()) {
 				int lv = srcComp.getLevel(entry);
 				if (lv <= 0) continue;
-				if (targetIsBook || entry.value().isAcceptableItem(target) || bypassConflicts) {
+				if (targetIsBook || entry.value().canEnchant(target) || bypassConflicts) {
 					builder.set(entry, lv);
 					copied[0]++;
 				}
@@ -636,13 +635,13 @@ public final class ItemUpgraderFeature {
 		return copied[0];
 	}
 
-	public static ItemEnchantmentsComponent getEnchantComponent(ItemStack stack) {
+	public static ItemEnchantments getEnchantComponent(ItemStack stack) {
 		if (stack == null || stack.isEmpty()) {
-			return ItemEnchantmentsComponent.DEFAULT;
+			return ItemEnchantments.EMPTY;
 		}
-		if (stack.isOf(Items.ENCHANTED_BOOK)) {
-			return stack.getOrDefault(DataComponentTypes.STORED_ENCHANTMENTS, ItemEnchantmentsComponent.DEFAULT);
+		if (stack.is(Items.ENCHANTED_BOOK)) {
+			return stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
 		}
-		return EnchantmentHelper.getEnchantments(stack);
+		return EnchantmentHelper.getEnchantmentsForCrafting(stack);
 	}
 }

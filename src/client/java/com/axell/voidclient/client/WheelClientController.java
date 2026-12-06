@@ -2,11 +2,9 @@ package com.axell.voidclient.client;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import com.axell.voidclient.feature.AdaptationFeature;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.util.math.MathHelper;
 
 /**
  * Evaluates the exact keyframe curves of {@code mahoraga_wheel.animation.json} and {@code v.glow}
@@ -131,7 +129,7 @@ public final class WheelClientController {
 
 	public static ComputedPose computePose(int entityId) {
 		WheelVisualState ws = STATES.get(entityId);
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (ws == null && mc != null && mc.player != null && mc.player.getId() == entityId) {
 			ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 			if (s.wheelEquipped) {
@@ -145,10 +143,10 @@ public final class WheelClientController {
 
 		long now = System.currentTimeMillis();
 		// mahoraga_wheel.idle (3.0s loop)
-		float idlePhase = ((now % 3000L) / 3000.0F) * MathHelper.TAU;
-		float idlePitch = MathHelper.sin(idlePhase) * 0.75F;
-		float idleRoll = MathHelper.cos(idlePhase) * 1.125F;
-		float idleLiftPx = (MathHelper.cos(idlePhase) - 1.0F) * 0.125F; // -0.25 .. 0 px
+		float idlePhase = ((now % 3000L) / 3000.0F) * Mth.TWO_PI;
+		float idlePitch = Mth.sin(idlePhase) * 0.75F;
+		float idleRoll = Mth.cos(idlePhase) * 1.125F;
+		float idleLiftPx = (Mth.cos(idlePhase) - 1.0F) * 0.125F; // -0.25 .. 0 px
 
 		long elapsedMs = now - ws.animStartMs;
 		if (ws.animKind == AdaptationFeature.ANIM_NONE || elapsedMs < 0L || elapsedMs >= ws.animDurationMs) {
@@ -188,9 +186,9 @@ public final class WheelClientController {
 				} else {
 					float u = (tSec - 2.00F) / 1.95F;
 					if (u < 0.74F) {
-						yawOffset = MathHelper.lerp(smoothStep(u / 0.74F), -8.0F, 413.0F);
+						yawOffset = Mth.lerp(smoothStep(u / 0.74F), -8.0F, 413.0F);
 					} else if (u < 0.90F) {
-						yawOffset = MathHelper.lerp(smoothStep((u - 0.74F) / 0.16F), 413.0F, 405.0F);
+						yawOffset = Mth.lerp(smoothStep((u - 0.74F) / 0.16F), 413.0F, 405.0F);
 					} else {
 						yawOffset = 405.0F;
 					}
@@ -290,7 +288,7 @@ public final class WheelClientController {
 				idlePitch + animPitch,
 				idleRoll + animRoll,
 				idleLiftPx + animLiftPx,
-				MathHelper.clamp(glow, 0.0F, 1.0F),
+				Mth.clamp(glow, 0.0F, 1.0F),
 				scaleBoost
 		);
 	}
@@ -303,8 +301,8 @@ public final class WheelClientController {
 		if (elapsed >= ws.animDurationMs) {
 			return ws.endYawDeg;
 		}
-		float frac = MathHelper.clamp(elapsed / (float) ws.animDurationMs, 0.0F, 1.0F);
-		return MathHelper.lerp(smoothStep(frac), ws.baseYawDeg, ws.endYawDeg);
+		float frac = Mth.clamp(elapsed / (float) ws.animDurationMs, 0.0F, 1.0F);
+		return Mth.lerp(smoothStep(frac), ws.baseYawDeg, ws.endYawDeg);
 	}
 
 	private static float sampleKeyframes(float t, float[] times, float[] values) {
@@ -317,7 +315,7 @@ public final class WheelClientController {
 			if (t >= t0 && t <= t1) {
 				float span = Math.max(1.0E-4F, t1 - t0);
 				float u = smoothStep((t - t0) / span);
-				return MathHelper.lerp(u, values[i], values[i + 1]);
+				return Mth.lerp(u, values[i], values[i + 1]);
 			}
 		}
 		return values[last];
@@ -335,7 +333,7 @@ public final class WheelClientController {
 	}
 
 	private static float smoothStep(float x) {
-		float c = MathHelper.clamp(x, 0.0F, 1.0F);
+		float c = Mth.clamp(x, 0.0F, 1.0F);
 		return c * c * (3.0F - 2.0F * c);
 	}
 

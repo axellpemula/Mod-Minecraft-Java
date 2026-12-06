@@ -5,21 +5,23 @@ import org.lwjgl.glfw.GLFW;
 import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
+import com.axell.voidclient.client.compat.GuiCompat;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 
 public class RadialWheelScreen extends Screen {
 	private static final int SECTOR_COUNT = 8;
@@ -38,11 +40,11 @@ public class RadialWheelScreen extends Screen {
 	private boolean actionExecuted = false;
 
 	public RadialWheelScreen() {
-		super(Text.literal("Void Quick Wheel"));
+		super(Component.literal("Void Quick Wheel"));
 	}
 
 	private static Identifier icon(String path) {
-		return Identifier.of(VoidMod.MOD_ID, path);
+		return Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, path);
 	}
 
 	private record SliceInfo(String title, String status, String hint, Identifier icon, boolean activeState, int stateColor) {
@@ -193,17 +195,17 @@ public class RadialWheelScreen extends Screen {
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
 	@Override
-	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
 		// Pure transparent background — keeps the live game world 100% visible & clear!
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		this.renderBackground(ctx, mouseX, mouseY, delta);
 
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
@@ -234,8 +236,8 @@ public class RadialWheelScreen extends Screen {
 
 		if (this.hoveredSector != this.lastSoundSector) {
 			this.lastSoundSector = this.hoveredSector;
-			if (this.hoveredSector >= 0 && this.client != null) {
-				this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.45F));
+			if (this.hoveredSector >= 0 && this.minecraft != null) {
+				this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.45F));
 			}
 		}
 
@@ -306,33 +308,33 @@ public class RadialWheelScreen extends Screen {
 			float iy = cy + (float) Math.sin(centerAng) * midR;
 
 			int iconSize = Math.round((18.0F + hAnim * 3.0F) * scale);
-			ctx.drawTexture(RenderPipelines.GUI_TEXTURED, info.icon(),
+			ctx.blit(RenderPipelines.GUI_TEXTURED, info.icon(),
 					Math.round(ix - iconSize * 0.5F), Math.round(iy - iconSize * 0.5F - 4.0F),
 					0.0F, 0.0F, iconSize, iconSize, 64, 64, 64, 64);
 
 			// Short status tag underneath icon
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(ix, iy + iconSize * 0.5F - 1.0F);
-			ctx.getMatrices().scale(0.75F, 0.75F);
-			int sw = this.textRenderer.getWidth(info.status());
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, ix, iy + iconSize * 0.5F - 1.0F);
+			GuiCompat.scale(ctx, 0.75F, 0.75F);
+			int sw = this.font.width(info.status());
 			int stCol = info.activeState() ? info.stateColor() : (hAnim > 0.4F ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
-			ctx.drawTextWithShadow(this.textRenderer, info.status(), -sw / 2, 0, stCol);
-			ctx.getMatrices().popMatrix();
+			ctx.drawString(this.font, info.status(), -sw / 2, 0, stCol);
+			GuiCompat.pop(ctx);
 		}
 
 		// Central Hub Label + Bottom Hint Card
 		if (this.hoveredSector >= 0) {
 			SliceInfo sel = getSliceInfo(this.hoveredSector, s);
 			drawCentered(ctx, "⚡", (int) cx, (int) cy - 11, CrimsonTheme.CRIMSON_BRIGHT);
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(cx, cy + 2.0F);
-			ctx.getMatrices().scale(0.78F, 0.78F);
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, cx, cy + 2.0F);
+			GuiCompat.scale(ctx, 0.78F, 0.78F);
 			String shortTitle = sel.title();
-			ctx.drawTextWithShadow(this.textRenderer, shortTitle, -this.textRenderer.getWidth(shortTitle) / 2, 0, CrimsonTheme.TEXT_PRIMARY);
-			ctx.getMatrices().popMatrix();
+			ctx.drawString(this.font, shortTitle, -this.font.width(shortTitle) / 2, 0, CrimsonTheme.TEXT_PRIMARY);
+			GuiCompat.pop(ctx);
 
 			// Sleek translucent rounded info pill below the wheel
-			int cardW = Math.max(176, this.textRenderer.getWidth(sel.hint()) + 24);
+			int cardW = Math.max(176, this.font.width(sel.hint()) + 24);
 			int cardX = Math.round(cx - cardW * 0.5F);
 			int cardY = Math.min(this.height - 34, Math.round(cy + (OUTER_R + 18.0F) * scale));
 			int pillAccent = sel.activeState() ? sel.stateColor() : CrimsonTheme.CRIMSON_BRIGHT;
@@ -342,14 +344,14 @@ public class RadialWheelScreen extends Screen {
 			drawCentered(ctx, sel.title() + "  ·  " + sel.status(), (int) cx, cardY + 4, CrimsonTheme.TEXT_PRIMARY);
 			drawCentered(ctx, sel.hint(), (int) cx, cardY + 14, CrimsonTheme.TEXT_SECONDARY);
 		} else {
-			ctx.getMatrices().pushMatrix();
-			ctx.getMatrices().translate(cx, cy - 10.0F);
-			ctx.getMatrices().scale(0.76F, 0.76F);
+			GuiCompat.push(ctx);
+			GuiCompat.translate(ctx, cx, cy - 10.0F);
+			GuiCompat.scale(ctx, 0.76F, 0.76F);
 			String t1 = activePage == 0 ? "CORE" : "UTILITY";
 			String t2 = (activePage + 1) + " / " + PAGE_COUNT;
-			ctx.drawTextWithShadow(this.textRenderer, t1, -this.textRenderer.getWidth(t1) / 2, 0, CrimsonTheme.CRIMSON_BRIGHT);
-			ctx.drawTextWithShadow(this.textRenderer, t2, -this.textRenderer.getWidth(t2) / 2, 11, CrimsonTheme.TEXT_SECONDARY);
-			ctx.getMatrices().popMatrix();
+			ctx.drawString(this.font, t1, -this.font.width(t1) / 2, 0, CrimsonTheme.CRIMSON_BRIGHT);
+			ctx.drawString(this.font, t2, -this.font.width(t2) / 2, 11, CrimsonTheme.TEXT_SECONDARY);
+			GuiCompat.pop(ctx);
 
 			int hintY = Math.min(this.height - 24, Math.round(cy + (OUTER_R + 18.0F) * scale));
 			String keyName = VoidModClient.getKeyLabel(VoidModClient.radialWheelKey, "R");
@@ -364,8 +366,8 @@ public class RadialWheelScreen extends Screen {
 		for (int i = 0; i < SECTOR_COUNT; i++) {
 			this.hoverAnim[i] = 0.0F;
 		}
-		if (this.client != null) {
-			this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.32F));
+		if (this.minecraft != null) {
+			this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.32F));
 		}
 	}
 
@@ -379,12 +381,12 @@ public class RadialWheelScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		if (VoidModClient.getRadialWheelKey() != null
 				&& VoidModClient.getRadialWheelKey().matchesMouse(click)
 				&& System.currentTimeMillis() - this.openMs >= 120L) {
 			this.actionExecuted = true;
-			this.close();
+			this.onClose();
 			return true;
 		}
 		if (click.button() == 2) {
@@ -400,17 +402,17 @@ public class RadialWheelScreen extends Screen {
 			return true;
 		} else if (click.button() == 1) {
 			this.actionExecuted = true;
-			this.close();
+			this.onClose();
 			return true;
 		}
 		return super.mouseClicked(click, doubled);
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
 			this.actionExecuted = true;
-			this.close();
+			this.onClose();
 			return true;
 		}
 		if (input.key() == GLFW.GLFW_KEY_TAB) {
@@ -426,13 +428,13 @@ public class RadialWheelScreen extends Screen {
 			return true;
 		}
 		if (VoidModClient.getRadialWheelKey() != null
-				&& VoidModClient.getRadialWheelKey().matchesKey(input)
+				&& VoidModClient.getRadialWheelKey().matches(input)
 				&& System.currentTimeMillis() - this.openMs >= 120L) {
 			this.actionExecuted = true;
-			if (this.client != null) {
-				this.client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.95F));
+			if (this.minecraft != null) {
+				this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.95F));
 			}
-			this.close();
+			this.onClose();
 			return true;
 		}
 		return super.keyPressed(input);
@@ -442,13 +444,13 @@ public class RadialWheelScreen extends Screen {
 		if (this.actionExecuted) return;
 		this.actionExecuted = true;
 
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (sector < 0) {
 			mc.setScreen(null);
 			return;
 		}
 
-		mc.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.15F));
+		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.15F));
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 
 		if (activePage == 1) {
@@ -510,10 +512,10 @@ public class RadialWheelScreen extends Screen {
 				JsonObject o = new JsonObject();
 				o.addProperty("value", next);
 				sendAction("toggle_fullbright", o);
-				if (mc.inGameHud != null) {
-					mc.inGameHud.setOverlayMessage(
-							Text.literal("☀ Fullbright: ").formatted(Formatting.GOLD)
-									.append(Text.literal(next ? "ON" : "OFF").formatted(next ? Formatting.GREEN : Formatting.RED)),
+				if (mc.gui != null) {
+					mc.gui.setOverlayMessage(
+							Component.literal("☀ Fullbright: ").withStyle(ChatFormatting.GOLD)
+									.append(Component.literal(next ? "ON" : "OFF").withStyle(next ? ChatFormatting.GREEN : ChatFormatting.RED)),
 							false
 					);
 				}
@@ -552,16 +554,16 @@ public class RadialWheelScreen extends Screen {
 		}
 	}
 
-	private void drawCentered(DrawContext ctx, String text, int cx, int y, int color) {
-		ctx.drawTextWithShadow(this.textRenderer, text, cx - this.textRenderer.getWidth(text) / 2, y, color);
+	private void drawCentered(GuiGraphics ctx, String text, int cx, int y, int color) {
+		ctx.drawString(this.font, text, cx - this.font.width(text) / 2, y, color);
 	}
 
-	private static void drawRingSector(DrawContext ctx, float cx, float cy, float rIn, float rOut,
+	private static void drawRingSector(GuiGraphics ctx, float cx, float cy, float rIn, float rOut,
 									   double a0, double a1, int steps, int colIn, int colOut) {
 		GuiVectorRenderer.drawAnnulusSector(ctx, false, cx, cy, rIn, rOut, a0, a1, steps, colIn, colOut);
 	}
 
-	private static void drawSolidCircle(DrawContext ctx, boolean additive, float cx, float cy, float r, int color) {
+	private static void drawSolidCircle(GuiGraphics ctx, boolean additive, float cx, float cy, float r, int color) {
 		GuiVectorRenderer.drawRadialDisc(ctx, additive, cx, cy, r, 36, color, color);
 	}
 }

@@ -44,7 +44,7 @@ final class PlanCache {
 
 	/** Slot of the cell, inserting an empty record if new. */
 	private int slot(int x, int y, int z) {
-		long k = net.minecraft.util.math.BlockPos.asLong(x, y, z);
+		long k = net.minecraft.core.BlockPos.asLong(x, y, z);
 		int i = hash(k) & mask;
 		while (true) {
 			long cur = keys[i];

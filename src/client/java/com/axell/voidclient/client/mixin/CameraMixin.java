@@ -9,10 +9,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.SystemQuestClientController;
 import com.axell.voidclient.client.TimeStopCinematicController;
-
-import net.minecraft.client.render.Camera;
-import net.minecraft.entity.Entity;
-import net.minecraft.world.World;
+import net.minecraft.client.Camera;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
 /**
  * Applies the Return by Death "soul leaving the body" framing AFTER vanilla has already
@@ -40,11 +39,11 @@ public abstract class CameraMixin {
 	}
 
 	@Inject(
-			method = "update(Lnet/minecraft/world/World;Lnet/minecraft/entity/Entity;ZZF)V",
+			method = "setup(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;ZZF)V",
 			at = @At("TAIL")
 	)
 	private void void$applySystemHologramOrbit(
-			World area,
+			Level area,
 			Entity focusedEntity,
 			boolean thirdPerson,
 			boolean inverseView,

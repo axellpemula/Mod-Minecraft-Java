@@ -1,13 +1,12 @@
 package com.axell.voidclient.mixin;
 
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.entity.player.PlayerEntity;
-
-@Mixin(VillagerEntity.class)
+@Mixin(Villager.class)
 public interface VillagerEntityAccessor {
 	@Accessor("foodLevel")
 	int void$getFoodLevel();
@@ -15,9 +14,9 @@ public interface VillagerEntityAccessor {
 	@Accessor("foodLevel")
 	void void$setFoodLevel(int foodLevel);
 
-	@Invoker("prepareOffersFor")
-	void void$invokePrepareOffersFor(PlayerEntity player);
+	@Invoker("updateSpecialPrices")
+	void void$invokePrepareOffersFor(Player player);
 
-	@Invoker("clearDailyRestockCount")
+	@Invoker("resetNumberOfRestocks")
 	void void$invokeClearDailyRestockCount();
 }

@@ -15,9 +15,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.axell.voidclient.VoidMod;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -27,36 +28,36 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ChestBlock;
-import net.minecraft.block.entity.BarrelBlockEntity;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.ChestBlockEntity;
-import net.minecraft.block.entity.ShulkerBoxBlockEntity;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.inventory.LootableInventory;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.RegistryOps;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.WorldSavePath;
-import net.minecraft.util.collection.DefaultedList;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Container;
+import net.minecraft.world.RandomizableContainer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
 
 public final class VoidBackpackFeature {
 	public static final int PAGES = 5;
@@ -67,7 +68,7 @@ public final class VoidBackpackFeature {
 	private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
 	private static final class WorldBackpacks {
-		final Map<UUID, DefaultedList<ItemStack>> byPlayer = new HashMap<>();
+		final Map<UUID, NonNullList<ItemStack>> byPlayer = new HashMap<>();
 		boolean dirty = false;
 		int ticksSinceChange = 0;
 	}
@@ -114,7 +115,7 @@ public final class VoidBackpackFeature {
 
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
-			if (server.getTicks() % 2 == 0) {
+			if (server.getTickCount() % 2 == 0) {
 				tickHotbarAutoRefill(server);
 			}
 			if (cachedServer == server && cachedData != null && cachedData.dirty) {
@@ -142,7 +143,7 @@ public final class VoidBackpackFeature {
 	}
 
 	private static Path getSaveFile(MinecraftServer server) {
-		return server.getSavePath(WorldSavePath.ROOT).resolve("void_backpacks.json");
+		return server.getWorldPath(LevelResource.ROOT).resolve("void_backpacks.json");
 	}
 
 	private static synchronized WorldBackpacks getWorldData(MinecraftServer server) {
@@ -156,7 +157,7 @@ public final class VoidBackpackFeature {
 				String raw = Files.readString(file, StandardCharsets.UTF_8);
 				JsonObject root = GSON.fromJson(raw, JsonObject.class);
 				if (root != null && root.has("players") && root.get("players").isJsonObject()) {
-					RegistryOps<JsonElement> ops = server.getRegistryManager().getOps(JsonOps.INSTANCE);
+					RegistryOps<JsonElement> ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 					JsonObject playersObj = root.getAsJsonObject("players");
 					for (Map.Entry<String, JsonElement> entry : playersObj.entrySet()) {
 						UUID uuid;
@@ -165,7 +166,7 @@ public final class VoidBackpackFeature {
 						} catch (Exception ignored) {
 							continue;
 						}
-						DefaultedList<ItemStack> slots = DefaultedList.ofSize(TOTAL_SLOTS, ItemStack.EMPTY);
+						NonNullList<ItemStack> slots = NonNullList.withSize(TOTAL_SLOTS, ItemStack.EMPTY);
 						if (entry.getValue().isJsonArray()) {
 							JsonArray arr = entry.getValue().getAsJsonArray();
 							for (JsonElement el : arr) {
@@ -198,12 +199,12 @@ public final class VoidBackpackFeature {
 			return;
 		}
 		try {
-			RegistryOps<JsonElement> ops = server.getRegistryManager().getOps(JsonOps.INSTANCE);
+			RegistryOps<JsonElement> ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 			JsonObject root = new JsonObject();
 			JsonObject playersObj = new JsonObject();
 
-			for (Map.Entry<UUID, DefaultedList<ItemStack>> entry : cachedData.byPlayer.entrySet()) {
-				DefaultedList<ItemStack> slots = entry.getValue();
+			for (Map.Entry<UUID, NonNullList<ItemStack>> entry : cachedData.byPlayer.entrySet()) {
+				NonNullList<ItemStack> slots = entry.getValue();
 				JsonArray arr = new JsonArray();
 				for (int i = 0; i < slots.size(); i++) {
 					final int slotIdx = i;
@@ -241,13 +242,13 @@ public final class VoidBackpackFeature {
 		changeSeq++;
 	}
 
-	public static synchronized DefaultedList<ItemStack> getPlayerSlots(MinecraftServer server, UUID uuid) {
+	public static synchronized NonNullList<ItemStack> getPlayerSlots(MinecraftServer server, UUID uuid) {
 		WorldBackpacks wb = getWorldData(server);
-		return wb.byPlayer.computeIfAbsent(uuid, k -> DefaultedList.ofSize(TOTAL_SLOTS, ItemStack.EMPTY));
+		return wb.byPlayer.computeIfAbsent(uuid, k -> NonNullList.withSize(TOTAL_SLOTS, ItemStack.EMPTY));
 	}
 
 	public static synchronized List<ItemStack> snapshotSlotsForSync(MinecraftServer server, UUID uuid) {
-		DefaultedList<ItemStack> slots = getPlayerSlots(server, uuid);
+		NonNullList<ItemStack> slots = getPlayerSlots(server, uuid);
 		List<ItemStack> copy = new ArrayList<>(TOTAL_SLOTS);
 		for (int i = 0; i < TOTAL_SLOTS; i++) {
 			ItemStack s = slots.get(i);
@@ -257,7 +258,7 @@ public final class VoidBackpackFeature {
 	}
 
 	public static synchronized int getUsedSlotCount(MinecraftServer server, UUID uuid) {
-		DefaultedList<ItemStack> slots = getPlayerSlots(server, uuid);
+		NonNullList<ItemStack> slots = getPlayerSlots(server, uuid);
 		int used = 0;
 		for (int i = 0; i < TOTAL_SLOTS; i++) {
 			if (!slots.get(i).isEmpty()) {
@@ -277,9 +278,9 @@ public final class VoidBackpackFeature {
 		if (server == null || stack == null || stack.isEmpty()) {
 			return 0;
 		}
-		DefaultedList<ItemStack> slots = getPlayerSlots(server, uuid);
+		NonNullList<ItemStack> slots = getPlayerSlots(server, uuid);
 		int startIdx = Math.max(0, Math.min(PAGES - 1, preferredPage)) * SLOTS_PER_PAGE;
-		int maxStack = Math.max(1, stack.getMaxCount());
+		int maxStack = Math.max(1, stack.getMaxStackSize());
 		int moved = 0;
 
 		// Pass 1: Merge with existing identical stacks across all 270 slots (starting from preferredPage)
@@ -287,12 +288,12 @@ public final class VoidBackpackFeature {
 			for (int step = 0; step < TOTAL_SLOTS && !stack.isEmpty(); step++) {
 				int idx = (startIdx + step) % TOTAL_SLOTS;
 				ItemStack cur = slots.get(idx);
-				if (!cur.isEmpty() && cur.getCount() < cur.getMaxCount()
-						&& ItemStack.areItemsAndComponentsEqual(cur, stack)) {
-					int room = cur.getMaxCount() - cur.getCount();
+				if (!cur.isEmpty() && cur.getCount() < cur.getMaxStackSize()
+						&& ItemStack.isSameItemSameComponents(cur, stack)) {
+					int room = cur.getMaxStackSize() - cur.getCount();
 					int add = Math.min(room, stack.getCount());
-					cur.increment(add);
-					stack.decrement(add);
+					cur.grow(add);
+					stack.shrink(add);
 					moved += add;
 				}
 			}
@@ -305,7 +306,7 @@ public final class VoidBackpackFeature {
 			if (cur.isEmpty()) {
 				int put = Math.min(maxStack, stack.getCount());
 				slots.set(idx, stack.copyWithCount(put));
-				stack.decrement(put);
+				stack.shrink(put);
 				moved += put;
 			}
 		}
@@ -316,8 +317,8 @@ public final class VoidBackpackFeature {
 		return moved;
 	}
 
-	public static synchronized String handleAction(ServerPlayerEntity player, PlayerProfile profile, String action, JsonObject obj) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static synchronized String handleAction(ServerPlayer player, PlayerProfile profile, String action, JsonObject obj) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return "";
 
 		return switch (action) {
@@ -400,60 +401,60 @@ public final class VoidBackpackFeature {
 		};
 	}
 
-	private static String withdrawSlot(MinecraftServer server, ServerPlayerEntity player, int bpSlot, boolean half) {
+	private static String withdrawSlot(MinecraftServer server, ServerPlayer player, int bpSlot, boolean half) {
 		if (bpSlot < 0 || bpSlot >= TOTAL_SLOTS) {
 			return "";
 		}
-		DefaultedList<ItemStack> slots = getPlayerSlots(server, player.getUuid());
+		NonNullList<ItemStack> slots = getPlayerSlots(server, player.getUUID());
 		ItemStack src = slots.get(bpSlot);
 		if (src.isEmpty()) {
 			return "";
 		}
 		int take = half ? Math.max(1, (src.getCount() + 1) / 2) : src.getCount();
 		ItemStack moving = src.copyWithCount(take);
-		player.getInventory().insertStack(moving);
+		player.getInventory().add(moving);
 		int actuallyMoved = take - moving.getCount();
 		if (actuallyMoved <= 0) {
 			return "Inventory is full!";
 		}
-		src.decrement(actuallyMoved);
+		src.shrink(actuallyMoved);
 		if (src.isEmpty()) {
 			slots.set(bpSlot, ItemStack.EMPTY);
 		}
 		markDirty(server);
-		player.playerScreenHandler.sendContentUpdates();
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
-				SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.45F, 1.18F);
+		player.inventoryMenu.broadcastChanges();
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.45F, 1.18F);
 		return "";
 	}
 
-	private static String depositPlayerSlot(MinecraftServer server, ServerPlayerEntity player, int invSlot, int page, boolean half) {
-		PlayerInventory inv = player.getInventory();
-		if (invSlot < 0 || invSlot >= 36 && invSlot != PlayerInventory.OFF_HAND_SLOT) {
+	private static String depositPlayerSlot(MinecraftServer server, ServerPlayer player, int invSlot, int page, boolean half) {
+		Inventory inv = player.getInventory();
+		if (invSlot < 0 || invSlot >= 36 && invSlot != Inventory.SLOT_OFFHAND) {
 			return "";
 		}
-		ItemStack src = inv.getStack(invSlot);
+		ItemStack src = inv.getItem(invSlot);
 		if (src.isEmpty()) {
 			return "";
 		}
 		int take = half ? Math.max(1, (src.getCount() + 1) / 2) : src.getCount();
 		ItemStack moving = src.copyWithCount(take);
-		int moved = insertIntoBackpack(server, player.getUuid(), moving, page);
+		int moved = insertIntoBackpack(server, player.getUUID(), moving, page);
 		if (moved <= 0) {
 			return "Void Backpack is full!";
 		}
-		src.decrement(moved);
+		src.shrink(moved);
 		if (src.isEmpty()) {
-			inv.setStack(invSlot, ItemStack.EMPTY);
+			inv.setItem(invSlot, ItemStack.EMPTY);
 		}
-		player.playerScreenHandler.sendContentUpdates();
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
-				SoundEvents.ITEM_BUNDLE_INSERT, SoundCategory.PLAYERS, 0.65F, 1.12F);
+		player.inventoryMenu.broadcastChanges();
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.BUNDLE_INSERT, SoundSource.PLAYERS, 0.65F, 1.12F);
 		return "";
 	}
 
-	private static String depositBulkFromBag(MinecraftServer server, ServerPlayerEntity player, boolean matchingOnly, int page) {
-		DefaultedList<ItemStack> bpSlots = getPlayerSlots(server, player.getUuid());
+	private static String depositBulkFromBag(MinecraftServer server, ServerPlayer player, boolean matchingOnly, int page) {
+		NonNullList<ItemStack> bpSlots = getPlayerSlots(server, player.getUUID());
 		Set<Item> existingItems = new HashSet<>();
 		if (matchingOnly) {
 			for (ItemStack s : bpSlots) {
@@ -466,59 +467,59 @@ public final class VoidBackpackFeature {
 			}
 		}
 
-		PlayerInventory inv = player.getInventory();
+		Inventory inv = player.getInventory();
 		int totalMoved = 0;
 		// Main bag slots 9..35 only — never sweep the player's active hotbar 0..8!
 		for (int i = 9; i < 36; i++) {
-			ItemStack s = inv.getStack(i);
+			ItemStack s = inv.getItem(i);
 			if (s.isEmpty()) continue;
 			if (matchingOnly && !existingItems.contains(s.getItem())) {
 				continue;
 			}
 			ItemStack moving = s.copy();
-			int moved = insertIntoBackpack(server, player.getUuid(), moving, page);
+			int moved = insertIntoBackpack(server, player.getUUID(), moving, page);
 			if (moved > 0) {
-				s.decrement(moved);
+				s.shrink(moved);
 				if (s.isEmpty()) {
-					inv.setStack(i, ItemStack.EMPTY);
+					inv.setItem(i, ItemStack.EMPTY);
 				}
 				totalMoved += moved;
 			}
 		}
 		if (totalMoved > 0) {
-			player.playerScreenHandler.sendContentUpdates();
-			player.getEntityWorld().playSound(null, player.getBlockPos(),
-					SoundEvents.ITEM_BUNDLE_INSERT, SoundCategory.PLAYERS, 0.8F, 1.05F);
+			player.inventoryMenu.broadcastChanges();
+			McCompat.world(player).playSound(null, player.blockPosition(),
+					SoundEvents.BUNDLE_INSERT, SoundSource.PLAYERS, 0.8F, 1.05F);
 			return "Deposited " + totalMoved + " items";
 		}
 		return matchingOnly ? "No matching items" : "Bag is empty";
 	}
 
-	public static synchronized void sortBackpack(MinecraftServer server, ServerPlayerEntity player) {
-		DefaultedList<ItemStack> slots = getPlayerSlots(server, player.getUuid());
+	public static synchronized void sortBackpack(MinecraftServer server, ServerPlayer player) {
+		NonNullList<ItemStack> slots = getPlayerSlots(server, player.getUUID());
 		List<ItemStack> merged = consolidateAndSort(slots, 0, TOTAL_SLOTS);
 		for (int i = 0; i < TOTAL_SLOTS; i++) {
 			slots.set(i, i < merged.size() ? merged.get(i) : ItemStack.EMPTY);
 		}
 		markDirty(server);
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
-				SoundEvents.UI_LOOM_SELECT_PATTERN, SoundCategory.PLAYERS, 0.7F, 1.25F);
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.UI_LOOM_SELECT_PATTERN, SoundSource.PLAYERS, 0.7F, 1.25F);
 	}
 
-	public static void sortPlayerBag(ServerPlayerEntity player) {
-		PlayerInventory inv = player.getInventory();
+	public static void sortPlayerBag(ServerPlayer player) {
+		Inventory inv = player.getInventory();
 		List<ItemStack> raw = new ArrayList<>(27);
 		for (int i = 9; i < 36; i++) {
-			raw.add(inv.getStack(i));
+			raw.add(inv.getItem(i));
 		}
 		List<ItemStack> sorted = consolidateAndSort(raw, 0, raw.size());
 		for (int i = 9; i < 36; i++) {
 			int idx = i - 9;
-			inv.setStack(i, idx < sorted.size() ? sorted.get(idx) : ItemStack.EMPTY);
+			inv.setItem(i, idx < sorted.size() ? sorted.get(idx) : ItemStack.EMPTY);
 		}
-		player.playerScreenHandler.sendContentUpdates();
-		player.getEntityWorld().playSound(null, player.getBlockPos(),
-				SoundEvents.UI_LOOM_SELECT_PATTERN, SoundCategory.PLAYERS, 0.7F, 1.32F);
+		player.inventoryMenu.broadcastChanges();
+		McCompat.world(player).playSound(null, player.blockPosition(),
+				SoundEvents.UI_LOOM_SELECT_PATTERN, SoundSource.PLAYERS, 0.7F, 1.32F);
 	}
 
 	private static List<ItemStack> consolidateAndSort(List<ItemStack> input, int from, int to) {
@@ -527,13 +528,13 @@ public final class VoidBackpackFeature {
 			ItemStack src = input.get(i);
 			if (src == null || src.isEmpty()) continue;
 			ItemStack copy = src.copy();
-			int max = Math.max(1, copy.getMaxCount());
+			int max = Math.max(1, copy.getMaxStackSize());
 			if (max > 1) {
 				for (ItemStack m : merged) {
-					if (m.getCount() < m.getMaxCount() && ItemStack.areItemsAndComponentsEqual(m, copy)) {
-						int add = Math.min(m.getMaxCount() - m.getCount(), copy.getCount());
-						m.increment(add);
-						copy.decrement(add);
+					if (m.getCount() < m.getMaxStackSize() && ItemStack.isSameItemSameComponents(m, copy)) {
+						int add = Math.min(m.getMaxStackSize() - m.getCount(), copy.getCount());
+						m.grow(add);
+						copy.shrink(add);
 						if (copy.isEmpty()) break;
 					}
 				}
@@ -541,13 +542,13 @@ public final class VoidBackpackFeature {
 			while (!copy.isEmpty()) {
 				int batch = Math.min(max, copy.getCount());
 				merged.add(copy.copyWithCount(batch));
-				copy.decrement(batch);
+				copy.shrink(batch);
 			}
 		}
 
 		merged.sort(Comparator
 				.comparingInt(VoidBackpackFeature::classifySortGroup)
-				.thenComparing(s -> Registries.ITEM.getId(s.getItem()).toString())
+				.thenComparing(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString())
 				.thenComparing(Comparator.comparingInt(ItemStack::getCount).reversed()));
 		return merged;
 	}
@@ -555,16 +556,16 @@ public final class VoidBackpackFeature {
 	public static int classifySortGroup(ItemStack stack) {
 		if (stack == null || stack.isEmpty()) return 99;
 		Item item = stack.getItem();
-		Identifier id = Registries.ITEM.getId(item);
+		Identifier id = BuiltInRegistries.ITEM.getKey(item);
 		String path = id.getPath().toLowerCase(Locale.ROOT);
 
 		// 0: Gear, Weapons, Tools, Armor, Shields, Totems, Mod artifacts
 		if (VoidMod.MOD_ID.equals(id.getNamespace())
-				|| stack.isDamageable()
+				|| stack.isDamageableItem()
 				|| item == Items.TOTEM_OF_UNDYING
-				|| stack.contains(DataComponentTypes.WEAPON)
-				|| stack.contains(DataComponentTypes.TOOL)
-				|| stack.contains(DataComponentTypes.EQUIPPABLE)) {
+				|| stack.has(DataComponents.WEAPON)
+				|| stack.has(DataComponents.TOOL)
+				|| stack.has(DataComponents.EQUIPPABLE)) {
 			return 0;
 		}
 		// 1: Ores, Ingots, Gems, Minerals
@@ -579,7 +580,7 @@ public final class VoidBackpackFeature {
 			return 2;
 		}
 		// 3: Food & Potions
-		if (stack.contains(DataComponentTypes.FOOD) || stack.contains(DataComponentTypes.POTION_CONTENTS)) {
+		if (stack.has(DataComponents.FOOD) || stack.has(DataComponents.POTION_CONTENTS)) {
 			return 3;
 		}
 		// 4: Materials, Books, Misc
@@ -590,15 +591,15 @@ public final class VoidBackpackFeature {
 	 * Quick-stacks matching items from the player's main bag (9..35) — and optionally Void Backpack —
 	 * into nearby Chests, Double Chests, Barrels, and Shulker Boxes within 10 blocks!
 	 */
-	public static synchronized String quickStackNearbyChests(MinecraftServer server, ServerPlayerEntity player, boolean includeBackpack) {
-		ServerWorld world = player.getEntityWorld();
-		List<ContainerTarget> containers = findNearbyStorageContainers(world, player.getBlockPos(), QUICK_STACK_RADIUS);
+	public static synchronized String quickStackNearbyChests(MinecraftServer server, ServerPlayer player, boolean includeBackpack) {
+		ServerLevel world = McCompat.world(player);
+		List<ContainerTarget> containers = findNearbyStorageContainers(world, player.blockPosition(), QUICK_STACK_RADIUS);
 		if (containers.isEmpty()) {
 			return "No matching chests nearby";
 		}
 
-		PlayerInventory inv = player.getInventory();
-		DefaultedList<ItemStack> bpSlots = includeBackpack ? getPlayerSlots(server, player.getUuid()) : null;
+		Inventory inv = player.getInventory();
+		NonNullList<ItemStack> bpSlots = includeBackpack ? getPlayerSlots(server, player.getUUID()) : null;
 
 		int totalStacked = 0;
 		int touchedContainers = 0;
@@ -606,10 +607,10 @@ public final class VoidBackpackFeature {
 		boolean bagChanged = false;
 
 		for (ContainerTarget target : containers) {
-			Inventory chest = target.inventory();
+			Container chest = target.inventory();
 			Set<Item> presentItems = new HashSet<>();
-			for (int s = 0; s < chest.size(); s++) {
-				ItemStack cs = chest.getStack(s);
+			for (int s = 0; s < chest.getContainerSize(); s++) {
+				ItemStack cs = chest.getItem(s);
 				if (!cs.isEmpty()) {
 					presentItems.add(cs.getItem());
 				}
@@ -621,12 +622,12 @@ public final class VoidBackpackFeature {
 			int movedIntoThis = 0;
 			// 1. Stack from Player Bag (9..35, keeping hotbar 0..8 untouched)
 			for (int i = 9; i < 36; i++) {
-				ItemStack src = inv.getStack(i);
+				ItemStack src = inv.getItem(i);
 				if (src.isEmpty() || !presentItems.contains(src.getItem())) continue;
 				if (!canPutInContainer(chest, src)) continue;
 				int moved = insertIntoInventory(chest, src);
 				if (moved > 0) {
-					if (src.isEmpty()) inv.setStack(i, ItemStack.EMPTY);
+					if (src.isEmpty()) inv.setItem(i, ItemStack.EMPTY);
 					movedIntoThis += moved;
 					bagChanged = true;
 				}
@@ -648,14 +649,14 @@ public final class VoidBackpackFeature {
 			}
 
 			if (movedIntoThis > 0) {
-				chest.markDirty();
+				chest.setChanged();
 				totalStacked += movedIntoThis;
 				touchedContainers++;
 				BlockPos p = target.pos();
-				world.spawnParticles(ParticleTypes.HAPPY_VILLAGER,
+				world.sendParticles(ParticleTypes.HAPPY_VILLAGER,
 						p.getX() + 0.5D, p.getY() + 0.85D, p.getZ() + 0.5D,
 						5, 0.28D, 0.22D, 0.28D, 0.02D);
-				world.spawnParticles(ParticleTypes.END_ROD,
+				world.sendParticles(ParticleTypes.END_ROD,
 						p.getX() + 0.5D, p.getY() + 0.9D, p.getZ() + 0.5D,
 						3, 0.2D, 0.2D, 0.2D, 0.01D);
 			}
@@ -665,73 +666,73 @@ public final class VoidBackpackFeature {
 			markDirty(server);
 		}
 		if (bagChanged) {
-			player.playerScreenHandler.sendContentUpdates();
+			player.inventoryMenu.broadcastChanges();
 		}
 
 		if (totalStacked > 0) {
-			world.playSound(null, player.getBlockPos(),
-					SoundEvents.BLOCK_BARREL_CLOSE, SoundCategory.BLOCKS, 0.8F, 1.18F);
-			world.playSound(null, player.getBlockPos(),
-					SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.55F, 1.35F);
+			world.playSound(null, player.blockPosition(),
+					SoundEvents.BARREL_CLOSE, SoundSource.BLOCKS, 0.8F, 1.18F);
+			world.playSound(null, player.blockPosition(),
+					SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.55F, 1.35F);
 			return "Quick-Stacked " + totalStacked + " items";
 		}
 		return "No matching items nearby";
 	}
 
-	public record ContainerTarget(BlockPos pos, Inventory inventory, boolean isShulker) {
+	public record ContainerTarget(BlockPos pos, Container inventory, boolean isShulker) {
 	}
 
-	public static List<ContainerTarget> findNearbyStorageContainers(ServerWorld world, BlockPos center, int radius) {
+	public static List<ContainerTarget> findNearbyStorageContainers(ServerLevel world, BlockPos center, int radius) {
 		List<ContainerTarget> out = new ArrayList<>();
 		Set<Long> visitedPositions = new HashSet<>();
-		BlockPos.Mutable mpos = new BlockPos.Mutable();
+		BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
 
 		for (int dy = -radius; dy <= radius; dy++) {
 			int wy = center.getY() + dy;
-			if (wy < world.getBottomY() || wy > world.getTopYInclusive()) continue;
+			if (wy < world.getMinY() || wy > world.getMaxY()) continue;
 			for (int dz = -radius; dz <= radius; dz++) {
 				for (int dx = -radius; dx <= radius; dx++) {
 					mpos.set(center.getX() + dx, wy, center.getZ() + dz);
 					long key = mpos.asLong();
 					if (visitedPositions.contains(key)) continue;
-					if (!world.isChunkLoaded(mpos.getX() >> 4, mpos.getZ() >> 4)) continue;
+					if (!world.hasChunk(mpos.getX() >> 4, mpos.getZ() >> 4)) continue;
 
 					BlockEntity be = world.getBlockEntity(mpos);
 					if (be == null) continue;
 					// Never touch unopened natural dungeon/structure loot chests!
-					if (be instanceof LootableInventory li && li.getLootTable() != null) {
+					if (be instanceof RandomizableContainer li && li.getLootTable() != null) {
 						continue;
 					}
 
 					if (be instanceof ChestBlockEntity) {
 						BlockState st = world.getBlockState(mpos);
-						BlockPos imm = mpos.toImmutable();
+						BlockPos imm = mpos.immutable();
 						visitedPositions.add(key);
 						if (st.getBlock() instanceof ChestBlock chestBlock) {
-							Inventory chestInv = ChestBlock.getInventory(chestBlock, st, world, imm, true);
+							Container chestInv = ChestBlock.getContainer(chestBlock, st, world, imm, true);
 							if (chestInv != null) {
 								// Mark adjacent partner chest half visited if double chest
-								for (net.minecraft.util.math.Direction dir : net.minecraft.util.math.Direction.Type.HORIZONTAL) {
-									BlockPos adj = imm.offset(dir);
+								for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+									BlockPos adj = imm.relative(dir);
 									BlockState adjSt = world.getBlockState(adj);
 									if (adjSt.getBlock() == chestBlock) {
-										Inventory adjInv = ChestBlock.getInventory(chestBlock, adjSt, world, adj, true);
-										if (adjInv != null && adjInv.size() == chestInv.size() && chestInv.size() > 27) {
+										Container adjInv = ChestBlock.getContainer(chestBlock, adjSt, world, adj, true);
+										if (adjInv != null && adjInv.getContainerSize() == chestInv.getContainerSize() && chestInv.getContainerSize() > 27) {
 											visitedPositions.add(adj.asLong());
 										}
 									}
 								}
 								out.add(new ContainerTarget(imm, chestInv, false));
 							}
-						} else if (be instanceof Inventory fallbackInv) {
+						} else if (be instanceof Container fallbackInv) {
 							out.add(new ContainerTarget(imm, fallbackInv, false));
 						}
 					} else if (be instanceof BarrelBlockEntity barrel) {
 						visitedPositions.add(key);
-						out.add(new ContainerTarget(mpos.toImmutable(), barrel, false));
+						out.add(new ContainerTarget(mpos.immutable(), barrel, false));
 					} else if (be instanceof ShulkerBoxBlockEntity shulker) {
 						visitedPositions.add(key);
-						out.add(new ContainerTarget(mpos.toImmutable(), shulker, true));
+						out.add(new ContainerTarget(mpos.immutable(), shulker, true));
 					}
 				}
 			}
@@ -739,34 +740,34 @@ public final class VoidBackpackFeature {
 		return out;
 	}
 
-	private static boolean canPutInContainer(Inventory container, ItemStack stack) {
+	private static boolean canPutInContainer(Container container, ItemStack stack) {
 		if (container instanceof ShulkerBoxBlockEntity) {
-			return stack.getItem().canBeNested();
+			return stack.getItem().canFitInsideContainerItems();
 		}
-		return container.isValid(0, stack);
+		return container.canPlaceItem(0, stack);
 	}
 
-	private static int insertIntoInventory(Inventory inv, ItemStack stack) {
-		int max = Math.min(inv.getMaxCountPerStack(), Math.max(1, stack.getMaxCount()));
+	private static int insertIntoInventory(Container inv, ItemStack stack) {
+		int max = Math.min(inv.getMaxStackSize(), Math.max(1, stack.getMaxStackSize()));
 		int moved = 0;
 
 		// Pass 1: Merge into partial stacks
-		for (int i = 0; i < inv.size() && !stack.isEmpty(); i++) {
-			ItemStack cur = inv.getStack(i);
-			if (!cur.isEmpty() && cur.getCount() < max && ItemStack.areItemsAndComponentsEqual(cur, stack)) {
+		for (int i = 0; i < inv.getContainerSize() && !stack.isEmpty(); i++) {
+			ItemStack cur = inv.getItem(i);
+			if (!cur.isEmpty() && cur.getCount() < max && ItemStack.isSameItemSameComponents(cur, stack)) {
 				int add = Math.min(max - cur.getCount(), stack.getCount());
-				cur.increment(add);
-				stack.decrement(add);
+				cur.grow(add);
+				stack.shrink(add);
 				moved += add;
 			}
 		}
 		// Pass 2: Place into empty slots
-		for (int i = 0; i < inv.size() && !stack.isEmpty(); i++) {
-			ItemStack cur = inv.getStack(i);
-			if (cur.isEmpty() && inv.isValid(i, stack)) {
+		for (int i = 0; i < inv.getContainerSize() && !stack.isEmpty(); i++) {
+			ItemStack cur = inv.getItem(i);
+			if (cur.isEmpty() && inv.canPlaceItem(i, stack)) {
 				int put = Math.min(max, stack.getCount());
-				inv.setStack(i, stack.copyWithCount(put));
-				stack.decrement(put);
+				inv.setItem(i, stack.copyWithCount(put));
+				stack.shrink(put);
 				moved += put;
 			}
 		}
@@ -777,11 +778,11 @@ public final class VoidBackpackFeature {
 
 	public static synchronized int countMaterialInBackpack(MinecraftServer server, UUID uuid, Item targetItem) {
 		if (server == null || targetItem == null || targetItem == Items.AIR) return 0;
-		DefaultedList<ItemStack> slots = getPlayerSlots(server, uuid);
+		NonNullList<ItemStack> slots = getPlayerSlots(server, uuid);
 		int count = 0;
 		for (int i = 0; i < TOTAL_SLOTS; i++) {
 			ItemStack s = slots.get(i);
-			if (!s.isEmpty() && s.isOf(targetItem) && !s.contains(DataComponentTypes.CUSTOM_NAME)) {
+			if (!s.isEmpty() && s.is(targetItem) && !s.has(DataComponents.CUSTOM_NAME)) {
 				count += s.getCount();
 			}
 		}
@@ -790,14 +791,14 @@ public final class VoidBackpackFeature {
 
 	public static synchronized int consumeMaterialFromBackpack(MinecraftServer server, UUID uuid, Item targetItem, int maxToTake) {
 		if (server == null || targetItem == null || targetItem == Items.AIR || maxToTake <= 0) return 0;
-		DefaultedList<ItemStack> slots = getPlayerSlots(server, uuid);
+		NonNullList<ItemStack> slots = getPlayerSlots(server, uuid);
 		int rem = maxToTake;
 		int taken = 0;
 		for (int i = 0; i < TOTAL_SLOTS && rem > 0; i++) {
 			ItemStack s = slots.get(i);
-			if (!s.isEmpty() && s.isOf(targetItem) && !s.contains(DataComponentTypes.CUSTOM_NAME)) {
+			if (!s.isEmpty() && s.is(targetItem) && !s.has(DataComponents.CUSTOM_NAME)) {
 				int take = Math.min(rem, s.getCount());
-				s.decrement(take);
+				s.shrink(take);
 				if (s.isEmpty()) {
 					slots.set(i, ItemStack.EMPTY);
 				}
@@ -821,19 +822,19 @@ public final class VoidBackpackFeature {
 	 * When Mining Junk Filter is ON, keeps up to 1 stack (64) of common filler blocks in the
 	 * player's inventory for emergency bridging/pillaring and auto-voids excess drops beyond 64.
 	 */
-	public static int filterMiningDropCount(PlayerProfile profile, PlayerInventory inv, ItemStack unitStack, int incomingCount) {
+	public static int filterMiningDropCount(PlayerProfile profile, Inventory inv, ItemStack unitStack, int incomingCount) {
 		if (profile == null || !profile.backpackFilterJunk || incomingCount <= 0 || unitStack == null || unitStack.isEmpty()) {
 			return incomingCount;
 		}
 		Item item = unitStack.getItem();
-		if (!MINING_JUNK_ITEMS.contains(item) || unitStack.contains(DataComponentTypes.CUSTOM_NAME)) {
+		if (!MINING_JUNK_ITEMS.contains(item) || unitStack.has(DataComponents.CUSTOM_NAME)) {
 			return incomingCount;
 		}
 		int have = 0;
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-			if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
-			ItemStack s = inv.getStack(i);
-			if (!s.isEmpty() && s.isOf(item)) {
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+			if (i >= 36 && i < Inventory.SLOT_OFFHAND) continue;
+			ItemStack s = inv.getItem(i);
+			if (!s.isEmpty() && s.is(item)) {
 				have += s.getCount();
 				if (have >= 64) {
 					return 0;
@@ -844,13 +845,13 @@ public final class VoidBackpackFeature {
 	}
 
 	private static void tickHotbarAutoRefill(MinecraftServer server) {
-		List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+		List<ServerPlayer> players = server.getPlayerList().getPlayers();
 		if (players.isEmpty()) {
 			return;
 		}
 		for (int p = 0, pn = players.size(); p < pn; p++) {
-			ServerPlayerEntity player = players.get(p);
-			UUID uuid = player.getUuid();
+			ServerPlayer player = players.get(p);
+			UUID uuid = player.getUUID();
 			if (!player.isAlive() || player.isSpectator()) {
 				HOTBAR_WATCH.remove(uuid);
 				continue;
@@ -862,29 +863,29 @@ public final class VoidBackpackFeature {
 			}
 
 			HotbarWatchState watch = HOTBAR_WATCH.computeIfAbsent(uuid, k -> new HotbarWatchState());
-			PlayerInventory inv = player.getInventory();
+			Inventory inv = player.getInventory();
 			boolean canRefillNow = watch.initialized
-					&& player.currentScreenHandler == player.playerScreenHandler
-					&& player.playerScreenHandler.getCursorStack().isEmpty();
+					&& player.containerMenu == player.inventoryMenu
+					&& player.inventoryMenu.getCarried().isEmpty();
 
 			boolean didRefill = false;
 			String refilledSummary = "";
 
 			for (int idx = 0; idx < 10; idx++) {
-				int invSlot = (idx < 9) ? idx : PlayerInventory.OFF_HAND_SLOT;
-				ItemStack cur = inv.getStack(invSlot);
+				int invSlot = (idx < 9) ? idx : Inventory.SLOT_OFFHAND;
+				ItemStack cur = inv.getItem(invSlot);
 
 				if (canRefillNow && cur.isEmpty() && watch.prevCounts[idx] > 0) {
 					ItemStack tmpl = watch.prevTemplates[idx];
-					if (tmpl != null && !tmpl.isEmpty() && tmpl.getMaxCount() > 1) {
+					if (tmpl != null && !tmpl.isEmpty() && tmpl.getMaxStackSize() > 1) {
 						int nowTotal = countMatchingInBag(inv, tmpl);
 						if (nowTotal < watch.prevInvTotals[idx] && !wasJustDroppedByPlayer(player, tmpl.getItem())) {
-							ItemStack pulled = pullMatchingStackFromBackpack(server, uuid, tmpl, tmpl.getMaxCount());
+							ItemStack pulled = pullMatchingStackFromBackpack(server, uuid, tmpl, tmpl.getMaxStackSize());
 							if (!pulled.isEmpty()) {
-								inv.setStack(invSlot, pulled);
+								inv.setItem(invSlot, pulled);
 								cur = pulled;
 								didRefill = true;
-								refilledSummary = "+" + pulled.getCount() + " " + pulled.getName().getString();
+								refilledSummary = "+" + pulled.getCount() + " " + pulled.getHoverName().getString();
 							}
 						}
 					}
@@ -896,47 +897,47 @@ public final class VoidBackpackFeature {
 					watch.prevInvTotals[idx] = 0;
 				} else {
 					ItemStack prevTmpl = watch.prevTemplates[idx];
-					if (prevTmpl == null || prevTmpl.isEmpty() || !ItemStack.areItemsAndComponentsEqual(prevTmpl, cur)) {
+					if (prevTmpl == null || prevTmpl.isEmpty() || !ItemStack.isSameItemSameComponents(prevTmpl, cur)) {
 						prevTmpl = cur.copyWithCount(1);
 						watch.prevTemplates[idx] = prevTmpl;
 					}
 					watch.prevCounts[idx] = cur.getCount();
-					watch.prevInvTotals[idx] = cur.getMaxCount() > 1 ? countMatchingInBag(inv, prevTmpl) : cur.getCount();
+					watch.prevInvTotals[idx] = cur.getMaxStackSize() > 1 ? countMatchingInBag(inv, prevTmpl) : cur.getCount();
 				}
 			}
 
 			watch.initialized = true;
 			if (didRefill) {
-				player.playerScreenHandler.sendContentUpdates();
-				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
-						SoundEvents.ENTITY_ITEM_PICKUP, SoundCategory.PLAYERS, 0.35F, 1.35F);
-				player.sendMessage(Text.literal("✦ Auto-Refill: " + refilledSummary + " · Void Backpack")
-						.formatted(Formatting.AQUA), true);
+				player.inventoryMenu.broadcastChanges();
+				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
+						SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.35F, 1.35F);
+				player.displayClientMessage(Component.literal("✦ Auto-Refill: " + refilledSummary + " · Void Backpack")
+						.withStyle(ChatFormatting.AQUA), true);
 				VoidNetworking.sendVoidBackpackSync(player, false, "", true);
 				VoidNetworking.sendLightSyncState(player, "", true);
 			}
 		}
 	}
 
-	private static int countMatchingInBag(PlayerInventory inv, ItemStack template) {
+	private static int countMatchingInBag(Inventory inv, ItemStack template) {
 		int total = 0;
-		for (int i = 0; i <= PlayerInventory.OFF_HAND_SLOT; i++) {
-			if (i >= 36 && i < PlayerInventory.OFF_HAND_SLOT) continue;
-			ItemStack s = inv.getStack(i);
-			if (!s.isEmpty() && ItemStack.areItemsAndComponentsEqual(s, template)) {
+		for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) {
+			if (i >= 36 && i < Inventory.SLOT_OFFHAND) continue;
+			ItemStack s = inv.getItem(i);
+			if (!s.isEmpty() && ItemStack.isSameItemSameComponents(s, template)) {
 				total += s.getCount();
 			}
 		}
 		return total;
 	}
 
-	private static boolean wasJustDroppedByPlayer(ServerPlayerEntity player, Item item) {
-		ServerWorld world = player.getEntityWorld();
-		Box box = new Box(player.getEyePos(), player.getEyePos()).expand(2.8D);
-		List<ItemEntity> nearby = world.getEntitiesByClass(
+	private static boolean wasJustDroppedByPlayer(ServerPlayer player, Item item) {
+		ServerLevel world = McCompat.world(player);
+		AABB box = new AABB(player.getEyePosition(), player.getEyePosition()).inflate(2.8D);
+		List<ItemEntity> nearby = world.getEntitiesOfClass(
 				ItemEntity.class,
 				box,
-				e -> !e.isRemoved() && e.cannotPickup() && e.getItemAge() <= 5 && e.getStack().isOf(item)
+				e -> !e.isRemoved() && e.hasPickUpDelay() && e.getAge() <= 5 && e.getItem().is(item)
 		);
 		return !nearby.isEmpty();
 	}
@@ -950,21 +951,21 @@ public final class VoidBackpackFeature {
 		if (server == null || template == null || template.isEmpty() || maxToTake <= 0) {
 			return ItemStack.EMPTY;
 		}
-		DefaultedList<ItemStack> slots = getPlayerSlots(server, uuid);
+		NonNullList<ItemStack> slots = getPlayerSlots(server, uuid);
 		ItemStack result = ItemStack.EMPTY;
 		int rem = maxToTake;
 		for (int i = 0; i < TOTAL_SLOTS && rem > 0; i++) {
 			ItemStack s = slots.get(i);
-			if (s.isEmpty() || !ItemStack.areItemsAndComponentsEqual(s, template)) {
+			if (s.isEmpty() || !ItemStack.isSameItemSameComponents(s, template)) {
 				continue;
 			}
 			int take = Math.min(rem, s.getCount());
 			if (result.isEmpty()) {
 				result = s.copyWithCount(take);
 			} else {
-				result.increment(take);
+				result.grow(take);
 			}
-			s.decrement(take);
+			s.shrink(take);
 			if (s.isEmpty()) {
 				slots.set(i, ItemStack.EMPTY);
 			}

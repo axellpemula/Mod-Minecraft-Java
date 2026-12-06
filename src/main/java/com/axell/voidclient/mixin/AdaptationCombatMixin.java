@@ -10,12 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.axell.voidclient.feature.AdaptationFeature;
 import com.axell.voidclient.feature.ReturnByDeathFeature;
 import com.axell.voidclient.state.VoidStateManager;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
 import com.axell.voidclient.state.PlayerProfile;
-
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
 
 /**
  * Runs at priority 900 (strictly BEFORE {@link WeaponDamageMixin} at default 1000) so fully Adapted hits
@@ -25,24 +24,24 @@ import net.minecraft.server.world.ServerWorld;
 @Mixin(value = LivingEntity.class, priority = 900)
 public abstract class AdaptationCombatMixin {
 	@Inject(
-			method = "damage(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/entity/damage/DamageSource;F)Z",
+			method = "hurtServer(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z",
 			at = @At("HEAD"),
 			cancellable = true
 	)
 	private void void$interceptAdaptedDamage(
-			ServerWorld world,
+			ServerLevel world,
 			DamageSource source,
 			float amount,
 			CallbackInfoReturnable<Boolean> cir
 	) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (!(self instanceof ServerPlayerEntity player) || source == null) {
+		if (!(self instanceof ServerPlayer player) || source == null) {
 			return;
 		}
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.immortal || ReturnByDeathFeature.isProtectedOrRewinding(player)) {
-			player.extinguish();
-			player.setFireTicks(0);
+			player.clearFire();
+			player.setRemainingFireTicks(0);
 			player.fallDistance = 0.0;
 			cir.setReturnValue(false);
 			return;
@@ -52,7 +51,7 @@ public abstract class AdaptationCombatMixin {
 		}
 	}
 
-	@Inject(method = "takeKnockback(DDD)V", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "knockback(DDD)V", at = @At("HEAD"), cancellable = true)
 	private void void$suppressAdaptedKnockback(
 			double strength,
 			double x,
@@ -60,7 +59,7 @@ public abstract class AdaptationCombatMixin {
 			CallbackInfo ci
 	) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (self instanceof ServerPlayerEntity player && AdaptationFeature.shouldSuppressKnockback(player)) {
+		if (self instanceof ServerPlayer player && AdaptationFeature.shouldSuppressKnockback(player)) {
 			ci.cancel();
 		}
 	}

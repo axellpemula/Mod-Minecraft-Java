@@ -5,35 +5,31 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AbstractFurnaceMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import com.axell.voidclient.client.ClientStateSnapshot;
-
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.AbstractFurnaceScreen;
-import net.minecraft.client.gui.screen.ingame.CraftingScreen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.tag.ItemTags;
-import net.minecraft.screen.AbstractFurnaceScreenHandler;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
 
 /**
  * The Auto Pilot's crafting brain. Decides what it needs (a new / better pickaxe, iron ingots,
@@ -160,7 +156,7 @@ final class Workshop {
 	}
 
 	/** Dry-run of the planner: is there anything worth crafting right now? */
-	boolean wantsWork(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	boolean wantsWork(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		Step next = plan(client, p, s);
 		if (next == null) return false;
 		if (next.kind() == Kind.FAIL) {
@@ -173,46 +169,46 @@ final class Workshop {
 	// =================================================================== ingredient knowledge
 
 	private static boolean matches(Ing ing, ItemStack st) {
-		if (st.isEmpty() || st.contains(DataComponentTypes.CUSTOM_NAME)) return false; // never burn named items
+		if (st.isEmpty() || st.has(DataComponents.CUSTOM_NAME)) return false; // never burn named items
 		return switch (ing) {
-			case LOG -> st.isIn(ItemTags.LOGS);
-			case PLANK -> st.isIn(ItemTags.PLANKS);
-			case STICK -> st.isOf(Items.STICK);
-			case COAL -> st.isOf(Items.COAL) || st.isOf(Items.CHARCOAL);
-			case STONE -> st.isOf(Items.COBBLESTONE) || st.isOf(Items.COBBLED_DEEPSLATE) || st.isOf(Items.BLACKSTONE);
-			case IRON -> st.isOf(Items.IRON_INGOT);
-			case DIAMOND -> st.isOf(Items.DIAMOND);
-			case RAW_IRON -> st.isOf(Items.RAW_IRON);
+			case LOG -> st.is(ItemTags.LOGS);
+			case PLANK -> st.is(ItemTags.PLANKS);
+			case STICK -> st.is(Items.STICK);
+			case COAL -> st.is(Items.COAL) || st.is(Items.CHARCOAL);
+			case STONE -> st.is(Items.COBBLESTONE) || st.is(Items.COBBLED_DEEPSLATE) || st.is(Items.BLACKSTONE);
+			case IRON -> st.is(Items.IRON_INGOT);
+			case DIAMOND -> st.is(Items.DIAMOND);
+			case RAW_IRON -> st.is(Items.RAW_IRON);
 		};
 	}
 
-	private static int count(PlayerInventory inv, Ing ing) {
+	private static int count(Inventory inv, Ing ing) {
 		int n = 0;
 		for (int i = 0; i < 36; i++) {
-			ItemStack st = inv.getStack(i);
+			ItemStack st = inv.getItem(i);
 			if (matches(ing, st)) n += st.getCount();
 		}
 		return n;
 	}
 
-	private static int countItem(PlayerInventory inv, Item item) {
+	private static int countItem(Inventory inv, Item item) {
 		int n = 0;
 		for (int i = 0; i < 36; i++) {
-			ItemStack st = inv.getStack(i);
-			if (st.isOf(item)) n += st.getCount();
+			ItemStack st = inv.getItem(i);
+			if (st.is(item)) n += st.getCount();
 		}
 		return n;
 	}
 
-	private static int find(PlayerInventory inv, Item item) {
+	private static int find(Inventory inv, Item item) {
 		for (int i = 0; i < 36; i++) {
-			if (inv.getStack(i).isOf(item)) return i;
+			if (inv.getItem(i).is(item)) return i;
 		}
 		return -1;
 	}
 
 	static int tierOf(ItemStack st) {
-		if (st.isEmpty() || !st.isIn(ItemTags.PICKAXES)) return 0;
+		if (st.isEmpty() || !st.is(ItemTags.PICKAXES)) return 0;
 		Item i = st.getItem();
 		if (i == Items.NETHERITE_PICKAXE) return 5;
 		if (i == Items.DIAMOND_PICKAXE) return 4;
@@ -222,10 +218,10 @@ final class Workshop {
 	}
 
 	/** Best tier among pickaxes that still have durability left (0 = none usable). */
-	static int currentTier(PlayerInventory inv) {
+	static int currentTier(Inventory inv) {
 		int best = 0;
 		for (int i = 0; i < 36; i++) {
-			ItemStack st = inv.getStack(i);
+			ItemStack st = inv.getItem(i);
 			if (!InventoryBrain.isNearlyBroken(st)) best = Math.max(best, tierOf(st));
 		}
 		return best;
@@ -235,24 +231,24 @@ final class Workshop {
 	 * Items the bot keeps for crafting instead of trashing / stashing them: one stack of cobble,
 	 * one of coal, iron while it has no iron pickaxe, and diamonds while it has no diamond pickaxe.
 	 */
-	static boolean isReserved(PlayerInventory inv, int idx, boolean craftOn) {
+	static boolean isReserved(Inventory inv, int idx, boolean craftOn) {
 		if (!craftOn) return false;
-		ItemStack st = inv.getStack(idx);
+		ItemStack st = inv.getItem(idx);
 		if (st.isEmpty()) return false;
 		if (matches(Ing.STONE, st)) return idx == largest(inv, Ing.STONE);
 		if (matches(Ing.COAL, st)) return idx == largest(inv, Ing.COAL);
 		int tier = currentTier(inv);
-		if ((tier < 3 || nextGear(inv) != null) && (st.isOf(Items.RAW_IRON) || st.isOf(Items.IRON_INGOT))) {
+		if ((tier < 3 || nextGear(inv) != null) && (st.is(Items.RAW_IRON) || st.is(Items.IRON_INGOT))) {
 			return idx == find(inv, st.getItem()); // iron for the pickaxe, then shield & armour
 		}
-		if (tier < 4 && st.isOf(Items.DIAMOND)) return idx == find(inv, Items.DIAMOND);
+		if (tier < 4 && st.is(Items.DIAMOND)) return idx == find(inv, Items.DIAMOND);
 		return false;
 	}
 
-	private static int largest(PlayerInventory inv, Ing ing) {
+	private static int largest(Inventory inv, Ing ing) {
 		int best = -1, bestCount = 0;
 		for (int i = 0; i < 36; i++) {
-			ItemStack st = inv.getStack(i);
+			ItemStack st = inv.getItem(i);
 			if (matches(ing, st) && st.getCount() > bestCount) {
 				bestCount = st.getCount();
 				best = i;
@@ -268,15 +264,15 @@ final class Workshop {
 	 * melee hits), then iron armour, biggest protection first. Pieces that are already worn or
 	 * carried at iron tier or better are skipped.
 	 */
-	static Recipe nextGear(PlayerInventory inv) {
-		boolean shield = inv.player.getOffHandStack().isOf(Items.SHIELD) || InventoryBrain.findShield(inv) >= 0;
+	static Recipe nextGear(Inventory inv) {
+		boolean shield = inv.player.getOffhandItem().is(Items.SHIELD) || InventoryBrain.findShield(inv) >= 0;
 		if (!shield) return Recipe.SHIELD;
 		Recipe[] bySlot = {Recipe.HELMET, Recipe.CHESTPLATE, Recipe.LEGGINGS, Recipe.BOOTS};
 		int[] order = {1, 2, 0, 3}; // chest, legs, head, feet
 		for (int slot : order) {
-			int have = InventoryBrain.armorRank(inv.player.getEquippedStack(InventoryBrain.equipmentSlot(slot)));
+			int have = InventoryBrain.armorRank(inv.player.getItemBySlot(InventoryBrain.equipmentSlot(slot)));
 			for (int i = 0; i < 36 && have < 4; i++) {
-				ItemStack st = inv.getStack(i);
+				ItemStack st = inv.getItem(i);
 				if (InventoryBrain.armorSlot(st) == slot) have = Math.max(have, InventoryBrain.armorRank(st));
 			}
 			if (have < 4) return bySlot[slot];
@@ -292,17 +288,17 @@ final class Workshop {
 
 	// =================================================================== stations
 
-	private BlockPos findTable(ClientWorld w, ClientPlayerEntity p) {
-		Vec3d eye = p.getEyePos();
-		BlockPos f = p.getBlockPos();
+	private BlockPos findTable(ClientLevel w, LocalPlayer p) {
+		Vec3 eye = p.getEyePosition();
+		BlockPos f = p.blockPosition();
 		BlockPos best = null;
 		double bestD = 6.5 * 6.5;
 		for (int dx = -5; dx <= 5; dx++) {
 			for (int dy = -2; dy <= 3; dy++) {
 				for (int dz = -5; dz <= 5; dz++) {
-					BlockPos pos = f.add(dx, dy, dz);
-					if (!w.getBlockState(pos).isOf(Blocks.CRAFTING_TABLE)) continue;
-					double d = eye.squaredDistanceTo(Vec3d.ofCenter(pos));
+					BlockPos pos = f.offset(dx, dy, dz);
+					if (!w.getBlockState(pos).is(Blocks.CRAFTING_TABLE)) continue;
+					double d = eye.distanceToSqr(Vec3.atCenterOf(pos));
 					if (d < bestD) {
 						bestD = d;
 						best = pos;
@@ -314,30 +310,30 @@ final class Workshop {
 	}
 
 	/** Only furnaces the bot placed itself (never touch someone's base furnace). */
-	private BlockPos ownFurnace(ClientWorld w, ClientPlayerEntity p) {
+	private BlockPos ownFurnace(ClientLevel w, LocalPlayer p) {
 		if (furnacePos == null) return null;
-		if (!w.getBlockState(furnacePos).isOf(Blocks.FURNACE)) {
+		if (!w.getBlockState(furnacePos).is(Blocks.FURNACE)) {
 			furnacePos = null;
 			return null;
 		}
-		return p.getEyePos().squaredDistanceTo(Vec3d.ofCenter(furnacePos)) <= 8.0 * 8.0 ? furnacePos : null;
+		return p.getEyePosition().distanceToSqr(Vec3.atCenterOf(furnacePos)) <= 8.0 * 8.0 ? furnacePos : null;
 	}
 
-	private void pruneStations(ClientWorld w, ClientPlayerEntity p) {
+	private void pruneStations(ClientLevel w, LocalPlayer p) {
 		Iterator<BlockPos> it = placed.iterator();
 		while (it.hasNext()) {
 			BlockPos pos = it.next();
 			BlockState st = w.getBlockState(pos);
-			boolean station = st.isOf(Blocks.CRAFTING_TABLE) || st.isOf(Blocks.FURNACE);
-			if (!station || p.getBlockPos().getSquaredDistance(pos) > 24 * 24) it.remove();
+			boolean station = st.is(Blocks.CRAFTING_TABLE) || st.is(Blocks.FURNACE);
+			if (!station || p.blockPosition().distSqr(pos) > 24 * 24) it.remove();
 		}
 	}
 
 	// =================================================================== planner
 
-	private Step plan(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
-		ClientWorld w = client.world;
-		PlayerInventory inv = p.getInventory();
+	private Step plan(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
+		ClientLevel w = client.level;
+		Inventory inv = p.getInventory();
 		pruneStations(w, p);
 
 		// 0. collect iron that is already cooking
@@ -457,7 +453,7 @@ final class Workshop {
 		// ---- tidy up: take our crafting table / furnace back
 		for (BlockPos pos : placed) {
 			BlockState st = w.getBlockState(pos);
-			if (st.isOf(Blocks.FURNACE) && !InventoryBrain.canHarvest(inv, st)) continue;
+			if (st.is(Blocks.FURNACE) && !InventoryBrain.canHarvest(inv, st)) continue;
 			return Step.of(Kind.PICKUP, pos, 0);
 		}
 		return null;
@@ -472,7 +468,7 @@ final class Workshop {
 
 	// =================================================================== executor
 
-	Result tick(MinecraftClient client, ClientPlayerEntity p, ClientStateSnapshot s) {
+	Result tick(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		if (++totalTicks > 20 * 180) return fail("crafting timed out");
 		if (step == null) {
 			Step next = plan(client, p, s);
@@ -533,19 +529,19 @@ final class Workshop {
 
 	private int invKeyWait;
 
-	private int doCraft(MinecraftClient client, ClientPlayerEntity p, Recipe recipe, int times) {
+	private int doCraft(Minecraft client, LocalPlayer p, Recipe recipe, int times) {
 		status = "Crafting " + recipe.label;
 		switch (sub) {
 			case 0 -> {
 				if (recipe.needsTable) {
-					BlockPos table = findTable(client.world, p);
+					BlockPos table = findTable(client.level, p);
 					if (table == null) return ABORT;
 					int o = openStation(client, p, table, CraftingScreen.class);
 					if (o != OK) return o;
 				} else if (!(AutoPilotController.botScreen() instanceof InventoryScreen && screenStillOurs(client))) {
 					// press E like a player and wait for the inventory to open
 					if (invKeyWait <= 0) {
-						if (client.currentScreen != null) return ABORT;
+						if (client.screen != null) return ABORT;
 						Hands.tapInventory(client);
 						AutoPilotController.expectScreen(InventoryScreen.class, 20);
 						invKeyWait = 24;
@@ -561,17 +557,17 @@ final class Workshop {
 			case 1 -> {
 				if (!screenStillOurs(client)) return ABORT;
 				if (--timer > 0) return RUN;
-				ScreenHandler handler = p.currentScreenHandler;
+				AbstractContainerMenu handler = p.containerMenu;
 				if (!queueRecipe(handler, p.getInventory(), recipe, times)) {
 					return bad("missing items for " + recipe.label);
 				}
-				BotCursor.click(0, 0, SlotActionType.QUICK_MOVE); // shift-click the result
+				BotCursor.click(0, 0, ClickType.QUICK_MOVE); // shift-click the result
 				sub = 2;
 			}
 			case 2 -> {
 				if (!screenStillOurs(client)) return ABORT;
 				if (!BotCursor.idle()) return RUN;
-				BotCursor.queueCursorCleanup(p.currentScreenHandler, p.getInventory());
+				BotCursor.queueCursorCleanup(p.containerMenu, p.getInventory());
 				sub = 3;
 				timer = 7;
 			}
@@ -589,7 +585,7 @@ final class Workshop {
 	 * Queues the clicks a player makes to lay out a recipe: pick up a stack, right-click one item
 	 * into each cell that needs it, put the rest back.
 	 */
-	private static boolean queueRecipe(ScreenHandler handler, PlayerInventory inv, Recipe recipe, int times) {
+	private static boolean queueRecipe(AbstractContainerMenu handler, Inventory inv, Recipe recipe, int times) {
 		Map<Ing, List<Integer>> byIng = new LinkedHashMap<>();
 		for (int i = 0; i < recipe.cells.length; i++) {
 			byIng.computeIfAbsent(recipe.ings[i], k -> new ArrayList<>()).add(recipe.cells[i]);
@@ -604,7 +600,7 @@ final class Workshop {
 			int[] filled = new int[cells.size()];
 			Item[] cellItem = new Item[cells.size()];
 			for (int invIdx : order) {
-				ItemStack st = inv.getStack(invIdx);
+				ItemStack st = inv.getItem(invIdx);
 				if (!matches(e.getKey(), st)) continue;
 				int src = BotCursor.slotOf(handler, inv, invIdx);
 				if (src < 0) continue;
@@ -614,16 +610,16 @@ final class Workshop {
 				for (int c = 0; c < cells.size() && avail > 0; c++) {
 					while (filled[c] < times && avail > 0 && (cellItem[c] == null || cellItem[c] == item)) {
 						if (!picked) {
-							BotCursor.click(src, 0, SlotActionType.PICKUP);
+							BotCursor.click(src, 0, ClickType.PICKUP);
 							picked = true;
 						}
-						BotCursor.click(cells.get(c), 1, SlotActionType.PICKUP);
+						BotCursor.click(cells.get(c), 1, ClickType.PICKUP);
 						filled[c]++;
 						avail--;
 						cellItem[c] = item;
 					}
 				}
-				if (picked && avail > 0) BotCursor.click(src, 0, SlotActionType.PICKUP);
+				if (picked && avail > 0) BotCursor.click(src, 0, ClickType.PICKUP);
 				boolean done = true;
 				for (int f : filled) done &= f >= times;
 				if (done) break;
@@ -638,21 +634,21 @@ final class Workshop {
 		return true;
 	}
 
-	private static boolean screenStillOurs(MinecraftClient client) {
-		return AutoPilotController.botScreen() != null && client.currentScreen == AutoPilotController.botScreen();
+	private static boolean screenStillOurs(Minecraft client) {
+		return AutoPilotController.botScreen() != null && client.screen == AutoPilotController.botScreen();
 	}
 
 	// ------------------------------------------------------------------ stations: open / place / pick up
 
 	/** Walk into reach, look at the block and right-click it; OK once its menu is open and ours. */
-	private int openStation(MinecraftClient client, ClientPlayerEntity p, BlockPos pos, Class<?> screenClass) {
+	private int openStation(Minecraft client, LocalPlayer p, BlockPos pos, Class<?> screenClass) {
 		if (timer <= 0) {
 			int a = approach(client, p, pos);
 			if (a != OK) return a;
-			Vec3d eye = p.getEyePos();
-			Vec3d c = Vec3d.ofCenter(pos);
-			Direction face = Direction.getFacing(eye.x - c.x, eye.y - c.y, eye.z - c.z);
-			Vec3d hit = c.add(face.getOffsetX() * 0.5, face.getOffsetY() * 0.5, face.getOffsetZ() * 0.5);
+			Vec3 eye = p.getEyePosition();
+			Vec3 c = Vec3.atCenterOf(pos);
+			Direction face = Direction.getApproximateNearest(eye.x - c.x, eye.y - c.y, eye.z - c.z);
+			Vec3 hit = c.add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
 			Motor motor = AutoPilotController.motor();
 			motor.lookAt(p, hit, 14.0F);
 			boolean onIt = motor.aimError(p) < 5.0F && Hands.lookingAt(p, pos, null);
@@ -673,39 +669,39 @@ final class Workshop {
 	}
 
 	/** OK when the block is within reach; otherwise walks toward it (safely) for a while. */
-	private int approach(MinecraftClient client, ClientPlayerEntity p, BlockPos pos) {
-		Vec3d c = Vec3d.ofCenter(pos);
-		if (p.getEyePos().squaredDistanceTo(c) <= 4.0 * 4.0) return OK;
+	private int approach(Minecraft client, LocalPlayer p, BlockPos pos) {
+		Vec3 c = Vec3.atCenterOf(pos);
+		if (p.getEyePosition().distanceToSqr(c) <= 4.0 * 4.0) return OK;
 		if (stepTicks > 140) return ABORT;
 		Motor motor = AutoPilotController.motor();
 		double dx = c.x - p.getX(), dz = c.z - p.getZ();
 		motor.look(Motor.yawTo(dx, dz), 20.0F, 18.0F);
 		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(AutoPilotController.model(), motor, p, dx, dz);
-		if (p.horizontalCollision && p.isOnGround()) motor.jump = true;
+		if (p.horizontalCollision && p.onGround()) motor.jump = true;
 		status = "Walking to station";
 		return RUN;
 	}
 
-	private int doPlace(MinecraftClient client, ClientPlayerEntity p, Item item, Block block) {
+	private int doPlace(Minecraft client, LocalPlayer p, Item item, Block block) {
 		String name = block == Blocks.FURNACE ? "furnace" : "crafting table";
 		status = "Placing " + name;
-		PlayerInventory inv = p.getInventory();
+		Inventory inv = p.getInventory();
 		switch (sub) {
 			case 0 -> {
 				int idx = find(inv, item);
 				if (idx < 0) return ABORT;
-				if (!findPlaceSpot(client.world, p)) return bad("no room for a " + name);
+				if (!findPlaceSpot(client.level, p)) return bad("no room for a " + name);
 				InventoryBrain.selectSlot(client, idx, InventoryBrain.spareHotbarSlot(inv, -1));
 				sub = 1;
 				stepTicks = 0;
 			}
 			case 1 -> {
-				Vec3d hit = new Vec3d(placeSupport.getX() + 0.5, placeSupport.getY() + 1.0, placeSupport.getZ() + 0.5);
+				Vec3 hit = new Vec3(placeSupport.getX() + 0.5, placeSupport.getY() + 1.0, placeSupport.getZ() + 0.5);
 				Motor motor = AutoPilotController.motor();
 				motor.lookAt(p, hit, 14.0F);
 				boolean onIt = motor.aimError(p) < 5.0F && Hands.lookingAt(p, placeSupport, Direction.UP);
 				if ((!onIt && stepTicks < 30) || stepTicks < 5) return RUN;
-				if (!p.getMainHandStack().isOf(item)) {
+				if (!p.getMainHandItem().is(item)) {
 					return ++tries > 2 ? bad("can't hold " + name) : resetSub();
 				}
 				if (onIt) Hands.tapUse(client); // right click the floor to place it
@@ -714,7 +710,7 @@ final class Workshop {
 			}
 			default -> {
 				if (--timer > 0) return RUN;
-				if (client.world.getBlockState(placeSpot).isOf(block)) {
+				if (client.level.getBlockState(placeSpot).is(block)) {
 					placed.add(placeSpot);
 					if (block == Blocks.FURNACE) furnacePos = placeSpot;
 					return OK;
@@ -732,30 +728,30 @@ final class Workshop {
 	}
 
 	/** Picks a free cell next to the player (floor level, or on top of a wall block at chest height). */
-	private boolean findPlaceSpot(ClientWorld w, ClientPlayerEntity p) {
-		BlockPos f = BlockPos.ofFloored(p.getX(), p.getY() + 0.25, p.getZ());
-		Vec3d eye = p.getEyePos();
-		Box body = p.getBoundingBox();
-		float yaw = p.getYaw();
+	private boolean findPlaceSpot(ClientLevel w, LocalPlayer p) {
+		BlockPos f = BlockPos.containing(p.getX(), p.getY() + 0.25, p.getZ());
+		Vec3 eye = p.getEyePosition();
+		AABB body = p.getBoundingBox();
+		float yaw = p.getYRot();
 		int[][] offs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
 		BlockPos bestSpot = null, bestSup = null;
 		double bestScore = Double.MAX_VALUE;
 		for (int[] o : offs) {
 			for (int lift = 0; lift <= 1; lift++) {
-				BlockPos spot = f.add(o[0], lift, o[1]);
-				BlockPos sup = spot.down();
+				BlockPos spot = f.offset(o[0], lift, o[1]);
+				BlockPos sup = spot.below();
 				BlockState ss = w.getBlockState(spot);
 				BlockState su = w.getBlockState(sup);
-				if (!ss.isReplaceable() || !ss.getFluidState().isEmpty()) continue;
-				if (!su.isSideSolidFullSquare(w, sup, Direction.UP) || su.hasBlockEntity() || su.isOf(Blocks.CRAFTING_TABLE)) continue;
-				if (body.intersects(new Box(spot))) continue;
-				if (eye.squaredDistanceTo(Vec3d.ofCenter(spot)) > 4.0 * 4.0) continue;
+				if (!ss.canBeReplaced() || !ss.getFluidState().isEmpty()) continue;
+				if (!su.isFaceSturdy(w, sup, Direction.UP) || su.hasBlockEntity() || su.is(Blocks.CRAFTING_TABLE)) continue;
+				if (body.intersects(new AABB(spot))) continue;
+				if (eye.distanceToSqr(Vec3.atCenterOf(spot)) > 4.0 * 4.0) continue;
 				boolean lavaNear = false;
-				for (Direction d : Direction.values()) lavaNear |= WorldModel.isLavaLike(w.getBlockState(spot.offset(d)));
+				for (Direction d : Direction.values()) lavaNear |= WorldModel.isLavaLike(w.getBlockState(spot.relative(d)));
 				if (lavaNear) continue;
 				// prefer the side / behind so the tunnel ahead stays clear
 				float toYaw = Motor.yawTo(o[0], o[1]);
-				float diff = Math.abs(MathHelper.wrapDegrees(toYaw - yaw));
+				float diff = Math.abs(Mth.wrapDegrees(toYaw - yaw));
 				double score = (180.0 - diff) + lift * 40.0 + (o[0] != 0 && o[1] != 0 ? 15.0 : 0.0);
 				if (score < bestScore) {
 					bestScore = score;
@@ -769,12 +765,12 @@ final class Workshop {
 		return bestSpot != null;
 	}
 
-	private int doPickup(MinecraftClient client, ClientPlayerEntity p, BlockPos pos) {
-		BlockState st = client.world.getBlockState(pos);
-		boolean furnace = st.isOf(Blocks.FURNACE) || (pos.equals(furnacePos));
+	private int doPickup(Minecraft client, LocalPlayer p, BlockPos pos) {
+		BlockState st = client.level.getBlockState(pos);
+		boolean furnace = st.is(Blocks.FURNACE) || (pos.equals(furnacePos));
 		status = "Picking up " + (furnace ? "furnace" : "crafting table");
 		if (sub == 0) {
-			if (st.isAir() || !(st.isOf(Blocks.CRAFTING_TABLE) || st.isOf(Blocks.FURNACE))) {
+			if (st.isAir() || !(st.is(Blocks.CRAFTING_TABLE) || st.is(Blocks.FURNACE))) {
 				sub = 1;
 				collectStart = stepTicks;
 				return RUN;
@@ -793,13 +789,13 @@ final class Workshop {
 			return RUN;
 		}
 		// walk over the dropped block
-		Box box = new Box(pos).expand(4.0, 2.0, 4.0);
+		AABB box = new AABB(pos).inflate(4.0, 2.0, 4.0);
 		ItemEntity nearest = null;
 		double bestD = Double.MAX_VALUE;
-		for (ItemEntity it : client.world.getEntitiesByClass(ItemEntity.class, box, e -> e.isAlive())) {
-			ItemStack drop = it.getStack();
-			if (!drop.isOf(Items.CRAFTING_TABLE) && !drop.isOf(Items.FURNACE)) continue;
-			double d = p.squaredDistanceTo(it);
+		for (ItemEntity it : client.level.getEntitiesOfClass(ItemEntity.class, box, e -> e.isAlive())) {
+			ItemStack drop = it.getItem();
+			if (!drop.is(Items.CRAFTING_TABLE) && !drop.is(Items.FURNACE)) continue;
+			double d = p.distanceToSqr(it);
 			if (d < bestD) {
 				bestD = d;
 				nearest = it;
@@ -821,7 +817,7 @@ final class Workshop {
 
 	// ------------------------------------------------------------------ smelting
 
-	private int doSmelt(MinecraftClient client, ClientPlayerEntity p, BlockPos pos, int amount) {
+	private int doSmelt(Minecraft client, LocalPlayer p, BlockPos pos, int amount) {
 		switch (sub) {
 			case 0 -> {
 				status = "Opening furnace";
@@ -833,7 +829,7 @@ final class Workshop {
 			case 1 -> {
 				if (!screenStillOurs(client)) return ABORT;
 				if (--timer > 0) return RUN;
-				if (!(p.currentScreenHandler instanceof AbstractFurnaceScreenHandler fh)) return ABORT;
+				if (!(p.containerMenu instanceof AbstractFurnaceMenu fh)) return ABORT;
 				if (!smeltPending) {
 					if (!queueSmelt(fh, p.getInventory(), amount)) return bad("no fuel to smelt iron");
 				}
@@ -843,19 +839,19 @@ final class Workshop {
 			case 2 -> {
 				if (!screenStillOurs(client)) return ABORT;
 				if (!BotCursor.idle()) return RUN;
-				if (!(p.currentScreenHandler instanceof AbstractFurnaceScreenHandler fh)) return ABORT;
-				ItemStack in = fh.getSlot(0).getStack();
-				ItemStack fuel = fh.getSlot(1).getStack();
-				int out = fh.getSlot(2).getStack().getCount();
+				if (!(p.containerMenu instanceof AbstractFurnaceMenu fh)) return ABORT;
+				ItemStack in = fh.getSlot(0).getItem();
+				ItemStack fuel = fh.getSlot(1).getItem();
+				int out = fh.getSlot(2).getItem().getCount();
 				status = "Smelting iron " + Math.min(out, smeltTarget) + "/" + smeltTarget;
 				if (stepTicks % 30 == 1) BotCursor.hoverSlot(stepTicks % 60 == 1 ? 2 : 0);
 				boolean finished = out >= smeltTarget || (in.isEmpty() && out > 0);
-				boolean stuck = stepTicks > 80 && !fh.isBurning() && !in.isEmpty() && fuel.isEmpty();
+				boolean stuck = stepTicks > 80 && !fh.isLit() && !in.isEmpty() && fuel.isEmpty();
 				boolean tooLong = stepTicks > smeltTarget * 220 + 300;
 				if (!finished && !stuck && !tooLong) return RUN;
-				if (out > 0) BotCursor.click(2, 0, SlotActionType.QUICK_MOVE);
-				if (!in.isEmpty()) BotCursor.click(0, 0, SlotActionType.QUICK_MOVE);
-				if (!fuel.isEmpty()) BotCursor.click(1, 0, SlotActionType.QUICK_MOVE);
+				if (out > 0) BotCursor.click(2, 0, ClickType.QUICK_MOVE);
+				if (!in.isEmpty()) BotCursor.click(0, 0, ClickType.QUICK_MOVE);
+				if (!fuel.isEmpty()) BotCursor.click(1, 0, ClickType.QUICK_MOVE);
 				smeltPending = false;
 				sub = 3;
 				timer = 7;
@@ -863,7 +859,7 @@ final class Workshop {
 			default -> {
 				if (!screenStillOurs(client)) return OK;
 				if (!BotCursor.idle()) return RUN;
-				if (timer == 7) BotCursor.queueCursorCleanup(p.currentScreenHandler, p.getInventory());
+				if (timer == 7) BotCursor.queueCursorCleanup(p.containerMenu, p.getInventory());
 				if (--timer > 0) return RUN;
 				AutoPilotController.closeBotScreen(client);
 				return OK;
@@ -873,14 +869,14 @@ final class Workshop {
 	}
 
 	/** Raw iron into the top slot, fuel into the bottom slot — one right-click per item. */
-	private boolean queueSmelt(AbstractFurnaceScreenHandler fh, PlayerInventory inv, int amount) {
-		ItemStack inSlot = fh.getSlot(0).getStack();
-		if (!inSlot.isEmpty() && !inSlot.isOf(Items.RAW_IRON)) return false;
-		int already = fh.getSlot(2).getStack().getCount();
+	private boolean queueSmelt(AbstractFurnaceMenu fh, Inventory inv, int amount) {
+		ItemStack inSlot = fh.getSlot(0).getItem();
+		if (!inSlot.isEmpty() && !inSlot.is(Items.RAW_IRON)) return false;
+		int already = fh.getSlot(2).getItem().getCount();
 
 		int put = placeInto(fh, inv, Ing.RAW_IRON, 0, amount);
 		if (put <= 0) return false;
-		if (fh.getSlot(1).getStack().isEmpty()) {
+		if (fh.getSlot(1).getItem().isEmpty()) {
 			int fuelNeed = (int) Math.ceil(put / 1.5);
 			boolean fueled = count(inv, Ing.COAL) > 0
 					? placeInto(fh, inv, Ing.COAL, 1, 1) > 0
@@ -898,23 +894,23 @@ final class Workshop {
 	}
 
 	/** Right-clicks up to {@code amount} items of {@code ing} into handler slot {@code target}. */
-	private static int placeInto(ScreenHandler handler, PlayerInventory inv, Ing ing, int target, int amount) {
+	private static int placeInto(AbstractContainerMenu handler, Inventory inv, Ing ing, int target, int amount) {
 		int placedCount = 0;
 		Item placedItem = null;
 		for (int i = 0; i < 36 && placedCount < amount; i++) {
-			ItemStack st = inv.getStack(i);
+			ItemStack st = inv.getItem(i);
 			if (!matches(ing, st) || (placedItem != null && st.getItem() != placedItem)) continue;
 			int src = BotCursor.slotOf(handler, inv, i);
 			if (src < 0) continue;
 			int avail = st.getCount();
-			BotCursor.click(src, 0, SlotActionType.PICKUP);
+			BotCursor.click(src, 0, ClickType.PICKUP);
 			while (avail > 0 && placedCount < amount) {
-				BotCursor.click(target, 1, SlotActionType.PICKUP);
+				BotCursor.click(target, 1, ClickType.PICKUP);
 				avail--;
 				placedCount++;
 			}
 			placedItem = st.getItem();
-			if (avail > 0) BotCursor.click(src, 0, SlotActionType.PICKUP);
+			if (avail > 0) BotCursor.click(src, 0, ClickType.PICKUP);
 		}
 		return placedCount;
 	}

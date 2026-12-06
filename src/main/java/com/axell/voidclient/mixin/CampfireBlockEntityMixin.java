@@ -7,44 +7,43 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.voidclient.state.VoidStateManager;
-
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.CampfireBlockEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.recipe.ServerRecipeManager;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.collection.DefaultedList;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.level.block.entity.CampfireBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 
 @Mixin(CampfireBlockEntity.class)
 public abstract class CampfireBlockEntityMixin {
 	@Shadow
-	private int[] cookingTimes;
+	private int[] cookingProgress;
 
 	@Shadow
-	private int[] cookingTotalTimes;
+	private int[] cookingTime;
 
 	@Inject(
-			method = "litServerTick(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;Lnet/minecraft/block/entity/CampfireBlockEntity;Lnet/minecraft/recipe/ServerRecipeManager$MatchGetter;)V",
+			method = "cookTick(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/CampfireBlockEntity;Lnet/minecraft/world/item/crafting/RecipeManager$CachedCheck;)V",
 			at = @At("HEAD")
 	)
 	private static void void$instantCampfireCook(
-			ServerWorld world,
+			ServerLevel world,
 			BlockPos pos,
 			BlockState state,
 			CampfireBlockEntity blockEntity,
-			ServerRecipeManager.MatchGetter<?, ?> recipeMatchGetter,
+			RecipeManager.CachedCheck<?, ?> recipeMatchGetter,
 			CallbackInfo ci
 	) {
 		if (world == null || blockEntity == null || !VoidStateManager.isInstantSmeltEnabled(world.getServer())) {
 			return;
 		}
 		CampfireBlockEntityMixin self = (CampfireBlockEntityMixin) (Object) blockEntity;
-		DefaultedList<ItemStack> items = blockEntity.getItemsBeingCooked();
-		int len = Math.min(items.size(), Math.min(self.cookingTimes.length, self.cookingTotalTimes.length));
+		NonNullList<ItemStack> items = blockEntity.getItems();
+		int len = Math.min(items.size(), Math.min(self.cookingProgress.length, self.cookingTime.length));
 		for (int i = 0; i < len; i++) {
-			if (!items.get(i).isEmpty() && self.cookingTimes[i] < self.cookingTotalTimes[i]) {
-				self.cookingTimes[i] = self.cookingTotalTimes[i];
+			if (!items.get(i).isEmpty() && self.cookingProgress[i] < self.cookingTime[i]) {
+				self.cookingProgress[i] = self.cookingTime[i];
 				break;
 			}
 		}

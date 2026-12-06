@@ -4,31 +4,32 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import com.axell.voidclient.state.VoidStateManager;
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.advancement.criterion.Criteria;
-import net.minecraft.entity.EntityStatuses;
-import net.minecraft.entity.effect.StatusEffectCategory;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.DamageTypeTags;
+import net.minecraft.ChatFormatting;
+import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.core.Holder;
+import net.minecraft.core.NonNullList;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.stat.Stats;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.stats.Stats;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityEvent;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public final class ProtectionHandler {
 	private ProtectionHandler() {
@@ -37,10 +38,10 @@ public final class ProtectionHandler {
 	public static void register() {
 		// 1. Immortal Mode, Return by Death Grace Shield & Wheel of Adaptation 100% Nullification
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-			if (entity instanceof ServerPlayerEntity player) {
+			if (entity instanceof ServerPlayer player) {
 				PlayerProfile profile = VoidStateManager.getProfile(player);
 				if (profile.immortal || ReturnByDeathFeature.isProtectedOrRewinding(player)) {
-					player.setFireTicks(0);
+					player.setRemainingFireTicks(0);
 					player.fallDistance = 0.0;
 					return false;
 				}
@@ -58,7 +59,7 @@ public final class ProtectionHandler {
 		//    (D) Wheel of Adaptation Divine Undying Recovery (when Wheel is equipped & Undying is ready)
 		//    (E) Return by Death (True 60s Chrono Rewind when no Totem/Wheel saved the player!)
 		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
-			if (!(entity instanceof ServerPlayerEntity player)) {
+			if (!(entity instanceof ServerPlayer player)) {
 				return true;
 			}
 			PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -67,9 +68,9 @@ public final class ProtectionHandler {
 				return false;
 			}
 
-			boolean canUseTotemAgainstSource = !source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY);
-			boolean holdingTotemInHand = player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING)
-					|| player.getMainHandStack().isOf(Items.TOTEM_OF_UNDYING);
+			boolean canUseTotemAgainstSource = !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+			boolean holdingTotemInHand = player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)
+					|| player.getMainHandItem().is(Items.TOTEM_OF_UNDYING);
 
 			// Priority 1: If player is holding a Totem in Offhand/Mainhand against normal lethal damage,
 			// return true so vanilla LivingEntity#tryUseTotem consumes & pops that held Totem first!
@@ -78,7 +79,7 @@ public final class ProtectionHandler {
 			}
 
 			// Priority 2: Auto-Totem (searches entire inventory)
-			if (profile.autoTotem && (canUseTotemAgainstSource || player.getY() < player.getEntityWorld().getBottomY() - 64)) {
+			if (profile.autoTotem && (canUseTotemAgainstSource || player.getY() < McCompat.world(player).getMinY() - 64)) {
 				ItemStack consumed = consumeOneTotem(player);
 				if (!consumed.isEmpty()) {
 					applyVanillaTotemPop(player, consumed);
@@ -86,10 +87,10 @@ public final class ProtectionHandler {
 						refillOffhandTotem(player);
 					}
 					int remaining = countTotems(player);
-					player.sendMessage(
-							Text.literal("✦ Auto-Totem ")
-									.formatted(Formatting.GOLD)
-									.append(Text.literal("saved your life! (" + remaining + " left)").formatted(Formatting.YELLOW)),
+					player.displayClientMessage(
+							Component.literal("✦ Auto-Totem ")
+									.withStyle(ChatFormatting.GOLD)
+									.append(Component.literal("saved your life! (" + remaining + " left)").withStyle(ChatFormatting.YELLOW)),
 							true
 					);
 					return false;
@@ -116,8 +117,8 @@ public final class ProtectionHandler {
 	}
 
 	private static void onServerTick(MinecraftServer server) {
-		int tick = server.getTicks();
-		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+		int tick = server.getTickCount();
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			if (!player.isAlive() || player.isSpectator()) continue;
 			PlayerProfile profile = VoidStateManager.getProfile(player);
 
@@ -125,38 +126,38 @@ public final class ProtectionHandler {
 				if (player.getHealth() < player.getMaxHealth()) {
 					player.setHealth(player.getMaxHealth());
 				}
-				player.setFireTicks(0);
-				player.setAir(player.getMaxAir());
+				player.setRemainingFireTicks(0);
+				player.setAirSupply(player.getMaxAirSupply());
 				player.fallDistance = 0.0;
 				if (tick % 10 == 0) {
-					if (player.getHungerManager().getFoodLevel() < 20) {
-						player.getHungerManager().setFoodLevel(20);
-						player.getHungerManager().setSaturationLevel(20.0F);
+					if (player.getFoodData().getFoodLevel() < 20) {
+						player.getFoodData().setFoodLevel(20);
+						player.getFoodData().setSaturation(20.0F);
 					}
 					clearHarmfulEffects(player);
 				}
 				// Rescue from void if falling deep below world bottom
-				ServerWorld sw = player.getEntityWorld();
-				if (player.getY() < sw.getBottomY() - 32) {
-					player.teleport(
+				ServerLevel sw = McCompat.world(player);
+				if (player.getY() < sw.getMinY() - 32) {
+					player.teleportTo(
 							sw,
 							player.getX(),
-							sw.getTopYInclusive() + 2,
+							sw.getMaxY() + 2,
 							player.getZ(),
 							Set.of(),
-							player.getYaw(),
-							player.getPitch(),
+							player.getYRot(),
+							player.getXRot(),
 							false
 					);
 				}
 			}
 
-			if (profile.autoTotem && !ReturnByDeathFeature.isRewinding(player.getUuid())) {
+			if (profile.autoTotem && !ReturnByDeathFeature.isRewinding(player.getUUID())) {
 				if (profile.autoTotemOffhand && tick % 5 == 0) {
 					refillOffhandTotem(player);
 				}
 				if (profile.panicSaver && player.getHealth() > 0.0F && player.getHealth() <= profile.panicHpThreshold) {
-					if (!player.hasStatusEffect(StatusEffects.REGENERATION) || player.getAbsorptionAmount() <= 1.0F) {
+					if (!player.hasEffect(MobEffects.REGENERATION) || player.getAbsorptionAmount() <= 1.0F) {
 						ItemStack consumed = consumeOneTotem(player);
 						if (!consumed.isEmpty()) {
 							applyVanillaTotemPop(player, consumed);
@@ -164,10 +165,10 @@ public final class ProtectionHandler {
 								refillOffhandTotem(player);
 							}
 							int remaining = countTotems(player);
-							player.sendMessage(
-									Text.literal("✦ Panic Totem ")
-											.formatted(Formatting.RED)
-											.append(Text.literal("triggered at low HP! (" + remaining + " left)").formatted(Formatting.GRAY)),
+							player.displayClientMessage(
+									Component.literal("✦ Panic Totem ")
+											.withStyle(ChatFormatting.RED)
+											.append(Component.literal("triggered at low HP! (" + remaining + " left)").withStyle(ChatFormatting.GRAY)),
 									true
 							);
 						}
@@ -177,100 +178,100 @@ public final class ProtectionHandler {
 		}
 	}
 
-	public static void clearHarmfulEffects(ServerPlayerEntity player) {
-		List<RegistryEntry<net.minecraft.entity.effect.StatusEffect>> toRemove = new ArrayList<>();
-		for (StatusEffectInstance inst : player.getStatusEffects()) {
-			if (inst.getEffectType().value().getCategory() == StatusEffectCategory.HARMFUL) {
-				toRemove.add(inst.getEffectType());
+	public static void clearHarmfulEffects(ServerPlayer player) {
+		List<Holder<net.minecraft.world.effect.MobEffect>> toRemove = new ArrayList<>();
+		for (MobEffectInstance inst : player.getActiveEffects()) {
+			if (inst.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
+				toRemove.add(inst.getEffect());
 			}
 		}
 		for (var effect : toRemove) {
-			player.removeStatusEffect(effect);
+			player.removeEffect(effect);
 		}
 	}
 
-	private static void applyVanillaTotemPop(ServerPlayerEntity player, ItemStack totemCopy) {
-		player.incrementStat(Stats.USED.getOrCreateStat(Items.TOTEM_OF_UNDYING));
-		Criteria.USED_TOTEM.trigger(player, totemCopy);
+	private static void applyVanillaTotemPop(ServerPlayer player, ItemStack totemCopy) {
+		player.awardStat(Stats.ITEM_USED.get(Items.TOTEM_OF_UNDYING));
+		CriteriaTriggers.USED_TOTEM.trigger(player, totemCopy);
 
 		player.setHealth(Math.max(player.getHealth(), 4.0F));
-		player.clearStatusEffects();
-		player.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 900, 1));
-		player.addStatusEffect(new StatusEffectInstance(StatusEffects.ABSORPTION, 100, 1));
-		player.addStatusEffect(new StatusEffectInstance(StatusEffects.FIRE_RESISTANCE, 800, 0));
-		player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 60, 1));
-		player.setFireTicks(0);
+		player.removeAllEffects();
+		player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 900, 1));
+		player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 100, 1));
+		player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 800, 0));
+		player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 60, 1));
+		player.setRemainingFireTicks(0);
 		player.fallDistance = 0.0;
 
-		ServerWorld world = player.getEntityWorld();
-		world.sendEntityStatus(player, EntityStatuses.USE_TOTEM_OF_UNDYING);
+		ServerLevel world = McCompat.world(player);
+		world.broadcastEntityEvent(player, EntityEvent.PROTECTED_FROM_DEATH);
 		world.playSound(
 				null,
 				player.getX(),
 				player.getY(),
 				player.getZ(),
-				SoundEvents.ITEM_TOTEM_USE,
-				SoundCategory.PLAYERS,
+				SoundEvents.TOTEM_USE,
+				SoundSource.PLAYERS,
 				1.0F,
 				1.0F
 		);
 	}
 
-	public static void refillOffhandTotem(ServerPlayerEntity player) {
-		PlayerInventory inv = player.getInventory();
-		ItemStack offhand = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
+	public static void refillOffhandTotem(ServerPlayer player) {
+		Inventory inv = player.getInventory();
+		ItemStack offhand = inv.getItem(Inventory.SLOT_OFFHAND);
 		if (!offhand.isEmpty()) {
 			return;
 		}
-		DefaultedList<ItemStack> main = inv.getMainStacks();
+		NonNullList<ItemStack> main = inv.getNonEquipmentItems();
 		// Prefer non-selected main inventory slots first so we don't steal active hotbar weapon unless needed
 		for (int i = 9; i < main.size(); i++) {
 			ItemStack stack = main.get(i);
-			if (stack.isOf(Items.TOTEM_OF_UNDYING)) {
-				inv.setStack(PlayerInventory.OFF_HAND_SLOT, stack.split(1));
+			if (stack.is(Items.TOTEM_OF_UNDYING)) {
+				inv.setItem(Inventory.SLOT_OFFHAND, stack.split(1));
 				return;
 			}
 		}
-		int selected = inv.getSelectedSlot();
+		int selected = McCompat.selectedSlot(inv);
 		for (int i = 0; i < 9; i++) {
 			if (i == selected) continue;
 			ItemStack stack = main.get(i);
-			if (stack.isOf(Items.TOTEM_OF_UNDYING)) {
-				inv.setStack(PlayerInventory.OFF_HAND_SLOT, stack.split(1));
+			if (stack.is(Items.TOTEM_OF_UNDYING)) {
+				inv.setItem(Inventory.SLOT_OFFHAND, stack.split(1));
 				return;
 			}
 		}
 	}
 
-	private static ItemStack consumeOneTotem(ServerPlayerEntity player) {
-		PlayerInventory inv = player.getInventory();
-		ItemStack offhand = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
-		if (offhand.isOf(Items.TOTEM_OF_UNDYING)) {
+	private static ItemStack consumeOneTotem(ServerPlayer player) {
+		Inventory inv = player.getInventory();
+		ItemStack offhand = inv.getItem(Inventory.SLOT_OFFHAND);
+		if (offhand.is(Items.TOTEM_OF_UNDYING)) {
 			ItemStack copy = offhand.copyWithCount(1);
-			offhand.decrement(1);
+			offhand.shrink(1);
 			return copy;
 		}
-		DefaultedList<ItemStack> main = inv.getMainStacks();
+		NonNullList<ItemStack> main = inv.getNonEquipmentItems();
 		for (int i = 0; i < main.size(); i++) {
 			ItemStack stack = main.get(i);
-			if (stack.isOf(Items.TOTEM_OF_UNDYING)) {
+			if (stack.is(Items.TOTEM_OF_UNDYING)) {
 				ItemStack copy = stack.copyWithCount(1);
-				stack.decrement(1);
+				stack.shrink(1);
 				return copy;
 			}
 		}
 		return ItemStack.EMPTY;
 	}
 
-	public static int countTotems(PlayerEntity player) {
+	public static int countTotems(Player player) {
 		int total = 0;
-		PlayerInventory inv = player.getInventory();
-		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
-		if (off.isOf(Items.TOTEM_OF_UNDYING)) {
+		Inventory inv = player.getInventory();
+		ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
+		if (off.is(Items.TOTEM_OF_UNDYING)) {
 			total += off.getCount();
 		}
-		for (ItemStack s : inv.getMainStacks()) {
-			if (s.isOf(Items.TOTEM_OF_UNDYING)) {
+		for (ItemStack s : inv.getNonEquipmentItems()) {
+			if (s.is(Items.TOTEM_OF_UNDYING)) {
 				total += s.getCount();
 			}
 		}

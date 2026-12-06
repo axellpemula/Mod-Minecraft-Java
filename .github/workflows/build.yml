@@ -6,6 +6,10 @@
 name: build
 on: [pull_request, push]
 
+permissions:
+  contents: read
+  checks: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -20,6 +24,10 @@ jobs:
           java-version: '25'
           distribution: 'microsoft'
           cache: 'gradle'
+      - name: compat guard (no version-specific MC APIs outside compat/)
+        run: bash .github/scripts/check-compat.sh
+      - name: settings guard (SettingsRegistry fields exist on both sides)
+        run: bash .github/scripts/check-settings.sh
       - name: make gradle wrapper executable
         run: chmod +x ./gradlew
       - name: build
@@ -32,8 +40,30 @@ jobs:
             done
             exit 1
           }
+      - name: publish full compiler errors (check run "compile-errors")
+        if: failure() && hashFiles('gradle.log') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -E "\.java:[0-9]+: error:" -A5 gradle.log | head -c 60000 > errors.txt || true
+          [ -s errors.txt ] || tail -c 60000 gradle.log > errors.txt
+          jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --rawfile text errors.txt \
+            '{name: "compile-errors", head_sha: $sha, status: "completed", conclusion: "failure",
+              output: {title: "Compiler errors", summary: "Full javac output", text: $text}}' \
+            | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
+      - name: publish build warnings (check run "build-warnings")
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -iE "warning:|\[mixin\]|cannot find target|refmap" gradle.log | sort -u | head -c 60000 > warnings.txt || true
+          [ -s warnings.txt ] || echo "no warnings" > warnings.txt
+          jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --rawfile text warnings.txt \
+            '{name: "build-warnings", head_sha: $sha, status: "completed", conclusion: "neutral",
+              output: {title: "Build warnings", summary: "javac / mixin warnings", text: $text}}' \
+            | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null
       - name: capture build artifacts
         uses: actions/upload-artifact@v7
         with:
           name: Artifacts
-          path: build/libs/
+          path: versions/*/build/libs/

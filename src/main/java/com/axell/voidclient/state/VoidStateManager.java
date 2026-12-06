@@ -11,13 +11,13 @@ import java.util.List;
 import java.util.Map;
 
 import com.axell.voidclient.VoidMod;
+import com.axell.voidclient.compat.McCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
-import net.minecraft.command.DefaultPermissions;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.WorldSavePath;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.LevelResource;
 
 public final class VoidStateManager {
 	// Compact (non-pretty) JSON: the state file is machine-read only, pretty-printing
@@ -96,9 +96,9 @@ public final class VoidStateManager {
 		return activeData;
 	}
 
-	public static synchronized PlayerProfile getProfile(ServerPlayerEntity player) {
-		WorldData data = get(player.getEntityWorld().getServer());
-		String uuid = player.getUuidAsString();
+	public static synchronized PlayerProfile getProfile(ServerPlayer player) {
+		WorldData data = get(McCompat.server(player));
+		String uuid = player.getStringUUID();
 		PlayerProfile profile = data.players.computeIfAbsent(uuid, k -> {
 			PlayerProfile created = new PlayerProfile();
 			created.sanitize();
@@ -129,19 +129,19 @@ public final class VoidStateManager {
 		}
 	}
 
-	public static synchronized boolean canUseTools(ServerPlayerEntity player) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static synchronized boolean canUseTools(ServerPlayer player) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		if (server.isSingleplayer()
-				|| server.isHost(player.getPlayerConfigEntry())
-				|| player.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS)) {
+				|| McCompat.isHost(server, player)
+				|| McCompat.isOperator(player)) {
 			return true;
 		}
 		return get(server).allowAllPlayers;
 	}
 
 	private static Path getStateFile(MinecraftServer server) {
-		return server.getSavePath(WorldSavePath.ROOT).resolve("void_client_state.json");
+		return server.getWorldPath(LevelResource.ROOT).resolve("void_client_state.json");
 	}
 
 	private static WorldData load(MinecraftServer server) {

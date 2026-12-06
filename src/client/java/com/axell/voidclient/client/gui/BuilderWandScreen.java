@@ -7,39 +7,40 @@ import java.util.Locale;
 import java.util.Map;
 
 import com.axell.voidclient.VoidMod;
-import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.builder.HouseBuilderCatalog.StructureEntry;
+import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.render.BuilderPreviewWorldRenderer;
 import com.axell.voidclient.client.render.StructureModelMeshBuilder;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Dedicated Architectural Studio & 3D World Inspect Screen for the House Builder Wand.
  */
 public class BuilderWandScreen extends Screen {
 	private static final Identifier BUILDER_ICON =
-			Identifier.of(VoidMod.MOD_ID, "textures/gui/icons/builder.png");
+			Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/icons/builder.png");
 
 	private static final String[] CATEGORY_IDS = { "single", "mega", "plot", "general", "nature", "custom" };
 	private static final String[] CATEGORY_LABELS_EN = { "Houses", "Mega", "Plots", "Decor", "Nature", "Custom" };
@@ -86,29 +87,29 @@ public class BuilderWandScreen extends Screen {
 	private boolean draggingTurntable = false;
 	private int turntableBoxX, turntableBoxY, turntableBoxW, turntableBoxH;
 
-	private TextFieldWidget searchInput;
+	private EditBox searchInput;
 	private String searchQuery = "";
 	private final List<ClickZone> clickZones = new ArrayList<>();
 	private ItemStack hoveredTooltipStack = ItemStack.EMPTY;
 
 	public BuilderWandScreen() {
-		super(Text.literal("House Builder Studio"));
+		super(Component.literal("House Builder Studio"));
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
 	@Override
-	public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+	public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
 		// Keep 3D world 100% crisp and unblurred during World Inspect mode!
 		if (ClientStateSnapshot.INSTANCE.builderInspectMode) {
 			return;
 		}
-		if (this.client != null && this.client.world != null) {
+		if (this.minecraft != null && this.minecraft.level != null) {
 			try {
-				this.applyBlur(context);
+				this.renderBlurredBackground(context);
 			} catch (Exception ignored) {
 			}
 		}
@@ -130,19 +131,19 @@ public class BuilderWandScreen extends Screen {
 		int searchY = this.panelY + this.headerH + 44;
 		int searchW = Math.max(80, this.catalogW - 64);
 
-		this.searchInput = new TextFieldWidget(this.textRenderer, searchX, searchY, searchW, 12, Text.literal("Search"));
+		this.searchInput = new EditBox(this.font, searchX, searchY, searchW, 12, Component.literal("Search"));
 		this.searchInput.setMaxLength(80);
-		this.searchInput.setDrawsBackground(false);
-		this.searchInput.setEditableColor(0xFFFFFFFF);
-		this.searchInput.setPlaceholder(Text.literal(langIndonesian ? "Cari struktur..." : "Search structures...")
-				.formatted(Formatting.DARK_GRAY));
-		this.searchInput.setText(this.searchQuery);
-		this.searchInput.setChangedListener(val -> {
+		this.searchInput.setBordered(false);
+		this.searchInput.setTextColor(0xFFFFFFFF);
+		this.searchInput.setHint(Component.literal(langIndonesian ? "Cari struktur..." : "Search structures...")
+				.withStyle(ChatFormatting.DARK_GRAY));
+		this.searchInput.setValue(this.searchQuery);
+		this.searchInput.setResponder(val -> {
 			this.searchQuery = val == null ? "" : val;
 			this.listScroll = 0.0;
 			this.targetListScroll = 0.0;
 		});
-		this.addSelectableChild(this.searchInput);
+		this.addWidget(this.searchInput);
 		updateSearchVisibility();
 	}
 
@@ -157,7 +158,7 @@ public class BuilderWandScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
 		this.renderBackground(ctx, mouseX, mouseY, delta);
 		this.clickZones.clear();
 		this.hoveredTooltipStack = ItemStack.EMPTY;
@@ -167,7 +168,7 @@ public class BuilderWandScreen extends Screen {
 		this.lastFrameNs = nowNs;
 
 		if (!this.draggingTurntable) {
-			this.turntableYaw = (this.turntableYaw + dt * 0.45F) % MathHelper.TAU;
+			this.turntableYaw = (this.turntableYaw + dt * 0.45F) % Mth.TWO_PI;
 		}
 
 		double lerp = 1.0 - Math.exp(-dt * 22.0);
@@ -192,7 +193,7 @@ public class BuilderWandScreen extends Screen {
 			renderFullStudioMode(ctx, s, mouseX, mouseY, delta);
 
 			if (!this.hoveredTooltipStack.isEmpty()) {
-				ctx.drawItemTooltip(this.textRenderer, this.hoveredTooltipStack, mouseX, mouseY);
+				ctx.setTooltipForNextFrame(this.font, this.hoveredTooltipStack, mouseX, mouseY);
 			}
 			renderToastBanner(ctx, s);
 		} catch (Throwable t) {
@@ -202,7 +203,7 @@ public class BuilderWandScreen extends Screen {
 
 	// ==================== MODE 1: FULL STUDIO ====================
 
-	private void renderFullStudioMode(DrawContext ctx, ClientStateSnapshot s, int mx, int my, float delta) {
+	private void renderFullStudioMode(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my, float delta) {
 		CrimsonTheme.drawPanel(ctx, panelX, panelY, panelW, panelH);
 
 		// Header Bar
@@ -213,40 +214,40 @@ public class BuilderWandScreen extends Screen {
 				CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 140));
 
 		CrimsonTheme.drawCircle(ctx, panelX + 19, panelY + 16, 11.0F, 0x3023D17B);
-		ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BUILDER_ICON, panelX + 9, panelY + 6,
+		ctx.blit(RenderPipelines.GUI_TEXTURED, BUILDER_ICON, panelX + 9, panelY + 6,
 				0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
 
 		String title = "HOUSE BUILDER";
 		String sub = HouseBuilderCatalog.size() + (langIndonesian ? " Struktur" : " Structures");
-		ctx.drawTextWithShadow(this.textRenderer, title, panelX + 34, panelY + 7, CrimsonTheme.TEXT_PRIMARY);
-		ctx.drawTextWithShadow(this.textRenderer, sub, panelX + 34, panelY + 18, CrimsonTheme.TEXT_MUTED);
+		ctx.drawString(this.font, title, panelX + 34, panelY + 7, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawString(this.font, sub, panelX + 34, panelY + 18, CrimsonTheme.TEXT_MUTED);
 
 		// Close button
 		int closeX = panelX + panelW - 24;
 		int closeY = panelY + 7;
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, closeX, closeY, 18, 18, "✕", false,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, closeX, closeY, 18, 18, "✕", false,
 				inRect(mx, my, closeX, closeY, 18, 18));
-		clickZones.add(new ClickZone(closeX, closeY, 18, 18, this::close));
+		clickZones.add(new ClickZone(closeX, closeY, 18, 18, this::onClose));
 
 		// Language Pill (EN / ID)
 		int langW = 28;
 		int langX = closeX - 5 - langW;
 		String langLbl = langIndonesian ? "ID" : "EN";
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, langX, closeY, langW, 18, langLbl, langIndonesian,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, langX, closeY, langW, 18, langLbl, langIndonesian,
 				inRect(mx, my, langX, closeY, langW, 18));
 		clickZones.add(new ClickZone(langX, closeY, langW, 18, () -> {
 			langIndonesian = !langIndonesian;
 			if (this.searchInput != null) {
-				this.searchInput.setPlaceholder(Text.literal(langIndonesian ? "Cari struktur..." : "Search structures...")
-						.formatted(Formatting.DARK_GRAY));
+				this.searchInput.setHint(Component.literal(langIndonesian ? "Cari struktur..." : "Search structures...")
+						.withStyle(ChatFormatting.DARK_GRAY));
 			}
 		}));
 
 		// 3D World Inspect Mode button
 		String inspectLbl = "3D View";
-		int inspectW = this.textRenderer.getWidth(inspectLbl) + 14;
+		int inspectW = this.font.width(inspectLbl) + 14;
 		int inspectX = langX - 5 - inspectW;
-		CrimsonTheme.drawButton(ctx, this.textRenderer, inspectX, closeY, inspectW, 18, inspectLbl,
+		CrimsonTheme.drawButton(ctx, this.font, inspectX, closeY, inspectW, 18, inspectLbl,
 				0xFF1F7EA8, inRect(mx, my, inspectX, closeY, inspectW, 18));
 		clickZones.add(new ClickZone(inspectX, closeY, inspectW, 18, () -> {
 			if (!s.builderPreviewActive && !s.builderBuildingActive) {
@@ -258,14 +259,14 @@ public class BuilderWandScreen extends Screen {
 
 		// Blueprint Scanner Shortcut Button
 		String scanLbl = "📐 Scanner";
-		int scanW = this.textRenderer.getWidth(scanLbl) + 12;
+		int scanW = this.font.width(scanLbl) + 12;
 		int scanX = inspectX - 5 - scanW;
 		if (scanX > panelX + 160) {
-			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, scanX, closeY, scanW, 18, scanLbl, false,
+			CrimsonTheme.drawSubtleButton(ctx, this.font, scanX, closeY, scanW, 18, scanLbl, false,
 					inRect(mx, my, scanX, closeY, scanW, 18));
 			clickZones.add(new ClickZone(scanX, closeY, scanW, 18, () -> {
-				if (this.client != null) {
-					this.client.setScreen(new BlueprintScannerScreen());
+				if (this.minecraft != null) {
+					this.minecraft.setScreen(new BlueprintScannerScreen());
 				}
 			}));
 		}
@@ -279,13 +280,13 @@ public class BuilderWandScreen extends Screen {
 		renderRightInspector(ctx, s, mx, my);
 	}
 
-	private void renderLeftCatalog(DrawContext ctx, ClientStateSnapshot s, int mx, int my, float delta) {
+	private void renderLeftCatalog(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my, float delta) {
 		int cx = panelX + 8;
 		int cw = catalogW - 14;
 		int topY = panelY + headerH + 5;
 
 		// 1. Category Tabs (5 tabs)
-		int catIdx = MathHelper.clamp(s.builderCategoryIdx, 0, CATEGORY_IDS.length - 1);
+		int catIdx = Mth.clamp(s.builderCategoryIdx, 0, CATEGORY_IDS.length - 1);
 		int gap = 3;
 		int tabW = (cw - gap * (CATEGORY_IDS.length - 1)) / CATEGORY_IDS.length;
 		for (int i = 0; i < CATEGORY_IDS.length; i++) {
@@ -295,7 +296,7 @@ public class BuilderWandScreen extends Screen {
 			boolean active = (catIdx == i);
 			boolean hov = inRect(mx, my, tx, topY, w, 16);
 			String lbl = langIndonesian ? CATEGORY_LABELS_ID[i] : CATEGORY_LABELS_EN[i];
-			CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, tx, topY, w, 16, lbl, active, hov);
+			CrimsonTheme.drawSubtleButton(ctx, this.font, tx, topY, w, 16, lbl, active, hov);
 			clickZones.add(new ClickZone(tx, topY, w, 16, () -> {
 				s.builderCategoryIdx = idx;
 				s.builderSubFilter = "all";
@@ -323,14 +324,14 @@ public class BuilderWandScreen extends Screen {
 					CrimsonTheme.drawRoundedOutline(ctx, sx, subY, w, 14, 3.5F, 0.55F, CrimsonTheme.CRIMSON_BRIGHT);
 				}
 				String shortLbl = shortSubLabel(subId, w);
-				ctx.getMatrices().pushMatrix();
+				GuiCompat.push(ctx);
 				float sc = 0.78F;
-				float tw = this.textRenderer.getWidth(shortLbl) * sc;
-				ctx.getMatrices().translate(sx + (w - tw) * 0.5F, subY + 3.5F);
-				ctx.getMatrices().scale(sc, sc);
-				ctx.drawTextWithShadow(this.textRenderer, shortLbl, 0, 0,
+				float tw = this.font.width(shortLbl) * sc;
+				GuiCompat.translate(ctx, sx + (w - tw) * 0.5F, subY + 3.5F);
+				GuiCompat.scale(ctx, sc, sc);
+				ctx.drawString(this.font, shortLbl, 0, 0,
 						active ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
-				ctx.getMatrices().popMatrix();
+				GuiCompat.pop(ctx);
 
 				clickZones.add(new ClickZone(sx, subY, w, 14, () -> {
 					s.builderSubFilter = subId;
@@ -343,23 +344,23 @@ public class BuilderWandScreen extends Screen {
 			int barW = cw - btnW - 4;
 			CrimsonTheme.drawRoundedRect(ctx, cx, subY, barW, 14, 3.5F, CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 150));
 			String custDesc = langIndonesian ? "Blueprint Kustom" : "Custom Blueprints";
-			ctx.drawTextWithShadow(this.textRenderer, trimToWidth(custDesc, barW - 10), cx + 6, subY + 3, 0xFF8CD8FF);
+			ctx.drawString(this.font, trimToWidth(custDesc, barW - 10), cx + 6, subY + 3, 0xFF8CD8FF);
 
 			String openSc = s.builderHasScanner ? "📐 Scanner" : "📐 +Scanner";
-			CrimsonTheme.drawButton(ctx, this.textRenderer, cx + barW + 4, subY, btnW, 14, openSc, 0xFF0E7490,
+			CrimsonTheme.drawButton(ctx, this.font, cx + barW + 4, subY, btnW, 14, openSc, 0xFF0E7490,
 					inRect(mx, my, cx + barW + 4, subY, btnW, 14));
 			clickZones.add(new ClickZone(cx + barW + 4, subY, btnW, 14, () -> {
 				if (!s.builderHasScanner) {
 					sendAction("builder_claim_scanner", new JsonObject());
 				}
-				if (this.client != null) {
-					this.client.setScreen(new BlueprintScannerScreen());
+				if (this.minecraft != null) {
+					this.minecraft.setScreen(new BlueprintScannerScreen());
 				}
 			}));
 		} else {
 			CrimsonTheme.drawRoundedRect(ctx, cx, subY, cw, 14, 3.5F, CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 150));
 			String natDesc = langIndonesian ? "Pohon, Taman & Alam" : "Trees & Nature";
-			ctx.drawTextWithShadow(this.textRenderer, trimToWidth(natDesc, cw - 12), cx + 6, subY + 3, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(this.font, trimToWidth(natDesc, cw - 12), cx + 6, subY + 3, CrimsonTheme.TEXT_MUTED);
 		}
 
 		// 3. Search Bar Frame
@@ -368,7 +369,7 @@ public class BuilderWandScreen extends Screen {
 		CrimsonTheme.drawRoundedRect(ctx, cx, searchBoxY, cw, 18, 4.5F, CrimsonTheme.BG_INPUT);
 		CrimsonTheme.drawRoundedOutline(ctx, cx, searchBoxY, cw, 18, 4.5F, 0.55F,
 				(searchInput != null && searchInput.isFocused()) ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
-		ctx.drawTextWithShadow(this.textRenderer, "⌕", cx + 5, searchBoxY + 5, CrimsonTheme.TEXT_MUTED);
+		ctx.drawString(this.font, "⌕", cx + 5, searchBoxY + 5, CrimsonTheme.TEXT_MUTED);
 
 		if (this.searchInput != null && this.searchInput.isVisible()) {
 			this.searchInput.setX(cx + 15);
@@ -377,8 +378,8 @@ public class BuilderWandScreen extends Screen {
 			this.searchInput.render(ctx, mx, my, delta);
 		}
 		String countStr = String.valueOf(filtered.size());
-		ctx.drawTextWithShadow(this.textRenderer, countStr,
-				cx + cw - this.textRenderer.getWidth(countStr) - 6, searchBoxY + 5, CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(this.font, countStr,
+				cx + cw - this.font.width(countStr) - 6, searchBoxY + 5, CrimsonTheme.TEXT_SECONDARY);
 
 		// 4. Scrollable Structure Cards List
 		int listTop = searchBoxY + 22;
@@ -397,8 +398,8 @@ public class BuilderWandScreen extends Screen {
 
 		if (filtered.isEmpty()) {
 			String empty = langIndonesian ? "Tidak ada struktur cocok." : "No matching structures.";
-			ctx.drawTextWithShadow(this.textRenderer, empty,
-					cx + (cw - this.textRenderer.getWidth(empty)) / 2, listTop + 22, CrimsonTheme.TEXT_MUTED);
+			ctx.drawString(this.font, empty,
+					cx + (cw - this.font.width(empty)) / 2, listTop + 22, CrimsonTheme.TEXT_MUTED);
 		}
 
 		for (StructureEntry e : filtered) {
@@ -418,28 +419,28 @@ public class BuilderWandScreen extends Screen {
 				String dispName = e.displayName(langIndonesian);
 				String rawSub = e.displaySubGroup(langIndonesian);
 				String badge = !rawSub.isBlank() ? rawSub : capitalize(!e.subGroup.isEmpty() ? e.subGroup : e.category);
-				int badgeW = Math.round(this.textRenderer.getWidth(badge) * 0.78F) + 8;
+				int badgeW = Math.round(this.font.width(badge) * 0.78F) + 8;
 
-				ctx.drawTextWithShadow(this.textRenderer, trimToWidth(dispName, cw - badgeW - 18),
+				ctx.drawString(this.font, trimToWidth(dispName, cw - badgeW - 18),
 						cx + 9, curY + 4, selected ? 0xFFFFFFFF : CrimsonTheme.TEXT_PRIMARY);
 
 				String meta = e.sizeX + "x" + e.sizeY + "x" + e.sizeZ + " · " + formatCount(e.solidBlockCount)
 						+ (langIndonesian ? " blok" : " blocks");
-				ctx.getMatrices().pushMatrix();
-				ctx.getMatrices().translate(cx + 9, curY + 15.5F);
-				ctx.getMatrices().scale(0.78F, 0.78F);
-				ctx.drawTextWithShadow(this.textRenderer, meta, 0, 0, CrimsonTheme.TEXT_MUTED);
-				ctx.getMatrices().popMatrix();
+				GuiCompat.push(ctx);
+				GuiCompat.translate(ctx, cx + 9, curY + 15.5F);
+				GuiCompat.scale(ctx, 0.78F, 0.78F);
+				ctx.drawString(this.font, meta, 0, 0, CrimsonTheme.TEXT_MUTED);
+				GuiCompat.pop(ctx);
 
 				// Right theme badge
 				int bx = cx + cw - 5 - badgeW - 4;
 				int by = curY + 6;
 				CrimsonTheme.drawRoundedRect(ctx, bx, by, badgeW, 13, 3.5F, CrimsonTheme.withAlpha(accent, 42));
-				ctx.getMatrices().pushMatrix();
-				ctx.getMatrices().translate(bx + 4, by + 3.0F);
-				ctx.getMatrices().scale(0.78F, 0.78F);
-				ctx.drawTextWithShadow(this.textRenderer, badge, 0, 0, accent);
-				ctx.getMatrices().popMatrix();
+				GuiCompat.push(ctx);
+				GuiCompat.translate(ctx, bx + 4, by + 3.0F);
+				GuiCompat.scale(ctx, 0.78F, 0.78F);
+				ctx.drawString(this.font, badge, 0, 0, accent);
+				GuiCompat.pop(ctx);
 
 				final String targetId = e.id;
 				addClippedClick(cx, curY, cw - 5, rowH, listTop, listBot, () -> {
@@ -462,7 +463,7 @@ public class BuilderWandScreen extends Screen {
 		}
 	}
 
-	private void renderRightInspector(DrawContext ctx, ClientStateSnapshot s, int mx, int my) {
+	private void renderRightInspector(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my) {
 		int rx = panelX + catalogW + 7;
 		int rw = panelW - catalogW - 14;
 		int curY = panelY + headerH + 5;
@@ -492,23 +493,23 @@ public class BuilderWandScreen extends Screen {
 		int rotSz = HouseBuilderCatalog.rotatedSizeZ(entry, rot);
 
 		String nameTitle = trimToWidth(entry.displayName(langIndonesian), rw - 52);
-		ctx.drawTextWithShadow(this.textRenderer, nameTitle, rx + 6, curY + 5, 0xFFF4FAFF);
+		ctx.drawString(this.font, nameTitle, rx + 6, curY + 5, 0xFFF4FAFF);
 		String dimLabel = rotSx + "x" + entry.sizeY + "x" + rotSz + " · " + formatCount(entry.solidBlockCount) + " blk";
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(rx + 6, curY + 15.5F);
-		ctx.getMatrices().scale(0.76F, 0.76F);
-		ctx.drawTextWithShadow(this.textRenderer, dimLabel, 0, 0, 0xFF8CD8FF);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, rx + 6, curY + 15.5F);
+		GuiCompat.scale(ctx, 0.76F, 0.76F);
+		ctx.drawString(this.font, dimLabel, 0, 0, 0xFF8CD8FF);
+		GuiCompat.pop(ctx);
 
 		// Rotate +90° corner chip inside viewport
 		String rotChip = "↻ " + rot + "°";
-		int rotW = this.textRenderer.getWidth(rotChip) + 10;
+		int rotW = this.font.width(rotChip) + 10;
 		int rotX = rx + rw - rotW - 4;
 		int rotY = curY + 4;
 		boolean rotHov = inRect(mx, my, rotX, rotY, rotW, 15);
 		CrimsonTheme.drawRoundedRect(ctx, rotX, rotY, rotW, 15, 4.0F, rotHov ? 0xDD1E3A52 : 0xAA0C1B28);
 		CrimsonTheme.drawRoundedOutline(ctx, rotX, rotY, rotW, 15, 4.0F, 0.5F, 0xAA58A6FF);
-		ctx.drawTextWithShadow(this.textRenderer, rotChip, rotX + 5, rotY + 4, 0xFFE6F4FF);
+		ctx.drawString(this.font, rotChip, rotX + 5, rotY + 4, 0xFFE6F4FF);
 		clickZones.add(new ClickZone(rotX, rotY, rotW, 15, () -> {
 			JsonObject o = new JsonObject();
 			o.addProperty("delta", 90);
@@ -516,19 +517,19 @@ public class BuilderWandScreen extends Screen {
 		}));
 
 		String dragHint = langIndonesian ? "Seret 3D" : "Drag 3D";
-		ctx.getMatrices().pushMatrix();
-		float dhw = this.textRenderer.getWidth(dragHint) * 0.72F;
-		ctx.getMatrices().translate(rx + rw - dhw - 5, curY + viewH - 10.0F);
-		ctx.getMatrices().scale(0.72F, 0.72F);
-		ctx.drawTextWithShadow(this.textRenderer, dragHint, 0, 0, 0x9994B4CC);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.push(ctx);
+		float dhw = this.font.width(dragHint) * 0.72F;
+		GuiCompat.translate(ctx, rx + rw - dhw - 5, curY + viewH - 10.0F);
+		GuiCompat.scale(ctx, 0.72F, 0.72F);
+		ctx.drawString(this.font, dragHint, 0, 0, 0x9994B4CC);
+		GuiCompat.pop(ctx);
 
 		curY += viewH + 5;
 
 		// 2. Block Source Toggle: Free vs Survival Inventory
 		int halfW = (rw - 4) / 2;
-		PlayerInventory inv = this.client != null && this.client.player != null
-				? this.client.player.getInventory() : null;
+		Inventory inv = this.minecraft != null && this.minecraft.player != null
+				? this.minecraft.player.getInventory() : null;
 		int bagPct = inv != null ? BuilderPreviewWorldRenderer.computeBagPercent(inv, entry) : 0;
 
 		String freeLbl = langIndonesian ? "✦ Gratis" : "✦ Free";
@@ -541,9 +542,9 @@ public class BuilderWandScreen extends Screen {
 		boolean freeHov = inRect(mx, my, rx, curY, halfW, 17);
 		boolean bagHov = inRect(mx, my, rx + halfW + 4, curY, rw - halfW - 4, 17);
 
-		CrimsonTheme.drawButton(ctx, this.textRenderer, rx, curY, halfW, 17, freeLbl,
+		CrimsonTheme.drawButton(ctx, this.font, rx, curY, halfW, 17, freeLbl,
 				!isInv ? 0xFF1F9D68 : 0xFF222A35, freeHov);
-		CrimsonTheme.drawButton(ctx, this.textRenderer, rx + halfW + 4, curY, rw - halfW - 4, 17, bagLbl,
+		CrimsonTheme.drawButton(ctx, this.font, rx + halfW + 4, curY, rw - halfW - 4, 17, bagLbl,
 				isInv ? 0xFFD9822B : 0xFF222A35, bagHov);
 
 		clickZones.add(new ClickZone(rx, curY, halfW, 17, () -> {
@@ -565,11 +566,11 @@ public class BuilderWandScreen extends Screen {
 		// 3. Speed Selector Row (1..5 + Instant)
 		CrimsonTheme.drawRoundedRect(ctx, rx, curY, rw, 16, 4.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 190));
 		String spdLabel = langIndonesian ? "Kecepatan:" : "Speed:";
-		ctx.getMatrices().pushMatrix();
-		ctx.getMatrices().translate(rx + 5, curY + 4.5F);
-		ctx.getMatrices().scale(0.78F, 0.78F);
-		ctx.drawTextWithShadow(this.textRenderer, spdLabel, 0, 0, CrimsonTheme.TEXT_SECONDARY);
-		ctx.getMatrices().popMatrix();
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, rx + 5, curY + 4.5F);
+		GuiCompat.scale(ctx, 0.78F, 0.78F);
+		ctx.drawString(this.font, spdLabel, 0, 0, CrimsonTheme.TEXT_SECONDARY);
+		GuiCompat.pop(ctx);
 
 		int spdStart = rx + 48;
 		int spdTotalW = rw - 51;
@@ -584,13 +585,13 @@ public class BuilderWandScreen extends Screen {
 			int bg = sel ? (spdVal == 6 ? 0xFFD97706 : CrimsonTheme.CRIMSON)
 					: (hov ? CrimsonTheme.BG_CARD_HOVER : 0x66161C26);
 			CrimsonTheme.drawRoundedRect(ctx, sxCursor, curY + 2, bw, 12, 3.0F, bg);
-			ctx.getMatrices().pushMatrix();
+			GuiCompat.push(ctx);
 			float sc = 0.75F;
-			float tw = this.textRenderer.getWidth(spdNames[i]) * sc;
-			ctx.getMatrices().translate(sxCursor + (bw - tw) * 0.5F, curY + 4.8F);
-			ctx.getMatrices().scale(sc, sc);
-			ctx.drawTextWithShadow(this.textRenderer, spdNames[i], 0, 0, sel ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
-			ctx.getMatrices().popMatrix();
+			float tw = this.font.width(spdNames[i]) * sc;
+			GuiCompat.translate(ctx, sxCursor + (bw - tw) * 0.5F, curY + 4.8F);
+			GuiCompat.scale(ctx, sc, sc);
+			ctx.drawString(this.font, spdNames[i], 0, 0, sel ? 0xFFFFFFFF : CrimsonTheme.TEXT_SECONDARY);
+			GuiCompat.pop(ctx);
 
 			clickZones.add(new ClickZone(sxCursor, curY + 2, bw, 12, () -> {
 				JsonObject o = new JsonObject();
@@ -604,9 +605,9 @@ public class BuilderWandScreen extends Screen {
 		// 4. v2 Terrain & Container Synergy + Particles & Clear Air Compact Toggles
 		String fndLbl = (langIndonesian ? "Fondasi: " : "Foundation: ") + (s.builderAutoFoundation ? "ON" : "OFF");
 		String pullLbl = (langIndonesian ? "BP+Peti: " : "BP+Chests: ") + (s.builderPullContainers ? "ON" : "OFF");
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, halfW, 14, fndLbl, s.builderAutoFoundation,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx, curY, halfW, 14, fndLbl, s.builderAutoFoundation,
 				inRect(mx, my, rx, curY, halfW, 14));
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + halfW + 4, curY, rw - halfW - 4, 14, pullLbl, s.builderPullContainers,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx + halfW + 4, curY, rw - halfW - 4, 14, pullLbl, s.builderPullContainers,
 				inRect(mx, my, rx + halfW + 4, curY, rw - halfW - 4, 14));
 		clickZones.add(new ClickZone(rx, curY, halfW, 14, () -> sendAction("builder_toggle_foundation", new JsonObject())));
 		clickZones.add(new ClickZone(rx + halfW + 4, curY, rw - halfW - 4, 14, () -> sendAction("builder_toggle_pull_containers", new JsonObject())));
@@ -614,9 +615,9 @@ public class BuilderWandScreen extends Screen {
 
 		String partLbl = (langIndonesian ? "Partikel: " : "Particles: ") + (s.builderParticles ? "ON" : "OFF");
 		String airLbl = (langIndonesian ? "Ruang: " : "Air: ") + (s.builderClearAir ? "ON" : "OFF");
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, curY, halfW, 14, partLbl, s.builderParticles,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx, curY, halfW, 14, partLbl, s.builderParticles,
 				inRect(mx, my, rx, curY, halfW, 14));
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx + halfW + 4, curY, rw - halfW - 4, 14, airLbl, s.builderClearAir,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx + halfW + 4, curY, rw - halfW - 4, 14, airLbl, s.builderClearAir,
 				inRect(mx, my, rx + halfW + 4, curY, rw - halfW - 4, 14));
 		clickZones.add(new ClickZone(rx, curY, halfW, 14, () -> sendAction("builder_toggle_particles", new JsonObject())));
 		clickZones.add(new ClickZone(rx + halfW + 4, curY, rw - halfW - 4, 14, () -> sendAction("builder_toggle_clear_air", new JsonObject())));
@@ -651,7 +652,7 @@ public class BuilderWandScreen extends Screen {
 					int have = BuilderPreviewWorldRenderer.countItemAvailableClient(inv, item);
 					ItemStack stack = new ItemStack(item);
 
-					ctx.drawItem(stack, rx + 4, myCursor + 1);
+					ctx.renderItem(stack, rx + 4, myCursor + 1);
 
 					if (my >= matTop && my < matBot && inRect(mx, my, rx + 2, myCursor, rw - 6, mRowH)) {
 						this.hoveredTooltipStack = stack;
@@ -660,20 +661,20 @@ public class BuilderWandScreen extends Screen {
 					String countBadge = isInv ? (formatCount(have) + " of " + formatCount(need)) : ("x" + formatCount(need));
 					int countCol = !isInv ? CrimsonTheme.TEXT_SECONDARY
 							: (have >= need ? 0xFF23D17B : (have > 0 ? 0xFFFFB838 : 0xFFFF5C77));
-					int countW = Math.round(this.textRenderer.getWidth(countBadge) * 0.78F);
+					int countW = Math.round(this.font.width(countBadge) * 0.78F);
 
-					String itemName = trimToWidth(stack.getName().getString(), rw - countW - 30);
-					ctx.getMatrices().pushMatrix();
-					ctx.getMatrices().translate(rx + 22, myCursor + 5.0F);
-					ctx.getMatrices().scale(0.78F, 0.78F);
-					ctx.drawTextWithShadow(this.textRenderer, itemName, 0, 0, CrimsonTheme.TEXT_PRIMARY);
-					ctx.getMatrices().popMatrix();
+					String itemName = trimToWidth(stack.getHoverName().getString(), rw - countW - 30);
+					GuiCompat.push(ctx);
+					GuiCompat.translate(ctx, rx + 22, myCursor + 5.0F);
+					GuiCompat.scale(ctx, 0.78F, 0.78F);
+					ctx.drawString(this.font, itemName, 0, 0, CrimsonTheme.TEXT_PRIMARY);
+					GuiCompat.pop(ctx);
 
-					ctx.getMatrices().pushMatrix();
-					ctx.getMatrices().translate(rx + rw - countW - 6, myCursor + 5.0F);
-					ctx.getMatrices().scale(0.78F, 0.78F);
-					ctx.drawTextWithShadow(this.textRenderer, countBadge, 0, 0, countCol);
-					ctx.getMatrices().popMatrix();
+					GuiCompat.push(ctx);
+					GuiCompat.translate(ctx, rx + rw - countW - 6, myCursor + 5.0F);
+					GuiCompat.scale(ctx, 0.78F, 0.78F);
+					ctx.drawString(this.font, countBadge, 0, 0, countCol);
+					GuiCompat.pop(ctx);
 				}
 				myCursor += mRowH;
 			}
@@ -692,13 +693,13 @@ public class BuilderWandScreen extends Screen {
 				? (langIndonesian ? "🧹 Hapus" : "🧹 Clear")
 				: "🪄 +Wand";
 
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, rx, actionTop, thirdW, 18, snapLbl,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, rx, actionTop, thirdW, 18, snapLbl,
 				s.builderPreviewActive, inRect(mx, my, rx, actionTop, thirdW, 18));
 		clickZones.add(new ClickZone(rx, actionTop, thirdW, 18,
 				() -> sendAction("builder_snap_here", new JsonObject())));
 
 		int b2x = rx + thirdW + 3;
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, b2x, actionTop, thirdW, 18, wandLbl,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, b2x, actionTop, thirdW, 18, wandLbl,
 				!s.builderHasWand, inRect(mx, my, b2x, actionTop, thirdW, 18));
 		clickZones.add(new ClickZone(b2x, actionTop, thirdW, 18, () -> {
 			if (s.builderHasWand) {
@@ -710,7 +711,7 @@ public class BuilderWandScreen extends Screen {
 
 		int b3x = b2x + thirdW + 3;
 		int b3w = rx + rw - b3x;
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, b3x, actionTop, b3w, 18, undoLbl,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, b3x, actionTop, b3w, 18, undoLbl,
 				s.builderUndoCount > 0, inRect(mx, my, b3x, actionTop, b3w, 18));
 		clickZones.add(new ClickZone(b3x, actionTop, b3w, 18, () -> {
 			if (s.builderUndoCount > 0) {
@@ -724,13 +725,13 @@ public class BuilderWandScreen extends Screen {
 			String stopLbl = "⏹ Stop ("
 					+ Math.min(s.builderBuildingLayer + 1, s.builderBuildingTotalLayers)
 					+ "/" + s.builderBuildingTotalLayers + ")";
-			CrimsonTheme.drawButton(ctx, this.textRenderer, rx, ctaY, rw, 21, stopLbl,
+			CrimsonTheme.drawButton(ctx, this.font, rx, ctaY, rw, 21, stopLbl,
 					0xFFD92D4B, inRect(mx, my, rx, ctaY, rw, 21));
 			clickZones.add(new ClickZone(rx, ctaY, rw, 21,
 					() -> sendAction("builder_cancel_build", new JsonObject())));
 		} else if (!s.builderPreviewActive) {
 			String prevCta = langIndonesian ? "📍 PRATINJAU 3D" : "📍 PREVIEW 3D";
-			CrimsonTheme.drawButton(ctx, this.textRenderer, rx, ctaY, rw, 21, prevCta,
+			CrimsonTheme.drawButton(ctx, this.font, rx, ctaY, rw, 21, prevCta,
 					0xFF1F7EA8, inRect(mx, my, rx, ctaY, rw, 21));
 			clickZones.add(new ClickZone(rx, ctaY, rw, 21, () -> {
 				sendAction("builder_snap_here", new JsonObject());
@@ -739,18 +740,18 @@ public class BuilderWandScreen extends Screen {
 			}));
 		} else {
 			String buildCta = langIndonesian ? "⚒ BANGUN" : "⚒ BUILD";
-			CrimsonTheme.drawButton(ctx, this.textRenderer, rx, ctaY, rw, 21, buildCta,
+			CrimsonTheme.drawButton(ctx, this.font, rx, ctaY, rw, 21, buildCta,
 					0xFF19A96B, inRect(mx, my, rx, ctaY, rw, 21));
 			clickZones.add(new ClickZone(rx, ctaY, rw, 21, () -> {
 				sendAction("builder_confirm_build", new JsonObject());
-				this.close();
+				this.onClose();
 			}));
 		}
 	}
 
 	// ==================== MODE 2: COMPACT 3D WORLD INSPECT BAR ====================
 
-	private void renderInspectBarMode(DrawContext ctx, ClientStateSnapshot s, int mx, int my) {
+	private void renderInspectBarMode(GuiGraphics ctx, ClientStateSnapshot s, int mx, int my) {
 		int barW = Math.min(548, this.width - 16);
 		int barH = 54;
 		int barX = (this.width - barW) / 2;
@@ -770,19 +771,19 @@ public class BuilderWandScreen extends Screen {
 				? ("(" + s.builderPreviewX + ", " + s.builderPreviewY + ", " + s.builderPreviewZ + ") · " + rot + "°")
 				: (langIndonesian ? "Belum dipasang" : "No anchor yet");
 		String infoLine = "✦ " + dispName + " · " + rx + "x" + ry + "x" + rz + " · " + anchorText;
-		ctx.drawTextWithShadow(this.textRenderer, trimToWidth(infoLine, barW - 185), barX + 10, barY + 7, 0xFFF2FAFF);
+		ctx.drawString(this.font, trimToWidth(infoLine, barW - 185), barX + 10, barY + 7, 0xFFF2FAFF);
 
 		// Top-right controls on Inspect Bar: Mode Toggle + Studio + Close
 		int closeX = barX + barW - 24;
 		int topBtnY = barY + 5;
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, closeX, topBtnY, 18, 16, "✕", false,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, closeX, topBtnY, 18, 16, "✕", false,
 				inRect(mx, my, closeX, topBtnY, 18, 16));
-		clickZones.add(new ClickZone(closeX, topBtnY, 18, 16, this::close));
+		clickZones.add(new ClickZone(closeX, topBtnY, 18, 16, this::onClose));
 
 		String studioLbl = langIndonesian ? "⬅ Katalog" : "⬅ Catalog";
-		int studioW = this.textRenderer.getWidth(studioLbl) + 12;
+		int studioW = this.font.width(studioLbl) + 12;
 		int studioX = closeX - 4 - studioW;
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, studioX, topBtnY, studioW, 16, studioLbl, true,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, studioX, topBtnY, studioW, 16, studioLbl, true,
 				inRect(mx, my, studioX, topBtnY, studioW, 16));
 		clickZones.add(new ClickZone(studioX, topBtnY, studioW, 16, () -> {
 			s.builderInspectMode = false;
@@ -790,9 +791,9 @@ public class BuilderWandScreen extends Screen {
 		}));
 
 		String srcLbl = s.builderConsumeInventory ? "🎒 Bag" : "✦ Free";
-		int srcW = this.textRenderer.getWidth(srcLbl) + 12;
+		int srcW = this.font.width(srcLbl) + 12;
 		int srcX = studioX - 4 - srcW;
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, srcX, topBtnY, srcW, 16, srcLbl,
+		CrimsonTheme.drawSubtleButton(ctx, this.font, srcX, topBtnY, srcW, 16, srcLbl,
 				!s.builderConsumeInventory, inRect(mx, my, srcX, topBtnY, srcW, 16));
 		clickZones.add(new ClickZone(srcX, topBtnY, srcW, 16,
 				() -> sendAction("builder_toggle_source", new JsonObject())));
@@ -826,35 +827,35 @@ public class BuilderWandScreen extends Screen {
 		int remW = Math.max(68, (barX + barW - 8) - xCur);
 		if (s.builderBuildingActive) {
 			String stop = langIndonesian ? "⏹ Hentikan" : "⏹ Cancel Build";
-			CrimsonTheme.drawButton(ctx, this.textRenderer, xCur, rowY, remW, 20, stop,
+			CrimsonTheme.drawButton(ctx, this.font, xCur, rowY, remW, 20, stop,
 					0xFFD92D4B, inRect(mx, my, xCur, rowY, remW, 20));
 			clickZones.add(new ClickZone(xCur, rowY, remW, 20,
 					() -> sendAction("builder_cancel_build", new JsonObject())));
 		} else {
 			String build = langIndonesian ? "⚒ BANGUN!" : "⚒ BUILD NOW";
-			CrimsonTheme.drawButton(ctx, this.textRenderer, xCur, rowY, remW, 20, build,
+			CrimsonTheme.drawButton(ctx, this.font, xCur, rowY, remW, 20, build,
 					0xFF19A96B, inRect(mx, my, xCur, rowY, remW, 20));
 			clickZones.add(new ClickZone(xCur, rowY, remW, 20, () -> {
 				if (!s.builderPreviewActive) {
 					sendAction("builder_snap_here", new JsonObject());
 				} else {
 					sendAction("builder_confirm_build", new JsonObject());
-					this.close();
+					this.onClose();
 				}
 			}));
 		}
 	}
 
-	private int addInspectBtn(DrawContext ctx, int x, int y, String label, int mx, int my, Runnable onClick) {
-		int w = Math.max(20, this.textRenderer.getWidth(label) + 9);
-		CrimsonTheme.drawSubtleButton(ctx, this.textRenderer, x, y, w, 20, label, false, inRect(mx, my, x, y, w, 20));
+	private int addInspectBtn(GuiGraphics ctx, int x, int y, String label, int mx, int my, Runnable onClick) {
+		int w = Math.max(20, this.font.width(label) + 9);
+		CrimsonTheme.drawSubtleButton(ctx, this.font, x, y, w, 20, label, false, inRect(mx, my, x, y, w, 20));
 		clickZones.add(new ClickZone(x, y, w, 20, onClick));
 		return x + w + 3;
 	}
 
 	// ==================== LIVE ISOMETRIC 3D REAL-TEXTURED HOUSE TURNTABLE ====================
 
-	private void renderIsometricMiniature(DrawContext ctx, StructureEntry entry, int rot, int vx, int vy, int vw, int vh) {
+	private void renderIsometricMiniature(GuiGraphics ctx, StructureEntry entry, int rot, int vx, int vy, int vw, int vh) {
 		if (vw <= 4 || vh <= 4) {
 			return;
 		}
@@ -876,8 +877,8 @@ public class BuilderWandScreen extends Screen {
 		float scale = Math.min((vw * 0.90F) / Math.max(1.0F, footprintW),
 				(vh * 0.92F) / Math.max(1.0F, footprintH));
 
-		float cos = MathHelper.cos(this.turntableYaw);
-		float sin = MathHelper.sin(this.turntableYaw);
+		float cos = Mth.cos(this.turntableYaw);
+		float sin = Mth.sin(this.turntableYaw);
 		float centerX = vx + vw * 0.52F;
 		float centerY = vy + vh * 0.62F;
 
@@ -916,7 +917,7 @@ public class BuilderWandScreen extends Screen {
 		for (int i = 0; i < n; i++) order[i] = i;
 		java.util.Arrays.sort(order, (a, b) -> Float.compare(depth[a], depth[b]));
 
-		var textureSetup = GuiVectorRenderer.getTextureSetup(this.client, mesh.atlasId());
+		var textureSetup = GuiVectorRenderer.getTextureSetup(this.minecraft, mesh.atlasId());
 		float[] uv = mesh.uv();
 		int[] colors = mesh.studioColors();
 
@@ -927,10 +928,10 @@ public class BuilderWandScreen extends Screen {
 						int q = order[idx];
 						int a = q * 4;
 						int col = colors[q];
-						vc.vertex(pose, psx[a], psy[a]).texture(uv[q * 8], uv[q * 8 + 1]).color(col);
-						vc.vertex(pose, psx[a + 1], psy[a + 1]).texture(uv[q * 8 + 2], uv[q * 8 + 3]).color(col);
-						vc.vertex(pose, psx[a + 2], psy[a + 2]).texture(uv[q * 8 + 4], uv[q * 8 + 5]).color(col);
-						vc.vertex(pose, psx[a + 3], psy[a + 3]).texture(uv[q * 8 + 6], uv[q * 8 + 7]).color(col);
+						vc.addVertexWith2DPose(pose, psx[a], psy[a]).setUv(uv[q * 8], uv[q * 8 + 1]).setColor(col);
+						vc.addVertexWith2DPose(pose, psx[a + 1], psy[a + 1]).setUv(uv[q * 8 + 2], uv[q * 8 + 3]).setColor(col);
+						vc.addVertexWith2DPose(pose, psx[a + 2], psy[a + 2]).setUv(uv[q * 8 + 4], uv[q * 8 + 5]).setColor(col);
+						vc.addVertexWith2DPose(pose, psx[a + 3], psy[a + 3]).setUv(uv[q * 8 + 6], uv[q * 8 + 7]).setColor(col);
 					}
 				});
 
@@ -942,12 +943,12 @@ public class BuilderWandScreen extends Screen {
 		if (key.equals(cachedShowcaseId)) {
 			return;
 		}
-		if (this.client == null) {
+		if (this.minecraft == null) {
 			return;
 		}
 
 		StructureModelMeshBuilder.TexturedMesh mesh =
-				StructureModelMeshBuilder.compile(this.client, entry, rot, true);
+				StructureModelMeshBuilder.compile(this.minecraft, entry, rot, true);
 		cachedShowcaseMesh = mesh;
 		cachedShowcaseAtlas = mesh.atlasId();
 		cachedShowcaseSpan = Math.max(1.0F, Math.max(mesh.sizeX(), Math.max(mesh.sizeY(), mesh.sizeZ())));
@@ -957,7 +958,7 @@ public class BuilderWandScreen extends Screen {
 
 	// ==================== TOAST NOTIFICATION ====================
 
-	private static void drawScrollbar(DrawContext ctx, int x, int y, int trackH, int contentH, double scroll, double maxScroll) {
+	private static void drawScrollbar(GuiGraphics ctx, int x, int y, int trackH, int contentH, double scroll, double maxScroll) {
 		if (trackH <= 8 || contentH <= trackH) return;
 		CrimsonTheme.drawRoundedRect(ctx, x, y, 2.5F, trackH, 1.25F, CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 110));
 		int thumbH = Math.max(14, (int) ((trackH / (double) contentH) * trackH));
@@ -965,28 +966,28 @@ public class BuilderWandScreen extends Screen {
 		CrimsonTheme.drawRoundedRect(ctx, x, thumbY, 2.5F, thumbH, 1.25F, CrimsonTheme.CRIMSON_BRIGHT);
 	}
 
-	private void renderToastBanner(DrawContext ctx, ClientStateSnapshot s) {
+	private void renderToastBanner(GuiGraphics ctx, ClientStateSnapshot s) {
 		long now = System.currentTimeMillis();
 		if (s.toastText == null || s.toastText.isEmpty() || now >= s.toastExpireMs) {
 			return;
 		}
 		long left = s.toastExpireMs - now;
 		float alpha = left < 450L ? (left / 450.0F) : 1.0F;
-		int a = MathHelper.clamp(Math.round(alpha * 238.0F), 0, 238);
-		int tw = this.textRenderer.getWidth(s.toastText) + 22;
+		int a = Mth.clamp(Math.round(alpha * 238.0F), 0, 238);
+		int tw = this.font.width(s.toastText) + 22;
 		int tx = (this.width - tw) / 2;
 		int ty = s.builderInspectMode ? 12 : Math.max(4, panelY - 22);
 		int border = s.toastOk ? CrimsonTheme.withAlpha(0xFF23D17B, a) : CrimsonTheme.withAlpha(0xFFFF4264, a);
 		CrimsonTheme.drawRoundedRect(ctx, tx, ty, tw, 18, 5.0F, CrimsonTheme.withAlpha(0xFF09131D, a));
 		CrimsonTheme.drawRoundedOutline(ctx, tx, ty, tw, 18, 5.0F, 0.6F, border);
-		ctx.drawTextWithShadow(this.textRenderer, s.toastText, tx + 11, ty + 5,
+		ctx.drawString(this.font, s.toastText, tx + 11, ty + 5,
 				CrimsonTheme.withAlpha(s.toastOk ? 0xFFE6FFF4 : 0xFFFFE6EA, a));
 	}
 
 	// ==================== INPUT EVENTS ====================
 
 	@Override
-	public boolean mouseClicked(Click click, boolean doubled) {
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
 		double mx = click.x();
 		double my = click.y();
 
@@ -1018,16 +1019,16 @@ public class BuilderWandScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+	public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
 		if (click.button() == 0 && this.draggingTurntable) {
-			this.turntableYaw = (this.turntableYaw + (float) deltaX * 0.025F) % MathHelper.TAU;
+			this.turntableYaw = (this.turntableYaw + (float) deltaX * 0.025F) % Mth.TWO_PI;
 			return true;
 		}
 		return super.mouseDragged(click, deltaX, deltaY);
 	}
 
 	@Override
-	public boolean mouseReleased(Click click) {
+	public boolean mouseReleased(MouseButtonEvent click) {
 		if (click.button() == 0 && this.draggingTurntable) {
 			this.draggingTurntable = false;
 			return true;
@@ -1053,7 +1054,7 @@ public class BuilderWandScreen extends Screen {
 	}
 
 	@Override
-	public boolean keyPressed(KeyInput input) {
+	public boolean keyPressed(KeyEvent input) {
 		if (this.searchInput != null && this.searchInput.isVisible() && this.searchInput.isFocused()) {
 			if (input.key() == 256) {
 				this.searchInput.setFocused(false);
@@ -1062,7 +1063,7 @@ public class BuilderWandScreen extends Screen {
 			if (this.searchInput.keyPressed(input)) {
 				return true;
 			}
-			if (this.client != null && this.client.options.inventoryKey.matchesKey(input)) {
+			if (this.minecraft != null && this.minecraft.options.keyInventory.matches(input)) {
 				return true;
 			}
 		}
@@ -1070,7 +1071,7 @@ public class BuilderWandScreen extends Screen {
 	}
 
 	@Override
-	public boolean charTyped(CharInput input) {
+	public boolean charTyped(CharacterEvent input) {
 		if (this.searchInput != null && this.searchInput.isVisible() && this.searchInput.isFocused()) {
 			if (this.searchInput.charTyped(input)) {
 				return true;
@@ -1082,7 +1083,7 @@ public class BuilderWandScreen extends Screen {
 	// ==================== CATALOG HELPERS ====================
 
 	private static List<StructureEntry> filterCatalog(int catIdx, String subFilter, String query) {
-		String catId = CATEGORY_IDS[MathHelper.clamp(catIdx, 0, CATEGORY_IDS.length - 1)];
+		String catId = CATEGORY_IDS[Mth.clamp(catIdx, 0, CATEGORY_IDS.length - 1)];
 		String sub = subFilter == null ? "all" : subFilter.toLowerCase(Locale.ROOT);
 		String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
 
@@ -1152,10 +1153,10 @@ public class BuilderWandScreen extends Screen {
 	}
 
 	private String trimToWidth(String text, int maxW) {
-		if (maxW <= 8 || this.textRenderer.getWidth(text) <= maxW) {
+		if (maxW <= 8 || this.font.width(text) <= maxW) {
 			return text;
 		}
-		return this.textRenderer.trimToWidth(text, maxW - 6) + "..";
+		return this.font.plainSubstrByWidth(text, maxW - 6) + "..";
 	}
 
 	private void addClippedClick(int x, int y, int w, int h, int clipTop, int clipBot, Runnable action) {
@@ -1186,7 +1187,7 @@ public class BuilderWandScreen extends Screen {
 	}
 
 	private static void playClickSound() {
-		MinecraftClient.getInstance().getSoundManager().play(
-				PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+		Minecraft.getInstance().getSoundManager().play(
+				SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 	}
 }

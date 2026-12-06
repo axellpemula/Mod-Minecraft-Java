@@ -8,43 +8,41 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
-
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DropExperienceBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.RedStoneOreBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import com.axell.voidclient.network.VoidNetworking;
 import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.ExperienceDroppingBlock;
-import net.minecraft.block.LeavesBlock;
-import net.minecraft.block.RedstoneOreBlock;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.BlockTags;
-import net.minecraft.registry.tag.ItemTags;
-import net.minecraft.registry.tag.TagKey;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-
 public final class VeinMinerHandler {
 	private static final Set<UUID> ACTIVE_VEIN_PLAYERS = new HashSet<>();
-	private static final TagKey<Block> C_ORES_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("c", "ores"));
-	private static final TagKey<Block> FORGE_ORES_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("forge", "ores"));
-	private static final TagKey<Block> C_RAW_BLOCKS_TAG = TagKey.of(RegistryKeys.BLOCK, Identifier.of("c", "storage_blocks/raw_materials"));
+	private static final TagKey<Block> C_ORES_TAG = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("c", "ores"));
+	private static final TagKey<Block> FORGE_ORES_TAG = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("forge", "ores"));
+	private static final TagKey<Block> C_RAW_BLOCKS_TAG = TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath("c", "storage_blocks/raw_materials"));
 	private static final int[][] FACES_6 = {
 			{1, 0, 0}, {-1, 0, 0},
 			{0, 1, 0}, {0, -1, 0},
@@ -68,8 +66,8 @@ public final class VeinMinerHandler {
 	}
 
 	public static void handlePrimaryBlockBroken(
-			ServerWorld serverWorld,
-			ServerPlayerEntity serverPlayer,
+			ServerLevel serverWorld,
+			ServerPlayer serverPlayer,
 			BlockPos pos,
 			BlockState state,
 			ItemStack preBreakTool,
@@ -78,14 +76,14 @@ public final class VeinMinerHandler {
 		if (serverPlayer.isCreative() || serverPlayer.isSpectator()) {
 			return;
 		}
-		UUID uuid = serverPlayer.getUuid();
+		UUID uuid = serverPlayer.getUUID();
 		if (ACTIVE_VEIN_PLAYERS.contains(uuid)) {
 			return;
 		}
 
 		PlayerProfile profile = VoidStateManager.getProfile(serverPlayer);
 		SystemQuestFeature.onBlockBroken(serverWorld, serverPlayer, pos, state);
-		ItemStack liveTool = serverPlayer.getMainHandStack();
+		ItemStack liveTool = serverPlayer.getMainHandItem();
 		ItemStack effectiveRefTool = preBreakTool.isEmpty() ? liveTool : preBreakTool;
 
 		boolean isOre = isOreBlock(state);
@@ -117,16 +115,16 @@ public final class VeinMinerHandler {
 			ACTIVE_VEIN_PLAYERS.add(uuid);
 			try {
 				runVeinMine(serverWorld, serverPlayer, pos, state, liveTool, effectiveRefTool, profile);
-				serverPlayer.playerScreenHandler.sendContentUpdates();
+				serverPlayer.inventoryMenu.broadcastChanges();
 			} finally {
 				ACTIVE_VEIN_PLAYERS.remove(uuid);
 			}
-		} else if (isLog && profile.treeCapitator && effectiveRefTool.isIn(ItemTags.AXES)) {
+		} else if (isLog && profile.treeCapitator && effectiveRefTool.is(ItemTags.AXES)) {
 			if (hasMatchingNaturalLeavesNearby(serverWorld, pos, state.getBlock())) {
 				ACTIVE_VEIN_PLAYERS.add(uuid);
 				try {
 					runTreeCapitator(serverWorld, serverPlayer, pos, state, liveTool, profile);
-					serverPlayer.playerScreenHandler.sendContentUpdates();
+					serverPlayer.inventoryMenu.broadcastChanges();
 				} finally {
 					ACTIVE_VEIN_PLAYERS.remove(uuid);
 				}
@@ -139,17 +137,17 @@ public final class VeinMinerHandler {
 	}
 
 	private static void processPrimaryBlockDrops(
-			ServerWorld world,
-			ServerPlayerEntity player,
+			ServerLevel world,
+			ServerPlayer player,
 			BlockPos pos,
 			boolean autoCollect,
 			int godStackFortune,
 			Set<Integer> preBreakItemIds
 	) {
-		List<ItemEntity> freshDrops = world.getEntitiesByClass(
+		List<ItemEntity> freshDrops = world.getEntitiesOfClass(
 				ItemEntity.class,
-				new Box(pos).expand(2.35),
-				e -> !e.isRemoved() && e.getItemAge() <= 2 && (preBreakItemIds == null || !preBreakItemIds.contains(e.getId()))
+				new AABB(pos).inflate(2.35),
+				e -> !e.isRemoved() && e.getAge() <= 2 && (preBreakItemIds == null || !preBreakItemIds.contains(e.getId()))
 		);
 		if (freshDrops.isEmpty()) {
 			return;
@@ -158,7 +156,7 @@ public final class VeinMinerHandler {
 		boolean inventoryChanged = false;
 
 		for (ItemEntity entity : freshDrops) {
-			ItemStack stack = entity.getStack();
+			ItemStack stack = entity.getItem();
 			if (stack.isEmpty()) continue;
 
 			ItemStack unitStack = stack.copyWithCount(1);
@@ -172,7 +170,7 @@ public final class VeinMinerHandler {
 				modified = true;
 			}
 
-			int maxSize = Math.max(1, unitStack.getMaxCount());
+			int maxSize = Math.max(1, unitStack.getMaxStackSize());
 			if (autoCollect) {
 				PlayerProfile profile = VoidStateManager.getProfile(player);
 				totalCount = VoidBackpackFeature.filterMiningDropCount(profile, player.getInventory(), unitStack, totalCount);
@@ -186,9 +184,9 @@ public final class VeinMinerHandler {
 				while (remaining > 0) {
 					int batch = Math.min(maxSize, remaining);
 					ItemStack part = unitStack.copyWithCount(batch);
-					player.getInventory().insertStack(part);
+					player.getInventory().add(part);
 					if (!part.isEmpty() && overflowToBp) {
-						VoidBackpackFeature.insertIntoBackpack(world.getServer(), player.getUuid(), part, 0);
+						VoidBackpackFeature.insertIntoBackpack(world.getServer(), player.getUUID(), part, 0);
 					}
 					if (!part.isEmpty()) {
 						leftover += part.getCount();
@@ -200,45 +198,45 @@ public final class VeinMinerHandler {
 					entity.discard();
 				} else {
 					int firstLeft = Math.min(maxSize, leftover);
-					entity.setStack(unitStack.copyWithCount(firstLeft));
+					entity.setItem(unitStack.copyWithCount(firstLeft));
 					leftover -= firstLeft;
 					while (leftover > 0) {
 						int batch = Math.min(maxSize, leftover);
-						Block.dropStack(world, player.getBlockPos(), unitStack.copyWithCount(batch));
+						Block.popResource(world, player.blockPosition(), unitStack.copyWithCount(batch));
 						leftover -= batch;
 					}
 				}
 			} else if (modified) {
 				int remaining = totalCount;
 				int firstBatch = Math.min(maxSize, remaining);
-				entity.setStack(unitStack.copyWithCount(firstBatch));
+				entity.setItem(unitStack.copyWithCount(firstBatch));
 				remaining -= firstBatch;
 				while (remaining > 0) {
 					int batch = Math.min(maxSize, remaining);
-					Block.dropStack(world, pos, unitStack.copyWithCount(batch));
+					Block.popResource(world, pos, unitStack.copyWithCount(batch));
 					remaining -= batch;
 				}
 			}
 		}
 
 		if (inventoryChanged) {
-			player.playerScreenHandler.sendContentUpdates();
+			player.inventoryMenu.broadcastChanges();
 		}
 	}
 
-	private static void runVeinMine(ServerWorld world, ServerPlayerEntity player, BlockPos origin, BlockState targetState, ItemStack liveTool, ItemStack refTool, PlayerProfile profile) {
+	private static void runVeinMine(ServerLevel world, ServerPlayer player, BlockPos origin, BlockState targetState, ItemStack liveTool, ItemStack refTool, PlayerProfile profile) {
 		String targetFamily = getOreFamily(targetState.getBlock());
 		int maxBlocks = profile.veinMaxBlocks;
 		ItemStack lootTool = buildEffectiveLootTool(world, refTool);
 
 		Queue<BlockPos> queue = new ArrayDeque<>();
 		Set<BlockPos> visited = new HashSet<>();
-		visited.add(origin.toImmutable());
+		visited.add(origin.immutable());
 		enqueueNeighbors26(origin, visited, queue);
 
 		int broken = 0;
 		while (!queue.isEmpty() && broken < maxBlocks - 1) {
-			if (!liveTool.isEmpty() && liveTool.isDamageable() && liveTool.getDamage() >= liveTool.getMaxDamage() - 1) {
+			if (!liveTool.isEmpty() && liveTool.isDamageableItem() && liveTool.getDamageValue() >= liveTool.getMaxDamage() - 1) {
 				break;
 			}
 			BlockPos current = queue.poll();
@@ -253,7 +251,7 @@ public final class VeinMinerHandler {
 		}
 	}
 
-	private static void runTreeCapitator(ServerWorld world, ServerPlayerEntity player, BlockPos origin, BlockState targetState, ItemStack tool, PlayerProfile profile) {
+	private static void runTreeCapitator(ServerLevel world, ServerPlayer player, BlockPos origin, BlockState targetState, ItemStack tool, PlayerProfile profile) {
 		Block originBlock = targetState.getBlock();
 		int maxBlocks = profile.veinMaxBlocks;
 		int maxHorizRadius = getMaxBranchRadius(originBlock);
@@ -261,14 +259,14 @@ public final class VeinMinerHandler {
 		Queue<BlockPos> queue = new ArrayDeque<>();
 		Set<BlockPos> visited = new HashSet<>();
 		Set<BlockPos> brokenLogs = new HashSet<>();
-		BlockPos originImm = origin.toImmutable();
+		BlockPos originImm = origin.immutable();
 		visited.add(originImm);
 		brokenLogs.add(originImm);
 		enqueueTreeNeighbors(originImm, originImm, visited, queue);
 
 		int broken = 0;
 		while (!queue.isEmpty() && broken < maxBlocks - 1) {
-			if (tool.isEmpty() || (tool.isDamageable() && tool.getDamage() >= tool.getMaxDamage() - 1)) {
+			if (tool.isEmpty() || (tool.isDamageableItem() && tool.getDamageValue() >= tool.getMaxDamage() - 1)) {
 				break;
 			}
 			BlockPos current = queue.poll();
@@ -289,7 +287,7 @@ public final class VeinMinerHandler {
 
 			breakAndCollect(world, player, current, state, tool, tool, profile.veinAutoCollect, false);
 			SystemQuestFeature.onBlockBroken(world, player, current, state);
-			BlockPos curImm = current.toImmutable();
+			BlockPos curImm = current.immutable();
 			brokenLogs.add(curImm);
 			broken++;
 			enqueueTreeNeighbors(curImm, originImm, visited, queue);
@@ -300,7 +298,7 @@ public final class VeinMinerHandler {
 		}
 	}
 
-	private static void decayIsolatedTreeLeaves(ServerWorld world, ServerPlayerEntity player, Block originLogBlock, Set<BlockPos> brokenLogs, boolean autoCollect) {
+	private static void decayIsolatedTreeLeaves(ServerLevel world, ServerPlayer player, Block originLogBlock, Set<BlockPos> brokenLogs, boolean autoCollect) {
 		int maxLeafSteps = 6;
 		Map<BlockPos, Integer> distFromFelled = new HashMap<>();
 		Queue<BlockPos> leafQueue = new ArrayDeque<>();
@@ -317,7 +315,7 @@ public final class VeinMinerHandler {
 			maxZ = Math.max(maxZ, logPos.getZ());
 
 			for (int[] d : FACES_6) {
-				BlockPos adj = logPos.add(d[0], d[1], d[2]).toImmutable();
+				BlockPos adj = logPos.offset(d[0], d[1], d[2]).immutable();
 				if (brokenLogs.contains(adj) || distFromFelled.containsKey(adj)) continue;
 				if (matchesTreeLeaf(originLogBlock, world.getBlockState(adj))) {
 					distFromFelled.put(adj, 1);
@@ -332,7 +330,7 @@ public final class VeinMinerHandler {
 			if (curDist >= maxLeafSteps) continue;
 
 			for (int[] d : FACES_6) {
-				BlockPos nxt = cur.add(d[0], d[1], d[2]).toImmutable();
+				BlockPos nxt = cur.offset(d[0], d[1], d[2]).immutable();
 				if (brokenLogs.contains(nxt) || distFromFelled.containsKey(nxt)) continue;
 				if (matchesTreeLeaf(originLogBlock, world.getBlockState(nxt))) {
 					distFromFelled.put(nxt, curDist + 1);
@@ -358,7 +356,7 @@ public final class VeinMinerHandler {
 					if (!isTreeLog(st)) continue;
 
 					for (int[] d : FACES_6) {
-						BlockPos adj = scan.add(d[0], d[1], d[2]).toImmutable();
+						BlockPos adj = scan.offset(d[0], d[1], d[2]).immutable();
 						if (distFromStanding.containsKey(adj)) continue;
 						BlockState adjState = world.getBlockState(adj);
 						if (isNaturalLeaf(adjState)) {
@@ -376,7 +374,7 @@ public final class VeinMinerHandler {
 			if (curDist >= maxLeafSteps) continue;
 
 			for (int[] d : FACES_6) {
-				BlockPos nxt = cur.add(d[0], d[1], d[2]).toImmutable();
+				BlockPos nxt = cur.offset(d[0], d[1], d[2]).immutable();
 				Integer prev = distFromStanding.get(nxt);
 				if (prev != null && prev <= curDist + 1) continue;
 				if (nxt.getX() < minX - margin || nxt.getX() > maxX + margin
@@ -406,9 +404,9 @@ public final class VeinMinerHandler {
 			if (!matchesTreeLeaf(originLogBlock, leafState)) {
 				continue;
 			}
-			List<ItemStack> drops = Block.getDroppedStacks(leafState, world, leafPos, null, player, ItemStack.EMPTY);
+			List<ItemStack> drops = Block.getDrops(leafState, world, leafPos, null, player, ItemStack.EMPTY);
 			// NOTIFY_LISTENERS syncs clients & lighting without firing 6x neighbor leaf distance cascades per broken leaf.
-			world.setBlockState(leafPos, Blocks.AIR.getDefaultState(), Block.NOTIFY_LISTENERS);
+			world.setBlock(leafPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
 			deliverDrops(world, player, leafPos, drops, autoCollect);
 			decayed++;
 		}
@@ -419,22 +417,22 @@ public final class VeinMinerHandler {
 			for (int dy = -1; dy <= 1; dy++) {
 				for (int dz = -1; dz <= 1; dz++) {
 					if (dx == 0 && dy == 0 && dz == 0) continue;
-					BlockPos next = center.add(dx, dy, dz);
+					BlockPos next = center.offset(dx, dy, dz);
 					if (dy < 0 && (Math.abs(next.getX() - origin.getX()) > 1 || Math.abs(next.getZ() - origin.getZ()) > 1)) {
 						continue;
 					}
-					if (visited.add(next.toImmutable())) {
-						queue.add(next.toImmutable());
+					if (visited.add(next.immutable())) {
+						queue.add(next.immutable());
 					}
 				}
 			}
 		}
 	}
 
-	private static boolean isSeparateGroundedTrunk(ServerWorld world, BlockPos pos, Block logBlock, BlockPos origin, Set<BlockPos> brokenLogs) {
+	private static boolean isSeparateGroundedTrunk(ServerLevel world, BlockPos pos, Block logBlock, BlockPos origin, Set<BlockPos> brokenLogs) {
 		int logsBelow = 0;
 		for (int step = 1; step <= 16; step++) {
-			BlockPos below = pos.down(step);
+			BlockPos below = pos.below(step);
 			if (brokenLogs.contains(below)) {
 				return false;
 			}
@@ -452,13 +450,13 @@ public final class VeinMinerHandler {
 	}
 
 	private static boolean isTreeSoil(BlockState state) {
-		return state.isIn(BlockTags.DIRT)
-				|| state.isOf(Blocks.MUD)
-				|| state.isOf(Blocks.MUDDY_MANGROVE_ROOTS)
-				|| state.isOf(Blocks.MANGROVE_ROOTS)
-				|| state.isOf(Blocks.NETHERRACK)
-				|| state.isOf(Blocks.CRIMSON_NYLIUM)
-				|| state.isOf(Blocks.WARPED_NYLIUM);
+		return state.is(BlockTags.DIRT)
+				|| state.is(Blocks.MUD)
+				|| state.is(Blocks.MUDDY_MANGROVE_ROOTS)
+				|| state.is(Blocks.MANGROVE_ROOTS)
+				|| state.is(Blocks.NETHERRACK)
+				|| state.is(Blocks.CRIMSON_NYLIUM)
+				|| state.is(Blocks.WARPED_NYLIUM);
 	}
 
 	private static int getMaxBranchRadius(Block logBlock) {
@@ -468,23 +466,23 @@ public final class VeinMinerHandler {
 		return 8;
 	}
 
-	private static void breakAndCollect(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state, ItemStack liveTool, ItemStack lootTool, boolean autoCollect, boolean applyOrePlus) {
+	private static void breakAndCollect(ServerLevel world, ServerPlayer player, BlockPos pos, BlockState state, ItemStack liveTool, ItemStack lootTool, boolean autoCollect, boolean applyOrePlus) {
 		BlockEntity be = world.getBlockEntity(pos);
-		List<ItemStack> drops = Block.getDroppedStacks(state, world, pos, be, player, lootTool);
-		world.setBlockState(pos, Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
-		state.onStacksDropped(world, pos, lootTool, true);
+		List<ItemStack> drops = Block.getDrops(state, world, pos, be, player, lootTool);
+		world.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+		state.spawnAfterBreak(world, pos, lootTool, true);
 
 		deliverDrops(world, player, pos, drops, autoCollect);
 		if (applyOrePlus) {
 			grantOrePlusBonus(world, player, pos, state, lootTool);
 		}
 
-		if (!liveTool.isEmpty() && liveTool.isDamageable()) {
-			liveTool.damage(1, player, EquipmentSlot.MAINHAND);
+		if (!liveTool.isEmpty() && liveTool.isDamageableItem()) {
+			liveTool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
 		}
 	}
 
-	private static void grantOrePlusBonus(ServerWorld world, ServerPlayerEntity player, BlockPos pos, BlockState state, ItemStack tool) {
+	private static void grantOrePlusBonus(ServerLevel world, ServerPlayer player, BlockPos pos, BlockState state, ItemStack tool) {
 		String oreKey = getOrePlusKey(state.getBlock());
 		if (oreKey == null || !VoidStateManager.isOreBoosted(world.getServer(), oreKey)) {
 			return;
@@ -510,37 +508,37 @@ public final class VeinMinerHandler {
 	 * Returns true ONLY if the tool has Silk Touch WITHOUT Fortune (an intentional Silk-Touch-only pickaxe).
 	 * If a tool has BOTH Silk Touch and Fortune (from Bypass Conflicts God-Stack), Fortune takes priority!
 	 */
-	private static boolean hasPureSilkTouchWithoutFortune(ServerWorld world, ItemStack tool) {
+	private static boolean hasPureSilkTouchWithoutFortune(ServerLevel world, ItemStack tool) {
 		if (tool.isEmpty()) return false;
-		var reg = world.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
-		RegistryEntry<Enchantment> silk = reg.getOptional(Enchantments.SILK_TOUCH).orElse(null);
-		RegistryEntry<Enchantment> fortune = reg.getOptional(Enchantments.FORTUNE).orElse(null);
-		boolean hasSilk = silk != null && EnchantmentHelper.getLevel(silk, tool) > 0;
-		boolean hasFortune = fortune != null && EnchantmentHelper.getLevel(fortune, tool) > 0;
+		var reg = world.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+		Holder<Enchantment> silk = reg.get(Enchantments.SILK_TOUCH).orElse(null);
+		Holder<Enchantment> fortune = reg.get(Enchantments.FORTUNE).orElse(null);
+		boolean hasSilk = silk != null && EnchantmentHelper.getItemEnchantmentLevel(silk, tool) > 0;
+		boolean hasFortune = fortune != null && EnchantmentHelper.getItemEnchantmentLevel(fortune, tool) > 0;
 		return hasSilk && !hasFortune;
 	}
 
-	private static int getFortuneIfBothSilkAndFortune(ServerWorld world, ItemStack tool) {
+	private static int getFortuneIfBothSilkAndFortune(ServerLevel world, ItemStack tool) {
 		if (tool.isEmpty()) return 0;
-		var reg = world.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
-		RegistryEntry<Enchantment> silk = reg.getOptional(Enchantments.SILK_TOUCH).orElse(null);
-		RegistryEntry<Enchantment> fortune = reg.getOptional(Enchantments.FORTUNE).orElse(null);
-		if (silk != null && fortune != null && EnchantmentHelper.getLevel(silk, tool) > 0) {
-			return EnchantmentHelper.getLevel(fortune, tool);
+		var reg = world.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+		Holder<Enchantment> silk = reg.get(Enchantments.SILK_TOUCH).orElse(null);
+		Holder<Enchantment> fortune = reg.get(Enchantments.FORTUNE).orElse(null);
+		if (silk != null && fortune != null && EnchantmentHelper.getItemEnchantmentLevel(silk, tool) > 0) {
+			return EnchantmentHelper.getItemEnchantmentLevel(fortune, tool);
 		}
 		return 0;
 	}
 
-	private static ItemStack buildEffectiveLootTool(ServerWorld world, ItemStack tool) {
+	private static ItemStack buildEffectiveLootTool(ServerLevel world, ItemStack tool) {
 		if (tool.isEmpty()) return tool;
-		var reg = world.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
-		RegistryEntry<Enchantment> silk = reg.getOptional(Enchantments.SILK_TOUCH).orElse(null);
-		RegistryEntry<Enchantment> fortune = reg.getOptional(Enchantments.FORTUNE).orElse(null);
-		boolean hasSilk = silk != null && EnchantmentHelper.getLevel(silk, tool) > 0;
-		boolean hasFortune = fortune != null && EnchantmentHelper.getLevel(fortune, tool) > 0;
+		var reg = world.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+		Holder<Enchantment> silk = reg.get(Enchantments.SILK_TOUCH).orElse(null);
+		Holder<Enchantment> fortune = reg.get(Enchantments.FORTUNE).orElse(null);
+		boolean hasSilk = silk != null && EnchantmentHelper.getItemEnchantmentLevel(silk, tool) > 0;
+		boolean hasFortune = fortune != null && EnchantmentHelper.getItemEnchantmentLevel(fortune, tool) > 0;
 		if (hasSilk && hasFortune) {
 			ItemStack cleanCopy = tool.copy();
-			EnchantmentHelper.apply(cleanCopy, b -> b.set(silk, 0));
+			EnchantmentHelper.updateEnchantments(cleanCopy, b -> b.set(silk, 0));
 			return cleanCopy;
 		}
 		return tool;
@@ -548,23 +546,23 @@ public final class VeinMinerHandler {
 
 	private static boolean isDroppedOreBlockItem(ItemStack stack) {
 		if (stack.isEmpty()) return false;
-		if (stack.isOf(Items.IRON_ORE) || stack.isOf(Items.DEEPSLATE_IRON_ORE)
-				|| stack.isOf(Items.GOLD_ORE) || stack.isOf(Items.DEEPSLATE_GOLD_ORE)
-				|| stack.isOf(Items.COPPER_ORE) || stack.isOf(Items.DEEPSLATE_COPPER_ORE)
-				|| stack.isOf(Items.COAL_ORE) || stack.isOf(Items.DEEPSLATE_COAL_ORE)
-				|| stack.isOf(Items.DIAMOND_ORE) || stack.isOf(Items.DEEPSLATE_DIAMOND_ORE)
-				|| stack.isOf(Items.EMERALD_ORE) || stack.isOf(Items.DEEPSLATE_EMERALD_ORE)
-				|| stack.isOf(Items.LAPIS_ORE) || stack.isOf(Items.DEEPSLATE_LAPIS_ORE)
-				|| stack.isOf(Items.REDSTONE_ORE) || stack.isOf(Items.DEEPSLATE_REDSTONE_ORE)
-				|| stack.isOf(Items.NETHER_GOLD_ORE) || stack.isOf(Items.NETHER_QUARTZ_ORE)
-				|| stack.isOf(Items.GILDED_BLACKSTONE)) {
+		if (stack.is(Items.IRON_ORE) || stack.is(Items.DEEPSLATE_IRON_ORE)
+				|| stack.is(Items.GOLD_ORE) || stack.is(Items.DEEPSLATE_GOLD_ORE)
+				|| stack.is(Items.COPPER_ORE) || stack.is(Items.DEEPSLATE_COPPER_ORE)
+				|| stack.is(Items.COAL_ORE) || stack.is(Items.DEEPSLATE_COAL_ORE)
+				|| stack.is(Items.DIAMOND_ORE) || stack.is(Items.DEEPSLATE_DIAMOND_ORE)
+				|| stack.is(Items.EMERALD_ORE) || stack.is(Items.DEEPSLATE_EMERALD_ORE)
+				|| stack.is(Items.LAPIS_ORE) || stack.is(Items.DEEPSLATE_LAPIS_ORE)
+				|| stack.is(Items.REDSTONE_ORE) || stack.is(Items.DEEPSLATE_REDSTONE_ORE)
+				|| stack.is(Items.NETHER_GOLD_ORE) || stack.is(Items.NETHER_QUARTZ_ORE)
+				|| stack.is(Items.GILDED_BLACKSTONE)) {
 			return true;
 		}
-		String path = Registries.ITEM.getId(stack.getItem()).getPath();
+		String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
 		return path.endsWith("_ore") || path.startsWith("ore_") || path.contains("_ore_");
 	}
 
-	private static void deliverDrops(ServerWorld world, ServerPlayerEntity player, BlockPos pos, List<ItemStack> drops, boolean autoCollect) {
+	private static void deliverDrops(ServerLevel world, ServerPlayer player, BlockPos pos, List<ItemStack> drops, boolean autoCollect) {
 		if (drops == null || drops.isEmpty()) {
 			return;
 		}
@@ -580,20 +578,20 @@ public final class VeinMinerHandler {
 					continue;
 				}
 			}
-			int maxSize = Math.max(1, unitStack.getMaxCount());
+			int maxSize = Math.max(1, unitStack.getMaxStackSize());
 			while (remaining > 0) {
 				int batch = Math.min(maxSize, remaining);
 				ItemStack part = unitStack.copyWithCount(batch);
 				if (autoCollect) {
-					player.getInventory().insertStack(part);
+					player.getInventory().add(part);
 					if (!part.isEmpty() && overflowToBp) {
-						VoidBackpackFeature.insertIntoBackpack(world.getServer(), player.getUuid(), part, 0);
+						VoidBackpackFeature.insertIntoBackpack(world.getServer(), player.getUUID(), part, 0);
 					}
 					if (!part.isEmpty()) {
-						Block.dropStack(world, player.getBlockPos(), part);
+						Block.popResource(world, player.blockPosition(), part);
 					}
 				} else {
-					Block.dropStack(world, pos, part);
+					Block.popResource(world, pos, part);
 				}
 				remaining -= batch;
 			}
@@ -605,7 +603,7 @@ public final class VeinMinerHandler {
 			for (int dy = -1; dy <= 1; dy++) {
 				for (int dz = -1; dz <= 1; dz++) {
 					if (dx == 0 && dy == 0 && dz == 0) continue;
-					BlockPos next = center.add(dx, dy, dz);
+					BlockPos next = center.offset(dx, dy, dz);
 					if (visited.add(next)) {
 						queue.add(next);
 					}
@@ -614,11 +612,11 @@ public final class VeinMinerHandler {
 		}
 	}
 
-	private static boolean hasMatchingNaturalLeavesNearby(ServerWorld world, BlockPos origin, Block logBlock) {
+	private static boolean hasMatchingNaturalLeavesNearby(ServerLevel world, BlockPos origin, Block logBlock) {
 		for (int dx = -4; dx <= 4; dx++) {
 			for (int dy = 0; dy <= 16; dy++) {
 				for (int dz = -4; dz <= 4; dz++) {
-					BlockState s = world.getBlockState(origin.add(dx, dy, dz));
+					BlockState s = world.getBlockState(origin.offset(dx, dy, dz));
 					if (matchesTreeLeaf(logBlock, s)) {
 						return true;
 					}
@@ -664,8 +662,8 @@ public final class VeinMinerHandler {
 			return leaf == Blocks.WARPED_WART_BLOCK || leaf == Blocks.SHROOMLIGHT;
 		}
 
-		Identifier logId = Registries.BLOCK.getId(logBlock);
-		Identifier leafId = Registries.BLOCK.getId(leaf);
+		Identifier logId = BuiltInRegistries.BLOCK.getKey(logBlock);
+		Identifier leafId = BuiltInRegistries.BLOCK.getKey(leaf);
 		if (!logId.getNamespace().equals(leafId.getNamespace())) {
 			return false;
 		}
@@ -678,50 +676,50 @@ public final class VeinMinerHandler {
 	}
 
 	private static boolean isNaturalLeaf(BlockState state) {
-		if (state.isOf(Blocks.NETHER_WART_BLOCK) || state.isOf(Blocks.WARPED_WART_BLOCK) || state.isOf(Blocks.SHROOMLIGHT)) {
+		if (state.is(Blocks.NETHER_WART_BLOCK) || state.is(Blocks.WARPED_WART_BLOCK) || state.is(Blocks.SHROOMLIGHT)) {
 			return true;
 		}
-		if (!state.isIn(BlockTags.LEAVES)) {
+		if (!state.is(BlockTags.LEAVES)) {
 			return false;
 		}
-		if (state.contains(LeavesBlock.PERSISTENT) && state.get(LeavesBlock.PERSISTENT)) {
+		if (state.hasProperty(LeavesBlock.PERSISTENT) && state.getValue(LeavesBlock.PERSISTENT)) {
 			return false;
 		}
 		return true;
 	}
 
 	private static boolean isTreeLog(BlockState state) {
-		return state.isIn(BlockTags.LOGS) || state.isOf(Blocks.MANGROVE_ROOTS);
+		return state.is(BlockTags.LOGS) || state.is(Blocks.MANGROVE_ROOTS);
 	}
 
 	private static boolean isValidOreTool(ItemStack tool, BlockState state) {
 		if (tool.isEmpty()) return false;
-		return tool.isIn(ItemTags.PICKAXES) || tool.isSuitableFor(state);
+		return tool.is(ItemTags.PICKAXES) || tool.isCorrectToolForDrops(state);
 	}
 
 	private static boolean isOreBlock(BlockState state) {
-		if (state.isIn(BlockTags.COAL_ORES)
-				|| state.isIn(BlockTags.IRON_ORES)
-				|| state.isIn(BlockTags.GOLD_ORES)
-				|| state.isIn(BlockTags.COPPER_ORES)
-				|| state.isIn(BlockTags.DIAMOND_ORES)
-				|| state.isIn(BlockTags.EMERALD_ORES)
-				|| state.isIn(BlockTags.LAPIS_ORES)
-				|| state.isIn(BlockTags.REDSTONE_ORES)
-				|| state.isIn(C_ORES_TAG)
-				|| state.isIn(FORGE_ORES_TAG)
-				|| state.isIn(C_RAW_BLOCKS_TAG)) {
+		if (state.is(BlockTags.COAL_ORES)
+				|| state.is(BlockTags.IRON_ORES)
+				|| state.is(BlockTags.GOLD_ORES)
+				|| state.is(BlockTags.COPPER_ORES)
+				|| state.is(BlockTags.DIAMOND_ORES)
+				|| state.is(BlockTags.EMERALD_ORES)
+				|| state.is(BlockTags.LAPIS_ORES)
+				|| state.is(BlockTags.REDSTONE_ORES)
+				|| state.is(C_ORES_TAG)
+				|| state.is(FORGE_ORES_TAG)
+				|| state.is(C_RAW_BLOCKS_TAG)) {
 			return true;
 		}
 		Block b = state.getBlock();
-		if (b instanceof ExperienceDroppingBlock || b instanceof RedstoneOreBlock
-				|| state.isOf(Blocks.ANCIENT_DEBRIS) || state.isOf(Blocks.GILDED_BLACKSTONE)
-				|| state.isOf(Blocks.RAW_IRON_BLOCK) || state.isOf(Blocks.RAW_GOLD_BLOCK)
-				|| state.isOf(Blocks.RAW_COPPER_BLOCK) || state.isOf(Blocks.AMETHYST_CLUSTER)
-				|| state.isOf(Blocks.GLOWSTONE)) {
+		if (b instanceof DropExperienceBlock || b instanceof RedStoneOreBlock
+				|| state.is(Blocks.ANCIENT_DEBRIS) || state.is(Blocks.GILDED_BLACKSTONE)
+				|| state.is(Blocks.RAW_IRON_BLOCK) || state.is(Blocks.RAW_GOLD_BLOCK)
+				|| state.is(Blocks.RAW_COPPER_BLOCK) || state.is(Blocks.AMETHYST_CLUSTER)
+				|| state.is(Blocks.GLOWSTONE)) {
 			return true;
 		}
-		Identifier id = Registries.BLOCK.getId(b);
+		Identifier id = BuiltInRegistries.BLOCK.getKey(b);
 		String path = id.getPath();
 		return path.endsWith("_ore")
 				|| path.startsWith("ore_")
@@ -735,7 +733,7 @@ public final class VeinMinerHandler {
 		if (block == Blocks.RAW_COPPER_BLOCK) return "minecraft:copper_ore";
 		if (block == Blocks.RAW_GOLD_BLOCK) return "minecraft:gold_ore";
 		if (block == Blocks.GILDED_BLACKSTONE || block == Blocks.NETHER_GOLD_ORE) return "minecraft:gold_ore";
-		Identifier id = Registries.BLOCK.getId(block);
+		Identifier id = BuiltInRegistries.BLOCK.getKey(block);
 		String path = id.getPath();
 		if (path.startsWith("raw_") && path.endsWith("_block")) {
 			String metal = path.substring(4, path.length() - 6);
@@ -766,7 +764,7 @@ public final class VeinMinerHandler {
 	}
 
 	private static String getOrePlusKey(Block block) {
-		Identifier id = Registries.BLOCK.getId(block);
+		Identifier id = BuiltInRegistries.BLOCK.getKey(block);
 		String p = id.getPath();
 		if (p.contains("coal_ore")) return "coal";
 		if (p.contains("copper_ore")) return "copper";

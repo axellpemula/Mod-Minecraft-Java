@@ -9,44 +9,45 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.item.VoidItems;
 import com.axell.voidclient.network.VoidNetworking;
 import com.axell.voidclient.sound.VoidSounds;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.attribute.EntityAttributeInstance;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.entity.effect.StatusEffectCategory;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.entity.projectile.ProjectileEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.DamageTypeTags;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.screen.slot.Slot;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.Hand;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.LightType;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Authentic Wheel of Adaptation mechanics ported faithfully from {@code axellpemula/Wheel-of-Adaptation}
@@ -215,7 +216,7 @@ public final class AdaptationFeature {
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(AdaptationFeature::onServerTick);
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
-			MinecraftServer server = newPlayer.getEntityWorld().getServer();
+			MinecraftServer server = McCompat.server(newPlayer);
 			if (server != null) {
 				server.execute(() -> {
 					broadcastAllEquippedWheelsTo(server, newPlayer);
@@ -226,7 +227,7 @@ public final class AdaptationFeature {
 		});
 	}
 
-	public static void syncOnPlayerJoin(MinecraftServer server, ServerPlayerEntity joined) {
+	public static void syncOnPlayerJoin(MinecraftServer server, ServerPlayer joined) {
 		broadcastAllEquippedWheelsTo(server, joined);
 		broadcastPlayerWheelState(joined, ANIM_NONE);
 	}
@@ -235,19 +236,19 @@ public final class AdaptationFeature {
 		RUNTIMES.remove(uuid);
 	}
 
-	private static PlayerRuntime runtime(ServerPlayerEntity player) {
-		return RUNTIMES.computeIfAbsent(player.getUuid(), u -> new PlayerRuntime());
+	private static PlayerRuntime runtime(ServerPlayer player) {
+		return RUNTIMES.computeIfAbsent(player.getUUID(), u -> new PlayerRuntime());
 	}
 
 	// =========================================================================
 	// 1. Head Pop-out Sub-Slot & Equip / Unequip Management
 	// =========================================================================
 
-	public static boolean equipFromHand(ServerPlayerEntity player, Hand hand) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static boolean equipFromHand(ServerPlayer player, InteractionHand hand) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
-		ItemStack held = player.getStackInHand(hand);
-		if (!held.isOf(VoidItems.WHEEL_OF_ADAPTATION)) {
+		ItemStack held = player.getItemInHand(hand);
+		if (!held.is(VoidItems.WHEEL_OF_ADAPTATION)) {
 			return false;
 		}
 		PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -260,7 +261,7 @@ public final class AdaptationFeature {
 			return true;
 		}
 		if (!player.isCreative()) {
-			held.decrement(1);
+			held.shrink(1);
 		}
 		profile.wheelEquipped = true;
 		profile.totalWheelSteps += 1;
@@ -271,24 +272,24 @@ public final class AdaptationFeature {
 		return true;
 	}
 
-	public static void handleHeadSubSlotClick(ServerPlayerEntity player, int button, boolean shiftClick) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static void handleHeadSubSlotClick(ServerPlayer player, int button, boolean shiftClick) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
-		ScreenHandler handler = player.currentScreenHandler;
+		AbstractContainerMenu handler = player.containerMenu;
 		if (handler == null) return;
 
 		if (shiftClick) {
 			if (profile.wheelEquipped) {
 				ItemStack wheelStack = new ItemStack(VoidItems.WHEEL_OF_ADAPTATION);
-				if (!player.getInventory().insertStack(wheelStack)) {
-					ItemEntity drop = player.dropItem(wheelStack, false);
-					if (drop != null) drop.resetPickupDelay();
+				if (!player.getInventory().add(wheelStack)) {
+					ItemEntity drop = player.drop(wheelStack, false);
+					if (drop != null) drop.setNoPickUpDelay();
 				}
 				profile.wheelEquipped = false;
 				onWheelUnequipped(player);
 				VoidStateManager.save(server);
-				handler.syncState();
+				handler.sendAllDataToRemote();
 				broadcastPlayerWheelState(player, ANIM_NONE);
 				VoidNetworking.sendLightSyncState(player, "", true);
 			}
@@ -299,69 +300,69 @@ public final class AdaptationFeature {
 			return;
 		}
 
-		ItemStack cursor = handler.getCursorStack();
+		ItemStack cursor = handler.getCarried();
 		if (!profile.wheelEquipped) {
-			if (cursor.isOf(VoidItems.WHEEL_OF_ADAPTATION)) {
-				cursor.decrement(1);
-				handler.setCursorStack(cursor.isEmpty() ? ItemStack.EMPTY : cursor);
+			if (cursor.is(VoidItems.WHEEL_OF_ADAPTATION)) {
+				cursor.shrink(1);
+				handler.setCarried(cursor.isEmpty() ? ItemStack.EMPTY : cursor);
 				profile.wheelEquipped = true;
 				profile.totalWheelSteps += 1;
 				VoidStateManager.save(server);
-				handler.syncState();
+				handler.sendAllDataToRemote();
 				playWheelSound(player, VoidSounds.WHEEL_SPIN, 0.85F, 1.0F);
 				broadcastPlayerWheelState(player, ANIM_SPIN);
 				VoidNetworking.sendLightSyncState(player, "", true);
 			}
 		} else {
 			if (cursor.isEmpty()) {
-				handler.setCursorStack(new ItemStack(VoidItems.WHEEL_OF_ADAPTATION));
+				handler.setCarried(new ItemStack(VoidItems.WHEEL_OF_ADAPTATION));
 				profile.wheelEquipped = false;
 				onWheelUnequipped(player);
 				VoidStateManager.save(server);
-				handler.syncState();
+				handler.sendAllDataToRemote();
 				broadcastPlayerWheelState(player, ANIM_NONE);
 				VoidNetworking.sendLightSyncState(player, "", true);
 			}
 		}
 	}
 
-	public static boolean handleShiftEquipFromSlot(ServerPlayerEntity player, int slotIndex) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static boolean handleShiftEquipFromSlot(ServerPlayer player, int slotIndex) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.wheelEquipped) return false;
 
-		ScreenHandler handler = player.currentScreenHandler;
+		AbstractContainerMenu handler = player.containerMenu;
 		if (handler == null || slotIndex < 0 || slotIndex >= handler.slots.size()) {
 			return false;
 		}
 		Slot slot = handler.slots.get(slotIndex);
-		ItemStack stack = slot.getStack();
-		if (!stack.isOf(VoidItems.WHEEL_OF_ADAPTATION)) {
+		ItemStack stack = slot.getItem();
+		if (!stack.is(VoidItems.WHEEL_OF_ADAPTATION)) {
 			return false;
 		}
-		stack.decrement(1);
-		slot.setStack(stack.isEmpty() ? ItemStack.EMPTY : stack);
-		slot.markDirty();
+		stack.shrink(1);
+		slot.setByPlayer(stack.isEmpty() ? ItemStack.EMPTY : stack);
+		slot.setChanged();
 		profile.wheelEquipped = true;
 		profile.totalWheelSteps += 1;
 		VoidStateManager.save(server);
-		handler.syncState();
+		handler.sendAllDataToRemote();
 		playWheelSound(player, VoidSounds.WHEEL_SPIN, 0.85F, 1.0F);
 		broadcastPlayerWheelState(player, ANIM_SPIN);
 		VoidNetworking.sendLightSyncState(player, "", true);
 		return true;
 	}
 
-	public static String toggleEquipFromDashboard(ServerPlayerEntity player) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static String toggleEquipFromDashboard(ServerPlayer player) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return "";
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.wheelEquipped) {
 			ItemStack wheelStack = new ItemStack(VoidItems.WHEEL_OF_ADAPTATION);
-			if (!player.getInventory().insertStack(wheelStack)) {
-				ItemEntity drop = player.dropItem(wheelStack, false);
-				if (drop != null) drop.resetPickupDelay();
+			if (!player.getInventory().add(wheelStack)) {
+				ItemEntity drop = player.drop(wheelStack, false);
+				if (drop != null) drop.setNoPickUpDelay();
 			}
 			profile.wheelEquipped = false;
 			onWheelUnequipped(player);
@@ -369,13 +370,13 @@ public final class AdaptationFeature {
 			broadcastPlayerWheelState(player, ANIM_NONE);
 			return "Wheel unequipped to Inventory.";
 		} else {
-			PlayerInventory inv = player.getInventory();
+			Inventory inv = player.getInventory();
 			boolean consumed = false;
-			for (int i = 0; i < inv.size(); i++) {
-				ItemStack st = inv.getStack(i);
-				if (st.isOf(VoidItems.WHEEL_OF_ADAPTATION)) {
-					st.decrement(1);
-					if (st.isEmpty()) inv.setStack(i, ItemStack.EMPTY);
+			for (int i = 0; i < inv.getContainerSize(); i++) {
+				ItemStack st = inv.getItem(i);
+				if (st.is(VoidItems.WHEEL_OF_ADAPTATION)) {
+					st.shrink(1);
+					if (st.isEmpty()) inv.setItem(i, ItemStack.EMPTY);
 					consumed = true;
 					break;
 				}
@@ -392,8 +393,8 @@ public final class AdaptationFeature {
 		}
 	}
 
-	private static void onWheelUnequipped(ServerPlayerEntity player) {
-		PlayerRuntime rt = RUNTIMES.get(player.getUuid());
+	private static void onWheelUnequipped(ServerPlayer player) {
+		PlayerRuntime rt = RUNTIMES.get(player.getUUID());
 		if (rt != null) {
 			rt.landing = null;
 			rt.graceUntilTick = 0L;
@@ -401,27 +402,27 @@ public final class AdaptationFeature {
 		}
 	}
 
-	public static String claimWheelItem(ServerPlayerEntity player) {
+	public static String claimWheelItem(ServerPlayer player) {
 		ItemStack stack = new ItemStack(VoidItems.WHEEL_OF_ADAPTATION);
-		if (!player.getInventory().insertStack(stack)) {
-			ItemEntity drop = player.dropItem(stack, false);
-			if (drop != null) drop.resetPickupDelay();
+		if (!player.getInventory().add(stack)) {
+			ItemEntity drop = player.drop(stack, false);
+			if (drop != null) drop.setNoPickUpDelay();
 		}
 		playWheelSound(player, VoidSounds.WHEEL_SPIN, 0.75F, 1.12F);
 		return "Claimed Wheel of Adaptation!";
 	}
 
-	public static void onRealPlayerDeath(ServerPlayerEntity player) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static void onRealPlayerDeath(ServerPlayer player) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		onWheelUnequipped(player);
 		if (!profile.wheelEquipped) return;
 
 		if (!profile.wheelKeepOnDeath) {
-			ItemEntity dropped = player.dropItem(new ItemStack(VoidItems.WHEEL_OF_ADAPTATION), true, false);
+			ItemEntity dropped = player.drop(new ItemStack(VoidItems.WHEEL_OF_ADAPTATION), true, false);
 			if (dropped != null) {
-				dropped.setGlowing(true);
+				dropped.setGlowingTag(true);
 			}
 			profile.wheelEquipped = false;
 			profile.adaptations.removeIf(a -> !a.locked);
@@ -436,22 +437,22 @@ public final class AdaptationFeature {
 	// =========================================================================
 
 	public static ThreatDescriptor classifyThreat(DamageSource source, float incomingAmount) {
-		if (source == null || source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+		if (source == null || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			return null;
 		}
 
 		// A. Projectile Threat (Arrows, Tridents, Fireballs, Modded Bullets/Spells)
-		Entity direct = source.getSource();
-		if (direct instanceof ProjectileEntity proj) {
-			Identifier projId = Registries.ENTITY_TYPE.getId(proj.getType());
+		Entity direct = source.getDirectEntity();
+		if (direct instanceof Projectile proj) {
+			Identifier projId = BuiltInRegistries.ENTITY_TYPE.getKey(proj.getType());
 			String key = "proj:" + projId.toString();
-			String label = proj.getType().getName().getString();
+			String label = proj.getType().getDescription().getString();
 			if (label == null || label.isBlank()) {
 				label = prettifyPath(projId.getPath());
 			}
-			double speed = proj.getVelocity().length();
+			double speed = proj.getDeltaMovement().length();
 			double power = incomingAmount * 4.0 + speed * 4.5;
-			if (source.getAttacker() instanceof LivingEntity shooter) {
+			if (source.getEntity() instanceof LivingEntity shooter) {
 				power += Math.min(110.0, shooter.getMaxHealth() * 0.20);
 			}
 			int tierIdx = powerToTierIndex(power, 1, 6);
@@ -459,11 +460,11 @@ public final class AdaptationFeature {
 		}
 
 		// B. Living Entity Threat (100% Dynamic: Vanilla Mobs + ANY External Modded Mob/Boss!)
-		Entity attackerEntity = source.getAttacker();
+		Entity attackerEntity = source.getEntity();
 		if (attackerEntity instanceof LivingEntity attacker) {
-			Identifier mobId = Registries.ENTITY_TYPE.getId(attacker.getType());
+			Identifier mobId = BuiltInRegistries.ENTITY_TYPE.getKey(attacker.getType());
 			String key = "mob:" + mobId.toString();
-			String label = attacker.getType().getName().getString();
+			String label = attacker.getType().getDescription().getString();
 			if (label == null || label.isBlank()) {
 				label = prettifyPath(mobId.getPath());
 			}
@@ -472,10 +473,10 @@ public final class AdaptationFeature {
 		}
 
 		// C. Environmental / Elemental / Magic / Modded DamageType Threat
-		Identifier dmgId = source.getTypeRegistryEntry()
-				.getKey()
-				.map(k -> k.getValue())
-				.orElseGet(() -> Identifier.ofVanilla("generic"));
+		Identifier dmgId = source.typeHolder()
+				.unwrapKey()
+				.map(k -> k.identifier())
+				.orElseGet(() -> Identifier.withDefaultNamespace("generic"));
 		String ns = dmgId.getNamespace();
 		String path = dmgId.getPath();
 
@@ -506,20 +507,20 @@ public final class AdaptationFeature {
 				|| path.contains("stalagmite") || path.contains("fly_into_wall")) {
 			tierIdx = 1; // 2 spins (Basic)
 		} else {
-			tierIdx = MathHelper.clamp(1 + Math.round(incomingAmount / 4.5F), 0, 6);
+			tierIdx = Mth.clamp(1 + Math.round(incomingAmount / 4.5F), 0, 6);
 		}
 		return new ThreatDescriptor(key, "env", label, tierIdx + 1, tierIdx);
 	}
 
 	public static int computeMobTierIndex(LivingEntity entity, float sampleDamage) {
-		if (entity instanceof ServerPlayerEntity) {
+		if (entity instanceof ServerPlayer) {
 			return 3; // 4 spins for Players (matches woa.attackPlayerTurns = 4)
 		}
 		double maxHp = Math.max(1.0, entity.getMaxHealth());
-		EntityAttributeInstance atkAttr = entity.getAttributeInstance(EntityAttributes.ATTACK_DAMAGE);
+		AttributeInstance atkAttr = entity.getAttribute(Attributes.ATTACK_DAMAGE);
 		double baseAtk = (atkAttr != null) ? atkAttr.getValue() : Math.max(2.0, sampleDamage);
 		double effectiveAtk = Math.max(baseAtk, sampleDamage);
-		double armor = Math.max(0.0, entity.getArmor());
+		double armor = Math.max(0.0, entity.getArmorValue());
 		double powerScore = maxHp * 0.45 + effectiveAtk * 4.5 + armor * 1.25;
 		return powerToTierIndex(powerScore, 0, 7);
 	}
@@ -534,7 +535,7 @@ public final class AdaptationFeature {
 		else if (power < 240.0) idx = 5; // 6 Spins - Vast
 		else if (power < 420.0) idx = 6; // 7 Spins - Absolute
 		else idx = 7;                    // 8 Spins - Fundamental
-		return MathHelper.clamp(idx, minIdx, maxIdx);
+		return Mth.clamp(idx, minIdx, maxIdx);
 	}
 
 	// =========================================================================
@@ -545,9 +546,9 @@ public final class AdaptationFeature {
 	 * Returns true when the player is wearing the Wheel and has completed Fire or Lava adaptation
 	 * (or Immortal mode is active). Used to block fire ticks, lava ignition, and body/HUD flames!
 	 */
-	public static boolean isPlayerFireAdapted(ServerPlayerEntity player) {
+	public static boolean isPlayerFireAdapted(ServerPlayer player) {
 		if (player == null) return false;
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		return isPlayerFireAdapted(VoidStateManager.getProfile(player));
 	}
@@ -570,8 +571,8 @@ public final class AdaptationFeature {
 	 * - Wheel equipped in Defense Stance ({@code Ao.defense.knockback == 0})
 	 * - Same server tick as an adapted hit nullification ({@code shieldTick == nowTick})
 	 */
-	public static boolean shouldSuppressKnockback(ServerPlayerEntity player) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static boolean shouldSuppressKnockback(ServerPlayer player) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.immortal || ReturnByDeathFeature.isProtectedOrRewinding(player)) {
@@ -583,16 +584,16 @@ public final class AdaptationFeature {
 		if (profile.adaptationMode == MODE_DEFENSE) {
 			return true;
 		}
-		PlayerRuntime rt = RUNTIMES.get(player.getUuid());
+		PlayerRuntime rt = RUNTIMES.get(player.getUUID());
 		if (rt != null) {
-			long now = server.getTicks();
+			long now = server.getTickCount();
 			if (rt.shieldTick == now || now < rt.graceUntilTick) {
 				return true;
 			}
 		}
-		LivingEntity lastAttacker = player.getAttacker();
-		if (lastAttacker != null && player.age - player.getLastAttackedTime() <= 1) {
-			Identifier mobId = Registries.ENTITY_TYPE.getId(lastAttacker.getType());
+		LivingEntity lastAttacker = player.getLastHurtByMob();
+		if (lastAttacker != null && player.tickCount - player.getLastHurtByMobTimestamp() <= 1) {
+			Identifier mobId = BuiltInRegistries.ENTITY_TYPE.getKey(lastAttacker.getType());
 			PlayerProfile.AdaptationEntry entry = findAdaptation(profile, "mob:" + mobId);
 			if (entry != null && entry.adapted) {
 				return true;
@@ -604,8 +605,8 @@ public final class AdaptationFeature {
 	/**
 	 * Returns true if {@code player} should take ZERO blast velocity / knockback from an explosion!
 	 */
-	public static boolean shouldSuppressExplosionKnockback(ServerPlayerEntity player, DamageSource explosionSource) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static boolean shouldSuppressExplosionKnockback(ServerPlayer player, DamageSource explosionSource) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.immortal || ReturnByDeathFeature.isProtectedOrRewinding(player)) {
@@ -640,8 +641,8 @@ public final class AdaptationFeature {
 	 * the authentic {@code wheel_nullify} reaction & Tier II Evolution counters!
 	 */
 	public static boolean tryInterceptAdaptedDamage(
-			ServerPlayerEntity player,
-			ServerWorld world,
+			ServerPlayer player,
+			ServerLevel world,
 			DamageSource source,
 			float rawAmount
 	) {
@@ -654,19 +655,19 @@ public final class AdaptationFeature {
 			return false;
 		}
 
-		long nowTick = server.getTicks();
+		long nowTick = server.getTickCount();
 		PlayerRuntime rt = runtime(player);
 
 		// 1. Post-Undying grace shield
-		if (nowTick < rt.graceUntilTick && !source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+		if (nowTick < rt.graceUntilTick && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			rt.shieldTick = nowTick;
 			return true;
 		}
 
 		// 2. Fire-adapted players automatically burn melee attackers (woaBurnAttacker in main.js line 6408)
-		if (source.getAttacker() instanceof LivingEntity meleeAttacker
+		if (source.getEntity() instanceof LivingEntity meleeAttacker
 				&& meleeAttacker != player
-				&& !(source.getSource() instanceof ProjectileEntity)
+				&& !(source.getDirectEntity() instanceof Projectile)
 				&& isPlayerFireAdapted(profile)) {
 			boolean anyFireEvolved = false;
 			for (PlayerProfile.AdaptationEntry a : profile.adaptations) {
@@ -675,13 +676,13 @@ public final class AdaptationFeature {
 					break;
 				}
 			}
-			meleeAttacker.setOnFireFor(anyFireEvolved ? 8.0F : 4.0F);
+			meleeAttacker.igniteForSeconds(anyFireEvolved ? 8.0F : 4.0F);
 		}
 
 		// 3. Classify incoming threat (plus direct fire-family check for any IS_FIRE source)
 		ThreatDescriptor desc = classifyThreat(source, rawAmount);
 		PlayerProfile.AdaptationEntry entry = (desc != null) ? findAdaptation(profile, desc.key()) : null;
-		if ((entry == null || !entry.adapted) && source.isIn(DamageTypeTags.IS_FIRE)) {
+		if ((entry == null || !entry.adapted) && source.is(DamageTypeTags.IS_FIRE)) {
 			entry = findAdaptedFireEntry(profile);
 		}
 
@@ -693,16 +694,16 @@ public final class AdaptationFeature {
 		rt.shieldTick = nowTick;
 		entry.updatedAt = System.currentTimeMillis();
 
-		if (source.isIn(DamageTypeTags.IS_FIRE) || FIRE_FAMILY_KEYS.contains(entry.key)) {
-			player.extinguish();
-			player.setFireTicks(0);
+		if (source.is(DamageTypeTags.IS_FIRE) || FIRE_FAMILY_KEYS.contains(entry.key)) {
+			player.clearFire();
+			player.setRemainingFireTicks(0);
 		}
-		if (source.isIn(DamageTypeTags.IS_FALL) || "env:minecraft:fall".equals(entry.key)) {
+		if (source.is(DamageTypeTags.IS_FALL) || "env:minecraft:fall".equals(entry.key)) {
 			player.fallDistance = 0.0;
 		}
 
 		// Open 3.0s Counter Strike window (1.5x outgoing hit against this attacker!)
-		if (source.getAttacker() instanceof LivingEntity attacker && attacker != player) {
+		if (source.getEntity() instanceof LivingEntity attacker && attacker != player) {
 			rt.counterTargetEntityId = attacker.getId();
 			rt.counterUntilTick = nowTick + COUNTER_WINDOW_TICKS;
 		}
@@ -732,8 +733,8 @@ public final class AdaptationFeature {
 	/**
 	 * Backup check for ALLOW_DAMAGE in case another mod fires ALLOW_DAMAGE directly.
 	 */
-	public static boolean shouldNullifyIncomingHit(ServerPlayerEntity player, DamageSource source, float amount) {
-		return tryInterceptAdaptedDamage(player, player.getEntityWorld(), source, amount);
+	public static boolean shouldNullifyIncomingHit(ServerPlayer player, DamageSource source, float amount) {
+		return tryInterceptAdaptedDamage(player, McCompat.world(player), source, amount);
 	}
 
 	// =========================================================================
@@ -745,9 +746,9 @@ public final class AdaptationFeature {
 	 * Applies progressive turn mitigation {@code amount * (1 - s / n)} + Stance modifiers,
 	 * and accumulates adaptation points {@code min(40, 10 + rawDamage) * adaptRate} toward the next wheel spin!
 	 */
-	public static float modifyIncomingDamageAndSpin(ServerPlayerEntity player, DamageSource source, float rawAmount) {
+	public static float modifyIncomingDamageAndSpin(ServerPlayer player, DamageSource source, float rawAmount) {
 		if (rawAmount <= 0.0F || player.isSpectator()) return rawAmount;
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return rawAmount;
 
 		PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -759,7 +760,7 @@ public final class AdaptationFeature {
 		if (desc == null) return rawAmount;
 
 		PlayerRuntime rt = runtime(player);
-		long nowTick = server.getTicks();
+		long nowTick = server.getTickCount();
 		rt.lastDamagedTick = nowTick;
 
 		PlayerProfile.AdaptationEntry entry = ensureOrFindEntry(profile, desc);
@@ -770,7 +771,7 @@ public final class AdaptationFeature {
 		// 1. Authentic partial damage reduction from completed turns: damage * (1 - turns / needed)
 		float reduced = rawAmount;
 		if (entry != null && entry.turns > 0) {
-			float ratio = MathHelper.clamp((float) entry.turns / (float) Math.max(1, entry.needed), 0.0F, 0.95F);
+			float ratio = Mth.clamp((float) entry.turns / (float) Math.max(1, entry.needed), 0.0F, 0.95F);
 			reduced = rawAmount * (1.0F - ratio);
 		}
 
@@ -824,14 +825,14 @@ public final class AdaptationFeature {
 	// =========================================================================
 
 	private static void onServerTick(MinecraftServer server) {
-		long nowTick = server.getTicks();
+		long nowTick = server.getTickCount();
 
 		// Clean expired Heal-Cut wounds periodically
 		if (nowTick % 100L == 0L && !ACTIVE_WOUNDS.isEmpty()) {
 			ACTIVE_WOUNDS.entrySet().removeIf(e -> e.getValue().untilTick < nowTick);
 		}
 
-		for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			if (!player.isAlive() || player.isSpectator()) continue;
 			PlayerProfile profile = VoidStateManager.getProfile(player);
 			if (!profile.wheelEquipped) continue;
@@ -839,9 +840,9 @@ public final class AdaptationFeature {
 			PlayerRuntime rt = runtime(player);
 
 			// A. Immediately keep fire extinguished if Fire/Lava Adapted!
-			if (player.getFireTicks() > 0 && isPlayerFireAdapted(profile)) {
-				player.extinguish();
-				player.setFireTicks(0);
+			if (player.getRemainingFireTicks() > 0 && isPlayerFireAdapted(profile)) {
+				player.clearFire();
+				player.setRemainingFireTicks(0);
 			}
 
 			// B. Delayed Divine Undying surge heal (1.0s after lethal hit save, matching ye.healDelay = 20)
@@ -915,7 +916,7 @@ public final class AdaptationFeature {
 
 	private static void tryStartReadyWheelSpin(
 			MinecraftServer server,
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			PlayerRuntime rt,
 			long nowTick
@@ -957,7 +958,7 @@ public final class AdaptationFeature {
 		}
 
 		// Authentic hunger check (Wh(e) in main.js line 6777): starving Survival/Hardcore players cannot spin!
-		if (!player.isCreative() && player.getHungerManager().getFoodLevel() <= 0) {
+		if (!player.isCreative() && player.getFoodData().getFoodLevel() <= 0) {
 			return;
 		}
 
@@ -976,7 +977,7 @@ public final class AdaptationFeature {
 
 	private static void scheduleWheelSpin(
 			MinecraftServer server,
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			PlayerRuntime rt,
 			PlayerProfile.AdaptationEntry entry,
@@ -985,7 +986,7 @@ public final class AdaptationFeature {
 			long nowTick
 	) {
 		if (!player.isCreative()) {
-			player.addExhaustion(SPIN_EXHAUSTION);
+			player.causeFoodExhaustion(SPIN_EXHAUSTION);
 		}
 
 		int animKind;
@@ -1038,7 +1039,7 @@ public final class AdaptationFeature {
 
 	private static void completeSpinLanding(
 			MinecraftServer server,
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			PlayerRuntime rt,
 			ScheduledLanding landed,
@@ -1080,21 +1081,21 @@ public final class AdaptationFeature {
 	}
 
 	private static void onPhenomenonAdapted(
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			PlayerProfile.AdaptationEntry completed
 	) {
 		// 1. Extinguish fire immediately when any Fire / Lava / Magma phenomenon completes (qu in main.js line 5642)
 		if (FIRE_FAMILY_KEYS.contains(completed.key)) {
-			player.extinguish();
-			player.setFireTicks(0);
+			player.clearFire();
+			player.setRemainingFireTicks(0);
 		}
 
 		// 2. Purge matching harmful status effect immediately if it was an effect adaptation
 		if ("effect".equals(completed.category) && completed.key.startsWith("effect:")) {
 			Identifier effId = Identifier.tryParse(completed.key.substring("effect:".length()));
 			if (effId != null) {
-				Registries.STATUS_EFFECT.getEntry(effId).ifPresent(player::removeStatusEffect);
+				BuiltInRegistries.MOB_EFFECT.get(effId).ifPresent(player::removeEffect);
 			}
 		}
 
@@ -1128,7 +1129,7 @@ public final class AdaptationFeature {
 	}
 
 	private static void applySpinMissingHpHeal(
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			PlayerRuntime rt,
 			boolean completedFull,
@@ -1159,14 +1160,14 @@ public final class AdaptationFeature {
 	}
 
 	private static void tickStatusEffectAdaptation(
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			PlayerRuntime rt,
 			long nowTick
 	) {
-		List<StatusEffectInstance> activeHarmful = new ArrayList<>();
-		for (StatusEffectInstance inst : player.getStatusEffects()) {
-			if (inst.getEffectType().value().getCategory() == StatusEffectCategory.HARMFUL) {
+		List<MobEffectInstance> activeHarmful = new ArrayList<>();
+		for (MobEffectInstance inst : player.getActiveEffects()) {
+			if (inst.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
 				activeHarmful.add(inst);
 			}
 		}
@@ -1174,17 +1175,17 @@ public final class AdaptationFeature {
 
 		double rate = adaptRateForMode(profile.adaptationMode);
 
-		for (StatusEffectInstance inst : activeHarmful) {
-			RegistryEntry<StatusEffect> effectEntry = inst.getEffectType();
-			Identifier effId = Registries.STATUS_EFFECT.getId(effectEntry.value());
+		for (MobEffectInstance inst : activeHarmful) {
+			Holder<MobEffect> effectEntry = inst.getEffect();
+			Identifier effId = BuiltInRegistries.MOB_EFFECT.getKey(effectEntry.value());
 			if (effId == null) continue;
 
 			String key = "effect:" + effId.toString();
-			String label = effectEntry.value().getName().getString();
+			String label = effectEntry.value().getDisplayName().getString();
 			if (label == null || label.isBlank()) {
 				label = prettifyPath(effId.getPath());
 			}
-			int tierIdx = MathHelper.clamp(1 + inst.getAmplifier(), 1, 5);
+			int tierIdx = Mth.clamp(1 + inst.getAmplifier(), 1, 5);
 			ThreatDescriptor desc = new ThreatDescriptor(key, "effect", label, tierIdx + 1, tierIdx);
 
 			PlayerProfile.AdaptationEntry entry = ensureOrFindEntry(profile, desc);
@@ -1192,7 +1193,7 @@ public final class AdaptationFeature {
 
 			if (entry.adapted) {
 				// Instantly purify adapted harmful effect!
-				player.removeStatusEffect(effectEntry);
+				player.removeEffect(effectEntry);
 				entry.updatedAt = System.currentTimeMillis();
 
 				if (!entry.evolved && profile.adaptationMode != MODE_ATTACK) {
@@ -1225,7 +1226,7 @@ public final class AdaptationFeature {
 	}
 
 	private static void tickStancePassivesAndRewards(
-			ServerPlayerEntity player,
+			ServerPlayer player,
 			PlayerProfile profile,
 			PlayerRuntime rt,
 			long nowTick
@@ -1238,9 +1239,9 @@ public final class AdaptationFeature {
 			}
 		} else if (profile.adaptationMode == MODE_ATTACK) {
 			// Clean Speed I in Attack Stance (showParticles = false, showIcon = false -> minimalist HUD!)
-			StatusEffectInstance curSpeed = player.getStatusEffect(StatusEffects.SPEED);
+			MobEffectInstance curSpeed = player.getEffect(MobEffects.SPEED);
 			if (curSpeed == null || curSpeed.getDuration() <= 30) {
-				player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 65, 0, true, false, false));
+				player.addEffect(new MobEffectInstance(MobEffects.SPEED, 65, 0, true, false, false));
 			}
 		}
 
@@ -1257,44 +1258,44 @@ public final class AdaptationFeature {
 		// 2. Canon Adaptation Rewards (hf in main.js lines 6786-6895 — 100% particle-free & icon-clean!):
 		//    - Fire/Lava Adapted -> seamless Fire Resistance
 		if (isPlayerFireAdapted(player)) {
-			player.extinguish();
-			player.setFireTicks(0);
-			StatusEffectInstance fr = player.getStatusEffect(StatusEffects.FIRE_RESISTANCE);
+			player.clearFire();
+			player.setRemainingFireTicks(0);
+			MobEffectInstance fr = player.getEffect(MobEffects.FIRE_RESISTANCE);
 			if (fr == null || fr.getDuration() <= 40) {
-				player.addStatusEffect(new StatusEffectInstance(StatusEffects.FIRE_RESISTANCE, 80, 0, true, false, false));
+				player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 80, 0, true, false, false));
 			}
 		}
 
 		//    - Drowning Adapted -> seamless Water Breathing while submerged
-		if (isKeyAdapted(profile, "env:minecraft:drown") && player.isSubmergedInWater()) {
-			if (player.getAir() < player.getMaxAir()) {
-				player.setAir(player.getMaxAir());
+		if (isKeyAdapted(profile, "env:minecraft:drown") && player.isUnderWater()) {
+			if (player.getAirSupply() < player.getMaxAirSupply()) {
+				player.setAirSupply(player.getMaxAirSupply());
 			}
-			StatusEffectInstance wb = player.getStatusEffect(StatusEffects.WATER_BREATHING);
+			MobEffectInstance wb = player.getEffect(MobEffects.WATER_BREATHING);
 			if (wb == null || wb.getDuration() <= 40) {
-				player.addStatusEffect(new StatusEffectInstance(StatusEffects.WATER_BREATHING, 80, 0, true, false, false));
+				player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 80, 0, true, false, false));
 			}
 		}
 
 		//    - Blindness / Darkness Adapted -> seamless Night Vision in dark areas (light <= 7)
 		if (isKeyAdapted(profile, "effect:minecraft:blindness") || isKeyAdapted(profile, "effect:minecraft:darkness")) {
-			ServerWorld sw = player.getEntityWorld();
+			ServerLevel sw = McCompat.world(player);
 			int light = Math.max(
-					sw.getLightLevel(LightType.BLOCK, player.getBlockPos()),
-					sw.getLightLevel(LightType.SKY, player.getBlockPos())
+					sw.getBrightness(LightLayer.BLOCK, player.blockPosition()),
+					sw.getBrightness(LightLayer.SKY, player.blockPosition())
 			);
 			if (light <= 7) {
-				StatusEffectInstance nv = player.getStatusEffect(StatusEffects.NIGHT_VISION);
+				MobEffectInstance nv = player.getEffect(MobEffects.NIGHT_VISION);
 				if (nv == null || nv.getDuration() <= 260) {
-					player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, 340, 0, true, false, false));
+					player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 340, 0, true, false, false));
 				}
 			}
 		}
 
 		//    - Starve / Hunger Adapted -> minimum 6 hunger (3 shanks) so player can always sprint & spin!
 		if (isKeyAdapted(profile, "env:minecraft:starve") || isKeyAdapted(profile, "effect:minecraft:hunger")) {
-			if (player.getHungerManager().getFoodLevel() < 6) {
-				player.getHungerManager().setFoodLevel(6);
+			if (player.getFoodData().getFoodLevel() < 6) {
+				player.getFoodData().setFoodLevel(6);
 			}
 		}
 	}
@@ -1304,8 +1305,8 @@ public final class AdaptationFeature {
 	// =========================================================================
 
 	private static void triggerEvolvedCounter(
-			ServerPlayerEntity player,
-			ServerWorld world,
+			ServerPlayer player,
+			ServerLevel world,
 			DamageSource source,
 			PlayerProfile.AdaptationEntry entry,
 			float blockedAmount,
@@ -1313,36 +1314,36 @@ public final class AdaptationFeature {
 			PlayerRuntime rt
 	) {
 		// A. Projectile Reflect (woaReflect)
-		if ("proj".equals(entry.category) && source.getSource() instanceof ProjectileEntity proj) {
-			Vec3d vel = proj.getVelocity();
-			Entity shooter = source.getAttacker();
-			Vec3d reflectDir;
+		if ("proj".equals(entry.category) && source.getDirectEntity() instanceof Projectile proj) {
+			Vec3 vel = proj.getDeltaMovement();
+			Entity shooter = source.getEntity();
+			Vec3 reflectDir;
 			if (shooter != null && shooter != player) {
-				reflectDir = shooter.getEyePos().subtract(proj.getEntityPos()).normalize();
-			} else if (vel.lengthSquared() > 1.0E-4) {
-				reflectDir = vel.negate().normalize();
+				reflectDir = shooter.getEyePosition().subtract(McCompat.pos(proj)).normalize();
+			} else if (vel.lengthSqr() > 1.0E-4) {
+				reflectDir = vel.reverse().normalize();
 			} else {
-				reflectDir = player.getRotationVec(1.0F);
+				reflectDir = player.getViewVector(1.0F);
 			}
 			double speed = Math.max(1.5, vel.length() * 1.6);
 			proj.setOwner(player);
-			proj.setVelocity(reflectDir.multiply(speed));
-			proj.velocityDirty = true;
+			proj.setDeltaMovement(reflectDir.scale(speed));
+			McCompat.markNeedsSync(proj);
 			return;
 		}
 
 		// B. Melee Parry + Slowness/Weakness Stagger (woaParry)
-		if ("mob".equals(entry.category) && source.getAttacker() instanceof LivingEntity attacker
+		if ("mob".equals(entry.category) && source.getEntity() instanceof LivingEntity attacker
 				&& attacker != player && attacker.isAlive()) {
-			Vec3d push = attacker.getEntityPos().subtract(player.getEntityPos());
+			Vec3 push = McCompat.pos(attacker).subtract(McCompat.pos(player));
 			double horiz = Math.hypot(push.x, push.z);
 			if (horiz > 1.0E-4) {
-				attacker.takeKnockback(1.05, -push.x / horiz, -push.z / horiz);
+				attacker.knockback(1.05, -push.x / horiz, -push.z / horiz);
 			}
-			attacker.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 1, false, false, true));
-			attacker.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 60, 0, false, false, true));
+			attacker.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 60, 1, false, false, true));
+			attacker.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60, 0, false, false, true));
 			float counterDmg = Math.min(18.0F, Math.max(3.5F, blockedAmount * 0.45F));
-			attacker.damage(world, world.getDamageSources().thorns(player), counterDmg);
+			attacker.hurtServer(world, world.damageSources().thorns(player), counterDmg);
 			return;
 		}
 
@@ -1350,14 +1351,14 @@ public final class AdaptationFeature {
 		if ("env".equals(entry.category) && blockedAmount >= 4.0F
 				&& (entry.key.contains("fall") || entry.key.contains("explosion") || entry.key.contains("anvil"))) {
 			float quakeDmg = Math.min(12.0F, blockedAmount * 0.50F);
-			Box box = player.getBoundingBox().expand(4.2, 2.5, 4.2);
-			for (LivingEntity nearby : world.getEntitiesByClass(LivingEntity.class, box, e -> e != player && e.isAlive() && e instanceof Monster)) {
-				Vec3d away = nearby.getEntityPos().subtract(player.getEntityPos());
+			AABB box = player.getBoundingBox().inflate(4.2, 2.5, 4.2);
+			for (LivingEntity nearby : world.getEntitiesOfClass(LivingEntity.class, box, e -> e != player && e.isAlive() && e instanceof Enemy)) {
+				Vec3 away = McCompat.pos(nearby).subtract(McCompat.pos(player));
 				double h = Math.hypot(away.x, away.z);
 				if (h > 1.0E-4) {
-					nearby.takeKnockback(1.35, -away.x / h, -away.z / h);
+					nearby.knockback(1.35, -away.x / h, -away.z / h);
 				}
-				nearby.damage(world, world.getDamageSources().playerAttack(player), quakeDmg);
+				nearby.hurtServer(world, world.damageSources().playerAttack(player), quakeDmg);
 			}
 		}
 
@@ -1370,27 +1371,27 @@ public final class AdaptationFeature {
 		}
 	}
 
-	private static void applyFlippedBeneficialBuff(ServerPlayerEntity player, Identifier harmfulId, int amp) {
+	private static void applyFlippedBeneficialBuff(ServerPlayer player, Identifier harmfulId, int amp) {
 		String p = harmfulId.getPath();
 		int buffAmp = Math.min(2, Math.max(0, amp));
 		int dur = 160;
 		if (p.contains("poison") || p.contains("wither") || p.contains("bleed") || p.contains("venom") || p.contains("rot")) {
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, dur, buffAmp, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, dur, buffAmp, false, false, true));
 		} else if (p.contains("slow") || p.contains("freeze") || p.contains("stun") || p.contains("root")) {
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, dur, buffAmp, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.SPEED, dur, buffAmp, false, false, true));
 		} else if (p.contains("fatigue") || p.contains("mining")) {
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.HASTE, dur, buffAmp, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.HASTE, dur, buffAmp, false, false, true));
 		} else if (p.contains("weak")) {
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, dur, buffAmp, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.STRENGTH, dur, buffAmp, false, false, true));
 		} else if (p.contains("blind") || p.contains("dark")) {
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, 260, 0, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 260, 0, false, false, true));
 		} else if (p.contains("hunger") || p.contains("nausea")) {
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.SATURATION, 10, 0, false, false, false));
+			player.addEffect(new MobEffectInstance(MobEffects.SATURATION, 10, 0, false, false, false));
 		} else if (p.contains("levitation")) {
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOW_FALLING, dur, 0, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, dur, 0, false, false, true));
 		} else {
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, dur, 0, false, false, true));
-			player.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 100, 0, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, dur, 0, false, false, true));
+			player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 0, false, false, true));
 		}
 	}
 
@@ -1398,11 +1399,11 @@ public final class AdaptationFeature {
 	// 7. Divine Undying Emergency Recovery (e_ in main.js lines 5841-5862)
 	// =========================================================================
 
-	public static boolean tryTriggerWheelUndying(ServerPlayerEntity player, DamageSource source, float fatalAmount) {
-		if (source != null && source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+	public static boolean tryTriggerWheelUndying(ServerPlayer player, DamageSource source, float fatalAmount) {
+		if (source != null && source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			return false;
 		}
-		MinecraftServer server = player.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) return false;
 
 		PlayerProfile profile = VoidStateManager.getProfile(player);
@@ -1410,7 +1411,7 @@ public final class AdaptationFeature {
 			return false;
 		}
 
-		long nowTick = server.getTicks();
+		long nowTick = server.getTickCount();
 		if (nowTick < profile.wheelUndyingReadyTick) {
 			return false;
 		}
@@ -1422,11 +1423,11 @@ public final class AdaptationFeature {
 		rt.shieldTick = nowTick;
 
 		player.setHealth(2.0F); // Survive at 1 heart immediately, then surge to 55% HP 1.0s later (matching main.js!)
-		player.extinguish();
-		player.setFireTicks(0);
+		player.clearFire();
+		player.setRemainingFireTicks(0);
 		player.fallDistance = 0.0;
 		ProtectionHandler.clearHarmfulEffects(player);
-		player.addStatusEffect(new StatusEffectInstance(StatusEffects.ABSORPTION, 160, 1, false, false, true));
+		player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 160, 1, false, false, true));
 
 		ThreatDescriptor desc = classifyThreat(source, fatalAmount);
 		if (desc != null) {
@@ -1451,7 +1452,7 @@ public final class AdaptationFeature {
 	// =========================================================================
 
 	public static float modifyOutgoingAttackDamage(
-			ServerPlayerEntity attacker,
+			ServerPlayer attacker,
 			LivingEntity target,
 			DamageSource source,
 			float baseAmount
@@ -1459,7 +1460,7 @@ public final class AdaptationFeature {
 		if (baseAmount <= 0.0F || target == attacker || !target.isAlive()) {
 			return baseAmount;
 		}
-		MinecraftServer server = attacker.getEntityWorld().getServer();
+		MinecraftServer server = McCompat.server(attacker);
 		if (server == null) return baseAmount;
 
 		PlayerProfile profile = VoidStateManager.getProfile(attacker);
@@ -1476,7 +1477,7 @@ public final class AdaptationFeature {
 		float amount = baseAmount * stanceMult;
 
 		PlayerRuntime rt = runtime(attacker);
-		long nowTick = server.getTicks();
+		long nowTick = server.getTickCount();
 
 		// 2. Counter Strike Multiplier (1.5x when retaliating within 3s of nullifying this target's attack!)
 		float counterMult = 1.0F;
@@ -1486,9 +1487,9 @@ public final class AdaptationFeature {
 		}
 
 		// 3. Authentic Attack Adaptation (woaAttackHit in main.js lines 6265-6278: 4 hits = +1 Attack Spin!)
-		Identifier targetId = Registries.ENTITY_TYPE.getId(target.getType());
+		Identifier targetId = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
 		String key = "mob:" + targetId.toString();
-		String label = target.getType().getName().getString();
+		String label = target.getType().getDescription().getString();
 		if (label == null || label.isBlank()) {
 			label = prettifyPath(targetId.getPath());
 		}
@@ -1551,7 +1552,7 @@ public final class AdaptationFeature {
 			}
 		}
 
-		float progress = MathHelper.clamp((float) atkEntry.turns / (float) Math.max(1, atkEntry.needed), 0.0F, 1.0F);
+		float progress = Mth.clamp((float) atkEntry.turns / (float) Math.max(1, atkEntry.needed), 0.0F, 1.0F);
 		if (progress <= 0.0F) {
 			return amount * counterMult;
 		}
@@ -1559,20 +1560,20 @@ public final class AdaptationFeature {
 		// Apply Heal-Cut Wound on target (cuts enemy healing/regeneration by up to 75% for 10s!)
 		float cut = Math.min(HEAL_CUT_MAX, HEAL_CUT_MAX * progress);
 		if (cut > 0.02F) {
-			ACTIVE_WOUNDS.put(target.getUuid(), new WoundEntry(cut, nowTick + HEAL_CUT_TICKS));
+			ACTIVE_WOUNDS.put(target.getUUID(), new WoundEntry(cut, nowTick + HEAL_CUT_TICKS));
 		}
 
 		// Adaptive bonus (+30% at full adaptation) + Armor & Resistance Pierce (woaPierce in main.js lines 6298-6308)
 		float boosted = amount * (1.0F + ATTACK_BONUS_MAX * progress);
 		if (progress >= 0.25F) {
-			float armor = Math.min(30.0F, Math.max(0.0F, target.getArmor()));
+			float armor = Math.min(30.0F, Math.max(0.0F, target.getArmorValue()));
 			float armorBlock = Math.min(0.80F, armor * 0.032F);
-			StatusEffectInstance res = target.getStatusEffect(StatusEffects.RESISTANCE);
+			MobEffectInstance res = target.getEffect(MobEffects.RESISTANCE);
 			float resBlock = (res != null && res.getAmplifier() < 4)
 					? Math.min(0.80F, (res.getAmplifier() + 1) * 0.20F) : 0.0F;
 			float remainingFactor = Math.max(0.20F, (1.0F - armorBlock * 0.80F) * (1.0F - resBlock));
 			float fullPierced = boosted / remainingFactor;
-			boosted = MathHelper.lerp(progress, boosted, Math.min(boosted * 3.5F, fullPierced));
+			boosted = Mth.lerp(progress, boosted, Math.min(boosted * 3.5F, fullPierced));
 		}
 
 		return boosted * counterMult;
@@ -1585,15 +1586,15 @@ public final class AdaptationFeature {
 		if (healAmount <= 0.0F || ACTIVE_WOUNDS.isEmpty()) {
 			return healAmount;
 		}
-		if (!(entity.getEntityWorld() instanceof ServerWorld sw)) {
+		if (!(McCompat.world(entity) instanceof ServerLevel sw)) {
 			return healAmount;
 		}
-		WoundEntry wound = ACTIVE_WOUNDS.get(entity.getUuid());
+		WoundEntry wound = ACTIVE_WOUNDS.get(entity.getUUID());
 		if (wound == null) {
 			return healAmount;
 		}
-		if (sw.getServer().getTicks() > wound.untilTick()) {
-			ACTIVE_WOUNDS.remove(entity.getUuid());
+		if (sw.getServer().getTickCount() > wound.untilTick()) {
+			ACTIVE_WOUNDS.remove(entity.getUUID());
 			return healAmount;
 		}
 		return Math.max(0.0F, healAmount * (1.0F - wound.cutFraction()));
@@ -1683,8 +1684,8 @@ public final class AdaptationFeature {
 		return true;
 	}
 
-	public static void broadcastPlayerWheelState(ServerPlayerEntity subject, int animKind) {
-		MinecraftServer server = subject.getEntityWorld().getServer();
+	public static void broadcastPlayerWheelState(ServerPlayer subject, int animKind) {
+		MinecraftServer server = McCompat.server(subject);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(subject);
 		VoidNetworking.broadcastWheelState(
@@ -1697,8 +1698,8 @@ public final class AdaptationFeature {
 		);
 	}
 
-	public static void broadcastAllEquippedWheelsTo(MinecraftServer server, ServerPlayerEntity receiver) {
-		for (ServerPlayerEntity other : server.getPlayerManager().getPlayerList()) {
+	public static void broadcastAllEquippedWheelsTo(MinecraftServer server, ServerPlayer receiver) {
+		for (ServerPlayer other : server.getPlayerList().getPlayers()) {
 			PlayerProfile p = VoidStateManager.getProfile(other);
 			VoidNetworking.sendWheelStateTo(
 					receiver,
@@ -1711,15 +1712,15 @@ public final class AdaptationFeature {
 		}
 	}
 
-	private static void playWheelSound(ServerPlayerEntity player, SoundEvent sound, float volume, float pitch) {
-		ServerWorld world = player.getEntityWorld();
+	private static void playWheelSound(ServerPlayer player, SoundEvent sound, float volume, float pitch) {
+		ServerLevel world = McCompat.world(player);
 		world.playSound(
 				null,
 				player.getX(),
 				player.getY(),
 				player.getZ(),
 				sound,
-				SoundCategory.PLAYERS,
+				SoundSource.PLAYERS,
 				volume,
 				pitch
 		);

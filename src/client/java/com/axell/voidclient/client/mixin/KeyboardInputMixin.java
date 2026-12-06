@@ -7,11 +7,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.axell.voidclient.client.TimeStopCinematicController;
 import com.axell.voidclient.client.autopilot.AutoPilotController;
-
-import net.minecraft.client.input.Input;
-import net.minecraft.client.input.KeyboardInput;
-import net.minecraft.util.PlayerInput;
-import net.minecraft.util.math.Vec2f;
+import net.minecraft.client.player.ClientInput;
+import net.minecraft.client.player.KeyboardInput;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.phys.Vec2;
 
 /**
  * Locks WASD / jump / sneak / sprint while the local player performs the Time Stop cinematic gesture.
@@ -22,17 +21,17 @@ import net.minecraft.util.math.Vec2f;
  * settings, so they aren't pressed programmatically).
  */
 @Mixin(KeyboardInput.class)
-public abstract class KeyboardInputMixin extends Input {
+public abstract class KeyboardInputMixin extends ClientInput {
 	@Inject(method = "tick", at = @At("TAIL"), require = 0)
 	private void void$lockDuringTimeStopCinematic(CallbackInfo ci) {
 		if (TimeStopCinematicController.isInputLocked()) {
-			this.playerInput = PlayerInput.DEFAULT;
-			this.movementVector = Vec2f.ZERO;
+			this.keyPresses = Input.EMPTY;
+			this.moveVector = Vec2.ZERO;
 			return;
 		}
 		if (AutoPilotController.isControlling()) {
-			this.playerInput = AutoPilotController.playerInput();
-			this.movementVector = AutoPilotController.movementVector();
+			this.keyPresses = AutoPilotController.playerInput();
+			this.moveVector = AutoPilotController.movementVector();
 		}
 	}
 }

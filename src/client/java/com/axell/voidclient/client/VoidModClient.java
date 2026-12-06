@@ -6,13 +6,14 @@ import com.axell.voidclient.VoidMod;
 import com.axell.voidclient.builder.HouseBuilderCatalog;
 import com.axell.voidclient.client.autopilot.AutoPilotController;
 import com.axell.voidclient.client.autopilot.BotCursor;
+import com.axell.voidclient.client.compat.ClientCompat;
 import com.axell.voidclient.client.gui.BlueprintScannerScreen;
 import com.axell.voidclient.client.gui.BuilderWandScreen;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
-import com.axell.voidclient.client.gui.VoidDashboardScreen;
 import com.axell.voidclient.client.gui.RadialWheelScreen;
 import com.axell.voidclient.client.gui.SystemQuestScreen;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
+import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen;
 import com.axell.voidclient.client.mixin.ClientWorldPropertiesAccessor;
 import com.axell.voidclient.client.render.BuilderPreviewWorldRenderer;
 import com.axell.voidclient.client.render.ShadowSoldierFeatureRenderer;
@@ -24,56 +25,50 @@ import com.google.gson.JsonObject;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.entity.PlayerEntityRenderer;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 
 public class VoidModClient implements ClientModInitializer {
-	public static final KeyBinding.Category KEY_CATEGORY = KeyBinding.Category.create(
-			Identifier.of(VoidMod.MOD_ID, "main")
-	);
+	public static KeyMapping openDashboardKey;
+	public static KeyMapping toggleFullbrightKey;
+	public static KeyMapping radialWheelKey;
+	public static KeyMapping timeStopKey;
+	public static KeyMapping systemQuestKey;
+	public static KeyMapping shadowAriseKey;
+	public static KeyMapping hunterSkillKey;
+	public static KeyMapping voidBackpackKey;
 
-	public static KeyBinding openDashboardKey;
-	public static KeyBinding toggleFullbrightKey;
-	public static KeyBinding radialWheelKey;
-	public static KeyBinding timeStopKey;
-	public static KeyBinding systemQuestKey;
-	public static KeyBinding shadowAriseKey;
-	public static KeyBinding hunterSkillKey;
-	public static KeyBinding voidBackpackKey;
-
-	public static KeyBinding getRadialWheelKey() {
+	public static KeyMapping getRadialWheelKey() {
 		return radialWheelKey;
 	}
 
-	public static String getKeyLabel(KeyBinding kb, String fallback) {
+	public static String getKeyLabel(KeyMapping kb, String fallback) {
 		if (kb == null || kb.isUnbound()) {
 			return "NONE";
 		}
-		String raw = kb.getBoundKeyLocalizedText().getString();
+		String raw = kb.getTranslatedKeyMessage().getString();
 		return (raw == null || raw.isBlank()) ? fallback : raw.toUpperCase();
 	}
 
 	public static String getInventoryKeyLabel() {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.inventoryKey, "E") : "E";
+		Minecraft mc = Minecraft.getInstance();
+		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.keyInventory, "E") : "E";
 	}
 
 	public static String getPerspectiveKeyLabel() {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.togglePerspectiveKey, "F5") : "F5";
+		Minecraft mc = Minecraft.getInstance();
+		return (mc != null && mc.options != null) ? getKeyLabel(mc.options.keyTogglePerspective, "F5") : "F5";
 	}
 
 	/**
@@ -111,61 +106,21 @@ public class VoidModClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		GuiVectorRenderer.init();
 
-		openDashboardKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.open_menu",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_H,
-				KEY_CATEGORY
-		));
+		openDashboardKey = ClientCompat.registerKey("key.void_client.open_menu", GLFW.GLFW_KEY_H);
 
-		toggleFullbrightKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.toggle_fullbright",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_G,
-				KEY_CATEGORY
-		));
+		toggleFullbrightKey = ClientCompat.registerKey("key.void_client.toggle_fullbright", GLFW.GLFW_KEY_G);
 
-		radialWheelKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.radial_wheel",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_R,
-				KEY_CATEGORY
-		));
+		radialWheelKey = ClientCompat.registerKey("key.void_client.radial_wheel", GLFW.GLFW_KEY_R);
 
-		timeStopKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.time_stop",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_V,
-				KEY_CATEGORY
-		));
+		timeStopKey = ClientCompat.registerKey("key.void_client.time_stop", GLFW.GLFW_KEY_V);
 
-		systemQuestKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.system_quest",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_J,
-				KEY_CATEGORY
-		));
+		systemQuestKey = ClientCompat.registerKey("key.void_client.system_quest", GLFW.GLFW_KEY_J);
 
-		shadowAriseKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.shadow_arise",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_Z,
-				KEY_CATEGORY
-		));
+		shadowAriseKey = ClientCompat.registerKey("key.void_client.shadow_arise", GLFW.GLFW_KEY_Z);
 
-		hunterSkillKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.hunter_skill",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_X,
-				KEY_CATEGORY
-		));
+		hunterSkillKey = ClientCompat.registerKey("key.void_client.hunter_skill", GLFW.GLFW_KEY_X);
 
-		voidBackpackKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.void_client.void_backpack",
-				InputUtil.Type.KEYSYM,
-				GLFW.GLFW_KEY_B,
-				KEY_CATEGORY
-		));
+		voidBackpackKey = ClientCompat.registerKey("key.void_client.void_backpack", GLFW.GLFW_KEY_B);
 
 		ClientPlayNetworking.registerGlobalReceiver(VoidNetworking.SyncStateS2CPayload.ID, (payload, context) -> {
 			context.client().execute(() -> {
@@ -179,7 +134,7 @@ public class VoidModClient implements ClientModInitializer {
 				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
 				applyClientWorldHardcore(context.client());
 				if (!ReturnByDeathClientController.isActive()
-						&& !(context.client().currentScreen instanceof VoidDashboardScreen)) {
+						&& !(context.client().screen instanceof VoidDashboardScreen)) {
 					context.client().setScreen(new VoidDashboardScreen());
 				}
 			});
@@ -190,10 +145,10 @@ public class VoidModClient implements ClientModInitializer {
 				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
 				applyClientWorldHardcore(context.client());
 				if (!ReturnByDeathClientController.isActive()
-						&& !(context.client().currentScreen instanceof BuilderWandScreen)) {
+						&& !(context.client().screen instanceof BuilderWandScreen)) {
 					ClientStateSnapshot.INSTANCE.builderInspectMode = false;
 					context.client().getSoundManager().play(
-							PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.18F));
+							SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.18F));
 					context.client().setScreen(new BuilderWandScreen());
 				}
 			});
@@ -204,9 +159,9 @@ public class VoidModClient implements ClientModInitializer {
 				ClientStateSnapshot.INSTANCE.applyJson(payload.json());
 				applyClientWorldHardcore(context.client());
 				if (!ReturnByDeathClientController.isActive()
-						&& !(context.client().currentScreen instanceof BlueprintScannerScreen)) {
+						&& !(context.client().screen instanceof BlueprintScannerScreen)) {
 					context.client().getSoundManager().play(
-							PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.26F));
+							SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.26F));
 					context.client().setScreen(new BlueprintScannerScreen());
 				}
 			});
@@ -226,9 +181,9 @@ public class VoidModClient implements ClientModInitializer {
 				);
 				if (payload.openScreen()
 						&& !ReturnByDeathClientController.isActive()
-						&& !(context.client().currentScreen instanceof VoidBackpackScreen)) {
+						&& !(context.client().screen instanceof VoidBackpackScreen)) {
 					context.client().getSoundManager().play(
-							PositionedSoundInstance.ui(SoundEvents.ITEM_BUNDLE_DROP_CONTENTS, 1.08F));
+							SimpleSoundInstance.forUI(SoundEvents.BUNDLE_DROP_CONTENTS, 1.08F));
 					context.client().setScreen(new VoidBackpackScreen());
 				}
 			});
@@ -257,7 +212,7 @@ public class VoidModClient implements ClientModInitializer {
 		});
 
 		LivingEntityFeatureRendererRegistrationCallback.EVENT.register((entityType, entityRenderer, registrationHelper, context) -> {
-			if (entityRenderer instanceof PlayerEntityRenderer<?> playerRenderer) {
+			if (entityRenderer instanceof AvatarRenderer<?> playerRenderer) {
 				registrationHelper.register(new WheelOfAdaptationFeatureRenderer(playerRenderer));
 			} else {
 				ShadowSoldierFeatureRenderer.registerFor(registrationHelper, entityRenderer);
@@ -276,7 +231,7 @@ public class VoidModClient implements ClientModInitializer {
 		});
 
 		HudElementRegistry.addLast(
-				Identifier.of(VoidMod.MOD_ID, "overlay"),
+				Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "overlay"),
 				(ctx, tickCounter) -> {
 					WaypointWorldRenderer.renderHud(ctx);
 					ReturnByDeathClientController.renderAct3HudOverlay(ctx, tickCounter);
@@ -303,37 +258,37 @@ public class VoidModClient implements ClientModInitializer {
 				return;
 			}
 
-			while (openDashboardKey.wasPressed()) {
+			while (openDashboardKey.consumeClick()) {
 				if (client.player == null) continue;
-				if (client.currentScreen instanceof VoidDashboardScreen) {
+				if (client.screen instanceof VoidDashboardScreen) {
 					client.setScreen(null);
 				} else if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 					ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("request_open", "{}"));
 				}
 			}
 
-			while (radialWheelKey.wasPressed()) {
+			while (radialWheelKey.consumeClick()) {
 				if (client.player == null) continue;
-				if (client.currentScreen instanceof RadialWheelScreen) {
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.95F));
+				if (client.screen instanceof RadialWheelScreen) {
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.95F));
 					client.setScreen(null);
-				} else if (client.currentScreen == null) {
+				} else if (client.screen == null) {
 					if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 						ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("refresh", "{}"));
 					}
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 1.25F));
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.25F));
 					client.setScreen(new RadialWheelScreen());
 				}
 			}
 
-			while (toggleFullbrightKey.wasPressed()) {
+			while (toggleFullbrightKey.consumeClick()) {
 				if (client.player == null) continue;
 				boolean next = !ClientStateSnapshot.INSTANCE.fullbright;
 				ClientStateSnapshot.INSTANCE.fullbright = next;
-				client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, next ? 1.2F : 0.9F));
-				client.inGameHud.setOverlayMessage(
-						Text.literal("☀ Fullbright: ").formatted(Formatting.GOLD)
-								.append(Text.literal(next ? "ON" : "OFF").formatted(next ? Formatting.GREEN : Formatting.RED)),
+				client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, next ? 1.2F : 0.9F));
+				client.gui.setOverlayMessage(
+						Component.literal("☀ Fullbright: ").withStyle(ChatFormatting.GOLD)
+								.append(Component.literal(next ? "ON" : "OFF").withStyle(next ? ChatFormatting.GREEN : ChatFormatting.RED)),
 						false
 				);
 				if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
@@ -343,13 +298,13 @@ public class VoidModClient implements ClientModInitializer {
 				}
 			}
 
-			while (timeStopKey.wasPressed()) {
-				if (client.player == null || client.currentScreen != null) continue;
+			while (timeStopKey.consumeClick()) {
+				if (client.player == null || client.screen != null) continue;
 				if (!ClientStateSnapshot.INSTANCE.timeStopEnabled && !ClientStateSnapshot.INSTANCE.timeStopActive) {
 					String menuKey = getKeyLabel(openDashboardKey, "H");
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.75F));
-					client.inGameHud.setOverlayMessage(
-							Text.literal("⏸ Time Stop is OFF · Enable in [" + menuKey + "] → Protection").formatted(Formatting.GRAY),
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.75F));
+					client.gui.setOverlayMessage(
+							Component.literal("⏸ Time Stop is OFF · Enable in [" + menuKey + "] → Protection").withStyle(ChatFormatting.GRAY),
 							false
 					);
 					continue;
@@ -359,35 +314,35 @@ public class VoidModClient implements ClientModInitializer {
 				}
 			}
 
-			while (systemQuestKey.wasPressed()) {
+			while (systemQuestKey.consumeClick()) {
 				if (client.player == null) continue;
-				if (client.currentScreen instanceof SystemQuestScreen) {
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
+				if (client.screen instanceof SystemQuestScreen) {
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.92F));
 					client.setScreen(null);
 				} else if (!ClientStateSnapshot.INSTANCE.systemMasterEnabled) {
 					String menuKey = getKeyLabel(openDashboardKey, "H");
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.72F));
-					client.inGameHud.setOverlayMessage(
-							Text.literal("⚙ System Quest is OFF · Enable in [" + menuKey + "] → System Quest").formatted(Formatting.GRAY),
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.72F));
+					client.gui.setOverlayMessage(
+							Component.literal("⚙ System Quest is OFF · Enable in [" + menuKey + "] → System Quest").withStyle(ChatFormatting.GRAY),
 							false
 					);
 				} else if (!ClientStateSnapshot.INSTANCE.systemAwakened) {
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.76F));
-					client.inGameHud.setOverlayMessage(
-							Text.literal("« ... » System is still dormant.").formatted(Formatting.DARK_AQUA, Formatting.ITALIC),
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.76F));
+					client.gui.setOverlayMessage(
+							Component.literal("« ... » System is still dormant.").withStyle(ChatFormatting.DARK_AQUA, ChatFormatting.ITALIC),
 							false
 					);
-				} else if (client.currentScreen == null || client.currentScreen instanceof VoidDashboardScreen) {
+				} else if (client.screen == null || client.screen instanceof VoidDashboardScreen) {
 					if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 						ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("refresh", "{}"));
 					}
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, 1.32F));
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 1.32F));
 					client.setScreen(new SystemQuestScreen());
 				}
 			}
 
-			while (shadowAriseKey.wasPressed()) {
-				if (client.player == null || client.currentScreen != null) continue;
+			while (shadowAriseKey.consumeClick()) {
+				if (client.player == null || client.screen != null) continue;
 				ClientStateSnapshot st = ClientStateSnapshot.INSTANCE;
 				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
 				if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
@@ -395,8 +350,8 @@ public class VoidModClient implements ClientModInitializer {
 				}
 			}
 
-			while (hunterSkillKey.wasPressed()) {
-				if (client.player == null || client.currentScreen != null) continue;
+			while (hunterSkillKey.consumeClick()) {
+				if (client.player == null || client.screen != null) continue;
 				ClientStateSnapshot st = ClientStateSnapshot.INSTANCE;
 				if (!st.systemMasterEnabled || !st.systemAwakened || !st.systemEnabled) continue;
 				if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
@@ -404,12 +359,12 @@ public class VoidModClient implements ClientModInitializer {
 				}
 			}
 
-			while (voidBackpackKey.wasPressed()) {
+			while (voidBackpackKey.consumeClick()) {
 				if (client.player == null) continue;
-				if (client.currentScreen instanceof VoidBackpackScreen) {
-					client.getSoundManager().play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK, 0.92F));
+				if (client.screen instanceof VoidBackpackScreen) {
+					client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 0.92F));
 					client.setScreen(null);
-				} else if (client.currentScreen == null || client.currentScreen instanceof VoidDashboardScreen) {
+				} else if (client.screen == null || client.screen instanceof VoidDashboardScreen) {
 					if (ClientPlayNetworking.canSend(VoidNetworking.ActionC2SPayload.ID)) {
 						ClientPlayNetworking.send(new VoidNetworking.ActionC2SPayload("backpack_open", "{}"));
 					}
@@ -418,11 +373,11 @@ public class VoidModClient implements ClientModInitializer {
 		});
 	}
 
-	private static void applyClientWorldHardcore(MinecraftClient client) {
-		if (client == null || client.world == null || !ClientStateSnapshot.INSTANCE.hasSyncedWorldHardcore) {
+	private static void applyClientWorldHardcore(Minecraft client) {
+		if (client == null || client.level == null || !ClientStateSnapshot.INSTANCE.hasSyncedWorldHardcore) {
 			return;
 		}
-		if (client.world.getLevelProperties() instanceof ClientWorldPropertiesAccessor accessor) {
+		if (client.level.getLevelData() instanceof ClientWorldPropertiesAccessor accessor) {
 			accessor.void$setHardcore(ClientStateSnapshot.INSTANCE.worldHardcore);
 		}
 	}

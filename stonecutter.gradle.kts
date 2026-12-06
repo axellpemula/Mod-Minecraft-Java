@@ -1,0 +1,46 @@
+plugins {
+	id("dev.kikugie.stonecutter")
+}
+
+// Version whose code is "uncommented" in src/ right now. Switch with the
+// "Set active project to ..." Gradle tasks; commit only with the vcsVersion active.
+stonecutter active "1.21.11"
+
+stonecutter parameters {
+	// `/*$ mc_version*/ "1.21.11"` in Java code becomes the version being built.
+	swaps["mc_version"] = "\"${current.version}\";"
+
+	replacements {
+		// src/ uses 1.21.11 names; older versions get the reverse replacement.
+		// Mojang renamed ResourceLocation -> Identifier in 1.21.11.
+		string(current.parsed >= "1.21.11") {
+			replace("ResourceLocation", "Identifier")
+			replace(".location()", ".identifier()") // ResourceKey
+			// 1.21.11 moved RenderType into renderer.rendertype and its factories into RenderTypes.
+			replace("import net.minecraft.client.renderer.RenderType;", "import net.minecraft.client.renderer.rendertype.RenderType;")
+			replace("import net.minecraft.client.renderer.RenderType; // RenderTypes", "import net.minecraft.client.renderer.rendertype.RenderTypes;")
+			replace("RenderType.entityTranslucent(", "RenderTypes.entityTranslucent(")
+			replace("RenderType.entityTranslucentEmissive(", "RenderTypes.entityTranslucentEmissive(")
+			replace("RenderType.eyes(", "RenderTypes.eyes(")
+			replace("RenderType.energySwirl(", "RenderTypes.energySwirl(")
+			replace("RenderType.entityCutoutNoCull(", "RenderTypes.entityCutoutNoCull(")
+			replace("import net.minecraft.client.model.PlayerModel;", "import net.minecraft.client.model.player.PlayerModel;")
+			replace("net.minecraft.world.entity.boss.EnderDragonPart;", "net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;")
+			// 1.21.11 moved many entity classes into sub-packages (imports only; one line per class).
+			replace("net.minecraft.world.entity.npc.AbstractVillager;", "net.minecraft.world.entity.npc.villager.AbstractVillager;")
+			replace("net.minecraft.world.entity.npc.Villager;", "net.minecraft.world.entity.npc.villager.Villager;")
+			replace("net.minecraft.world.entity.npc.VillagerData;", "net.minecraft.world.entity.npc.villager.VillagerData;")
+			replace("net.minecraft.world.entity.npc.VillagerProfession;", "net.minecraft.world.entity.npc.villager.VillagerProfession;")
+			replace("net.minecraft.world.entity.projectile.AbstractArrow;", "net.minecraft.world.entity.projectile.arrow.AbstractArrow;")
+			replace("net.minecraft.world.entity.projectile.ThrownTrident;", "net.minecraft.world.entity.projectile.arrow.ThrownTrident;")
+			replace("net.minecraft.world.entity.monster.Evoker;", "net.minecraft.world.entity.monster.illager.Evoker;")
+			replace("net.minecraft.world.entity.monster.Pillager;", "net.minecraft.world.entity.monster.illager.Pillager;")
+			replace("net.minecraft.world.entity.monster.AbstractSkeleton;", "net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;")
+			replace("net.minecraft.world.entity.monster.WitherSkeleton;", "net.minecraft.world.entity.monster.skeleton.WitherSkeleton;")
+			replace("net.minecraft.world.entity.monster.Husk;", "net.minecraft.world.entity.monster.zombie.Husk;")
+			replace("net.minecraft.world.entity.monster.ZombifiedPiglin;", "net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;")
+			replace("net.minecraft.world.entity.animal.horse.AbstractHorse;", "net.minecraft.world.entity.animal.equine.AbstractHorse;")
+			replace("net.minecraft.world.entity.animal.AbstractGolem;", "net.minecraft.world.entity.animal.golem.AbstractGolem;")
+		}
+	}
+}

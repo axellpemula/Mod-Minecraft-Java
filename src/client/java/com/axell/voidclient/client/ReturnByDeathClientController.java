@@ -1,9 +1,22 @@
 package com.axell.voidclient.client;
 
+import com.axell.voidclient.client.compat.GuiCompat;
+import com.axell.voidclient.compat.McCompat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-
+import net.minecraft.client.CameraType;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Pose;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.gui.GuiVectorRenderer;
 import com.axell.voidclient.client.gui.ReturnByDeathScreen;
@@ -11,25 +24,12 @@ import com.axell.voidclient.client.mixin.CameraAccessor;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.textures.GpuTextureView;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.client.texture.TextureSetup;
-import net.minecraft.entity.EntityPose;
-import net.minecraft.registry.Registries;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
 
 public final class ReturnByDeathClientController {
 	private static final Gson GSON = new Gson();
@@ -47,7 +47,7 @@ public final class ReturnByDeathClientController {
 	) {
 	}
 
-	private static SimpleFramebuffer snapshotFbo;
+	private static TextureTarget snapshotFbo;
 
 	private static boolean active = false;
 	private static long startMs = 0L;
@@ -76,7 +76,7 @@ public final class ReturnByDeathClientController {
 	private static float deathBasePitch = 0.0F;
 
 	// Vanilla-style "soul leaving the body" death camera state
-	private static Perspective savedPerspective = null;
+	private static CameraType savedPerspective = null;
 	private static boolean perspectiveForced = false;
 
 	// True while the client-side corpse pose (SWIMMING) is being forced. Tracked so the
@@ -202,40 +202,40 @@ public final class ReturnByDeathClientController {
 	 * client's own physics prediction would make the body fall/slide while lying down.
 	 * The pose and gravity are restored exactly once when the corpse phase ends (7.0s shatter).
 	 */
-	public static void applyCorpsePose(MinecraftClient mc) {
+	public static void applyCorpsePose(Minecraft mc) {
 		if (!active || mc == null || mc.player == null) {
 			return;
 		}
 		if (shouldPoseAsCorpse(getElapsedMs())) {
-			if (mc.player.getPose() != EntityPose.SWIMMING) {
-				mc.player.setPose(EntityPose.SWIMMING);
+			if (mc.player.getPose() != Pose.SWIMMING) {
+				mc.player.setPose(Pose.SWIMMING);
 			}
 			mc.player.setNoGravity(true);
-			mc.player.setVelocity(0.0D, 0.0D, 0.0D);
-			mc.player.knockedBack = true;
-			mc.player.velocityDirty = true;
+			mc.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+			mc.player.hurtMarked = true;
+			McCompat.markNeedsSync(mc.player);
 			mc.player.fallDistance = 0.0D;
 			// Mirror the server-side clamp so the head doesn't pitch into the floor.
-			float clampedPitch = MathHelper.clamp(deathBasePitch, -18.0F, 18.0F);
-			if (Math.abs(mc.player.getPitch() - clampedPitch) > 0.01F) {
-				mc.player.setPitch(clampedPitch);
+			float clampedPitch = Mth.clamp(deathBasePitch, -18.0F, 18.0F);
+			if (Math.abs(mc.player.getXRot() - clampedPitch) > 0.01F) {
+				mc.player.setXRot(clampedPitch);
 			}
 			corpsePoseApplied = true;
 		} else if (corpsePoseApplied) {
-			mc.player.setPose(EntityPose.STANDING);
+			mc.player.setPose(Pose.STANDING);
 			mc.player.setNoGravity(false);
 			corpsePoseApplied = false;
 		}
 	}
 
 	/** Restores standing pose/gravity if a corpse pose was applied (used on reset/disconnect). */
-	private static void restoreCorpsePose(MinecraftClient mc) {
+	private static void restoreCorpsePose(Minecraft mc) {
 		if (mc == null || mc.player == null) {
 			corpsePoseApplied = false;
 			return;
 		}
 		if (corpsePoseApplied) {
-			mc.player.setPose(EntityPose.STANDING);
+			mc.player.setPose(Pose.STANDING);
 			mc.player.setNoGravity(false);
 			corpsePoseApplied = false;
 		}
@@ -339,10 +339,10 @@ public final class ReturnByDeathClientController {
 			playVanillaSound("block.bell.resonate", 0.50F);
 			playVanillaSound("entity.elder_guardian.curse", 0.52F);
 
-			MinecraftClient mc = MinecraftClient.getInstance();
+			Minecraft mc = Minecraft.getInstance();
 			if (mc.player != null) {
-				deathBaseYaw = mc.player.getYaw();
-				deathBasePitch = mc.player.getPitch();
+				deathBaseYaw = mc.player.getYRot();
+				deathBasePitch = mc.player.getXRot();
 			} else if (!frames.isEmpty()) {
 				deathBaseYaw = frames.get(0).yaw;
 				deathBasePitch = frames.get(0).pitch;
@@ -358,19 +358,19 @@ public final class ReturnByDeathClientController {
 		frames = List.of();
 		lockShakeClickMs = 0L;
 		lockedButtonIndex = -1;
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		restoreCorpsePose(mc);
 		restoreDeathCamera(mc);
-		if (mc != null && mc.currentScreen instanceof ReturnByDeathScreen) {
+		if (mc != null && mc.screen instanceof ReturnByDeathScreen) {
 			mc.setScreen(null);
 		}
 	}
 
-	public static void onClientTick(MinecraftClient client) {
+	public static void onClientTick(Minecraft client) {
 		if (!active) {
 			return;
 		}
-		if (client.player == null || client.world == null) {
+		if (client.player == null || client.level == null) {
 			reset();
 			return;
 		}
@@ -389,10 +389,10 @@ public final class ReturnByDeathClientController {
 
 		// Keep ReturnByDeathScreen open through Act 1 (0..5.5s) & Act 2 (5.5..17.0s), then release at 17.0s for Act 3!
 		if (elapsed < act2Ms) {
-			if (!(client.currentScreen instanceof ReturnByDeathScreen)) {
+			if (!(client.screen instanceof ReturnByDeathScreen)) {
 				client.setScreen(new ReturnByDeathScreen());
 			}
-		} else if (client.currentScreen instanceof ReturnByDeathScreen) {
+		} else if (client.screen instanceof ReturnByDeathScreen) {
 			client.setScreen(null);
 		}
 
@@ -478,9 +478,9 @@ public final class ReturnByDeathClientController {
 		if (!active) {
 			return;
 		}
-		MinecraftClient mc = MinecraftClient.getInstance();
-		ClientPlayerEntity player = mc.player;
-		if (player == null || mc.world == null) {
+		Minecraft mc = Minecraft.getInstance();
+		LocalPlayer player = mc.player;
+		if (player == null || mc.level == null) {
 			return;
 		}
 
@@ -505,7 +505,7 @@ public final class ReturnByDeathClientController {
 			return;
 		}
 
-		String currentDim = mc.world.getRegistryKey().getValue().toString();
+		String currentDim = mc.level.dimension().identifier().toString();
 
 		if (elapsed < rewindStartMs) {
 			// Act 1: the player entity is lying on the floor (SWIMMING pose forced on the
@@ -548,14 +548,14 @@ public final class ReturnByDeathClientController {
 		double ix = catmullRom(t, p0.x, p1.x, p2.x, p3.x);
 		double iy = catmullRom(t, p0.y, p1.y, p2.y, p3.y);
 		double iz = catmullRom(t, p0.z, p1.z, p2.z, p3.z);
-		float iyaw = MathHelper.lerpAngleDegrees(t, p1.yaw, p2.yaw);
-		float ipitch = MathHelper.lerp(t, p1.pitch, p2.pitch);
+		float iyaw = Mth.rotLerp(t, p1.yaw, p2.yaw);
+		float ipitch = Mth.lerp(t, p1.pitch, p2.pitch);
 
 		applySmoothPlayerCamera(player, ix, iy, iz, iyaw, ipitch);
 
 		long isky = Math.round(p1.skyTime + (p2.skyTime - p1.skyTime) * t);
 		if (isky >= 0L && "minecraft:overworld".equals(currentDim)) {
-			mc.world.getLevelProperties().setTimeOfDay(isky);
+			mc.level.getLevelData().setDayTime(isky);
 		}
 	}
 
@@ -563,7 +563,7 @@ public final class ReturnByDeathClientController {
 	 * Vanilla-style death camera framing: force third-person ("out from the body") and tilt the head
 	 * down so the whole corpse is visible from above, then release everything once the rewind starts.
 	 */
-	private static void applyDeathCameraFraming(MinecraftClient mc, long elapsed) {
+	private static void applyDeathCameraFraming(Minecraft mc, long elapsed) {
 		if (mc.options == null || mc.player == null) {
 			return;
 		}
@@ -571,11 +571,11 @@ public final class ReturnByDeathClientController {
 
 		if (wantThirdPerson) {
 			if (!perspectiveForced) {
-				savedPerspective = mc.options.getPerspective();
+				savedPerspective = mc.options.getCameraType();
 				perspectiveForced = true;
 			}
-			if (mc.options.getPerspective().isFirstPerson()) {
-				mc.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+			if (mc.options.getCameraType().isFirstPerson()) {
+				mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
 			}
 		} else if (perspectiveForced) {
 			restoreDeathCamera(mc);
@@ -587,7 +587,7 @@ public final class ReturnByDeathClientController {
 	 * a smooth orbit that rises behind the lying body and looks down at it, then relaxes
 	 * back to the normal look direction inside the same 7.6s window.
 	 */
-	public static void applyDeathCameraRotation(net.minecraft.client.render.Camera camera) {
+	public static void applyDeathCameraRotation(net.minecraft.client.Camera camera) {
 		if (!active || camera == null) {
 			return;
 		}
@@ -606,16 +606,16 @@ public final class ReturnByDeathClientController {
 		double yawSweep = 22.0D + 40.0D * easeInOutSine(orbitP);
 		double pitchBreath = 49.0D + 4.5D * Math.sin(elapsed * 0.0014D);
 		float yaw = deathBaseYaw + (float) (yawSweep * out);
-		float pitch = MathHelper.clamp(deathBasePitch + (float) (pitchBreath * out), -90.0F, 90.0F);
+		float pitch = Mth.clamp(deathBasePitch + (float) (pitchBreath * out), -90.0F, 90.0F);
 		((CameraAccessor) camera).void$setRotation(yaw, pitch);
 	}
 
-	private static void restoreDeathCamera(MinecraftClient mc) {
+	private static void restoreDeathCamera(Minecraft mc) {
 		if (mc == null || mc.options == null) {
 			return;
 		}
 		if (perspectiveForced) {
-			mc.options.setPerspective(savedPerspective == null ? Perspective.FIRST_PERSON : savedPerspective);
+			mc.options.setCameraType(savedPerspective == null ? CameraType.FIRST_PERSON : savedPerspective);
 			perspectiveForced = false;
 			savedPerspective = null;
 		}
@@ -630,18 +630,18 @@ public final class ReturnByDeathClientController {
 				+ (-p0 + 3.0D * p1 - 3.0D * p2 + p3) * t3);
 	}
 
-	private static void applySmoothPlayerCamera(ClientPlayerEntity player, double x, double y, double z, float yaw, float pitch) {
-		player.setPos(x, y, z);
-		player.resetPosition();
-		player.setVelocity(0.0D, 0.0D, 0.0D);
-		player.setYaw(yaw);
-		player.lastYaw = yaw;
-		player.headYaw = yaw;
-		player.lastHeadYaw = yaw;
-		player.bodyYaw = yaw;
-		player.lastBodyYaw = yaw;
-		player.setPitch(pitch);
-		player.lastPitch = pitch;
+	private static void applySmoothPlayerCamera(LocalPlayer player, double x, double y, double z, float yaw, float pitch) {
+		player.setPosRaw(x, y, z);
+		player.setOldPosAndRot();
+		player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+		player.setYRot(yaw);
+		player.yRotO = yaw;
+		player.yHeadRot = yaw;
+		player.yHeadRotO = yaw;
+		player.yBodyRot = yaw;
+		player.yBodyRotO = yaw;
+		player.setXRot(pitch);
+		player.xRotO = pitch;
 	}
 
 	/**
@@ -649,13 +649,13 @@ public final class ReturnByDeathClientController {
 	 * Samples the live rendered 3D world from `mainFbo` so everything inside the circle appears in crisp
 	 * monochrome gray while everything outside the circle stays in natural full color!
 	 */
-	public static void renderGrayscaleWorldCircle(DrawContext ctx, int sw, int sh, float radiusFraction) {
+	public static void renderGrayscaleWorldCircle(GuiGraphics ctx, int sw, int sh, float radiusFraction) {
 		if (radiusFraction <= 0.002F || sw <= 0 || sh <= 0) {
 			return;
 		}
 
-		MinecraftClient mc = MinecraftClient.getInstance();
-		Framebuffer mainFbo = mc.getFramebuffer();
+		Minecraft mc = Minecraft.getInstance();
+		RenderTarget mainFbo = mc.getMainRenderTarget();
 		float cx = sw * 0.5F;
 		float cy = sh * 0.5F;
 		float halfDiag = (float) Math.hypot(cx, cy);
@@ -663,27 +663,24 @@ public final class ReturnByDeathClientController {
 		float featherW = Math.min(28.0F, Math.max(8.0F, coreRadius * 0.08F));
 
 		boolean drewShaderCircle = false;
-		if (mainFbo != null && mainFbo.textureWidth > 0 && mainFbo.textureHeight > 0) {
+		if (mainFbo != null && mainFbo.width > 0 && mainFbo.height > 0) {
 			try {
-				int fbW = mainFbo.textureWidth;
-				int fbH = mainFbo.textureHeight;
+				int fbW = mainFbo.width;
+				int fbH = mainFbo.height;
 				if (snapshotFbo == null) {
-					snapshotFbo = new SimpleFramebuffer("void_client_chrono_snapshot", fbW, fbH, false);
-				} else if (snapshotFbo.textureWidth != fbW || snapshotFbo.textureHeight != fbH) {
+					snapshotFbo = new TextureTarget("void_client_chrono_snapshot", fbW, fbH, false);
+				} else if (snapshotFbo.width != fbW || snapshotFbo.height != fbH) {
 					snapshotFbo.resize(fbW, fbH);
 				}
 
-				GpuTexture srcTex = mainFbo.getColorAttachment();
-				GpuTexture dstTex = snapshotFbo.getColorAttachment();
-				GpuTextureView dstView = snapshotFbo.getColorAttachmentView();
+				GpuTexture srcTex = mainFbo.getColorTexture();
+				GpuTexture dstTex = snapshotFbo.getColorTexture();
+				GpuTextureView dstView = snapshotFbo.getColorTextureView();
 				if (srcTex != null && dstTex != null && dstView != null) {
 					RenderSystem.getDevice().createCommandEncoder()
 							.copyTextureToTexture(srcTex, dstTex, 0, 0, 0, 0, 0, fbW, fbH);
 
-					TextureSetup texSetup = TextureSetup.of(
-							dstView,
-							RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
-					);
+					TextureSetup texSetup = GuiCompat.singleTextureLinear(dstTex, dstView);
 
 					int segs = 72; // even count -> pairs into 36 QUADS
 					float innerSolidR = Math.max(0.0F, coreRadius - featherW * 0.5F);
@@ -708,10 +705,10 @@ public final class ReturnByDeathClientController {
 										float y1 = cy + (float) Math.sin(a1) * innerSolidR;
 										float x2 = cx + (float) Math.cos(a2) * innerSolidR;
 										float y2 = cy + (float) Math.sin(a2) * innerSolidR;
-										vc.vertex(pose, cx, cy).texture(cu, cv).color(0xFFFFFFFF);
-										vc.vertex(pose, x0, y0).texture(x0 / sw, 1.0F - (y0 / sh)).color(0xFFFFFFFF);
-										vc.vertex(pose, x1, y1).texture(x1 / sw, 1.0F - (y1 / sh)).color(0xFFFFFFFF);
-										vc.vertex(pose, x2, y2).texture(x2 / sw, 1.0F - (y2 / sh)).color(0xFFFFFFFF);
+										vc.addVertexWith2DPose(pose, cx, cy).setUv(cu, cv).setColor(0xFFFFFFFF);
+										vc.addVertexWith2DPose(pose, x0, y0).setUv(x0 / sw, 1.0F - (y0 / sh)).setColor(0xFFFFFFFF);
+										vc.addVertexWith2DPose(pose, x1, y1).setUv(x1 / sw, 1.0F - (y1 / sh)).setColor(0xFFFFFFFF);
+										vc.addVertexWith2DPose(pose, x2, y2).setUv(x2 / sw, 1.0F - (y2 / sh)).setColor(0xFFFFFFFF);
 									}
 								}
 
@@ -726,10 +723,10 @@ public final class ReturnByDeathClientController {
 										float ox0 = cx + c0 * outerEdgeR, oy0 = cy + s0 * outerEdgeR;
 										float ix1 = cx + c1 * innerSolidR, iy1 = cy + s1 * innerSolidR;
 										float ox1 = cx + c1 * outerEdgeR, oy1 = cy + s1 * outerEdgeR;
-										vc.vertex(pose, ix0, iy0).texture(ix0 / sw, 1.0F - (iy0 / sh)).color(0xFFFFFFFF);
-										vc.vertex(pose, ox0, oy0).texture(ox0 / sw, 1.0F - (oy0 / sh)).color(0x00FFFFFF);
-										vc.vertex(pose, ox1, oy1).texture(ox1 / sw, 1.0F - (oy1 / sh)).color(0x00FFFFFF);
-										vc.vertex(pose, ix1, iy1).texture(ix1 / sw, 1.0F - (iy1 / sh)).color(0xFFFFFFFF);
+										vc.addVertexWith2DPose(pose, ix0, iy0).setUv(ix0 / sw, 1.0F - (iy0 / sh)).setColor(0xFFFFFFFF);
+										vc.addVertexWith2DPose(pose, ox0, oy0).setUv(ox0 / sw, 1.0F - (oy0 / sh)).setColor(0x00FFFFFF);
+										vc.addVertexWith2DPose(pose, ox1, oy1).setUv(ox1 / sw, 1.0F - (oy1 / sh)).setColor(0x00FFFFFF);
+										vc.addVertexWith2DPose(pose, ix1, iy1).setUv(ix1 / sw, 1.0F - (iy1 / sh)).setColor(0xFFFFFFFF);
 									}
 								}
 							});
@@ -747,8 +744,8 @@ public final class ReturnByDeathClientController {
 		// 3. Delicate Dual-Tone Temporal Iris Ring + Hairline Chrono Notches whenever the dome boundary is on screen!
 		if (radiusFraction > 0.01F && radiusFraction < 1.03F) {
 			int segs = 80;
-			float unitPx = (mc.getWindow() != null && mc.getWindow().getFramebufferWidth() > 0 && sw > 0)
-					? Math.max(0.20F, Math.min(1.0F, (float) sw / (float) mc.getWindow().getFramebufferWidth()))
+			float unitPx = (mc.getWindow() != null && mc.getWindow().getWidth() > 0 && sw > 0)
+					? Math.max(0.20F, Math.min(1.0F, (float) sw / (float) mc.getWindow().getWidth()))
 					: 0.5F;
 			float rHaloIn = Math.max(0.0F, coreRadius - 7.5F);
 			float rHaloOut = coreRadius + 7.5F;
@@ -792,7 +789,7 @@ public final class ReturnByDeathClientController {
 	/**
 	 * Babak 3 (17.0s - 20.0s): Shrinking Grayscale Sphere, Singularity Starburst & Return of World Color HUD Overlay!
 	 */
-	public static void renderAct3HudOverlay(DrawContext ctx, RenderTickCounter tickCounter) {
+	public static void renderAct3HudOverlay(GuiGraphics ctx, DeltaTracker tickCounter) {
 		if (!active) {
 			return;
 		}
@@ -801,9 +798,9 @@ public final class ReturnByDeathClientController {
 			return;
 		}
 
-		MinecraftClient mc = MinecraftClient.getInstance();
-		int sw = mc.getWindow().getScaledWidth();
-		int sh = mc.getWindow().getScaledHeight();
+		Minecraft mc = Minecraft.getInstance();
+		int sw = mc.getWindow().getGuiScaledWidth();
+		int sh = mc.getWindow().getGuiScaledHeight();
 
 		// 1. Shrinking Monochrome Grayscale Sphere (1.08 -> 0.0 over 17.0s .. 20.0s)
 		float grayFrac = getGrayscaleRadiusFraction(elapsed);
@@ -870,11 +867,11 @@ public final class ReturnByDeathClientController {
 		// 4. Refined Void Client Awakening Ribbon Banner
 		double bannerEnv = Math.sin(Math.min(1.0D, p) * Math.PI);
 		int textAlpha = Math.max(0, Math.min(255, (int) Math.round(255 * Math.pow(bannerEnv, 0.75D))));
-		if (textAlpha > 20 && mc.textRenderer != null) {
+		if (textAlpha > 20 && mc.font != null) {
 			String title = String.format(Locale.ROOT, "\u2726 RETURNED BY DEATH  \u2022  -%.1fs \u2726", rewoundSeconds);
 			String sub = "CAUSALITY RESTORED";
-			int tw = mc.textRenderer.getWidth(title);
-			int subW = mc.textRenderer.getWidth(sub);
+			int tw = mc.font.width(title);
+			int subW = mc.font.width(sub);
 			int boxW = Math.max(tw, subW) + 32;
 			int boxX = (sw - boxW) / 2;
 			int boxY = sh - 66;
@@ -886,9 +883,9 @@ public final class ReturnByDeathClientController {
 			ctx.fill(boxX + 6, boxY, boxX + boxW - 6, boxY + 1, (lineA << 24) | (CrimsonTheme.GOLD & 0x00FFFFFF));
 			ctx.fill(boxX + 6, boxY + boxH - 1, boxX + boxW - 6, boxY + boxH, ((lineA / 2) << 24) | 0xC4B5FD);
 
-			ctx.drawTextWithShadow(mc.textRenderer, title, (sw - tw) / 2, boxY + 4, (textAlpha << 24) | (CrimsonTheme.GOLD & 0x00FFFFFF));
+			ctx.drawString(mc.font, title, (sw - tw) / 2, boxY + 4, (textAlpha << 24) | (CrimsonTheme.GOLD & 0x00FFFFFF));
 			int subAlpha = Math.max(20, (int) Math.round(textAlpha * 0.82D));
-			ctx.drawTextWithShadow(mc.textRenderer, sub, (sw - subW) / 2, boxY + 15, (subAlpha << 24) | 0xE2E8F0);
+			ctx.drawString(mc.font, sub, (sw - subW) / 2, boxY + 15, (subAlpha << 24) | 0xE2E8F0);
 		}
 	}
 
@@ -904,11 +901,11 @@ public final class ReturnByDeathClientController {
 
 	public static void playVanillaSound(String vanillaPath, float pitch) {
 		try {
-			MinecraftClient mc = MinecraftClient.getInstance();
+			Minecraft mc = Minecraft.getInstance();
 			if (mc == null) return;
-			SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.ofVanilla(vanillaPath));
+			SoundEvent ev = BuiltInRegistries.SOUND_EVENT.getValue(Identifier.withDefaultNamespace(vanillaPath));
 			if (ev != null) {
-				mc.getSoundManager().play(PositionedSoundInstance.ui(ev, pitch));
+				mc.getSoundManager().play(SimpleSoundInstance.forUI(ev, pitch));
 			}
 		} catch (Exception ignored) {
 		}

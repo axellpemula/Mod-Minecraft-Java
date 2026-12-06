@@ -3,39 +3,38 @@ package com.axell.voidclient.feature;
 import java.util.List;
 import java.util.Locale;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.mixin.LevelInfoAccessor;
 import com.axell.voidclient.mixin.LevelPropertiesAccessor;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.WaypointEntry;
+import com.axell.voidclient.state.settings.SettingsRegistry;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-
-import net.minecraft.command.permission.LeveledPermissionPredicate;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.GameMode;
-import net.minecraft.world.SaveProperties;
-import net.minecraft.world.level.LevelInfo;
-import net.minecraft.world.level.LevelProperties;
-import net.minecraft.world.rule.GameRules;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.storage.PrimaryLevelData;
+import net.minecraft.world.level.storage.WorldData;
+import net.minecraft.world.phys.AABB;
 
 public final class ActionDispatcher {
 	private static final Gson GSON = new Gson();
@@ -43,8 +42,8 @@ public final class ActionDispatcher {
 	private ActionDispatcher() {
 	}
 
-	public static void handle(ServerPlayerEntity player, String action, String payloadJson) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static void handle(ServerPlayer player, String action, String payloadJson) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null) {
 			return;
 		}
@@ -83,6 +82,16 @@ public final class ActionDispatcher {
 			return;
 		}
 
+		// Simple toggles/sliders are declared once in SettingsRegistry.
+		SettingsRegistry.Setting setting = SettingsRegistry.byAction(action);
+		if (setting != null) {
+			toast = setting.apply(profile, obj);
+			VoidStateManager.save(server);
+			profile.needsSanitize = true;
+			VoidNetworking.sendSyncState(player, toast, true);
+			return;
+		}
+
 		switch (action) {
 			case "refresh" -> toast = "";
 			case "set_ui_theme" -> {
@@ -104,8 +113,8 @@ public final class ActionDispatcher {
 				profile.immortal = !profile.immortal;
 				if (profile.immortal) {
 					player.setHealth(player.getMaxHealth());
-					player.getHungerManager().setFoodLevel(20);
-					player.getHungerManager().setSaturationLevel(20.0F);
+					player.getFoodData().setFoodLevel(20);
+					player.getFoodData().setSaturation(20.0F);
 					ProtectionHandler.clearHarmfulEffects(player);
 				}
 				VoidStateManager.save(server);
@@ -128,16 +137,6 @@ public final class ActionDispatcher {
 				VoidStateManager.save(server);
 				toast = "Auto-Totem: " + (profile.autoTotem ? "ON" : "OFF");
 			}
-			case "toggle_autototem_offhand" -> {
-				profile.autoTotemOffhand = !profile.autoTotemOffhand;
-				VoidStateManager.save(server);
-				toast = "Offhand Auto-Refill: " + (profile.autoTotemOffhand ? "ON" : "OFF");
-			}
-			case "toggle_panic_saver" -> {
-				profile.panicSaver = !profile.panicSaver;
-				VoidStateManager.save(server);
-				toast = "Panic Low-HP Saver: " + (profile.panicSaver ? "ON" : "OFF");
-			}
 			case "set_panic_hp" -> {
 				profile.panicHpThreshold = getInt(obj, "value", profile.panicHpThreshold);
 				profile.sanitize();
@@ -151,12 +150,6 @@ public final class ActionDispatcher {
 				}
 				VoidStateManager.save(server);
 				toast = "Return by Death: " + (profile.returnByDeath ? "ON" : "OFF");
-			}
-			case "set_rbd_seconds" -> {
-				profile.returnByDeathSeconds = getInt(obj, "value", profile.returnByDeathSeconds);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Rewind Window: " + profile.returnByDeathSeconds + "s";
 			}
 			case "set_rbd_cooldown" -> {
 				profile.returnByDeathCooldown = getInt(obj, "value", profile.returnByDeathCooldown);
@@ -191,21 +184,6 @@ public final class ActionDispatcher {
 			}
 
 			// 2. Vein Miner & Tree Capitator
-			case "toggle_vein" -> {
-				profile.veinMiner = !profile.veinMiner;
-				VoidStateManager.save(server);
-				toast = "Vein Miner: " + (profile.veinMiner ? "ON" : "OFF");
-			}
-			case "toggle_tree" -> {
-				profile.treeCapitator = !profile.treeCapitator;
-				VoidStateManager.save(server);
-				toast = "Tree Capitator: " + (profile.treeCapitator ? "ON" : "OFF");
-			}
-			case "toggle_autocollect" -> {
-				profile.veinAutoCollect = !profile.veinAutoCollect;
-				VoidStateManager.save(server);
-				toast = "Auto-Collect Drops: " + (profile.veinAutoCollect ? "ON" : "OFF");
-			}
 			case "toggle_instant_smelt", "toggle_autosmelt" -> {
 				boolean next = !VoidStateManager.isInstantSmeltEnabled(server);
 				worldData.instantSmelt = next;
@@ -213,46 +191,8 @@ public final class ActionDispatcher {
 				broadcastWorldHardcoreSync(server);
 				toast = "Instant Smelt: " + (next ? "ON" : "OFF");
 			}
-			case "toggle_leafdecay" -> {
-				profile.fastLeafDecay = !profile.fastLeafDecay;
-				VoidStateManager.save(server);
-				toast = "Fast Leaf Decay: " + (profile.fastLeafDecay ? "ON" : "OFF");
-			}
-			case "set_vein_max" -> {
-				profile.veinMaxBlocks = getInt(obj, "value", profile.veinMaxBlocks);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Max Chain Blocks: " + profile.veinMaxBlocks;
-			}
 
 			// 3. Sneak Grow
-			case "toggle_sneakgrow" -> {
-				profile.sneakGrow = !profile.sneakGrow;
-				VoidStateManager.save(server);
-				toast = "Sneak Grow: " + (profile.sneakGrow ? "ON" : "OFF");
-			}
-			case "toggle_sneak_instant" -> {
-				profile.sneakGrowInstant = !profile.sneakGrowInstant;
-				VoidStateManager.save(server);
-				toast = "Sneak Grow Mode: " + (profile.sneakGrowInstant ? "Instant" : "Stage");
-			}
-			case "toggle_sneak_particles" -> {
-				profile.sneakGrowParticles = !profile.sneakGrowParticles;
-				VoidStateManager.save(server);
-				toast = "Grow Particles: " + (profile.sneakGrowParticles ? "ON" : "OFF");
-			}
-			case "set_sneak_radius" -> {
-				profile.sneakGrowRadius = getInt(obj, "value", profile.sneakGrowRadius);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Sneak Grow Radius: " + profile.sneakGrowRadius + " blocks";
-			}
-			case "set_sneak_speed" -> {
-				profile.sneakGrowSpeed = getInt(obj, "value", profile.sneakGrowSpeed);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Sneak Grow Speed: " + profile.sneakGrowSpeed;
-			}
 
 			// 4. Ore Plus+
 			case "toggle_oreplus" -> {
@@ -310,7 +250,7 @@ public final class ActionDispatcher {
 					toast = "No item found in selected slot!";
 					ok = false;
 				} else {
-					String itemName = target.getName().getString();
+					String itemName = target.getHoverName().getString();
 					WeaponDamageFeature.applyCustomStatsToSlot(player, slot, dmg, spd);
 					toast = String.format(Locale.US, "⚔ Forged %s → %s DMG · %s SPD",
 							itemName, formatStat(dmg), formatStat(spd));
@@ -323,7 +263,7 @@ public final class ActionDispatcher {
 					toast = "No item found in selected slot!";
 					ok = false;
 				} else {
-					String itemName = target.getName().getString();
+					String itemName = target.getHoverName().getString();
 					WeaponDamageFeature.resetSlotWeaponToDefault(player, slot);
 					toast = "↺ Reset " + itemName + " to default stats";
 				}
@@ -331,7 +271,7 @@ public final class ActionDispatcher {
 			case "set_catalog_weapon" -> {
 				String itemId = getStr(obj, "id", "");
 				Identifier parsed = Identifier.tryParse(itemId);
-				if (parsed == null || !Registries.ITEM.containsId(parsed)) {
+				if (parsed == null || !BuiltInRegistries.ITEM.containsKey(parsed)) {
 					toast = "Unknown weapon ID: " + itemId;
 					ok = false;
 				} else {
@@ -342,7 +282,7 @@ public final class ActionDispatcher {
 							? WeaponDamageFeature.clampSpeed(getDouble(obj, "speed", 1.6))
 							: null;
 					WeaponDamageFeature.setCatalogWeaponOverride(server, parsed.toString(), dmg, spd);
-					String itemName = Registries.ITEM.get(parsed).getName().getString();
+					String itemName = BuiltInRegistries.ITEM.getValue(parsed).getName().getString();
 					toast = dmg != null
 							? ("⚔ Live " + itemName + " Damage → " + formatStat(dmg))
 							: ("⚔ Updated " + itemName);
@@ -351,9 +291,9 @@ public final class ActionDispatcher {
 			case "reset_catalog_weapon" -> {
 				String itemId = getStr(obj, "id", "");
 				Identifier parsed = Identifier.tryParse(itemId);
-				if (parsed != null && Registries.ITEM.containsId(parsed)) {
+				if (parsed != null && BuiltInRegistries.ITEM.containsKey(parsed)) {
 					WeaponDamageFeature.resetCatalogWeaponOverride(server, parsed.toString());
-					String itemName = Registries.ITEM.get(parsed).getName().getString();
+					String itemName = BuiltInRegistries.ITEM.getValue(parsed).getName().getString();
 					toast = "↺ Reset " + itemName + " to Vanilla Damage";
 				} else {
 					WeaponDamageFeature.resetCatalogWeaponOverride(server, itemId);
@@ -362,8 +302,8 @@ public final class ActionDispatcher {
 			}
 			case "reset_all_catalog_weapons" -> {
 				WeaponDamageFeature.resetAllCatalogOverrides(server);
-				player.getEntityWorld().playSound(null, player.getBlockPos(),
-						SoundEvents.BLOCK_GRINDSTONE_USE, SoundCategory.PLAYERS, 0.85F, 1.0F);
+				McCompat.world(player).playSound(null, player.blockPosition(),
+						SoundEvents.GRINDSTONE_USE, SoundSource.PLAYERS, 0.85F, 1.0F);
 				toast = "↺ All Weapon Overrides & Multiplier Reset to Vanilla";
 			}
 
@@ -371,54 +311,6 @@ public final class ActionDispatcher {
 			case "silent_melee_hit" -> {
 				CombatAimFeature.executeSilentMeleeStrike(player, getInt(obj, "targetId", -1));
 				return;
-			}
-			case "toggle_aimbot" -> {
-				profile.aimbotEnabled = !profile.aimbotEnabled;
-				VoidStateManager.save(server);
-				toast = "🎯 Aimbot: " + (profile.aimbotEnabled ? "ON" : "OFF");
-			}
-			case "toggle_aim_silent" -> {
-				profile.aimSilentEnabled = !profile.aimSilentEnabled;
-				VoidStateManager.save(server);
-				toast = "🎯 Aim Silent: " + (profile.aimSilentEnabled ? "ON" : "OFF");
-			}
-			case "toggle_aim_fov_circle" -> {
-				profile.aimShowFovCircle = !profile.aimShowFovCircle;
-				VoidStateManager.save(server);
-				toast = "HUD FOV Circle: " + (profile.aimShowFovCircle ? "SHOWN" : "HIDDEN");
-			}
-			case "toggle_aim_visible" -> {
-				profile.aimVisibleOnly = !profile.aimVisibleOnly;
-				VoidStateManager.save(server);
-				toast = "Visible Target Only: " + (profile.aimVisibleOnly ? "ON" : "OFF");
-			}
-			case "toggle_auto_crit" -> {
-				profile.autoCritEnabled = !profile.autoCritEnabled;
-				VoidStateManager.save(server);
-				toast = "⚡ Auto Critical: " + (profile.autoCritEnabled ? "ON" : "OFF");
-			}
-			case "toggle_aim_weapon_only" -> {
-				profile.aimWeaponOnly = !profile.aimWeaponOnly;
-				VoidStateManager.save(server);
-				toast = "Hold Weapon Only: " + (profile.aimWeaponOnly ? "ON" : "OFF");
-			}
-			case "set_aim_fov" -> {
-				profile.aimFovDegrees = getInt(obj, "value", profile.aimFovDegrees);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "FOV Circle Radius: " + profile.aimFovDegrees + "°";
-			}
-			case "set_aim_speed" -> {
-				profile.aimSmoothSpeed = getInt(obj, "value", profile.aimSmoothSpeed);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Aimbot Lock Speed: " + profile.aimSmoothSpeed + "%";
-			}
-			case "set_aim_reach" -> {
-				profile.aimMaxReach = getInt(obj, "value", profile.aimMaxReach);
-				profile.sanitize();
-				VoidStateManager.save(server);
-				toast = "Melee Aim Reach: " + profile.aimMaxReach + " blocks";
 			}
 			case "toggle_aim_protect" -> {
 				String key = getStr(obj, "key", "");
@@ -453,9 +345,9 @@ public final class ActionDispatcher {
 			case "toggle_aim_mob_exclude" -> {
 				String mobId = getStr(obj, "id", "").trim();
 				Identifier parsed = Identifier.tryParse(mobId);
-				if (parsed != null && Registries.ENTITY_TYPE.containsId(parsed)) {
+				if (parsed != null && BuiltInRegistries.ENTITY_TYPE.containsKey(parsed)) {
 					String norm = parsed.toString();
-					String mobName = Registries.ENTITY_TYPE.get(parsed).getName().getString();
+					String mobName = BuiltInRegistries.ENTITY_TYPE.getValue(parsed).getDescription().getString();
 					if (profile.aimExcludedMobs.contains(norm)) {
 						profile.aimExcludedMobs.remove(norm);
 						toast = "⚔ Allowed Target: " + mobName;
@@ -475,11 +367,6 @@ public final class ActionDispatcher {
 			case "select_enchant_slot" -> {
 				profile.selectedEnchantSlot = getInt(obj, "slot", -1);
 				toast = "";
-			}
-			case "toggle_bypass_conflicts" -> {
-				profile.bypassEnchantConflicts = !profile.bypassEnchantConflicts;
-				VoidStateManager.save(server);
-				toast = "God Stack (Bypass Conflicts): " + (profile.bypassEnchantConflicts ? "ON" : "OFF");
 			}
 			case "enchant_automax" -> {
 				boolean over25 = getBool(obj, "over25", false);
@@ -540,7 +427,7 @@ public final class ActionDispatcher {
 					toast = "No damaged items found for '" + mode + "'.";
 					ok = false;
 				} else {
-					player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BLOCK_ANVIL_USE, SoundCategory.PLAYERS, 0.85F, 1.15F);
+					McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.85F, 1.15F);
 					toast = "Repaired " + count + " item(s) to 100% durability!";
 				}
 			}
@@ -590,14 +477,14 @@ public final class ActionDispatcher {
 				int amplifier = Math.max(0, Math.min(24, getInt(obj, "amplifier", 0)));
 				boolean infinite = getBool(obj, "infinite", false);
 				Identifier id = Identifier.tryParse(effectId);
-				RegistryEntry<StatusEffect> entry = id == null ? null : Registries.STATUS_EFFECT.getEntry(id).orElse(null);
+				Holder<MobEffect> entry = id == null ? null : BuiltInRegistries.MOB_EFFECT.get(id).orElse(null);
 				if (entry == null) {
 					ok = false;
 					toast = "Unknown effect: " + effectId;
 				} else {
-					int ticks = infinite ? StatusEffectInstance.INFINITE : Math.max(20, seconds * 20);
-					player.addStatusEffect(new StatusEffectInstance(entry, ticks, amplifier, false, true, true));
-					player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_SPLASH_POTION_BREAK, SoundCategory.PLAYERS, 0.8F, 1.2F);
+					int ticks = infinite ? MobEffectInstance.INFINITE_DURATION : Math.max(20, seconds * 20);
+					player.addEffect(new MobEffectInstance(entry, ticks, amplifier, false, true, true));
+					McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SPLASH_POTION_BREAK, SoundSource.PLAYERS, 0.8F, 1.2F);
 					toast = "Applied " + id.getPath() + " " + EnchantFeature.toRoman(amplifier + 1) + (infinite ? " (∞)" : " (" + seconds + "s)");
 				}
 			}
@@ -606,7 +493,7 @@ public final class ActionDispatcher {
 				toast = "Cleared all negative status effects!";
 			}
 			case "effect_clear_all" -> {
-				player.clearStatusEffects();
+				player.removeAllEffects();
 				toast = "Cleared all active status effects!";
 			}
 
@@ -616,22 +503,22 @@ public final class ActionDispatcher {
 				int amount = getInt(obj, "amount", 10);
 				switch (op) {
 					case "add_levels" -> {
-						player.addExperienceLevels(amount);
+						player.giveExperienceLevels(amount);
 						toast = (amount >= 0 ? "+" : "") + amount + " XP Levels (Now Lv. " + player.experienceLevel + ")";
 					}
 					case "set_level" -> {
 						int target = Math.max(0, Math.min(10000, amount));
-						player.setExperienceLevel(target);
+						player.setExperienceLevels(target);
 						player.setExperiencePoints(0);
 						toast = "Set XP Level to " + target;
 					}
 					case "reset" -> {
-						player.setExperienceLevel(0);
+						player.setExperienceLevels(0);
 						player.setExperiencePoints(0);
 						toast = "Reset XP to Level 0";
 					}
 				}
-				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 1.2F);
+				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8F, 1.2F);
 			}
 
 			// 10. Teleport & Locator
@@ -651,7 +538,7 @@ public final class ActionDispatcher {
 				toast = ok ? ("Teleported to " + name) : "Player not found.";
 			}
 			case "tp_coords" -> {
-				String dim = getStr(obj, "dimension", player.getEntityWorld().getRegistryKey().getValue().toString());
+				String dim = getStr(obj, "dimension", McCompat.world(player).dimension().identifier().toString());
 				double x = getDouble(obj, "x", player.getX());
 				double y = getDouble(obj, "y", player.getY());
 				double z = getDouble(obj, "z", player.getZ());
@@ -722,87 +609,68 @@ public final class ActionDispatcher {
 			// 12. Quick Console & GameRules
 			case "console_gamerule" -> {
 				String rule = getStr(obj, "rule", "");
-				GameRules gr = server.getOverworld().getGameRules();
-				switch (rule) {
-					case "keepInventory" -> {
-						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.KEEP_INVENTORY));
-						gr.setValue(GameRules.KEEP_INVENTORY, next, server);
-						toast = "keepInventory: " + next;
-					}
-					case "mobGriefing" -> {
-						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.DO_MOB_GRIEFING));
-						gr.setValue(GameRules.DO_MOB_GRIEFING, next, server);
-						toast = "mobGriefing: " + next;
-					}
-					case "daylightCycle" -> {
-						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_TIME));
-						gr.setValue(GameRules.ADVANCE_TIME, next, server);
-						toast = "advance_time: " + next;
-					}
-					case "weatherCycle" -> {
-						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.ADVANCE_WEATHER));
-						gr.setValue(GameRules.ADVANCE_WEATHER, next, server);
-						toast = "advance_weather: " + next;
-					}
-					case "immediateRespawn" -> {
-						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.DO_IMMEDIATE_RESPAWN));
-						gr.setValue(GameRules.DO_IMMEDIATE_RESPAWN, next, server);
-						toast = "doImmediateRespawn: " + next;
-					}
-					case "pvp" -> {
-						boolean next = !Boolean.TRUE.equals(gr.getValue(GameRules.PVP));
-						gr.setValue(GameRules.PVP, next, server);
-						toast = "PvP: " + next;
-					}
+				String label = switch (rule) {
+					case "keepInventory" -> "keepInventory";
+					case "mobGriefing" -> "mobGriefing";
+					case "daylightCycle" -> "advance_time";
+					case "weatherCycle" -> "advance_weather";
+					case "immediateRespawn" -> "doImmediateRespawn";
+					case "pvp" -> "PvP";
+					default -> null;
+				};
+				if (label != null) {
+					boolean next = !McCompat.getBoolRule(server, rule);
+					McCompat.setBoolRule(server, rule, next);
+					toast = label + ": " + next;
 				}
 			}
 			case "console_quick" -> {
 				String cmd = getStr(obj, "cmd", "");
-				ServerWorld overworld = server.getOverworld();
+				ServerLevel overworld = server.overworld();
 				switch (cmd) {
 					case "day" -> {
-						overworld.setTimeOfDay(1000L);
+						overworld.setDayTime(1000L);
 						toast = "Time set to Day (1000)";
 					}
 					case "noon" -> {
-						overworld.setTimeOfDay(6000L);
+						overworld.setDayTime(6000L);
 						toast = "Time set to Noon (6000)";
 					}
 					case "night" -> {
-						overworld.setTimeOfDay(13000L);
+						overworld.setDayTime(13000L);
 						toast = "Time set to Night (13000)";
 					}
 					case "midnight" -> {
-						overworld.setTimeOfDay(18000L);
+						overworld.setDayTime(18000L);
 						toast = "Time set to Midnight (18000)";
 					}
 					case "weather_clear" -> {
-						overworld.setWeather(12000, 0, false, false);
+						overworld.setWeatherParameters(12000, 0, false, false);
 						toast = "Weather set to Clear";
 					}
 					case "weather_rain" -> {
-						overworld.setWeather(0, 12000, true, false);
+						overworld.setWeatherParameters(0, 12000, true, false);
 						toast = "Weather set to Rain";
 					}
 					case "weather_thunder" -> {
-						overworld.setWeather(0, 12000, true, true);
+						overworld.setWeatherParameters(0, 12000, true, true);
 						toast = "Weather set to Thunder";
 					}
 					case "heal_feed" -> {
 						player.setHealth(player.getMaxHealth());
-						player.getHungerManager().setFoodLevel(20);
-						player.getHungerManager().setSaturationLevel(20.0F);
-						player.setFireTicks(0);
+						player.getFoodData().setFoodLevel(20);
+						player.getFoodData().setSaturation(20.0F);
+						player.setRemainingFireTicks(0);
 						ProtectionHandler.clearHarmfulEffects(player);
 						toast = "Fully Healed & Fed!";
 					}
 					case "clear_lag" -> {
 						int cleared = 0;
-						for (ServerWorld w : server.getWorlds()) {
-							Box box = new Box(player.getBlockPos()).expand(256);
-							List<ItemEntity> drops = w.getEntitiesByClass(ItemEntity.class, box, Entity::isAlive);
+						for (ServerLevel w : server.getAllLevels()) {
+							AABB box = new AABB(player.blockPosition()).inflate(256);
+							List<ItemEntity> drops = w.getEntitiesOfClass(ItemEntity.class, box, Entity::isAlive);
 							for (ItemEntity item : drops) {
-								if (item.getCommandTags().contains(ReturnByDeathFeature.GHOST_DROP_TAG)) continue;
+								if (item.getTags().contains(ReturnByDeathFeature.GHOST_DROP_TAG)) continue;
 								item.discard();
 								cleared++;
 							}
@@ -831,9 +699,9 @@ public final class ActionDispatcher {
 					if (normalized.equals("gamemode hardcore")) {
 						toast = applyGameMode(player, "hardcore");
 					} else {
-						ServerCommandSource elevated = player.getCommandSource().withPermissions(LeveledPermissionPredicate.OWNERS);
+						CommandSourceStack elevated = McCompat.ownerSource(player);
 						String cleanCmd = rawCmd.startsWith("/") ? rawCmd.substring(1) : rawCmd;
-						server.getCommandManager().parseAndExecute(elevated, cleanCmd);
+						server.getCommands().performPrefixedCommand(elevated, cleanCmd);
 						toast = "Executed: " + (rawCmd.startsWith("/") ? rawCmd : "/" + rawCmd);
 					}
 				}
@@ -847,7 +715,7 @@ public final class ActionDispatcher {
 				profile.adaptationMode = getInt(obj, "value", profile.adaptationMode);
 				profile.sanitize();
 				if (prevMode == AdaptationFeature.MODE_DEFENSE && profile.adaptationMode != AdaptationFeature.MODE_DEFENSE
-						&& !player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.ABSORPTION)
+						&& !player.hasEffect(net.minecraft.world.effect.MobEffects.ABSORPTION)
 						&& player.getAbsorptionAmount() <= 6.0F) {
 					player.setAbsorptionAmount(0.0F);
 				}
@@ -1037,28 +905,28 @@ public final class ActionDispatcher {
 		VoidNetworking.sendSyncState(player, toast, ok);
 	}
 
-	public static String applyGameMode(ServerPlayerEntity player, String rawMode) {
-		MinecraftServer server = player.getEntityWorld().getServer();
+	public static String applyGameMode(ServerPlayer player, String rawMode) {
+		MinecraftServer server = McCompat.server(player);
 		if (server == null || rawMode == null) {
 			return null;
 		}
 		String mode = rawMode.trim().toLowerCase(Locale.ROOT);
-		LevelInfo info = server.getSaveProperties().getLevelInfo();
+		LevelSettings info = server.getWorldData().getLevelSettings();
 
 		switch (mode) {
 			case "creative" -> {
-				player.changeGameMode(GameMode.CREATIVE);
-				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
-						SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.PLAYERS, 0.8F, 1.25F);
+				player.setGameMode(GameType.CREATIVE);
+				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
+						SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.8F, 1.25F);
 				return "✦ GameMode: Creative";
 			}
 			case "survival" -> {
-				boolean wasHardcore = info.isHardcore();
+				boolean wasHardcore = info.hardcore();
 				setWorldHardcore(server, false);
 				server.setDifficultyLocked(false);
-				player.changeGameMode(GameMode.SURVIVAL);
-				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
-						SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 1.15F);
+				player.setGameMode(GameType.SURVIVAL);
+				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
+						SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8F, 1.15F);
 				if (wasHardcore) {
 					persistWorldProperties(server);
 				}
@@ -1066,13 +934,13 @@ public final class ActionDispatcher {
 				return "✦ GameMode: Survival (Standard Hearts)";
 			}
 			case "hardcore" -> {
-				boolean changedWorldFlag = !info.isHardcore();
+				boolean changedWorldFlag = !info.hardcore();
 				setWorldHardcore(server, true);
 				server.setDifficulty(Difficulty.HARD, true);
 				server.setDifficultyLocked(true);
-				player.changeGameMode(GameMode.SURVIVAL);
-				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
-						SoundEvents.BLOCK_BEACON_ACTIVATE, SoundCategory.PLAYERS, 0.85F, 1.15F);
+				player.setGameMode(GameType.SURVIVAL);
+				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
+						SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.85F, 1.15F);
 				if (changedWorldFlag) {
 					persistWorldProperties(server);
 				}
@@ -1080,15 +948,15 @@ public final class ActionDispatcher {
 				return "✦ GameMode: Hardcore";
 			}
 			case "spectator" -> {
-				player.changeGameMode(GameMode.SPECTATOR);
-				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
-						SoundEvents.ENTITY_ENDERMAN_TELEPORT, SoundCategory.PLAYERS, 0.7F, 1.35F);
+				player.setGameMode(GameType.SPECTATOR);
+				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
+						SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.7F, 1.35F);
 				return "✦ GameMode: Spectator";
 			}
 			case "adventure" -> {
-				player.changeGameMode(GameMode.ADVENTURE);
-				player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
-						SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.PLAYERS, 0.8F, 0.95F);
+				player.setGameMode(GameType.ADVENTURE);
+				McCompat.world(player).playSound(null, player.getX(), player.getY(), player.getZ(),
+						SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.8F, 0.95F);
 				return "✦ GameMode: Adventure";
 			}
 			default -> {
@@ -1098,64 +966,64 @@ public final class ActionDispatcher {
 	}
 
 	private static void setWorldHardcore(MinecraftServer server, boolean hardcore) {
-		SaveProperties saveProperties = server.getSaveProperties();
-		LevelInfo realInfo = null;
-		if (saveProperties instanceof LevelProperties levelProperties) {
+		WorldData saveProperties = server.getWorldData();
+		LevelSettings realInfo = null;
+		if (saveProperties instanceof PrimaryLevelData levelProperties) {
 			realInfo = ((LevelPropertiesAccessor) levelProperties).void$getLevelInfo();
 		}
 		if (realInfo == null) {
-			realInfo = saveProperties.getLevelInfo();
+			realInfo = saveProperties.getLevelSettings();
 		}
 		((LevelInfoAccessor) (Object) realInfo).void$setHardcore(hardcore);
 	}
 
 	private static void persistWorldProperties(MinecraftServer server) {
 		try {
-			server.saveAll(false, true, true);
+			server.saveEverything(false, true, true);
 		} catch (Exception ignored) {
 		}
 	}
 
 	private static void broadcastWorldHardcoreSync(MinecraftServer server) {
-		for (ServerPlayerEntity other : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer other : server.getPlayerList().getPlayers()) {
 			VoidNetworking.sendSyncState(other, "", true);
 		}
 	}
 
-	private static int performRepair(ServerPlayerEntity player, String mode) {
+	private static int performRepair(ServerPlayer player, String mode) {
 		int repaired = 0;
-		PlayerInventory inv = player.getInventory();
+		Inventory inv = player.getInventory();
 		switch (mode) {
 			case "held" -> {
-				ItemStack held = player.getMainHandStack();
+				ItemStack held = player.getMainHandItem();
 				if (!held.isEmpty() && held.isDamaged()) {
-					held.setDamage(0);
+					held.setDamageValue(0);
 					repaired++;
 				}
 			}
 			case "armor" -> {
-				for (int slot = 36; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
-					ItemStack s = inv.getStack(slot);
+				for (int slot = 36; slot <= Inventory.SLOT_OFFHAND; slot++) {
+					ItemStack s = inv.getItem(slot);
 					if (!s.isEmpty() && s.isDamaged()) {
-						s.setDamage(0);
+						s.setDamageValue(0);
 						repaired++;
 					}
 				}
 			}
 			case "hotbar" -> {
 				for (int i = 0; i < 9; i++) {
-					ItemStack s = inv.getStack(i);
+					ItemStack s = inv.getItem(i);
 					if (!s.isEmpty() && s.isDamaged()) {
-						s.setDamage(0);
+						s.setDamageValue(0);
 						repaired++;
 					}
 				}
 			}
 			case "all" -> {
-				for (int slot = 0; slot <= PlayerInventory.OFF_HAND_SLOT; slot++) {
-					ItemStack s = inv.getStack(slot);
+				for (int slot = 0; slot <= Inventory.SLOT_OFFHAND; slot++) {
+					ItemStack s = inv.getItem(slot);
 					if (!s.isEmpty() && s.isDamaged()) {
-						s.setDamage(0);
+						s.setDamageValue(0);
 						repaired++;
 					}
 				}

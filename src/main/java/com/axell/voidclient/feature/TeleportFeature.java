@@ -6,39 +6,40 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
-import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.PlayerProfile;
+import com.axell.voidclient.state.VoidStateManager;
 import com.axell.voidclient.state.WaypointEntry;
 import com.mojang.datafixers.util.Pair;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.entry.RegistryEntryList;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.structure.StructurePiece;
-import net.minecraft.structure.StructureStart;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockBox;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.Heightmap;
-import net.minecraft.world.World;
-import net.minecraft.world.biome.Biome;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.dimension.DimensionType;
-import net.minecraft.world.gen.structure.Structure;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 
 public final class TeleportFeature {
 	// Structures that generate underground or as enclosed dungeons where landing INSIDE the structure is preferred
@@ -57,18 +58,18 @@ public final class TeleportFeature {
 	private TeleportFeature() {
 	}
 
-	private static MinecraftServer getServer(ServerPlayerEntity player) {
-		return player.getEntityWorld().getServer();
+	private static MinecraftServer getServer(ServerPlayer player) {
+		return McCompat.server(player);
 	}
 
-	private static void teleportPlayer(ServerPlayerEntity player, ServerWorld world, double x, double y, double z, float yaw, float pitch) {
+	private static void teleportPlayer(ServerPlayer player, ServerLevel world, double x, double y, double z, float yaw, float pitch) {
 		player.fallDistance = 0.0;
-		player.teleport(world, x, y, z, Set.of(), yaw, pitch, false);
+		player.teleportTo(world, x, y, z, Set.of(), yaw, pitch, false);
 	}
 
-	public static void recordBackLocation(ServerPlayerEntity player, String label) {
+	public static void recordBackLocation(ServerPlayer player, String label) {
 		PlayerProfile profile = VoidStateManager.getProfile(player);
-		String dim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		String dim = McCompat.world(player).dimension().identifier().toString();
 		profile.lastTeleportOrigin = new WaypointEntry(
 				"back",
 				label == null || label.isBlank() ? "Previous Position" : label,
@@ -76,27 +77,27 @@ public final class TeleportFeature {
 				Math.round(player.getX() * 10.0) / 10.0,
 				Math.round(player.getY() * 10.0) / 10.0,
 				Math.round(player.getZ() * 10.0) / 10.0,
-				player.getYaw(),
-				player.getPitch(),
+				player.getYRot(),
+				player.getXRot(),
 				0xFFFFBC3B
 		);
 		VoidStateManager.save(getServer(player));
 	}
 
-	public static WaypointEntry teleportBack(ServerPlayerEntity player) {
+	public static WaypointEntry teleportBack(ServerPlayer player) {
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		WaypointEntry target = profile.lastTeleportOrigin;
 		if (target == null) {
 			return null;
 		}
 		MinecraftServer server = getServer(player);
-		ServerWorld targetWorld = resolveWorld(server, target.dimension);
+		ServerLevel targetWorld = resolveWorld(server, target.dimension);
 		if (targetWorld == null) {
 			return null;
 		}
 
 		// Swap current position into lastTeleportOrigin so player can ping-pong Base <-> Dungeon effortlessly
-		String curDim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		String curDim = McCompat.world(player).dimension().identifier().toString();
 		WaypointEntry previousCurrent = new WaypointEntry(
 				"back",
 				"Before /back",
@@ -104,8 +105,8 @@ public final class TeleportFeature {
 				Math.round(player.getX() * 10.0) / 10.0,
 				Math.round(player.getY() * 10.0) / 10.0,
 				Math.round(player.getZ() * 10.0) / 10.0,
-				player.getYaw(),
-				player.getPitch(),
+				player.getYRot(),
+				player.getXRot(),
 				0xFFFFBC3B
 		);
 		profile.lastTeleportOrigin = previousCurrent;
@@ -116,47 +117,47 @@ public final class TeleportFeature {
 		return target;
 	}
 
-	public static String teleportToPlayer(ServerPlayerEntity player, String targetName) {
+	public static String teleportToPlayer(ServerPlayer player, String targetName) {
 		MinecraftServer server = getServer(player);
 		if (server == null) return null;
-		ServerPlayerEntity target = server.getPlayerManager().getPlayer(targetName);
+		ServerPlayer target = server.getPlayerList().getPlayerByName(targetName);
 		if (target == null) {
 			return null;
 		}
 		recordBackLocation(player, "Before TP to " + target.getName().getString());
 		teleportPlayer(
 				player,
-				target.getEntityWorld(),
+				McCompat.world(target),
 				target.getX(),
 				target.getY(),
 				target.getZ(),
-				target.getYaw(),
-				target.getPitch()
+				target.getYRot(),
+				target.getXRot()
 		);
 		playTeleportSound(player);
 		return target.getName().getString();
 	}
 
-	public static boolean teleportToCoords(ServerPlayerEntity player, String dimensionId, double x, double y, double z) {
-		ServerWorld targetWorld = resolveWorld(getServer(player), dimensionId);
+	public static boolean teleportToCoords(ServerPlayer player, String dimensionId, double x, double y, double z) {
+		ServerLevel targetWorld = resolveWorld(getServer(player), dimensionId);
 		if (targetWorld == null) {
-			targetWorld = player.getEntityWorld();
+			targetWorld = McCompat.world(player);
 		}
 		recordBackLocation(player, "Before Coords TP");
-		teleportPlayer(player, targetWorld, x, y, z, player.getYaw(), player.getPitch());
+		teleportPlayer(player, targetWorld, x, y, z, player.getYRot(), player.getXRot());
 		playTeleportSound(player);
 		return true;
 	}
 
-	public static BlockPos locateAndTeleportBiome(ServerPlayerEntity player, String biomeId, boolean autoTeleport) {
+	public static BlockPos locateAndTeleportBiome(ServerPlayer player, String biomeId, boolean autoTeleport) {
 		Identifier id = Identifier.tryParse(biomeId);
 		if (id == null) return null;
 
-		ServerWorld targetWorld = pickDimensionForTarget(player, id.getPath());
+		ServerLevel targetWorld = pickDimensionForTarget(player, id.getPath());
 		BlockPos searchOrigin = getScaledOrigin(player, targetWorld);
 
-		Pair<BlockPos, RegistryEntry<Biome>> found = targetWorld.locateBiome(
-				entry -> entry.matchesId(id),
+		Pair<BlockPos, Holder<Biome>> found = targetWorld.findClosestBiome3d(
+				entry -> entry.is(id),
 				searchOrigin,
 				6400,
 				32,
@@ -169,27 +170,27 @@ public final class TeleportFeature {
 		BlockPos safePos = findSafeLandingPos(targetWorld, foundPos.getX(), foundPos.getZ());
 		if (autoTeleport) {
 			recordBackLocation(player, "Before " + id.getPath());
-			teleportPlayer(player, targetWorld, safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, player.getYaw(), player.getPitch());
+			teleportPlayer(player, targetWorld, safePos.getX() + 0.5, safePos.getY(), safePos.getZ() + 0.5, player.getYRot(), player.getXRot());
 			playTeleportSound(player);
 		}
 		return safePos;
 	}
 
-	public static BlockPos locateAndTeleportStructure(ServerPlayerEntity player, String structureId, boolean autoTeleport) {
+	public static BlockPos locateAndTeleportStructure(ServerPlayer player, String structureId, boolean autoTeleport) {
 		Identifier id = Identifier.tryParse(structureId);
 		if (id == null) return null;
 
-		ServerWorld targetWorld = pickDimensionForStructure(player, id.getPath());
-		Registry<Structure> structureRegistry = getServer(player).getRegistryManager().getOrThrow(RegistryKeys.STRUCTURE);
-		RegistryEntry.Reference<Structure> entry = structureRegistry.getEntry(id).orElse(null);
+		ServerLevel targetWorld = pickDimensionForStructure(player, id.getPath());
+		Registry<Structure> structureRegistry = getServer(player).registryAccess().lookupOrThrow(Registries.STRUCTURE);
+		Holder.Reference<Structure> entry = structureRegistry.get(id).orElse(null);
 		if (entry == null) {
 			return null;
 		}
 
 		BlockPos searchOrigin = getScaledOrigin(player, targetWorld);
-		Pair<BlockPos, RegistryEntry<Structure>> found = targetWorld.getChunkManager().getChunkGenerator().locateStructure(
+		Pair<BlockPos, Holder<Structure>> found = targetWorld.getChunkSource().getGenerator().findNearestMapStructure(
 				targetWorld,
-				RegistryEntryList.of(entry),
+				HolderSet.direct(entry),
 				searchOrigin,
 				100,
 				false
@@ -203,13 +204,13 @@ public final class TeleportFeature {
 		BlockPos safePos = landing.feetPos();
 		if (autoTeleport) {
 			recordBackLocation(player, "Before " + id.getPath());
-			float targetYaw = player.getYaw();
-			float targetPitch = player.getPitch();
+			float targetYaw = player.getYRot();
+			float targetPitch = player.getXRot();
 			if (landing.focalPos() != null && !landing.focalPos().equals(safePos)) {
 				double dx = (landing.focalPos().getX() + 0.5D) - (safePos.getX() + 0.5D);
 				double dz = (landing.focalPos().getZ() + 0.5D) - (safePos.getZ() + 0.5D);
 				if (Math.abs(dx) > 0.01D || Math.abs(dz) > 0.01D) {
-					targetYaw = (float) (MathHelper.atan2(dz, dx) * (180.0D / Math.PI)) - 90.0F;
+					targetYaw = (float) (Mth.atan2(dz, dx) * (180.0D / Math.PI)) - 90.0F;
 					targetPitch = 8.0F;
 				}
 			}
@@ -222,19 +223,19 @@ public final class TeleportFeature {
 	private record StructureLanding(BlockPos feetPos, BlockPos focalPos) {
 	}
 
-	private static StructureLanding findSmartStructureLanding(ServerWorld world, Structure structure, String path, BlockPos locatedPos) {
-		Chunk originChunk = world.getChunk(locatedPos.getX() >> 4, locatedPos.getZ() >> 4);
-		StructureStart start = originChunk.getStructureStarts().get(structure);
-		if (start == null || !start.hasChildren()) {
-			start = world.getStructureAccessor().getStructureAt(locatedPos, structure);
+	private static StructureLanding findSmartStructureLanding(ServerLevel world, Structure structure, String path, BlockPos locatedPos) {
+		ChunkAccess originChunk = world.getChunk(locatedPos.getX() >> 4, locatedPos.getZ() >> 4);
+		StructureStart start = originChunk.getAllStarts().get(structure);
+		if (start == null || !start.isValid()) {
+			start = world.structureManager().getStructureAt(locatedPos, structure);
 		}
 
 		// Special case: Buried Treasure -> pinpoint exact buried Chest X/Z so digging straight down hits it immediately
 		if (path.equals("buried_treasure")) {
-			BlockBox treasureArea = (start != null && start.hasChildren())
+			BoundingBox treasureArea = (start != null && start.isValid())
 					? start.getBoundingBox()
-					: new BlockBox(locatedPos.getX() - 12, world.getBottomY() + 8, locatedPos.getZ() - 12,
-							locatedPos.getX() + 12, world.getTopYInclusive() - 4, locatedPos.getZ() + 12);
+					: new BoundingBox(locatedPos.getX() - 12, world.getMinY() + 8, locatedPos.getZ() - 12,
+							locatedPos.getX() + 12, world.getMaxY() - 4, locatedPos.getZ() + 12);
 			BlockPos chestPos = findAnchorBlockInBox(world, treasureArea, List.of(Blocks.CHEST));
 			if (chestPos != null) {
 				BlockPos surface = findSafeLandingPos(world, chestPos.getX(), chestPos.getZ());
@@ -245,8 +246,8 @@ public final class TeleportFeature {
 		List<Block> primaryCoreBlocks = getPrimaryCoreBlocks(path);
 		List<Block> secondaryCoreBlocks = getSecondaryCoreBlocks(path);
 
-		if (start != null && start.hasChildren()) {
-			List<StructurePiece> orderedPieces = prioritizePiecesForCore(start.getChildren(), path);
+		if (start != null && start.isValid()) {
+			List<StructurePiece> orderedPieces = prioritizePiecesForCore(start.getPieces(), path);
 			int scanLimit = path.equals("stronghold") || path.equals("fortress") || path.equals("end_city")
 					? orderedPieces.size()
 					: Math.min(orderedPieces.size(), 18);
@@ -278,8 +279,8 @@ public final class TeleportFeature {
 					|| path.equals("igloo")
 					|| path.equals("swamp_hut")
 					|| path.equals("pillager_outpost")
-					|| world.getDimension().hasCeiling()
-					|| world.getRegistryKey().equals(World.NETHER);
+					|| world.dimensionType().hasCeiling()
+					|| world.dimension().equals(Level.NETHER);
 
 			if (preferInterior) {
 				for (int i = 0; i < Math.min(orderedPieces.size(), 10); i++) {
@@ -293,7 +294,7 @@ public final class TeleportFeature {
 					return new StructureLanding(fallbackInside, start.getBoundingBox().getCenter());
 				}
 			} else {
-				BlockBox firstBox = orderedPieces.get(0).getBoundingBox();
+				BoundingBox firstBox = orderedPieces.get(0).getBoundingBox();
 				BlockPos center = firstBox.getCenter();
 				if (path.equals("monument")) {
 					for (int i = 0; i < Math.min(orderedPieces.size(), 6); i++) {
@@ -326,11 +327,11 @@ public final class TeleportFeature {
 	}
 
 	private static int piecePriorityScore(StructurePiece piece, String path) {
-		Identifier typeId = Registries.STRUCTURE_PIECE.getId(piece.getType());
+		Identifier typeId = BuiltInRegistries.STRUCTURE_PIECE.getKey(piece.getType());
 		String typePath = typeId == null ? "" : typeId.getPath();
-		BlockBox b = piece.getBoundingBox();
-		int area = Math.max(1, (b.getMaxX() - b.getMinX() + 1) * (b.getMaxZ() - b.getMinZ() + 1));
-		int height = Math.max(1, b.getMaxY() - b.getMinY() + 1);
+		BoundingBox b = piece.getBoundingBox();
+		int area = Math.max(1, (b.maxX() - b.minX() + 1) * (b.maxZ() - b.minZ() + 1));
+		int height = Math.max(1, b.maxY() - b.minY() + 1);
 
 		if (path.equals("stronghold")) {
 			if (typePath.equals("shpr")) return 1_000_000;
@@ -343,13 +344,13 @@ public final class TeleportFeature {
 			return area;
 		}
 		if (path.equals("end_city")) {
-			return (b.getMinY() * 200) + area;
+			return (b.minY() * 200) + area;
 		}
 		if (path.equals("igloo")) {
-			return -b.getMinY() * 1000 + height * 20;
+			return -b.minY() * 1000 + height * 20;
 		}
 		if (path.equals("pillager_outpost")) {
-			return b.getMaxY() * 500 + area;
+			return b.maxY() * 500 + area;
 		}
 		return area * Math.min(24, height);
 	}
@@ -381,7 +382,7 @@ public final class TeleportFeature {
 		return List.of();
 	}
 
-	private static StructureLanding scanPieceForCoreAnchor(ServerWorld world, BlockBox box, List<Block> targetBlocks) {
+	private static StructureLanding scanPieceForCoreAnchor(ServerLevel world, BoundingBox box, List<Block> targetBlocks) {
 		BlockPos anchor = findAnchorBlockInBox(world, box, targetBlocks);
 		if (anchor == null) {
 			return null;
@@ -391,7 +392,7 @@ public final class TeleportFeature {
 				for (int dx = -r; dx <= r; dx++) {
 					for (int dz = -r; dz <= r; dz++) {
 						if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
-						BlockPos candidate = anchor.add(dx, dy, dz);
+						BlockPos candidate = anchor.offset(dx, dy, dz);
 						world.getChunk(candidate.getX() >> 4, candidate.getZ() >> 4);
 						if (isDryBreathableRoom(world, candidate)) {
 							return new StructureLanding(candidate, anchor);
@@ -403,7 +404,7 @@ public final class TeleportFeature {
 				for (int dx = -r; dx <= r; dx++) {
 					for (int dz = -r; dz <= r; dz++) {
 						if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
-						BlockPos candidate = anchor.add(dx, dy, dz);
+						BlockPos candidate = anchor.offset(dx, dy, dz);
 						world.getChunk(candidate.getX() >> 4, candidate.getZ() >> 4);
 						if (isDryBreathableRoom(world, candidate)) {
 							return new StructureLanding(candidate, anchor);
@@ -412,19 +413,19 @@ public final class TeleportFeature {
 				}
 			}
 		}
-		if (isDryBreathableRoom(world, anchor.up())) {
-			return new StructureLanding(anchor.up(), anchor);
+		if (isDryBreathableRoom(world, anchor.above())) {
+			return new StructureLanding(anchor.above(), anchor);
 		}
 		return null;
 	}
 
-	private static BlockPos findAnchorBlockInBox(ServerWorld world, BlockBox box, List<Block> targets) {
-		int minX = box.getMinX();
-		int maxX = box.getMaxX();
-		int minZ = box.getMinZ();
-		int maxZ = box.getMaxZ();
-		int minY = Math.max(world.getBottomY() + 1, box.getMinY());
-		int maxY = Math.min(world.getTopYInclusive() - 1, box.getMaxY());
+	private static BlockPos findAnchorBlockInBox(ServerLevel world, BoundingBox box, List<Block> targets) {
+		int minX = box.minX();
+		int maxX = box.maxX();
+		int minZ = box.minZ();
+		int maxZ = box.maxZ();
+		int minY = Math.max(world.getMinY() + 1, box.minY());
+		int maxY = Math.min(world.getMaxY() - 1, box.maxY());
 
 		for (int cx = (minX >> 4); cx <= (maxX >> 4); cx++) {
 			for (int cz = (minZ >> 4); cz <= (maxZ >> 4); cz++) {
@@ -436,7 +437,7 @@ public final class TeleportFeature {
 			for (int y = maxY; y >= minY; y--) {
 				for (int x = minX; x <= maxX; x++) {
 					for (int z = minZ; z <= maxZ; z++) {
-						if (world.getBlockState(new BlockPos(x, y, z)).isOf(preferred)) {
+						if (world.getBlockState(new BlockPos(x, y, z)).is(preferred)) {
 							return new BlockPos(x, y, z);
 						}
 					}
@@ -446,23 +447,23 @@ public final class TeleportFeature {
 		return null;
 	}
 
-	private static BlockPos scanPieceForDryRoom(ServerWorld world, BlockBox box) {
+	private static BlockPos scanPieceForDryRoom(ServerLevel world, BoundingBox box) {
 		BlockPos center = box.getCenter();
 		int cx = center.getX();
 		int cz = center.getZ();
-		int minY = Math.max(world.getBottomY() + 1, box.getMinY());
-		int maxY = Math.min(world.getTopYInclusive() - 2, box.getMaxY());
+		int minY = Math.max(world.getMinY() + 1, box.minY());
+		int maxY = Math.min(world.getMaxY() - 2, box.maxY());
 
 		world.getChunk(cx >> 4, cz >> 4);
 
-		int maxRadius = Math.min(10, Math.max(box.getMaxX() - cx, box.getMaxZ() - cz));
+		int maxRadius = Math.min(10, Math.max(box.maxX() - cx, box.maxZ() - cz));
 		for (int r = 0; r <= maxRadius; r++) {
 			for (int dx = -r; dx <= r; dx++) {
 				for (int dz = -r; dz <= r; dz++) {
 					if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
 					int x = cx + dx;
 					int z = cz + dz;
-					if (x < box.getMinX() || x > box.getMaxX() || z < box.getMinZ() || z > box.getMaxZ()) continue;
+					if (x < box.minX() || x > box.maxX() || z < box.minZ() || z > box.maxZ()) continue;
 					world.getChunk(x >> 4, z >> 4);
 
 					for (int y = minY + 1; y <= maxY; y++) {
@@ -477,7 +478,7 @@ public final class TeleportFeature {
 		return null;
 	}
 
-	private static BlockPos scanColumnBandForDryRoom(ServerWorld world, int cx, int cz, int minY, int maxY) {
+	private static BlockPos scanColumnBandForDryRoom(ServerLevel world, int cx, int cz, int minY, int maxY) {
 		for (int r = 0; r <= 12; r += 2) {
 			for (int dx = -r; dx <= r; dx += 2) {
 				for (int dz = -r; dz <= r; dz += 2) {
@@ -497,15 +498,15 @@ public final class TeleportFeature {
 		return null;
 	}
 
-	private static boolean isDryBreathableRoom(ServerWorld world, BlockPos feet) {
-		BlockState floor = world.getBlockState(feet.down());
+	private static boolean isDryBreathableRoom(ServerLevel world, BlockPos feet) {
+		BlockState floor = world.getBlockState(feet.below());
 		BlockState lower = world.getBlockState(feet);
-		BlockState upper = world.getBlockState(feet.up());
-		if (!isSafeFloor(floor) || floor.isOf(Blocks.BEDROCK) || floor.isOf(Blocks.SCULK_SHRIEKER)
-				|| floor.isOf(Blocks.SCULK_SENSOR) || floor.isOf(Blocks.TNT) || floor.isOf(Blocks.SPAWNER)) {
+		BlockState upper = world.getBlockState(feet.above());
+		if (!isSafeFloor(floor) || floor.is(Blocks.BEDROCK) || floor.is(Blocks.SCULK_SHRIEKER)
+				|| floor.is(Blocks.SCULK_SENSOR) || floor.is(Blocks.TNT) || floor.is(Blocks.SPAWNER)) {
 			return false;
 		}
-		if (lower.isOf(Blocks.STONE_PRESSURE_PLATE) || lower.isOf(Blocks.OAK_PRESSURE_PLATE) || lower.isOf(Blocks.TRIPWIRE)) {
+		if (lower.is(Blocks.STONE_PRESSURE_PLATE) || lower.is(Blocks.OAK_PRESSURE_PLATE) || lower.is(Blocks.TRIPWIRE)) {
 			return false;
 		}
 		if (!lower.getFluidState().isEmpty() || !upper.getFluidState().isEmpty()) {
@@ -516,17 +517,17 @@ public final class TeleportFeature {
 
 	public static void register() {
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
-			if (entity instanceof ServerPlayerEntity player) {
+			if (entity instanceof ServerPlayer player) {
 				recordDeathLocationAndWaypoint(player);
 			}
 		});
 	}
 
-	public static void recordDeathLocationAndWaypoint(ServerPlayerEntity player) {
+	public static void recordDeathLocationAndWaypoint(ServerPlayer player) {
 		MinecraftServer server = getServer(player);
 		if (server == null) return;
 		PlayerProfile profile = VoidStateManager.getProfile(player);
-		String dim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		String dim = McCompat.world(player).dimension().identifier().toString();
 		double dx = Math.round(player.getX() * 10.0) / 10.0;
 		double dy = Math.round(player.getY() * 10.0) / 10.0;
 		double dz = Math.round(player.getZ() * 10.0) / 10.0;
@@ -538,8 +539,8 @@ public final class TeleportFeature {
 				dx,
 				dy,
 				dz,
-				player.getYaw(),
-				player.getPitch(),
+				player.getYRot(),
+				player.getXRot(),
 				0xFFFF3B5C
 		);
 
@@ -555,8 +556,8 @@ public final class TeleportFeature {
 					dx,
 					dy,
 					dz,
-					player.getYaw(),
-					player.getPitch(),
+					player.getYRot(),
+					player.getXRot(),
 					0xFFFF3B5C
 			);
 			profile.waypoints.add(0, deathPin);
@@ -567,7 +568,7 @@ public final class TeleportFeature {
 		VoidNetworking.sendSyncState(player, "", true);
 	}
 
-	public static WaypointEntry createWaypoint(ServerPlayerEntity player, String name, int color) {
+	public static WaypointEntry createWaypoint(ServerPlayer player, String name, int color) {
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		if (profile.waypoints.size() >= 64) {
 			return null;
@@ -576,7 +577,7 @@ public final class TeleportFeature {
 		if (cleanName.length() > 36) {
 			cleanName = cleanName.substring(0, 36);
 		}
-		String dim = player.getEntityWorld().getRegistryKey().getValue().toString();
+		String dim = McCompat.world(player).dimension().identifier().toString();
 		WaypointEntry wp = new WaypointEntry(
 				UUID.randomUUID().toString().substring(0, 8),
 				cleanName,
@@ -584,8 +585,8 @@ public final class TeleportFeature {
 				Math.round(player.getX() * 10.0) / 10.0,
 				Math.round(player.getY() * 10.0) / 10.0,
 				Math.round(player.getZ() * 10.0) / 10.0,
-				player.getYaw(),
-				player.getPitch(),
+				player.getYRot(),
+				player.getXRot(),
 				color
 		);
 		profile.waypoints.add(wp);
@@ -594,11 +595,11 @@ public final class TeleportFeature {
 		return wp;
 	}
 
-	public static boolean teleportToWaypoint(ServerPlayerEntity player, String waypointId) {
+	public static boolean teleportToWaypoint(ServerPlayer player, String waypointId) {
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		for (WaypointEntry wp : profile.waypoints) {
 			if (wp.id.equals(waypointId)) {
-				ServerWorld world = resolveWorld(getServer(player), wp.dimension);
+				ServerLevel world = resolveWorld(getServer(player), wp.dimension);
 				if (world == null) return false;
 				recordBackLocation(player, "Before WP: " + wp.name);
 				teleportPlayer(player, world, wp.x, wp.y, wp.z, wp.yaw, wp.pitch);
@@ -609,7 +610,7 @@ public final class TeleportFeature {
 		return false;
 	}
 
-	public static boolean deleteWaypoint(ServerPlayerEntity player, String waypointId) {
+	public static boolean deleteWaypoint(ServerPlayer player, String waypointId) {
 		PlayerProfile profile = VoidStateManager.getProfile(player);
 		boolean removed = profile.waypoints.removeIf(wp -> wp.id.equals(waypointId));
 		if (removed) {
@@ -618,55 +619,55 @@ public final class TeleportFeature {
 		return removed;
 	}
 
-	private static BlockPos getScaledOrigin(ServerPlayerEntity player, ServerWorld targetWorld) {
-		ServerWorld cur = player.getEntityWorld();
+	private static BlockPos getScaledOrigin(ServerPlayer player, ServerLevel targetWorld) {
+		ServerLevel cur = McCompat.world(player);
 		if (cur == targetWorld) {
-			return player.getBlockPos();
+			return player.blockPosition();
 		}
-		double scale = DimensionType.getCoordinateScaleFactor(cur.getDimension(), targetWorld.getDimension());
-		return BlockPos.ofFloored(player.getX() * scale, 64, player.getZ() * scale);
+		double scale = DimensionType.getTeleportationScale(cur.dimensionType(), targetWorld.dimensionType());
+		return BlockPos.containing(player.getX() * scale, 64, player.getZ() * scale);
 	}
 
-	private static ServerWorld pickDimensionForTarget(ServerPlayerEntity player, String path) {
+	private static ServerLevel pickDimensionForTarget(ServerPlayer player, String path) {
 		MinecraftServer server = getServer(player);
 		if (path.contains("nether") || path.contains("crimson") || path.contains("warped") || path.contains("soul_sand") || path.contains("basalt")) {
-			ServerWorld nether = server.getWorld(World.NETHER);
+			ServerLevel nether = server.getLevel(Level.NETHER);
 			if (nether != null) return nether;
 		}
 		if (path.startsWith("end_") || path.equals("the_end") || path.contains("small_end")) {
-			ServerWorld end = server.getWorld(World.END);
+			ServerLevel end = server.getLevel(Level.END);
 			if (end != null) return end;
 		}
-		ServerWorld overworld = server.getWorld(World.OVERWORLD);
-		return overworld != null ? overworld : player.getEntityWorld();
+		ServerLevel overworld = server.getLevel(Level.OVERWORLD);
+		return overworld != null ? overworld : McCompat.world(player);
 	}
 
-	private static ServerWorld pickDimensionForStructure(ServerPlayerEntity player, String path) {
+	private static ServerLevel pickDimensionForStructure(ServerPlayer player, String path) {
 		MinecraftServer server = getServer(player);
 		if (path.equals("fortress") || path.equals("bastion_remnant") || path.equals("nether_fossil") || path.equals("ruined_portal_nether")) {
-			ServerWorld nether = server.getWorld(World.NETHER);
+			ServerLevel nether = server.getLevel(Level.NETHER);
 			if (nether != null) return nether;
 		}
 		if (path.equals("end_city")) {
-			ServerWorld end = server.getWorld(World.END);
+			ServerLevel end = server.getLevel(Level.END);
 			if (end != null) return end;
 		}
-		ServerWorld overworld = server.getWorld(World.OVERWORLD);
-		return overworld != null ? overworld : player.getEntityWorld();
+		ServerLevel overworld = server.getLevel(Level.OVERWORLD);
+		return overworld != null ? overworld : McCompat.world(player);
 	}
 
-	public static ServerWorld resolveWorld(MinecraftServer server, String dimensionId) {
+	public static ServerLevel resolveWorld(MinecraftServer server, String dimensionId) {
 		if (server == null || dimensionId == null) return null;
 		Identifier id = Identifier.tryParse(dimensionId);
 		if (id == null) return null;
-		RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD, id);
-		return server.getWorld(key);
+		ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, id);
+		return server.getLevel(key);
 	}
 
-	public static BlockPos findSafeLandingPos(ServerWorld world, int x, int z) {
+	public static BlockPos findSafeLandingPos(ServerLevel world, int x, int z) {
 		world.getChunk(x >> 4, z >> 4);
 
-		if (world.getDimension().hasCeiling() || world.getRegistryKey().equals(World.NETHER)) {
+		if (world.dimensionType().hasCeiling() || world.dimension().equals(Level.NETHER)) {
 			for (int y = 118; y >= 32; y--) {
 				BlockPos floor = new BlockPos(x, y - 1, z);
 				BlockPos feet = new BlockPos(x, y, z);
@@ -677,51 +678,51 @@ public final class TeleportFeature {
 				}
 			}
 			BlockPos safePad = new BlockPos(x, 63, z);
-			world.setBlockState(safePad, Blocks.OBSIDIAN.getDefaultState(), Block.NOTIFY_ALL);
-			world.setBlockState(safePad.up(), Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
-			world.setBlockState(safePad.up(2), Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
-			return safePad.up();
+			world.setBlock(safePad, Blocks.OBSIDIAN.defaultBlockState(), Block.UPDATE_ALL);
+			world.setBlock(safePad.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+			world.setBlock(safePad.above(2), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+			return safePad.above();
 		}
 
-		int topY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
-		if (topY <= world.getBottomY() + 1) {
+		int topY = world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+		if (topY <= world.getMinY() + 1) {
 			BlockPos pad = new BlockPos(x, 64, z);
-			world.setBlockState(pad, Blocks.OBSIDIAN.getDefaultState(), Block.NOTIFY_ALL);
-			return pad.up();
+			world.setBlock(pad, Blocks.OBSIDIAN.defaultBlockState(), Block.UPDATE_ALL);
+			return pad.above();
 		}
 		BlockPos floor = new BlockPos(x, topY - 1, z);
 		BlockState floorState = world.getBlockState(floor);
-		if (floorState.isOf(Blocks.LAVA) || floorState.isOf(Blocks.MAGMA_BLOCK) || floorState.isOf(Blocks.POWDER_SNOW)) {
-			world.setBlockState(floor, Blocks.COBBLESTONE.getDefaultState(), Block.NOTIFY_ALL);
+		if (floorState.is(Blocks.LAVA) || floorState.is(Blocks.MAGMA_BLOCK) || floorState.is(Blocks.POWDER_SNOW)) {
+			world.setBlock(floor, Blocks.COBBLESTONE.defaultBlockState(), Block.UPDATE_ALL);
 		}
 		return new BlockPos(x, topY, z);
 	}
 
 	private static boolean isSafeFloor(BlockState state) {
-		if (state.isAir() || state.isOf(Blocks.LAVA) || state.isOf(Blocks.FIRE) || state.isOf(Blocks.SOUL_FIRE)
-				|| state.isOf(Blocks.MAGMA_BLOCK) || state.isOf(Blocks.CACTUS) || state.isOf(Blocks.POWDER_SNOW)
-				|| state.isOf(Blocks.SWEET_BERRY_BUSH) || state.isOf(Blocks.WITHER_ROSE)) {
+		if (state.isAir() || state.is(Blocks.LAVA) || state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)
+				|| state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CACTUS) || state.is(Blocks.POWDER_SNOW)
+				|| state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.WITHER_ROSE)) {
 			return false;
 		}
-		return state.getFluidState().isEmpty() && state.blocksMovement();
+		return state.getFluidState().isEmpty() && state.blocksMotion();
 	}
 
 	private static boolean isPassableSafe(BlockState state) {
-		if (state.isOf(Blocks.LAVA) || state.isOf(Blocks.FIRE) || state.isOf(Blocks.SOUL_FIRE)
-				|| state.isOf(Blocks.POWDER_SNOW) || state.isOf(Blocks.COBWEB) || state.isOf(Blocks.SWEET_BERRY_BUSH)) {
+		if (state.is(Blocks.LAVA) || state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)
+				|| state.is(Blocks.POWDER_SNOW) || state.is(Blocks.COBWEB) || state.is(Blocks.SWEET_BERRY_BUSH)) {
 			return false;
 		}
-		return state.isAir() || (!state.blocksMovement() && state.getFluidState().isEmpty());
+		return state.isAir() || (!state.blocksMotion() && state.getFluidState().isEmpty());
 	}
 
-	private static void playTeleportSound(ServerPlayerEntity player) {
-		player.getEntityWorld().playSound(
+	private static void playTeleportSound(ServerPlayer player) {
+		McCompat.world(player).playSound(
 				null,
 				player.getX(),
 				player.getY(),
 				player.getZ(),
-				SoundEvents.ENTITY_ENDERMAN_TELEPORT,
-				SoundCategory.PLAYERS,
+				SoundEvents.ENDERMAN_TELEPORT,
+				SoundSource.PLAYERS,
 				0.9F,
 				1.05F
 		);

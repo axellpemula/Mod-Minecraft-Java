@@ -2,9 +2,8 @@ package com.axell.voidclient.client.gui;
 
 import java.util.HashMap;
 import java.util.Map;
-
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 
 public final class CrimsonTheme {
 	public record ThemePalette(
@@ -144,7 +143,7 @@ public final class CrimsonTheme {
 
 	// ==================== MODERN FROSTED GLASS & ROUNDED VECTOR WIDGETS ====================
 
-	public static void drawPanel(DrawContext ctx, int x, int y, int w, int h) {
+	public static void drawPanel(GuiGraphics ctx, int x, int y, int w, int h) {
 		float r = 8.0F;
 		// Multi-layer soft ambient drop shadow
 		drawRoundedRect(ctx, x - 5, y - 4, w + 10, h + 10, r + 4.0F, 0x30000000);
@@ -157,7 +156,7 @@ public final class CrimsonTheme {
 		drawRoundedRect(ctx, x + 8, y + 0.8F, w - 16, 0.6F, 0.3F, withAlpha(0xFFFFFFFF, 34));
 	}
 
-	public static void drawCard(DrawContext ctx, int x, int y, int w, int h, boolean hovered, int accentBarColor) {
+	public static void drawCard(GuiGraphics ctx, int x, int y, int w, int h, boolean hovered, int accentBarColor) {
 		float r = 5.0F;
 		if (hovered) {
 			drawRoundedRect(ctx, x - 0.8F, y - 0.8F, w + 1.6F, h + 1.6F, r + 0.8F, withAlpha(CRIMSON_BRIGHT, 24));
@@ -173,16 +172,16 @@ public final class CrimsonTheme {
 		}
 	}
 
-	public static void drawSectionHeader(DrawContext ctx, TextRenderer font, int x, int y, int w, String title) {
+	public static void drawSectionHeader(GuiGraphics ctx, Font font, int x, int y, int w, String title) {
 		drawRoundedRect(ctx, x, y + 3.5F, 1.6F, 9.5F, 0.8F, CRIMSON_BRIGHT);
-		ctx.drawTextWithShadow(font, title, x + 6, y + 4, CRIMSON_BRIGHT);
-		int textW = font.getWidth(title);
+		ctx.drawString(font, title, x + 6, y + 4, CRIMSON_BRIGHT);
+		int textW = font.width(title);
 		if (x + textW + 13 < x + w) {
 			ctx.fillGradient(x + textW + 11, y + 8, x + w, y + 9, withAlpha(CRIMSON_BRIGHT, 68), withAlpha(BORDER_SUBTLE, 20));
 		}
 	}
 
-	public static void drawPillSwitch(DrawContext ctx, int x, int y, boolean on, boolean hovered) {
+	public static void drawPillSwitch(GuiGraphics ctx, int x, int y, boolean on, boolean hovered) {
 		int w = 30;
 		int h = 14;
 		float r = h * 0.5F;
@@ -224,7 +223,7 @@ public final class CrimsonTheme {
 		drawCircle(ctx, knobCx, knobCy, knobR, lerpColor(0xFFC5B8C0, 0xFFFFFFFF, cur));
 	}
 
-	public static void drawButton(DrawContext ctx, TextRenderer font, int x, int y, int w, int h, String label, int accentColor, boolean hovered) {
+	public static void drawButton(GuiGraphics ctx, Font font, int x, int y, int w, int h, String label, int accentColor, boolean hovered) {
 		float r = 4.5F;
 		int top = hovered ? brighten(accentColor, 28) : brighten(accentColor, 8);
 		int bot = hovered ? darken(accentColor, 18) : darken(accentColor, 34);
@@ -233,26 +232,26 @@ public final class CrimsonTheme {
 		}
 		drawRoundedGradient(ctx, x, y, w, h, r, top, bot);
 		drawRoundedOutline(ctx, x, y, w, h, r, 0.6F, withAlpha(hovered ? brighten(accentColor, 52) : brighten(accentColor, 20), 195));
-		int tx = x + (w - font.getWidth(label)) / 2;
+		int tx = x + (w - font.width(label)) / 2;
 		int ty = y + (h - 8) / 2;
-		ctx.drawTextWithShadow(font, label, tx, ty, TEXT_PRIMARY);
+		ctx.drawString(font, label, tx, ty, TEXT_PRIMARY);
 	}
 
-	public static void drawSubtleButton(DrawContext ctx, TextRenderer font, int x, int y, int w, int h, String label, boolean active, boolean hovered) {
+	public static void drawSubtleButton(GuiGraphics ctx, Font font, int x, int y, int w, int h, String label, boolean active, boolean hovered) {
 		float r = 4.5F;
 		int top = active ? brighten(CRIMSON_DARK, 18) : (hovered ? brighten(BG_CARD_HOVER, 10) : BG_CARD);
 		int bot = active ? CRIMSON_DARK : (hovered ? BG_CARD_HOVER : darken(BG_CARD, 8));
 		int border = active ? withAlpha(CRIMSON_BRIGHT, 195) : (hovered ? BORDER_HOVER : BORDER_SUBTLE);
 		drawRoundedGradient(ctx, x, y, w, h, r, top, bot);
 		drawRoundedOutline(ctx, x, y, w, h, r, 0.55F, border);
-		int tx = x + (w - font.getWidth(label)) / 2;
+		int tx = x + (w - font.width(label)) / 2;
 		int ty = y + (h - 8) / 2;
-		ctx.drawTextWithShadow(font, label, tx, ty, active ? TEXT_PRIMARY : (hovered ? TEXT_PRIMARY : TEXT_SECONDARY));
+		ctx.drawString(font, label, tx, ty, active ? TEXT_PRIMARY : (hovered ? TEXT_PRIMARY : TEXT_SECONDARY));
 	}
 
-	public static void drawSlider(DrawContext ctx, TextRenderer font, int x, int y, int w, String label, String badge, int value, int min, int max, boolean active) {
-		ctx.drawTextWithShadow(font, label, x, y, TEXT_PRIMARY);
-		int bw = font.getWidth(badge) + 10;
+	public static void drawSlider(GuiGraphics ctx, Font font, int x, int y, int w, String label, String badge, int value, int min, int max, boolean active) {
+		ctx.drawString(font, label, x, y, TEXT_PRIMARY);
+		int bw = font.width(badge) + 10;
 		drawBadge(ctx, font, x + w - bw, y - 1, badge,
 				active ? withAlpha(CRIMSON, 75) : BG_INPUT,
 				active ? CRIMSON_BRIGHT : BORDER_SUBTLE,
@@ -279,23 +278,23 @@ public final class CrimsonTheme {
 		drawCircle(ctx, knobCx, knobCy, 2.0F, CRIMSON_BRIGHT);
 	}
 
-	public static int drawBadge(DrawContext ctx, TextRenderer font, int x, int y, String text, int bg, int border, int textColor) {
-		int w = font.getWidth(text) + 10;
+	public static int drawBadge(GuiGraphics ctx, Font font, int x, int y, String text, int bg, int border, int textColor) {
+		int w = font.width(text) + 10;
 		int h = 11;
 		float r = 4.5F;
 		drawRoundedRect(ctx, x, y, w, h, r, bg);
 		drawRoundedOutline(ctx, x, y, w, h, r, 0.5F, withAlpha(border, 185));
-		ctx.drawTextWithShadow(font, text, x + 5, y + 2, textColor);
+		ctx.drawString(font, text, x + 5, y + 2, textColor);
 		return w;
 	}
 
 	// ==================== LOW-LEVEL GPU-BATCHED ROUNDED VECTOR PRIMITIVES ====================
 
-	public static void drawRoundedRect(DrawContext ctx, float x, float y, float w, float h, float radius, int color) {
+	public static void drawRoundedRect(GuiGraphics ctx, float x, float y, float w, float h, float radius, int color) {
 		drawRoundedGradient(ctx, x, y, w, h, radius, color, color);
 	}
 
-	public static void drawRoundedGradient(DrawContext ctx, float x, float y, float w, float h, float radius, int topColor, int botColor) {
+	public static void drawRoundedGradient(GuiGraphics ctx, float x, float y, float w, float h, float radius, int topColor, int botColor) {
 		if (w <= 0.2F || h <= 0.2F) return;
 		if (((topColor >>> 24) & 0xFF) == 0 && ((botColor >>> 24) & 0xFF) == 0) return;
 
@@ -344,7 +343,7 @@ public final class CrimsonTheme {
 		});
 	}
 
-	public static void drawRoundedOutline(DrawContext ctx, float x, float y, float w, float h, float radius, float thickness, int color) {
+	public static void drawRoundedOutline(GuiGraphics ctx, float x, float y, float w, float h, float radius, float thickness, int color) {
 		int alpha = (color >>> 24) & 0xFF;
 		if (w <= 0.5F || h <= 0.5F || alpha == 0) return;
 
@@ -397,7 +396,7 @@ public final class CrimsonTheme {
 		});
 	}
 
-	public static void drawCircle(DrawContext ctx, float cx, float cy, float radius, int color) {
+	public static void drawCircle(GuiGraphics ctx, float cx, float cy, float radius, int color) {
 		int alpha = (color >>> 24) & 0xFF;
 		if (radius <= 0.2F || alpha == 0) return;
 		GuiVectorRenderer.drawRadialDisc(ctx, false, cx, cy, radius, 24, color, color);
