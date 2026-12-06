@@ -20,7 +20,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
- * Second part of the CI audit (MixinAudit): after the loading overlay, shows the title screen, the multiplayer screen
+ * Second part of the CI audit (MixinAudit): after the loading overlay, checks the screen the game opened by itself
+ * (the workflow writes an options.txt without accessibility onboarding, like an existing install), then shows the
+ * fading title screen, the multiplayer screen
  * and the dashboard's Accounts page for a few seconds each and reads back the frame to check that something was
  * drawn (a black screen without a crash would otherwise pass). A watchdog prints every thread's stack when the
  * tour stops moving (render thread stuck), then ends the client.
@@ -56,8 +58,7 @@ final class ScreenTour {
 		if (step == 0) {
 			if (mc.getOverlay() != null) return;
 			progress("overlay gone, screen=" + name(mc.screen));
-			if (!(mc.screen instanceof TitleScreen)) mc.setScreen(new TitleScreen());
-			next();
+			next(); // step 1 looks at the screen the game opened itself
 			return;
 		}
 		if (++ticks < TICKS_PER_SCREEN) return;
@@ -65,14 +66,19 @@ final class ScreenTour {
 		String screen = name(mc.screen);
 		int frames = FRAMES.getAndSet(0);
 		System.out.println("VOID-AUDIT screen " + screen + " frames=" + frames + " ticks=" + ticks);
+		if (mc.screen == null && mc.level == null) {
+			System.out.println("VOID-AUDIT FAIL screen none: no screen and no world after loading (black screen)");
+			failures++;
+		}
 		if (frames == 0) {
 			System.out.println("VOID-AUDIT FAIL screen " + screen + " rendered no frames");
 			failures++;
 		}
 		capture(mc, screen, () -> {
 			switch (step) {
-				case 1 -> mc.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
-				case 2 -> mc.setScreen(VoidDashboardScreen.forAccounts(new TitleScreen()));
+				case 1 -> mc.setScreen(new TitleScreen(true));
+				case 2 -> mc.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
+				case 3 -> mc.setScreen(VoidDashboardScreen.forAccounts(new TitleScreen()));
 				default -> MixinAudit.finish(failures);
 			}
 			next();

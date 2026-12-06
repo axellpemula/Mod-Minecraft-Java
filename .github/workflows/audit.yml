@@ -24,6 +24,8 @@ jobs:
         run: |
           set +e
           chmod +x ./gradlew
+          # an existing install: no accessibility onboarding, the game opens the title screen itself
+          mkdir -p "versions/${{ matrix.version }}/run" && printf 'onboardAccessibility:false\n' > "versions/${{ matrix.version }}/run/options.txt"
           timeout 25m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --init-script gradle/maven-central-mirror.init.gradle \
             ":${{ matrix.version }}:runClient" -PvoidAudit=${{ matrix.mode }} > run.log 2>&1
           echo "exit $?" >> run.log
