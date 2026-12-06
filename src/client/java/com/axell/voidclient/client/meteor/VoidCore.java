@@ -19,6 +19,7 @@ import com.axell.voidclient.client.meteor.renderer.Renderer3D;
 import com.axell.voidclient.client.meteor.systems.Systems;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.utils.player.EChestMemory;
 import com.axell.voidclient.client.meteor.utils.Utils;
 import com.axell.voidclient.client.meteor.utils.network.MeteorExecutor;
 import com.axell.voidclient.client.meteor.utils.player.Rotations;
@@ -80,6 +81,7 @@ public final class VoidCore {
         VoidRenderLayers.init();
         MeteorExecutor.init();
         BlockIterator.init();
+        EChestMemory.init();
         Utils.init();
         Rotations.init();
         RainbowColors.init();

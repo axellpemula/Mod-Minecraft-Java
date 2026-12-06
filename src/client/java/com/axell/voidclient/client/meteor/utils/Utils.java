@@ -10,21 +10,27 @@ package com.axell.voidclient.client.meteor.utils;
 
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.world.TickEvent;
+import com.axell.voidclient.client.meteor.systems.modules.render.BetterTooltips;
+import com.axell.voidclient.client.meteor.utils.player.EChestMemory;
 import com.axell.voidclient.client.meteor.utils.render.color.Color;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientChunkCache;
+import com.axell.voidclient.client.meteor.utils.misc.Names;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -132,6 +138,52 @@ public class Utils {
             if (entry.getKey().is(enchantment)) return entry.getIntValue();
         }
         return 0;
+    }
+
+    /** Void: reads only the container component (Meteor also reads raw block-entity NBT). */
+    public static void getItemsInContainerItem(ItemStack itemStack, ItemStack[] items) {
+        if (itemStack.getItem() == Items.ENDER_CHEST) {
+            for (int i = 0; i < EChestMemory.ITEMS.size(); i++) {
+                items[i] = EChestMemory.ITEMS.get(i);
+            }
+
+            return;
+        }
+
+        Arrays.fill(items, ItemStack.EMPTY);
+        ItemContainerContents container = itemStack.get(DataComponents.CONTAINER);
+        if (container == null) return;
+
+        NonNullList<ItemStack> stacks = NonNullList.withSize(items.length, ItemStack.EMPTY);
+        container.copyInto(stacks);
+        for (int i = 0; i < items.length; i++) items[i] = stacks.get(i);
+    }
+
+    public static Color getShulkerColor(ItemStack shulkerItem) {
+        if (shulkerItem.getItem() instanceof BlockItem blockItem) {
+            Block block = blockItem.getBlock();
+            if (block == Blocks.ENDER_CHEST) return BetterTooltips.ECHEST_COLOR;
+
+            if (block instanceof ShulkerBoxBlock shulkerBlock) {
+                DyeColor dye = shulkerBlock.getColor();
+                if (dye == null) return WHITE;
+
+                final int color = dye.getTextureDiffuseColor();
+                return new Color((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, 255);
+            }
+        }
+
+        return WHITE;
+    }
+
+    public static boolean hasItems(ItemStack itemStack) {
+        ItemContainerContents container = itemStack.get(DataComponents.CONTAINER);
+        return container != null && container.nonEmptyItems().iterator().hasNext();
+    }
+
+    public static String getEnchantSimpleName(Holder<Enchantment> enchantment, int length) {
+        String name = Names.get(enchantment);
+        return name.length() > length ? name.substring(0, length) : name;
     }
 
     public static Iterable<BlockEntity> blockEntities() {

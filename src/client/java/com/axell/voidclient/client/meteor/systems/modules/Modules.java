@@ -71,12 +71,15 @@ public class Modules extends System<Modules> {
 
     private void initRender() {
         add(new BetterTab());
+        add(new BetterTooltips());
         add(new BlockESP());
         add(new BlockSelection());
+        add(new Blur());
         add(new BossStack());
-        add(new BreakIndicators());
         add(new Breadcrumbs());
+        add(new BreakIndicators());
         add(new CameraTweaks());
+        add(new Chams());
         add(new CityESP());
         add(new EntityOwner());
         add(new ESP());
@@ -85,9 +88,11 @@ public class Modules extends System<Modules> {
         add(new HandView());
         add(new HoleESP());
         add(new ItemHighlight());
+        add(new ItemPhysics());
         add(new LightOverlay());
         add(new LogoutSpots());
         add(new Marker());
+        add(new Nametags());
         add(new PopChams());
         add(new TimeChanger());
         add(new Tracers());

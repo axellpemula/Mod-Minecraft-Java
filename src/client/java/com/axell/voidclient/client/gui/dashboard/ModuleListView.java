@@ -17,6 +17,7 @@ import com.axell.voidclient.client.meteor.settings.BlockDataSetting;
 import com.axell.voidclient.client.meteor.settings.BlockListSetting;
 import com.axell.voidclient.client.meteor.settings.BlockPosSetting;
 import com.axell.voidclient.client.meteor.settings.BlockSetting;
+import com.axell.voidclient.client.meteor.settings.EnchantmentListSetting;
 import com.axell.voidclient.client.meteor.settings.EntityTypeListSetting;
 import com.axell.voidclient.client.meteor.settings.GenericSetting;
 import com.axell.voidclient.client.meteor.settings.IBlockData;
@@ -51,6 +52,7 @@ import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -374,7 +376,7 @@ final class ModuleListView extends DashboardTab {
 			return stringRow(ctx, ss, x, y, w, clipTop, clipBot, mx, my);
 		}
 		if (st instanceof BlockListSetting || st instanceof ItemListSetting || st instanceof EntityTypeListSetting
-				|| st instanceof ParticleTypeListSetting || st instanceof StringListSetting
+				|| st instanceof ParticleTypeListSetting || st instanceof StringListSetting || st instanceof EnchantmentListSetting
 				|| st instanceof BlockSetting || st instanceof ItemSetting) {
 			return idListRow(ctx, st, x, y, w, clipTop, clipBot, mx, my);
 		}
@@ -611,6 +613,7 @@ final class ModuleListView extends DashboardTab {
 		else if (o instanceof Item i) key = BuiltInRegistries.ITEM.getKey(i);
 		else if (o instanceof EntityType<?> e) key = BuiltInRegistries.ENTITY_TYPE.getKey(e);
 		else if (o instanceof ParticleType<?> p) key = BuiltInRegistries.PARTICLE_TYPE.getKey(p);
+		else if (o instanceof ResourceKey<?> rk) key = rk.identifier();
 		if (key == null) return String.valueOf(o);
 		return "minecraft".equals(key.getNamespace()) ? key.getPath() : key.toString();
 	}

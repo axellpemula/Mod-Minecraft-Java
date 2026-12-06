@@ -37,6 +37,8 @@ stonecutter parameters {
 			replace("net.minecraft.client.renderer.state.CameraRenderState;", "net.minecraft.client.renderer.state.level.CameraRenderState;")
 			replace("import net.minecraft.client.gui.render.state.", "import net.minecraft.client.renderer.state.gui.")
 			replace("import net.minecraft.client.renderer.block.model.BakedQuad;", "import net.minecraft.client.resources.model.geometry.BakedQuad;")
+			replace("import net.minecraft.client.renderer.block.model.ItemTransform;", "import net.minecraft.client.resources.model.cuboid.ItemTransform;")
+			replace("renderer/state/CameraRenderState;", "renderer/state/level/CameraRenderState;") // mixin descriptors
 			// GUI: render* -> extract*, GuiGraphics -> GuiGraphicsExtractor (draw*/render* prefixes dropped, String -> Text)
 			replace("ScreenEvents.afterRender(", "ScreenEvents.afterExtract(")
 			replace("renderBlurredBackground(", "extractBlurredBackground(")
@@ -76,6 +78,9 @@ stonecutter parameters {
 			replace("RenderType.entityCutoutNoCull(", "RenderTypes.entityCutoutNoCull(")
 			replace("RenderType.lines(", "RenderTypes.lines(") // module system Renderer3D
 			replace("RenderType.debugQuads(", "RenderTypes.debugQuads(")
+			replace("client/renderer/RenderType;", "client/renderer/rendertype/RenderType;") // mixin descriptors
+			replace("import net.minecraft.client.model.EndCrystalModel;", "import net.minecraft.client.model.object.crystal.EndCrystalModel;")
+			replace("net.minecraft.world.entity.vehicle.MinecartTNT;", "net.minecraft.world.entity.vehicle.minecart.MinecartTNT;")
 			replace("import net.minecraft.client.model.PlayerModel;", "import net.minecraft.client.model.player.PlayerModel;")
 			replace("net.minecraft.world.entity.boss.EnderDragonPart;", "net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;")
 			// 1.21.11 moved many entity classes into sub-packages (imports only; one line per class).
