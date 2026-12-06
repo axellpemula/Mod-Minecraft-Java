@@ -290,7 +290,7 @@ beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Po
 
 | Kategori | Modul |
 |---|---|
-| Render | Better Tab, Block Selection, Boss Stack, Breadcrumbs, Camera Tweaks, City ESP, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Time Changer, Tracers, Trail, Tunnel ESP, Void ESP, Weather Changer, Zoom |
+| Render | Better Tab, Block ESP, Block Selection, Boss Stack, Break Indicators, Breadcrumbs, Camera Tweaks, City ESP, Entity Owner, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Pop Chams, Time Changer, Tracers, Trail, Trajectories, Tunnel ESP, Void ESP, Weather Changer, Zoom |
 
 Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright dan Waypoints) tetap memakai versi Void.
 
