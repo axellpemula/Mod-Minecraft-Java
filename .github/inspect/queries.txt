@@ -1,19 +1,17 @@
-find:(ContainerInput|Lightmap|LightCoords|LevelRenderState|CameraRenderState|GameRenderState|CompareOp|DepthStencilState|ColorTargetState|BlockStateModelPart|BlockStateModel$|BlockStateModelSet|geometry\.BakedQuad|BlockModelResolver|ModelBlockRenderer|BlockQuadOutput|LilyPadBlock|GuiElementRenderState|TextureSetup|QuadInstance)
-net.minecraft.world.inventory.ContainerInput
-net.minecraft.client.renderer.Lightmap
-grep:FULL_BRIGHT|FULL_BLOCK|FULL_SKY|pack\(int, int\)
-com.mojang.blaze3d.pipeline.RenderPipeline$Builder
-com.mojang.blaze3d.pipeline.ColorTargetState
-com.mojang.blaze3d.pipeline.DepthStencilState
-com.mojang.blaze3d.platform.CompareOp
-net.minecraft.client.renderer.rendertype.RenderTypes
-net.minecraft.client.renderer.state.gui.GuiElementRenderState
-net.minecraft.client.renderer.block.ModelBlockRenderer
-net.minecraft.client.resources.model.geometry.BakedQuad
-net.minecraft.client.renderer.block.dispatch.BlockStateModelPart
-net.minecraft.client.renderer.block.dispatch.BlockStateModel
+find:(RenderTypes|RenderType$|ModelManager$|SubmitNodeCollector$|OrderedSubmitNodeCollector$)
+net.minecraft.client.resources.model.ModelManager
 net.minecraft.client.renderer.block.BlockStateModelSet
-net.minecraft.client.renderer.block.BlockQuadOutput
+net.minecraft.client.renderer.block.dispatch.BlockStateModel
+net.minecraft.client.renderer.block.dispatch.BlockStateModelPart
+net.minecraft.client.resources.model.geometry.BakedQuad
+net.minecraft.client.resources.model.geometry.BakedQuad$MaterialInfo
 com.mojang.blaze3d.vertex.VertexConsumer
+com.mojang.blaze3d.vertex.QuadInstance
+src:net.minecraft.client.renderer.LevelRenderer#submitEntities|private void submit|void renderLevel
 net.minecraft.client.renderer.state.level.LevelRenderState
 net.minecraft.client.renderer.state.level.CameraRenderState
+priv:net.minecraft.client.renderer.Lightmap
+src:net.minecraft.client.renderer.LightmapRenderStateExtractor
+net.minecraft.client.renderer.state.gui.GuiElementRenderState
+net.minecraft.client.gui.render.TextureSetup
+net.minecraft.client.renderer.rendertype.RenderTypes
