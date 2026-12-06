@@ -34,9 +34,6 @@ import net.minecraft.world.phys.Vec3;
 import static com.axell.voidclient.client.meteor.VoidCore.mc;
 
 public class PlayerUtils {
-    private static final double diagonal = 1 / Math.sqrt(2);
-    private static final Vec3 horizontalVelocity = new Vec3(0, 0, 0);
-
     private static final Color color = new Color();
 
     private PlayerUtils() {
@@ -54,9 +51,6 @@ public class PlayerUtils {
 
         return defaultColor;
     }
-
-    private static final double diagonal = 1 / Math.sqrt(2);
-    private static final Vec3 horizontalVelocity = new Vec3(0, 0, 0);
 
     public static Vec3 getHorizontalVelocity(double bps) {
         float yaw = mc.player.getYRot();

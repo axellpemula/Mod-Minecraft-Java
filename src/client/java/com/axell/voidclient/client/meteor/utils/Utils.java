@@ -15,6 +15,9 @@ import com.axell.voidclient.client.meteor.systems.modules.render.BetterTooltips;
 import com.axell.voidclient.client.meteor.utils.player.EChestMemory;
 import com.axell.voidclient.client.meteor.utils.render.color.Color;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMaps;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import java.util.Set;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientChunkCache;
@@ -133,6 +136,27 @@ public class Utils {
     }
 
     /** Level of an enchantment on a stack (0 when absent). Void: reads the stack's enchantment component directly. */
+    public static void getEnchantments(ItemStack itemStack, Object2IntMap<Holder<Enchantment>> enchantments) {
+        enchantments.clear();
+
+        if (!itemStack.isEmpty()) {
+            Set<Object2IntMap.Entry<Holder<Enchantment>>> itemEnchantments = itemStack.getItem() == Items.ENCHANTED_BOOK
+                ? itemStack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).entrySet()
+                : itemStack.getEnchantments().entrySet();
+
+            for (Object2IntMap.Entry<Holder<Enchantment>> entry : itemEnchantments) {
+                enchantments.put(entry.getKey(), entry.getIntValue());
+            }
+        }
+    }
+
+    public static int getEnchantmentLevel(Object2IntMap<Holder<Enchantment>> itemEnchantments, ResourceKey<Enchantment> enchantment) {
+        for (Object2IntMap.Entry<Holder<Enchantment>> entry : Object2IntMaps.fastIterable(itemEnchantments)) {
+            if (entry.getKey().is(enchantment)) return entry.getIntValue();
+        }
+        return 0;
+    }
+
     public static int getEnchantmentLevel(ItemStack itemStack, ResourceKey<Enchantment> enchantment) {
         if (itemStack.isEmpty()) return 0;
         for (Object2IntMap.Entry<Holder<Enchantment>> entry : itemStack.getEnchantments().entrySet()) {

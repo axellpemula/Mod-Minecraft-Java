@@ -19,7 +19,6 @@ import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import meteordevelopment.orbit.EventHandler;
 import meteordevelopment.orbit.EventPriority;
-import net.minecraft.network.protocol.game.ServerboundAttackPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 
 public class Sprint extends Module {
@@ -81,7 +80,7 @@ public class Sprint extends Module {
     @EventHandler(priority = EventPriority.HIGH)
     private void onPacketSend(PacketEvent.Send event) {
         if (!unsprintOnHit.get()) return;
-        if (!(event.packet instanceof ServerboundAttackPacket)) return;
+        if (!isAttack(event.packet)) return;
 
         mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.STOP_SPRINTING));
         mc.player.setSprinting(false);
@@ -90,7 +89,7 @@ public class Sprint extends Module {
     @EventHandler
     private void onPacketSent(PacketEvent.Sent event) {
         if (!unsprintOnHit.get() || !keepSprint.get()) return;
-        if (!(event.packet instanceof ServerboundAttackPacket)) return;
+        if (!isAttack(event.packet)) return;
         if (!shouldSprint() || mc.player.isSprinting()) return;
 
         mc.getConnection().send(new ServerboundPlayerCommandPacket(mc.player, ServerboundPlayerCommandPacket.Action.START_SPRINTING));
@@ -110,7 +109,7 @@ public class Sprint extends Module {
 
         boolean strictSprint = !(mc.player.isInShallowWater())
             && !mc.player.isMobilityRestricted()
-            && mc.player.isPassenger() ? (mc.player.getVehicle().canSprint() && mc.player.getVehicle().isLocalInstanceAuthoritative()) : mc.player.getFoodData().hasEnoughFood()
+            && mc.player.isPassenger() ? (mc.player.getVehicle().canSprint() && mc.player.getVehicle().isLocalInstanceAuthoritative()) : hasEnoughFood()
                                                                                                                                          && (!mc.player.horizontalCollision || mc.player.minorHorizontalCollision);
 
         return isActive() && (mode.get() == Mode.Rage || strictSprint);
@@ -126,5 +125,39 @@ public class Sprint extends Module {
 
     public boolean stopSprinting() {
         return !isActive() || !keepSprint.get();
+    }
+
+    // Void: 26.1 has a dedicated attack packet; 1.21.x attacks are ServerboundInteractPacket
+    private static boolean isAttack(net.minecraft.network.protocol.Packet<?> packet) {
+        //? if >=26.1 {
+        /*return packet instanceof net.minecraft.network.protocol.game.ServerboundAttackPacket;
+        *///?} else {
+        if (!(packet instanceof net.minecraft.network.protocol.game.ServerboundInteractPacket interact)) return false;
+        boolean[] attack = {false};
+        interact.dispatch(new net.minecraft.network.protocol.game.ServerboundInteractPacket.Handler() {
+            @Override
+            public void onInteraction(net.minecraft.world.InteractionHand hand) {
+            }
+
+            @Override
+            public void onInteraction(net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.Vec3 pos) {
+            }
+
+            @Override
+            public void onAttack() {
+                attack[0] = true;
+            }
+        });
+        return attack[0];
+        //?}
+    }
+
+    // Void: FoodData#hasEnoughFood is 1.21.11+
+    private static boolean hasEnoughFood() {
+        //? if >=1.21.11 {
+        return mc.player.getFoodData().hasEnoughFood();
+        //?} else {
+        /*return mc.player.getFoodData().getFoodLevel() > 6.0F;
+        *///?}
     }
 }

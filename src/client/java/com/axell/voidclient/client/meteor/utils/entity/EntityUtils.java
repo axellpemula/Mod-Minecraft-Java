@@ -45,6 +45,44 @@ public class EntityUtils {
 
     // Void: isRideable (lists 1.21.11+ mounts) comes with the Movement modules that use it
 
+    public static boolean isRideable(EntityType<?> type) {
+        //? if >=1.21.11 {
+        if (type == EntityType.CAMEL_HUSK || type == EntityType.NAUTILUS || type == EntityType.ZOMBIE_NAUTILUS) return true;
+        //?}
+        return type == EntityType.PIG ||
+            type == EntityType.STRIDER ||
+            type == EntityType.HORSE ||
+            type == EntityType.DONKEY ||
+            type == EntityType.MULE ||
+            type == EntityType.SKELETON_HORSE ||
+            type == EntityType.ZOMBIE_HORSE ||
+            type == EntityType.LLAMA ||
+            type == EntityType.TRADER_LLAMA ||
+            type == EntityType.CAMEL ||
+            type == EntityType.MINECART ||
+            type == EntityType.OAK_BOAT ||
+            type == EntityType.SPRUCE_BOAT ||
+            type == EntityType.BIRCH_BOAT ||
+            type == EntityType.JUNGLE_BOAT ||
+            type == EntityType.ACACIA_BOAT ||
+            type == EntityType.CHERRY_BOAT ||
+            type == EntityType.DARK_OAK_BOAT ||
+            type == EntityType.PALE_OAK_BOAT ||
+            type == EntityType.MANGROVE_BOAT ||
+            type == EntityType.BAMBOO_RAFT ||
+            type == EntityType.ACACIA_CHEST_BOAT ||
+            type == EntityType.BIRCH_CHEST_BOAT ||
+            type == EntityType.CHERRY_CHEST_BOAT ||
+            type == EntityType.DARK_OAK_CHEST_BOAT ||
+            type == EntityType.JUNGLE_CHEST_BOAT ||
+            type == EntityType.MANGROVE_CHEST_BOAT ||
+            type == EntityType.OAK_CHEST_BOAT ||
+            type == EntityType.PALE_OAK_CHEST_BOAT ||
+            type == EntityType.SPRUCE_CHEST_BOAT ||
+            type == EntityType.BAMBOO_CHEST_RAFT ||
+            type == EntityType.HAPPY_GHAST;
+    }
+
     public static float getTotalHealth(LivingEntity target) {
         return target.getHealth() + target.getAbsorptionAmount();
     }

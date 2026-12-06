@@ -109,7 +109,11 @@ public class Bounce extends ElytraFlightMode {
 
     public static boolean checkConditions(LocalPlayer player) {
         BlockState blockState = player.getInBlockState();
+        //? if >=1.21.11 {
         boolean isClimbing = (blockState.is(BlockTags.CLIMBABLE) && !blockState.is(BlockTags.CAN_GLIDE_THROUGH));
+        //?} else {
+        /*boolean isClimbing = blockState.is(BlockTags.CLIMBABLE); // no CAN_GLIDE_THROUGH tag before 1.21.11
+        *///?}
         return (!player.getAbilities().flying && !player.isPassenger() && !isClimbing && !player.isInWater() && !player.hasEffect(MobEffects.LEVITATION));
     }
 

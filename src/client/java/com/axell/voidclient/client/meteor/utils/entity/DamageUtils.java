@@ -205,17 +205,17 @@ public class DamageUtils {
         }
 
         int baneOfArthropods = Utils.getEnchantmentLevel(enchantments, Enchantments.BANE_OF_ARTHROPODS);
-        if (baneOfArthropods > 0 && target.typeHolder().is(EntityTypeTags.SENSITIVE_TO_BANE_OF_ARTHROPODS)) {
+        if (baneOfArthropods > 0 && isIn(target, EntityTypeTags.SENSITIVE_TO_BANE_OF_ARTHROPODS)) {
             enchantDamage += 2.5f * baneOfArthropods;
         }
 
         int impaling = Utils.getEnchantmentLevel(enchantments, Enchantments.IMPALING);
-        if (impaling > 0 && target.typeHolder().is(EntityTypeTags.SENSITIVE_TO_IMPALING)) {
+        if (impaling > 0 && isIn(target, EntityTypeTags.SENSITIVE_TO_IMPALING)) {
             enchantDamage += 2.5f * impaling;
         }
 
         int smite = Utils.getEnchantmentLevel(enchantments, Enchantments.SMITE);
-        if (smite > 0 && target.typeHolder().is(EntityTypeTags.SENSITIVE_TO_SMITE)) {
+        if (smite > 0 && isIn(target, EntityTypeTags.SENSITIVE_TO_SMITE)) {
             enchantDamage += 2.5f * smite;
         }
 
@@ -416,5 +416,14 @@ public class DamageUtils {
 
     @FunctionalInterface
     public interface RaycastFactory extends BiFunction<ExposureRaycastContext, BlockPos, BlockHitResult> {
+    }
+
+    // Void: Entity#typeHolder is 26.1+
+    private static boolean isIn(Entity target, net.minecraft.tags.TagKey<net.minecraft.world.entity.EntityType<?>> tag) {
+        //? if >=26.1 {
+        /*return target.typeHolder().is(tag);
+        *///?} else {
+        return target.getType().is(tag);
+        //?}
     }
 }

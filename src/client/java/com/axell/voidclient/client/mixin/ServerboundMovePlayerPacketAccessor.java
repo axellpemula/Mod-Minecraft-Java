@@ -19,4 +19,9 @@ public interface ServerboundMovePlayerPacketAccessor {
 	@Mutable
 	@Accessor("onGround")
 	void void$setOnGround(boolean onGround);
+
+	/** Flight / Jesus anti-kick (Meteor's ServerboundMovePlayerPacketAccessor). */
+	@Mutable
+	@Accessor("y")
+	void void$setY(double y);
 }
