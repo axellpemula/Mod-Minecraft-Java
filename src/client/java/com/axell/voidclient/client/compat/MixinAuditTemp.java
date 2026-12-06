@@ -5,9 +5,19 @@
 package com.axell.voidclient.client.compat;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import org.spongepowered.asm.mixin.Mixins;
-import org.spongepowered.asm.mixin.extensibility.IMixinConfig;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.ClassNode;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -27,11 +37,43 @@ public final class MixinAuditTemp {
 
 	private static void run() {
 		Set<String> targets = new TreeSet<>();
-		for (org.spongepowered.asm.mixin.transformer.Config config : Mixins.getConfigs()) {
-			IMixinConfig mixinConfig = config.getConfig();
-			if (!mixinConfig.getName().startsWith("void_client")) continue;
-			for (String target : mixinConfig.getTargets()) targets.add(target.replace('/', '.'));
+		List<String> mixins = new ArrayList<>();
+		for (String config : new String[] {"void_client.mixins.json", "void_client.client.mixins.json"}) {
+			try (InputStream in = MixinAuditTemp.class.getClassLoader().getResourceAsStream(config)) {
+				JsonObject json = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+				String pkg = json.get("package").getAsString();
+				for (String side : new String[] {"mixins", "client", "server"}) {
+					if (!json.has(side)) continue;
+					for (JsonElement e : json.getAsJsonArray(side)) mixins.add(pkg + "." + e.getAsString());
+				}
+				if (config.contains("client")) for (String late : new VoidMixinPlugin().getMixins()) mixins.add(pkg + "." + late);
+			} catch (Throwable t) {
+				System.out.println("VOID-AUDIT FAIL config " + config + " " + t);
+			}
 		}
+		for (String mixin : mixins) {
+			try (InputStream in = MixinAuditTemp.class.getClassLoader().getResourceAsStream(mixin.replace('.', '/') + ".class")) {
+				ClassNode node = new ClassNode();
+				new ClassReader(in.readAllBytes()).accept(node, ClassReader.SKIP_CODE);
+				List<AnnotationNode> annotations = new ArrayList<>();
+				if (node.invisibleAnnotations != null) annotations.addAll(node.invisibleAnnotations);
+				if (node.visibleAnnotations != null) annotations.addAll(node.visibleAnnotations);
+				for (AnnotationNode a : annotations) {
+					if (!a.desc.equals("Lorg/spongepowered/asm/mixin/Mixin;") || a.values == null) continue;
+					for (int i = 0; i < a.values.size(); i += 2) {
+						Object v = a.values.get(i + 1);
+						if (!(v instanceof List<?> list)) continue;
+						for (Object o : list) {
+							if (o instanceof Type type) targets.add(type.getClassName());
+							else if (o instanceof String str) targets.add(str.replace('/', '.'));
+						}
+					}
+				}
+			} catch (Throwable t) {
+				System.out.println("VOID-AUDIT FAIL mixin " + mixin + " " + t);
+			}
+		}
+		System.out.println("VOID-AUDIT mixins " + mixins.size());
 
 		int failed = 0;
 		System.out.println("VOID-AUDIT targets " + targets.size() + " sodium=" + OptionalMods.SODIUM + " indigo=" + OptionalMods.INDIGO);

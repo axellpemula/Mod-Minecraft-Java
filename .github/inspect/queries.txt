@@ -1,6 +1,2 @@
-priv:net.minecraft.world.item.crafting.ShapedRecipe
-priv:net.minecraft.world.item.crafting.ShapelessRecipe
-find:ItemStackTemplate$
-pgrep:net.minecraft.world.item.ItemStackTemplate#create|ItemStack
-pgrep:net.minecraft.world.entity.player.Player#attack|crit|Crit|canCritical
-src:net.minecraft.world.entity.player.Player#fallDistance|\.crit\(|isSprinting\(\) &&|boolean bl3|flag3
+pgrep:net.minecraft.world.entity.npc.AbstractVillager#updateTrades|ServerLevel
+pgrep:net.minecraft.world.entity.npc.Villager#updateTrades
