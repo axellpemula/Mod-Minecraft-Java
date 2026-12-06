@@ -4,7 +4,6 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/ToggleCommand.java
- * Void: no "hud" subcommand until the HUD is ported.
  */
 
 package com.axell.voidclient.client.meteor.commands.commands;
@@ -12,6 +11,7 @@ package com.axell.voidclient.client.meteor.commands.commands;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.axell.voidclient.client.meteor.commands.Command;
 import com.axell.voidclient.client.meteor.commands.arguments.ModuleArgumentType;
+import com.axell.voidclient.client.meteor.systems.hud.Hud;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
@@ -57,6 +57,23 @@ public class ToggleCommand extends Command {
                     .executes(context -> {
                         Module m = ModuleArgumentType.get(context);
                         m.disable();
+                        return SINGLE_SUCCESS;
+                    })
+                )
+            )
+            .then(literal("hud")
+                .executes(unused4 -> {
+                    Hud.get().active = !(Hud.get().active);
+                    return SINGLE_SUCCESS;
+                })
+                .then(literal("on")
+                    .executes(unused5 -> {
+                        Hud.get().active = true;
+                        return SINGLE_SUCCESS;
+                    })
+                ).then(literal("off")
+                    .executes(unused6 -> {
+                        Hud.get().active = false;
                         return SINGLE_SUCCESS;
                     })
                 )

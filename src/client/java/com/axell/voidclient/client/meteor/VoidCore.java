@@ -52,6 +52,15 @@ import java.lang.invoke.MethodHandles;
 
 public final class VoidCore {
     public static final String MOD_ID = "void_client";
+    /** Shown by the HUD (Text HUD default, Starscript {meteor.name} / {meteor.version}). */
+    public static final String NAME = "Void Client";
+    public static final String VERSION = FabricLoader.getInstance().getModContainer(MOD_ID)
+        .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("");
+    public static final String BUILD_NUMBER = "";
+
+    public static Identifier identifier(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
     public static final IEventBus EVENT_BUS = new EventBus();
     /** config/void_client/modules: modules.nbt, friends.nbt */
     public static final File FOLDER = FabricLoader.getInstance().getConfigDir().resolve("void_client").resolve("modules").toFile();
@@ -96,6 +105,8 @@ public final class VoidCore {
         Systems.load();
         RenderUtils.init();
         TickRate.INSTANCE.getClass(); // subscribes itself to the event bus
+        com.axell.voidclient.client.meteor.utils.misc.CPSUtils.init();
+        com.axell.voidclient.client.meteor.utils.misc.MeteorStarscript.init();
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             IMinecraft im = (IMinecraft) client;

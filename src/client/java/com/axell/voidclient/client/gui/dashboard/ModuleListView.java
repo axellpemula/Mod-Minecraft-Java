@@ -1,5 +1,13 @@
 package com.axell.voidclient.client.gui.dashboard;
 
+import com.axell.voidclient.client.meteor.settings.ColorListSetting;
+import com.axell.voidclient.client.meteor.systems.hud.Hud;
+import com.axell.voidclient.client.meteor.systems.hud.HudElement;
+import com.axell.voidclient.client.meteor.systems.hud.HudElementInfo;
+import com.axell.voidclient.client.meteor.systems.hud.elements.keyboard.KeyboardHud;
+import com.axell.voidclient.client.meteor.systems.hud.screens.HudEditorScreen;
+import com.axell.voidclient.client.meteor.systems.Systems;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -121,6 +129,8 @@ final class ModuleListView extends DashboardTab {
 	private final Map<String, Object> pendingBlockData = new HashMap<>();
 	/** Settings currently being drawn by settingGroups. */
 	private Settings rowSettings;
+	/** Editors of the Keyboard HUD's custom keys, built once per key. */
+	private final Map<KeyboardHud.Key, Settings> keySettings = new java.util.IdentityHashMap<>();
 
 	ModuleListView(VoidDashboardScreen dash) {
 		super(dash);
@@ -174,6 +184,7 @@ final class ModuleListView extends DashboardTab {
 	}
 
 	static boolean anyActive(ClientStateSnapshot s, NavCategory cat) {
+		if (cat == NavCategory.HUD) return hudReady() && Hud.get().active;
 		for (Entry e : entriesFor(cat)) {
 			if (e.active(s)) return true;
 		}
@@ -190,6 +201,8 @@ final class ModuleListView extends DashboardTab {
 
 		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, q.isEmpty() ? cat.label.toUpperCase(Locale.ROOT) : "RESULTS");
 		y += 18;
+
+		if (q.isEmpty() && cat == NavCategory.HUD) return hudPanel(ctx, x, y, w, clipTop, clipBot, mx, my);
 
 		if (list.isEmpty()) {
 			String empty = !q.isEmpty() ? "No results" : (cat == NavCategory.FAVORITES ? "Star a feature to pin it here" : "Nothing here yet");
@@ -457,6 +470,9 @@ final class ModuleListView extends DashboardTab {
 		if (st instanceof BlockDataSetting<?> bds) {
 			return blockDataRow(ctx, id, (BlockDataSetting) bds, x, y, w, clipTop, clipBot, mx, my);
 		}
+		if (st instanceof ColorListSetting cls) {
+			return colorListRow(ctx, id, cls, x, y, w, clipTop, clipBot, mx, my);
+		}
 		// other values: summary only for now
 		return valueRow(ctx, x, y, w, st.title, summary(st.get()), false, clipTop, clipBot, mx, my, null);
 	}
@@ -571,11 +587,15 @@ final class ModuleListView extends DashboardTab {
 	}
 
 	private int colorRow(GuiGraphics ctx, String id, ColorSetting cs, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		SettingColor c = cs.get();
+		return colorEditor(ctx, id, cs.title, cs.get(), cs::onChanged, x, y, w, clipTop, clipBot, mx, my);
+	}
+
+	/** Color swatch row; expands to RGBA sliders and the rainbow toggle. {@code changed} runs after every edit. */
+	private int colorEditor(GuiGraphics ctx, String id, String title, SettingColor c, Runnable changed, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		boolean open = openColors.contains(id);
 		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
 		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || open, 0);
-		ctx.drawString(textRenderer, trimToWidth(cs.title, w - 50), x + 8, y + 6, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(textRenderer, trimToWidth(title, w - 50), x + 8, y + 6, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
 		int sw = 22;
 		CrimsonTheme.drawRoundedRect(ctx, x + w - sw - 6, y + 5, sw, 10, 3.0F, 0xFF000000 | (c.getPacked() & 0xFFFFFF));
 		CrimsonTheme.drawRoundedOutline(ctx, x + w - sw - 6, y + 5, sw, 10, 3.0F, 0.55F, CrimsonTheme.BORDER_SUBTLE);
@@ -586,14 +606,227 @@ final class ModuleListView extends DashboardTab {
 		if (!open) return y;
 
 		int ix = x + 6, iw = w - 6;
-		y = channel(ctx, id + "/r", "Red", c.r, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.r = v; cs.onChanged(); });
-		y = channel(ctx, id + "/g", "Green", c.g, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.g = v; cs.onChanged(); });
-		y = channel(ctx, id + "/b", "Blue", c.b, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.b = v; cs.onChanged(); });
-		y = channel(ctx, id + "/a", "Alpha", c.a, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.a = v; cs.onChanged(); });
+		y = channel(ctx, id + "/r", "Red", c.r, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.r = v; changed.run(); });
+		y = channel(ctx, id + "/g", "Green", c.g, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.g = v; changed.run(); });
+		y = channel(ctx, id + "/b", "Blue", c.b, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.b = v; changed.run(); });
+		y = channel(ctx, id + "/a", "Alpha", c.a, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.a = v; changed.run(); });
 		return drawToggleCard(ctx, ix, y, iw, "Rainbow", c.rainbow, clipTop, clipBot, mx, my, () -> {
 			c.rainbow = !c.rainbow;
-			cs.onChanged();
+			changed.run();
 		});
+	}
+
+	/** Color list (Meteor: ColorListSetting screen): one color editor per entry, remove buttons and "+ Color". */
+	private int colorListRow(GuiGraphics ctx, String id, ColorListSetting cls, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		boolean open = openColors.contains(id);
+		List<SettingColor> colors = cls.get();
+		y = expandRow(ctx, id, cls.title, colors.size() + " colors", open, x, y, w, clipTop, clipBot, mx, my);
+		if (!open) return y;
+
+		int ix = x + 8, iw = w - 8;
+		for (int i = 0; i < colors.size(); i++) {
+			SettingColor c = colors.get(i);
+			int rowY = y;
+			y = colorEditor(ctx, id + "/" + i, "#" + i, c, cls::onChanged, ix, y, iw - 20, clipTop, clipBot, mx, my);
+			final int index = i;
+			boolean delHov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, ix + iw - 16, rowY, 16, ROW_H);
+			ctx.drawString(textRenderer, "✕", ix + iw - 12, rowY + 6, delHov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+			addClippedClick(ix + iw - 16, rowY, 16, ROW_H, clipTop, clipBot, () -> {
+				if (index < cls.get().size()) {
+					cls.get().remove(index);
+					cls.onChanged();
+				}
+			});
+		}
+		int half = (iw - 4) / 2;
+		drawActionBtn(ctx, ix, y, half, 16, "+ Color", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+			cls.get().add(new SettingColor());
+			cls.onChanged();
+		});
+		drawActionBtn(ctx, ix + half + 4, y, iw - half - 4, 16, "Reset", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, cls::reset);
+		return y + 22;
+	}
+
+	// ------------------------------------------------------------------ HUD (Meteor: HudTab, HudElementScreen, AddHudElementScreen)
+
+	static boolean hudReady() {
+		try {
+			return Systems.get(Hud.class) != null;
+		} catch (Throwable t) {
+			return false;
+		}
+	}
+
+	private int hudPanel(GuiGraphics ctx, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		if (!hudReady()) {
+			ctx.drawString(textRenderer, "HUD not loaded", x + 6, y + 2, CrimsonTheme.TEXT_MUTED);
+			return y + 14;
+		}
+		Hud hud = Hud.get();
+
+		y = drawToggleCard(ctx, x, y, w, "HUD active", hud.active, clipTop, clipBot, mx, my, () -> {
+			hud.active = !hud.active;
+			hud.save();
+		});
+
+		int third = (w - 8) / 3;
+		drawActionBtn(ctx, x, y, third, 16, "Editor", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+			hud.save();
+			client.setScreen(new HudEditorScreen(dash));
+		});
+		drawActionBtn(ctx, x + third + 4, y, third, 16, "Meteor layout", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+			hud.resetToDefaultElementsNow();
+			VoidDashboardScreen.expandedHudElement = null;
+			hud.save();
+		});
+		drawActionBtn(ctx, x + 2 * (third + 4), y, w - 2 * (third + 4), 16, "Clear", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+			for (HudElement e : new ArrayList<>(hud.getElements())) hud.remove(e);
+			VoidDashboardScreen.expandedHudElement = null;
+			hud.save();
+		});
+		y += 22;
+
+		String gid = "hud/global";
+		boolean gopen = openColors.contains(gid);
+		y = expandRow(ctx, gid, "Global settings", gopen ? "−" : "+", gopen, x, y, w, clipTop, clipBot, mx, my);
+		if (gopen) y = settingGroups(ctx, gid, hud.settings, x + 8, y, w - 8, clipTop, clipBot, mx, my);
+
+		y += 4;
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ELEMENTS (" + hud.getElements().size() + ")");
+		y += 18;
+		if (hud.getElements().isEmpty()) {
+			ctx.drawString(textRenderer, "No elements, add one below or load the Meteor layout", x + 6, y + 2, CrimsonTheme.TEXT_MUTED);
+			y += 16;
+		}
+		for (HudElement e : new ArrayList<>(hud.getElements())) y = hudElementRow(ctx, hud, e, x, y, w, clipTop, clipBot, mx, my);
+
+		y += 4;
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, "ADD ELEMENT");
+		y += 18;
+		for (HudElementInfo<?> info : hud.infos.values()) y = hudAddRow(ctx, hud, info, x, y, w, clipTop, clipBot, mx, my);
+		return y;
+	}
+
+	private int hudElementRow(GuiGraphics ctx, Hud hud, HudElement e, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		boolean open = VoidDashboardScreen.expandedHudElement == e;
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || open, e.isActive() ? CrimsonTheme.CRIMSON : 0);
+		String pos = e.box.xAnchor + " " + e.box.yAnchor;
+		ctx.drawString(textRenderer, trimToWidth(e.info.title, w - 76), x + 8, y + 6, e.isActive() || hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		int pw = textRenderer.width(pos);
+		int px = x + w - 62 - pw;
+		if (px > x + 8 + textRenderer.width(e.info.title) + 6) ctx.drawString(textRenderer, pos, px, y + 6, CrimsonTheme.TEXT_MUTED);
+		CrimsonTheme.drawPillSwitch(ctx, x + w - 36, y + 3, e.isActive(), hov);
+		boolean delHov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x + w - 56, y, 16, ROW_H);
+		ctx.drawString(textRenderer, "✕", x + w - 52, y + 6, delHov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+		if (hov && !e.info.description.isEmpty()) dash.hoveredCustomTip = e.info.description;
+
+		addClippedClick(x, y, w, ROW_H, clipTop, clipBot, () -> VoidDashboardScreen.expandedHudElement = open ? null : e);
+		addClippedClick(x + w - 40, y, 40, ROW_H, clipTop, clipBot, () -> {
+			e.toggle();
+			hud.save();
+		});
+		addClippedClick(x + w - 56, y, 16, ROW_H, clipTop, clipBot, () -> {
+			e.remove();
+			if (VoidDashboardScreen.expandedHudElement == e) VoidDashboardScreen.expandedHudElement = null;
+			hud.save();
+		});
+		y += ROW_H + 3;
+		if (!open) return y;
+
+		int ix = x + 8, iw = w - 8;
+		String id = "hud/" + System.identityHashCode(e);
+		y = settingGroups(ctx, id, e.settings, ix, y, iw, clipTop, clipBot, mx, my);
+		if (e instanceof KeyboardHud kb && kb.isCustomPreset()) y = keyboardKeys(ctx, id, kb, ix, y, iw, clipTop, clipBot, mx, my);
+
+		int half = (iw - 4) / 2;
+		drawActionBtn(ctx, ix, y, half, 16, "Reset settings", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+			e.settings.reset();
+			hud.save();
+		});
+		drawActionBtn(ctx, ix + half + 4, y, iw - half - 4, 16, e.autoAnchors ? "Anchors: auto" : "Anchors: fixed", CrimsonTheme.CRIMSON_DARK,
+				clipTop, clipBot, mx, my, () -> {
+					e.autoAnchors = !e.autoAnchors;
+					if (e.autoAnchors) e.box.updateAnchors();
+				});
+		return y + 22;
+	}
+
+	/** Custom keys of the Keyboard HUD (Meteor: KeyboardHud#fillTable + CustomKeySettingScreen). */
+	private int keyboardKeys(GuiGraphics ctx, String id, KeyboardHud kb, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		ctx.drawString(textRenderer, "Custom keys", x + 2, y + 2, CrimsonTheme.TEXT_MUTED);
+		y += 13;
+		for (KeyboardHud.Key key : new ArrayList<>(kb.getCustomKeys())) {
+			String kid = id + "/key/" + System.identityHashCode(key);
+			boolean open = openColors.contains(kid);
+			int rowY = y;
+			y = expandRow(ctx, kid, "Key", key.keybind.toString(), open, x, y, w - 20, clipTop, clipBot, mx, my);
+			boolean delHov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x + w - 16, rowY, 16, ROW_H);
+			ctx.drawString(textRenderer, "✕", x + w - 12, rowY + 6, delHov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+			addClippedClick(x + w - 16, rowY, 16, ROW_H, clipTop, clipBot, () -> {
+				kb.removeCustomKey(key);
+				openColors.remove(kid);
+				keySettings.remove(key);
+			});
+			if (open) {
+				Settings ks = keySettings.computeIfAbsent(key, kb::createKeySettings);
+				y = settingGroups(ctx, kid, ks, x + 8, y, w - 8, clipTop, clipBot, mx, my);
+			}
+		}
+		int half = (w - 4) / 2;
+		drawActionBtn(ctx, x, y, half, 16, "+ Key", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, kb::addCustomKey);
+		drawActionBtn(ctx, x + half + 4, y, w - half - 4, 16, "Reset keys", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+			kb.resetCustomKeys();
+			keySettings.clear();
+		});
+		return y + 22;
+	}
+
+	/** One element type: "+" adds it in the middle of the screen; the presets open underneath. */
+	private int hudAddRow(GuiGraphics ctx, Hud hud, HudElementInfo<?> info, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		String id = "hud/add/" + info.name;
+		boolean presets = info.hasPresets();
+		boolean open = presets && openColors.contains(id);
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || open, 0);
+		ctx.drawString(textRenderer, trimToWidth(info.title, w - 90), x + 8, y + 6, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		if (presets) {
+			String pl = info.presets.size() + " presets " + (open ? "−" : "+");
+			ctx.drawString(textRenderer, pl, x + w - 34 - textRenderer.width(pl), y + 6, CrimsonTheme.TEXT_MUTED);
+		}
+		if (hov && !info.description.isEmpty()) dash.hoveredCustomTip = info.description;
+		if (presets) addClippedClick(x, y, w - 30, ROW_H, clipTop, clipBot, () -> {
+			if (!openColors.remove(id)) openColors.add(id);
+		});
+		drawActionBtn(ctx, x + w - 26, y + 2, 22, 16, "+", CrimsonTheme.CRIMSON, clipTop, clipBot, mx, my, () -> {
+			hud.add(info, newElementX(), newElementY());
+			hud.save();
+		});
+		y += ROW_H + 3;
+		if (!open) return y;
+
+		int cols = 2;
+		int bw = (w - 8 - 4 * (cols - 1)) / cols;
+		int i = 0;
+		for (HudElementInfo<?>.Preset preset : info.presets) {
+			int col = i % cols;
+			drawActionBtn(ctx, x + 8 + col * (bw + 4), y, bw, 16, trimToWidth(preset.title, bw - 6), CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+				hud.add(preset, newElementX(), newElementY());
+				hud.save();
+			});
+			if (col == cols - 1) y += 19;
+			i++;
+		}
+		if (i % cols != 0) y += 19;
+		return y + 3;
+	}
+
+	private static int newElementX() {
+		return com.axell.voidclient.client.meteor.utils.Utils.getWindowWidth() / 2;
+	}
+
+	private static int newElementY() {
+		return com.axell.voidclient.client.meteor.utils.Utils.getWindowHeight() / 2;
 	}
 
 	private int channel(GuiGraphics ctx, String id, String label, int value, int x, int y, int w, int clipTop, int clipBot, int mx, int my, IntConsumer set) {

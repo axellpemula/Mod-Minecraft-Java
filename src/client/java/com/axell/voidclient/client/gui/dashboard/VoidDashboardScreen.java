@@ -1,5 +1,8 @@
 package com.axell.voidclient.client.gui.dashboard;
 
+import com.axell.voidclient.client.meteor.systems.hud.Hud;
+import com.axell.voidclient.client.meteor.systems.hud.HudElement;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -119,6 +122,8 @@ public class VoidDashboardScreen extends Screen {
 	/** true = a Void page is open, false = the category list is shown. Kept while the game runs. */
 	static boolean pageOpen = false;
 	static Module expandedModule;
+	/** HUD element whose settings are open on the HUD page. */
+	static HudElement expandedHudElement;
 	final ModuleListView listView = new ModuleListView(this);
 
 	// keybind capture (module bind or KeybindSetting)
@@ -181,6 +186,15 @@ public class VoidDashboardScreen extends Screen {
 		}
 		pageOpen = false;
 		expandedModule = module;
+		return new VoidDashboardScreen();
+	}
+
+	/** A dashboard opened on the HUD page with the settings of {@code element} expanded (HUD editor right-click). */
+	public static VoidDashboardScreen forHudElement(HudElement element) {
+		DashboardPrefs.category = NavCategory.HUD;
+		DashboardPrefs.save();
+		pageOpen = false;
+		expandedHudElement = element;
 		return new VoidDashboardScreen();
 	}
 
@@ -969,6 +983,7 @@ public class VoidDashboardScreen extends Screen {
 		if (ModuleListView.moduleSystemReady()) {
 			Modules.get().save();
 		}
+		if (ModuleListView.hudReady()) Hud.get().save();
 		super.onClose();
 	}
 

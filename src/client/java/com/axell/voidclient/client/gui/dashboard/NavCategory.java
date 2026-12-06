@@ -14,10 +14,12 @@ enum NavCategory {
 	MOVEMENT("Movement", Categories.Movement),
 	RENDER("Render", Categories.Render),
 	WORLD("World", Categories.World),
-	MISC("Misc", Categories.Misc);
+	MISC("Misc", Categories.Misc),
+	/** Meteor HUD: element list, global HUD settings and the drag editor (ModuleListView#hudPanel). */
+	HUD("HUD", null);
 
 	final String label;
-	/** Module category shown in this entry, null for {@link #FAVORITES}. */
+	/** Module category shown in this entry, null for {@link #FAVORITES} and {@link #HUD}. */
 	final Category modules;
 
 	NavCategory(String label, Category modules) {

@@ -4,13 +4,14 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/systems/profiles/Profile.java
- * Void: saves modules and macros; the HUD comes with the HUD port and Void's waypoints live on the server.
+ * Void: saves HUD, macros and modules; Void's waypoints live on the server.
  */
 
 package com.axell.voidclient.client.meteor.systems.profiles;
 
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.settings.*;
+import com.axell.voidclient.client.meteor.systems.hud.Hud;
 import com.axell.voidclient.client.meteor.systems.macros.Macros;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.utils.Utils;
@@ -44,6 +45,13 @@ public class Profile implements ISerializable<Profile> {
         .build()
     );
 
+    public Setting<Boolean> hud = sgSave.add(new BoolSetting.Builder()
+        .name("hud")
+        .description("Whether the profile should save hud.")
+        .defaultValue(false)
+        .build()
+    );
+
     public Setting<Boolean> macros = sgSave.add(new BoolSetting.Builder()
         .name("macros")
         .description("Whether the profile should save macros.")
@@ -68,6 +76,7 @@ public class Profile implements ISerializable<Profile> {
     public void load() {
         File folder = getFile();
 
+        if (hud.get()) Hud.get().load(folder);
         if (macros.get()) Macros.get().load(folder);
         if (modules.get()) Modules.get().load(folder);
     }
@@ -75,6 +84,7 @@ public class Profile implements ISerializable<Profile> {
     public void save() {
         File folder = getFile();
 
+        if (hud.get()) Hud.get().save(folder);
         if (macros.get()) Macros.get().save(folder);
         if (modules.get()) Modules.get().save(folder);
     }

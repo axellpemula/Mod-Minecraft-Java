@@ -4,7 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/SayCommand.java
- * Void: sends the text as typed through ClientPacketListener#sendChat (no Starscript placeholders).
+ * Void: the Starscript result is sent through ClientPacketListener#sendChat (signed by vanilla).
  */
 
 package com.axell.voidclient.client.meteor.commands.commands;
@@ -22,8 +22,13 @@ public class SayCommand extends Command {
     @Override
     public void build(LiteralArgumentBuilder<ClientSuggestionProvider> builder) {
         builder.then(argument("message", StringArgumentType.greedyString()).executes(context -> {
-            String message = context.getArgument("message", String.class);
-            if (!message.isEmpty()) mc.getConnection().sendChat(message);
+            String msg = context.getArgument("message", String.class);
+            org.meteordev.starscript.Script script = com.axell.voidclient.client.meteor.utils.misc.MeteorStarscript.compile(msg);
+
+            if (script != null) {
+                String message = com.axell.voidclient.client.meteor.utils.misc.MeteorStarscript.run(script);
+                if (message != null && !message.isEmpty()) mc.getConnection().sendChat(message);
+            }
 
             return SINGLE_SUCCESS;
         }));

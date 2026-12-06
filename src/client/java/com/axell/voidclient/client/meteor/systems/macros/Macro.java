@@ -4,7 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/systems/macros/Macro.java
- * Void: messages are plain text (no Starscript placeholders).
+ * Void: the Starscript templates are compiled on every run (no dirty tracking).
  */
 
 package com.axell.voidclient.client.meteor.systems.macros;
@@ -59,9 +59,13 @@ public class Macro implements ISerializable<Macro> {
     }
 
     public boolean onAction() {
-        // Void: messages are sent as typed (Meteor compiles them as Starscript templates; Starscript is not bundled)
-        for (String message : messages.get()) {
-            if (message != null && !message.isBlank()) ChatUtils.sendPlayerMsg(message, false);
+        for (String text : messages.get()) {
+            if (text == null || text.isBlank()) continue;
+            org.meteordev.starscript.Script script = com.axell.voidclient.client.meteor.utils.misc.MeteorStarscript.compile(text);
+            if (script == null) continue;
+
+            String message = com.axell.voidclient.client.meteor.utils.misc.MeteorStarscript.run(script);
+            if (message != null) ChatUtils.sendPlayerMsg(message, false);
         }
         return true;
     }

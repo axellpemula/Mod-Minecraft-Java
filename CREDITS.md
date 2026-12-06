@@ -27,6 +27,9 @@ Following GPL-3.0 section 5(a), every ported file:
 This is checked on every build by [`.github/scripts/check-meteor-headers.sh`](.github/scripts/check-meteor-headers.sh).
 Files written from scratch for Void inside that package (for example `VoidCore.java`) carry Void's own header instead.
 
+The HUD inventory textures `assets/void_client/textures/hud/container*.png` are copied from Meteor Client
+(`assets/meteor-client/textures/`, GPL-3.0) for the Inventory HUD element.
+
 Void Client is **not** affiliated with or endorsed by Meteor Development. Please report bugs in the ported
 features to this repository, not to Meteor.
 
@@ -46,4 +49,5 @@ When Meteor and Void both have a feature, Void keeps its own version:
 | Library | Author | License | Use |
 |---|---|---|---|
 | [Orbit](https://github.com/MeteorDevelopment/orbit) | Meteor Development | MIT | event bus for the module system (bundled) |
+| [Starscript](https://github.com/MeteorDevelopment/starscript) | Meteor Development | MIT | template language of the Text HUD (bundled) |
 | [Fabric API](https://github.com/FabricMC/fabric) | FabricMC | Apache-2.0 | mod loader API |

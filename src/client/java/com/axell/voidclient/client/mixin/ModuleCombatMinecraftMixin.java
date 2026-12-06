@@ -21,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class ModuleCombatMinecraftMixin {
 	@Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
 	private void void$onStartAttack(CallbackInfoReturnable<Boolean> cir) {
+		com.axell.voidclient.client.meteor.utils.misc.CPSUtils.onAttack(); // Starscript {cps}
 		if (VoidCore.EVENT_BUS != null && VoidCore.EVENT_BUS.post(DoAttackEvent.get()).isCancelled()) cir.setReturnValue(false);
 	}
 }

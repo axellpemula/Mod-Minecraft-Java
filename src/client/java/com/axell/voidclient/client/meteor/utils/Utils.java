@@ -390,6 +390,21 @@ public class Utils {
         return title.replace(" ", "-").toLowerCase(Locale.ROOT);
     }
 
+    public static String getWorldTime() {
+        if (mc.level == null) return "00:00";
+
+        int ticks = (int) (mc.level.getGameTime() % 24000);
+        ticks += 6000;
+        if (ticks > 24000) ticks -= 24000;
+
+        return String.format("%02d:%02d", ticks / 1000, (int) (ticks % 1000 / 1000.0 * 60));
+    }
+
+    /** Void: resources are (re)loading while the loading overlay is shown (Meteor reads the reload state tracker). */
+    public static boolean isLoading() {
+        return mc == null || mc.getOverlay() instanceof net.minecraft.client.gui.screens.LoadingOverlay;
+    }
+
     public static boolean canUpdate() {
         return mc != null && mc.level != null && mc.player != null;
     }

@@ -4,7 +4,8 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/SettingCommand.java
- * Void: "/vc settings <module>" opens the module in the dashboard; no hud/config screens (Void has no Meteor GUI).
+ * Void: "/vc settings <module>" opens the module in the dashboard, "/vc settings hud" the dashboard's HUD page
+ * (no Meteor GUI).
  */
 
 package com.axell.voidclient.client.meteor.commands.commands;
@@ -27,6 +28,15 @@ public class SettingCommand extends Command {
 
     @Override
     public void build(LiteralArgumentBuilder<ClientSuggestionProvider> builder) {
+        // Open hud screen
+        builder.then(
+            literal("hud")
+                .executes(context -> {
+                    Utils.screenToOpen = VoidDashboardScreen.forHudElement(null);
+                    return SINGLE_SUCCESS;
+                })
+        );
+
         // Open module screen
         builder.then(
             argument("module", ModuleArgumentType.create())
