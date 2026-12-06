@@ -238,6 +238,16 @@ public class PlayerUtils {
         return damageTaken;
     }
 
+    // Void: 26.1 merged MultiPlayerGameMode#interactAt + #interact into one 4-arg interact (as Meteor's 1.21.x branches)
+    public static void interactEntity(net.minecraft.world.entity.Entity entity, net.minecraft.world.phys.EntityHitResult location, net.minecraft.world.InteractionHand hand) {
+        //? if >=26.1 {
+        /*mc.gameMode.interact(mc.player, entity, location, hand);
+        *///?} else {
+        mc.gameMode.interactAt(mc.player, entity, location, hand);
+        mc.gameMode.interact(mc.player, entity, hand);
+        //?}
+    }
+
     // Void: ServerboundAttackPacket is 26.1+; 1.21.x attacks are ServerboundInteractPacket (as Meteor's 1.21.x branches)
     public static net.minecraft.network.protocol.Packet<?> attackPacket(net.minecraft.world.entity.Entity entity) {
         //? if >=26.1 {

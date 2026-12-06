@@ -67,6 +67,24 @@ import com.axell.voidclient.client.meteor.systems.modules.movement.Sprint;
 import com.axell.voidclient.client.meteor.systems.modules.movement.Step;
 import com.axell.voidclient.client.meteor.systems.modules.movement.TridentBoost;
 import com.axell.voidclient.client.meteor.systems.modules.movement.Velocity;
+import com.axell.voidclient.client.meteor.systems.modules.world.AutoBreed;
+import com.axell.voidclient.client.meteor.systems.modules.world.AutoBrewer;
+import com.axell.voidclient.client.meteor.systems.modules.world.AutoMount;
+import com.axell.voidclient.client.meteor.systems.modules.world.AutoNametag;
+import com.axell.voidclient.client.meteor.systems.modules.world.AutoShearer;
+import com.axell.voidclient.client.meteor.systems.modules.world.AutoSign;
+import com.axell.voidclient.client.meteor.systems.modules.world.AutoSmelter;
+import com.axell.voidclient.client.meteor.systems.modules.world.BuildHeight;
+import com.axell.voidclient.client.meteor.systems.modules.world.Collisions;
+import com.axell.voidclient.client.meteor.systems.modules.world.EChestFarmer;
+import com.axell.voidclient.client.meteor.systems.modules.world.EndermanLook;
+import com.axell.voidclient.client.meteor.systems.modules.world.Flamethrower;
+import com.axell.voidclient.client.meteor.systems.modules.world.LiquidFiller;
+import com.axell.voidclient.client.meteor.systems.modules.world.NoGhostBlocks;
+import com.axell.voidclient.client.meteor.systems.modules.world.Nuker;
+import com.axell.voidclient.client.meteor.systems.modules.world.PacketMine;
+import com.axell.voidclient.client.meteor.systems.modules.world.SpawnProofer;
+import com.axell.voidclient.client.meteor.systems.modules.world.StashFinder;
 import com.axell.voidclient.client.meteor.systems.modules.world.Timer;
 import com.axell.voidclient.client.meteor.systems.modules.player.AirPlace;
 import com.axell.voidclient.client.meteor.systems.modules.player.AntiAFK;
@@ -231,7 +249,26 @@ public class Modules extends System<Modules> {
     }
 
     // F6 adds the rest of the World category
+    // Meteor VeinMiner and InfinityMiner are not ported (Void has its own); Excavator needs Baritone (F9)
     private void initWorld() {
+        add(new AutoBreed());
+        add(new AutoBrewer());
+        add(new AutoMount());
+        add(new AutoNametag());
+        add(new AutoShearer());
+        add(new AutoSign());
+        add(new AutoSmelter());
+        add(new BuildHeight());
+        add(new Collisions());
+        add(new EChestFarmer());
+        add(new EndermanLook());
+        add(new Flamethrower());
+        add(new LiquidFiller());
+        add(new NoGhostBlocks());
+        add(new Nuker());
+        add(new PacketMine());
+        add(new SpawnProofer());
+        add(new StashFinder());
         add(new Timer());
     }
 

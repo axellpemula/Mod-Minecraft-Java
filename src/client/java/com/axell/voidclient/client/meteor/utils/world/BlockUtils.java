@@ -257,6 +257,56 @@ public class BlockUtils {
         return closestSide;
     }
 
+    // Breaking
+
+    public static boolean breaking;
+    private static boolean breakingThisTick;
+
+    public static void init() {
+        com.axell.voidclient.client.meteor.VoidCore.EVENT_BUS.subscribe(BlockUtils.class);
+    }
+
+    @meteordevelopment.orbit.EventHandler(priority = meteordevelopment.orbit.EventPriority.HIGHEST + 100)
+    private static void onTickPre(com.axell.voidclient.client.meteor.events.world.TickEvent.Pre event) {
+        breakingThisTick = false;
+    }
+
+    @meteordevelopment.orbit.EventHandler(priority = meteordevelopment.orbit.EventPriority.LOWEST - 100)
+    private static void onTickPost(com.axell.voidclient.client.meteor.events.world.TickEvent.Post event) {
+        if (!breakingThisTick && breaking) {
+            breaking = false;
+            if (mc.gameMode != null) mc.gameMode.stopDestroyBlock();
+        }
+    }
+
+    /**
+     * Needs to be used in {@link com.axell.voidclient.client.meteor.events.world.TickEvent.Pre}
+     */
+    public static boolean breakBlock(BlockPos blockPos, boolean swing) {
+        if (!canBreak(blockPos, mc.level.getBlockState(blockPos))) return false;
+
+        // Creating new instance of block pos because minecraft assigns the parameter to a field, and we don't want it to change when it has been stored in a field somewhere
+        BlockPos pos = blockPos instanceof BlockPos.MutableBlockPos ? new BlockPos(blockPos) : blockPos;
+
+        com.axell.voidclient.client.meteor.systems.modules.player.InstantRebreak ir = com.axell.voidclient.client.meteor.systems.modules.Modules.get().get(com.axell.voidclient.client.meteor.systems.modules.player.InstantRebreak.class);
+        if (ir != null && ir.isActive() && ir.blockPos.equals(pos) && ir.shouldMine()) {
+            ir.sendPacket();
+            return true;
+        }
+
+        if (mc.gameMode.isDestroying())
+            mc.gameMode.continueDestroyBlock(pos, getDirection(blockPos));
+        else mc.gameMode.startDestroyBlock(pos, getDirection(blockPos));
+
+        if (swing) mc.player.swing(InteractionHand.MAIN_HAND);
+        else mc.getConnection().send(new net.minecraft.network.protocol.game.ServerboundSwingPacket(InteractionHand.MAIN_HAND));
+
+        breaking = true;
+        breakingThisTick = true;
+
+        return true;
+    }
+
     public static boolean canBreak(BlockPos blockPos, BlockState state) {
         if (!mc.player.isCreative() && state.getDestroySpeed(mc.level, blockPos) < 0) return false;
         return state.getShape(mc.level, blockPos) != Shapes.empty();

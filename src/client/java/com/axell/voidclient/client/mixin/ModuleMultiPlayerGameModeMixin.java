@@ -55,6 +55,11 @@ public abstract class ModuleMultiPlayerGameModeMixin {
 	@Shadow
 	protected abstract void startPrediction(ClientLevel level, PredictiveAction predictiveAction);
 
+	@Inject(method = "destroyBlock", at = @At("HEAD"), cancellable = true)
+	private void void$onDestroyBlock(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
+		if (VoidCore.EVENT_BUS.post(com.axell.voidclient.client.meteor.events.entity.player.BreakBlockEvent.get(pos)).isCancelled()) cir.setReturnValue(false);
+	}
+
 	@Inject(method = "startDestroyBlock", at = @At("HEAD"), cancellable = true)
 	private void void$onStartDestroyBlock(BlockPos pos, Direction direction, CallbackInfoReturnable<Boolean> cir) {
 		Minecraft mc = Minecraft.getInstance();

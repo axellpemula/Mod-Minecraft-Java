@@ -83,6 +83,7 @@ public final class VoidCore {
         VoidRenderLayers.init();
         MeteorExecutor.init();
         BlockIterator.init();
+        com.axell.voidclient.client.meteor.utils.world.BlockUtils.init();
         EChestMemory.init();
         Utils.init();
         Rotations.init();

@@ -70,6 +70,33 @@ public class Utils {
         VoidCore.EVENT_BUS.subscribe(Utils.class);
     }
 
+    private static final java.util.regex.Pattern FILE_NAME_INVALID_CHARS_PATTERN = java.util.regex.Pattern.compile("[\\s\\\\/:*?\"<>|]");
+
+    public static String getFileWorldName() {
+        return FILE_NAME_INVALID_CHARS_PATTERN.matcher(getWorldName()).replaceAll("_");
+    }
+
+    /**
+     * Use {@link Utils#getFileWorldName()} if you are using the world name as a file/directory name
+     */
+    public static String getWorldName() {
+        // Singleplayer (Void: the save folder name via getWorldPath instead of Meteor's MinecraftServer accessor)
+        if (mc.isLocalServer()) {
+            if (mc.level == null) return "";
+            if (mc.getSingleplayerServer() == null) return "FAILED_BECAUSE_LEFT_WORLD";
+
+            java.nio.file.Path root = mc.getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize();
+            return root.getFileName() == null ? "" : root.getFileName().toString();
+        }
+
+        // Multiplayer
+        if (mc.getCurrentServer() != null) {
+            return mc.getCurrentServer().isRealm() ? "realms" : mc.getCurrentServer().ip;
+        }
+
+        return "";
+    }
+
     @EventHandler
     private static void onTick(TickEvent.Post event) {
         if (screenToOpen != null && mc.screen == null) {
