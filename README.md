@@ -40,6 +40,8 @@ dengan dashboard modern, AI Auto Pilot, System Quest ala manhwa, Time Stop sinem
   - [Merchant Decree](#-merchant-decree)
 - [Fitur dari Meteor Client](#️-fitur-dari-meteor-client)
   - [HUD (Meteor)](#-hud-meteor)
+  - [Akun (Meteor)](#-akun-meteor)
+  - [Baritone (opsional)](#-baritone-opsional)
 - [Multiplayer & Izin](#-multiplayer--izin)
 - [Build dari Source](#️-build-dari-source)
 - [Migrasi dari Versi Lama](#-migrasi-dari-hardcore-tools--void-sovereign)
@@ -305,11 +307,11 @@ beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Po
 | Combat | Anchor Aura, Anti Anchor, Anti Anvil, Anti Bed, Arrow Dodge, Attribute Swap, Auto Anvil, Auto Armor, Auto City, Auto EXP, Auto Log, Auto Trap, Auto Weapon, Auto Web, Bed Aura, Bow Aimbot, Bow Spam, Burrow, Crystal Aura, Hitboxes, Hole Filler, Kill Aura, Offhand, Quiver, Self Anvil, Self Trap, Self Web, Surround |
 | Movement | Air Jump, Anchor, Anti Void, Auto Jump, Auto Walk, Auto Wasp, Blink, Click TP, Elytra Boost, Elytra Fly (Vanilla / Packet / Pitch40 / Bounce), Entity Control, Fast Climb, Flight, GUI Move, High Jump, Jesus, Long Jump, No Fall, No Slow, Parkour, Reverse Step, Safe Walk, Scaffold, Slippy, Sneak, Speed (Strafe / Vanilla), Spider, Sprint, Step, Trident Boost, Velocity |
 | Player | Air Place, Anti AFK, Anti Hunger, Auto Clicker, Auto Eat, Auto Fish, Auto Gap, Auto Mend, Auto Replenish, Auto Respawn, Auto Tool, Break Delay, Chest Swap, EXP Thrower, Fake Player, Fast Use, Ghost Hand, Instant Rebreak, Liquid Interact, Middle Click Extra, Multitask, Name Protect, No Interact, No Mining Trace, No Rotate, No Status Effects, Portals, Potion Saver, Reach, Rotation, Speed Mine |
-| World | Ambience, Auto Breed, Auto Brewer, Auto Mount, Auto Nametag, Auto Shearer, Auto Sign, Auto Smelter, Build Height, Collisions, EChest Farmer, Enderman Look, Flamethrower, Highway Builder, Liquid Filler, No Ghost Blocks, Nuker, Packet Mine, Spawn Proofer, Stash Finder, Timer |
+| World | Ambience, Auto Breed, Auto Brewer, Auto Mount, Auto Nametag, Auto Shearer, Auto Sign, Auto Smelter, Build Height, Collisions, EChest Farmer, Enderman Look, Excavator (perlu Baritone), Flamethrower, Highway Builder, Liquid Filler, No Ghost Blocks, Nuker, Packet Mine, Spawn Proofer, Stash Finder, Timer |
 | Misc | Anti Packet Kick, Auto Reconnect, Better Beacons, Better Chat, Book Bot, Inventory Tweaks, Message Aura, Notebot, Notifier, Packet Canceller, Packet Logger, Server Spoof, Sound Blocker, Spam, Swarm |
 | Render | Better Tab, Better Tooltips (inti), Block ESP, Block Selection, Blur (blur vanilla), Boss Stack, Break Indicators, Breadcrumbs, Camera Tweaks, Chams, City ESP, Entity Owner, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Item Physics, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Nametags, No Render, Pop Chams, Time Changer, Tracers, Trail, Trajectories, Tunnel ESP, Void ESP, Wall Hack, Weather Changer, Xray, Zoom |
 
-Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright, Waypoints, Auto Totem, Criticals, Vein Miner, dan Infinity Miner) tetap memakai versi Void. Excavator menyusul bersama integrasi Baritone.
+Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright, Waypoints, Auto Totem, Criticals, Vein Miner, dan Infinity Miner) tetap memakai versi Void. Excavator hanya muncul kalau Baritone terpasang.
 
 Auto Replenish tidak mengisi offhand selama Auto Totem Void (mode offhand) aktif, dan Auto Tool diam saat Auto Pilot
 mengendalikan pemain. Fake Player: aktifkan modul untuk memunculkan satu fake player, matikan untuk menghapus semuanya.
@@ -321,9 +323,9 @@ proteksi koordinat, simpan riwayat) berjalan di ketiga versi; pesan Void (`[Void
 kepala, dan tombol *[SEND ANYWAY]* proteksi koordinat langsung mengirim pesan tanpa sistem command Meteor.
 Notebot memutar lagu `.nbs` (Note Block Studio) dan `.txt` dari folder `config/void_client/notebot`: daftar lagu
 (Preview / Play), Pause/Resume, Stop, Align Center, dan lagu acak ada di panel modul pada dashboard. Swarm (host/worker
-lewat socket) bisa di-Start/Stop dari dashboard dan dikendalikan dengan `/vc swarm` (follow/goto/scatter menunggu
-integrasi Baritone). Macro (`/vc macro`) dan Profile (`/vc profiles`) juga ikut; `/vc waypoint` memakai waypoint Void,
-dan `/vc locate` memindai chunk yang sudah dimuat untuk struktur yang perlu Baritone di Meteor.
+lewat socket) bisa di-Start/Stop dari dashboard dan dikendalikan dengan `/vc swarm` (follow/goto/scatter memakai
+Baritone). Macro (`/vc macro`) dan Profile (`/vc profiles`) juga ikut; `/vc waypoint` memakai waypoint Void,
+dan `/vc locate` memindai chunk yang sudah dimuat (dengan Baritone, mode eye of ender juga mengikuti mata yang dilempar).
 Tombak (spear) dan enchant Lunge di Kill Aura, Hitboxes, dan Attribute Swap hanya ada di 1.21.11 ke atas.
 
 GUI Move membiarkan pemain bergerak saat inventory atau dashboard Void terbuka (mode *GUI* = dashboard Void), dan
@@ -340,8 +342,8 @@ Movement / Clicks / Actions / Hotbar / Keyboard / Custom).
 
 - Teks memakai **[Starscript](https://github.com/MeteorDevelopment/starscript)** seperti di Meteor, misalnya
   `FPS: #1{fps}` atau `{player.health} HP`. Semua variabel Meteor tersedia (`player.*`, `server.*`, `camera.*`,
-  `crosshair_target.*`, `meteor.is_module_active("kill-aura")`, ...), kecuali variabel `baritone.*` yang menunggu
-  integrasi Baritone. `/vc say` dan Macro juga memproses template Starscript.
+  `crosshair_target.*`, `meteor.is_module_active("kill-aura")`, ...); variabel `baritone.*` tersedia kalau Baritone
+  terpasang. `/vc say` dan Macro juga memproses template Starscript.
 - Halaman **HUD** baru di sidebar dashboard berisi sakelar *HUD active*, pengaturan global (skala teks, warna teks
   `#0`–`#3`, border, jarak snapping, bind), daftar elemen (nyala/mati, hapus, pengaturan per elemen), dan daftar
   **Add element** beserta presetnya.
@@ -352,6 +354,34 @@ Movement / Clicks / Actions / Hotbar / Keyboard / Custom).
 - HUD **mati dan kosong secara bawaan** agar tidak menumpuk dengan overlay Void. Tombol *Meteor layout* (atau
   `/vc reset hud`) memuat tata letak bawaan Meteor dengan watermark "Void Client". `/vc toggle hud [on|off]`
   menyalakan atau mematikan HUD, dan Profile bisa ikut menyimpan HUD.
+
+### 👤 Akun (Meteor)
+
+Pengelola akun Meteor ikut di-port dengan keempat jenis akunnya: **Cracked** (nama offline), **Microsoft** (login lewat
+browser dengan kode perangkat, memakai [MinecraftAuth](https://github.com/RaphiMC/MinecraftAuth) yang dibundel),
+**Session** (access token), dan **TheAltening** (token alt).
+
+- Halaman **Accounts** baru di sidebar dashboard: daftar akun dengan kepala skin, jenis akun, tombol *Login*, salin
+  token, dan hapus (klik dua kali), plus baris *Add* untuk tiap jenis akun. Akun yang sedang dipakai ditandai hijau.
+- Layar **Multiplayer** mendapat tombol **Accounts** di pojok kanan atas (membuka halaman Accounts dan kembali ke
+  Multiplayer saat ditutup) serta tulisan *Logged in as* (ikut Name Protect).
+- Akun disimpan di `config/void_client/accounts.nbt`. Token tersimpan di file itu, jadi jangan dibagikan.
+
+### 🧭 Baritone (opsional)
+
+Void Client **tidak membundel Baritone**. Pasang build Baritone api-fabric yang cocok dengan versi Minecraft-mu (fork
+Meteor), dan fitur berikut otomatis aktif:
+
+- Modul **Excavator** (pilih dua sudut lalu gali area), Swarm `follow` / `goto` / `scatter`, dan tombol path ke stash
+  pada notifikasi **Stash Finder**.
+- **Freecam**: klik kiri (opsi *click-to-path*, bisa wajib klik dua kali) untuk menyuruh Baritone berjalan ke blok atau
+  entitas yang dilihat kamera; `#come` berjalan ke posisi kamera Freecam.
+- Koordinat di pesan chat Void bisa diklik untuk menjadikannya tujuan Baritone, dan pesan berprefix Baritone (`#`) tidak
+  diproses Better Chat / Macro.
+- Halaman **Baritone** di sidebar dashboard berisi seluruh setting Baritone (checkbox, angka, teks, warna, daftar blok
+  dan item) dengan tombol simpan ke `settings.txt` Baritone.
+
+Tanpa Baritone, semua fitur di atas diam (Excavator tidak terdaftar dan halaman Baritone hanya menampilkan petunjuk).
 
 Xray, Wall Hack, dan No Render juga bekerja dengan **[Sodium](https://modrinth.com/mod/sodium)** (opsional): mixin
 kompatibilitasnya hanya aktif kalau Sodium terpasang. Dengan shader Iris aktif, blok yang disembunyikan Xray tidak digambar
