@@ -8,7 +8,6 @@ import com.axell.voidclient.client.gui.*;
 import com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.ClickZone;
 import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 
@@ -35,9 +34,7 @@ final class SystemQuestTab extends DashboardTab {
 				? SystemQuestClientController.HOLO_CYAN_NEON
 				: SystemQuestClientController.HOLO_TEXT_MUTED;
 		SystemQuestClientController.drawHologramCard(ctx, x, y, w, heroH, heroAccent, false);
-		ctx.blit(RenderPipelines.GUI_TEXTURED, icon("system_quest"), x + 8, y + 12, 0.0F, 0.0F, 34, 34, 64, 64, 64, 64);
-
-		int tx = x + 48;
+		int tx = x + 10;
 		ctx.drawString(this.textRenderer,
 				s.systemMasterEnabled
 						? ("[ ! ] SYSTEM · " + rankCode + " · Lv." + s.systemLevel)

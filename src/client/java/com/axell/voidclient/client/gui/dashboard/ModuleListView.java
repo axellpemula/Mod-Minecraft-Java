@@ -1,0 +1,373 @@
+package com.axell.voidclient.client.gui.dashboard;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.IntConsumer;
+
+import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.client.gui.CrimsonTheme;
+import com.axell.voidclient.client.meteor.settings.BoolSetting;
+import com.axell.voidclient.client.meteor.settings.ColorSetting;
+import com.axell.voidclient.client.meteor.settings.DoubleSetting;
+import com.axell.voidclient.client.meteor.settings.EnumSetting;
+import com.axell.voidclient.client.meteor.settings.IntSetting;
+import com.axell.voidclient.client.meteor.settings.KeybindSetting;
+import com.axell.voidclient.client.meteor.settings.Setting;
+import com.axell.voidclient.client.meteor.settings.SettingGroup;
+import com.axell.voidclient.client.meteor.settings.StringSetting;
+import com.axell.voidclient.client.meteor.systems.modules.Module;
+import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.utils.render.color.SettingColor;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+
+import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
+
+/**
+ * Category list of the dashboard: Void pages (open their own panel) and modules (toggle + settings that are
+ * built from the module's {@link Setting}s). Also shows search results across all categories.
+ */
+final class ModuleListView extends DashboardTab {
+	private static final int ROW_H = 20;
+
+	/** One row: either a Void page (tab index) or a module. */
+	record Entry(int tab, Module module) {
+		String name() {
+			if (module != null) return module.title;
+			TabDef def = TABS.get(tab);
+			return Component.translatableWithFallback(def.key(), def.fallback()).getString();
+		}
+
+		boolean favorite() {
+			return module != null ? module.favorite : DashboardPrefs.isFavorite(TABS.get(tab).key());
+		}
+
+		void toggleFavorite() {
+			if (module != null) {
+				module.favorite = !module.favorite;
+				Modules.get().save();
+			} else {
+				DashboardPrefs.toggleFavorite(TABS.get(tab).key());
+			}
+		}
+
+		boolean active(ClientStateSnapshot s) {
+			return module != null ? module.isActive() : isTabFeatureActive(s, tab);
+		}
+
+		boolean matches(String q) {
+			if (name().toLowerCase(Locale.ROOT).contains(q)) return true;
+			if (module == null) return false;
+			if (module.name.contains(q)) return true;
+			for (String alias : module.aliases) {
+				if (alias.toLowerCase(Locale.ROOT).contains(q)) return true;
+			}
+			return false;
+		}
+	}
+
+	/** Slider values of settings that only apply on release (DoubleSetting#onSliderRelease). */
+	private final Map<String, Double> pendingDoubles = new HashMap<>();
+	private final java.util.Set<String> openColors = new java.util.HashSet<>();
+
+	ModuleListView(VoidDashboardScreen dash) {
+		super(dash);
+	}
+
+	// ------------------------------------------------------------------ entries
+
+	static List<Module> modulesOf(NavCategory cat) {
+		if (cat.modules == null || !moduleSystemReady()) return List.of();
+		List<Module> list = Modules.get().getGroup(cat.modules);
+		return list == null ? List.of() : list;
+	}
+
+	static boolean moduleSystemReady() {
+		try {
+			return Modules.get() != null;
+		} catch (Throwable t) {
+			return false;
+		}
+	}
+
+	static List<Entry> entriesFor(NavCategory cat) {
+		List<Entry> out = new ArrayList<>();
+		if (cat == NavCategory.FAVORITES) {
+			for (int i = 0; i < TABS.size(); i++) {
+				if (DashboardPrefs.isFavorite(TABS.get(i).key())) out.add(new Entry(i, null));
+			}
+			if (moduleSystemReady()) {
+				for (Module m : Modules.get().getAll()) {
+					if (m.favorite) out.add(new Entry(-1, m));
+				}
+			}
+			return out;
+		}
+		for (int i = 0; i < TABS.size(); i++) {
+			if (TABS.get(i).cat() == cat) out.add(new Entry(i, null));
+		}
+		for (Module m : modulesOf(cat)) out.add(new Entry(-1, m));
+		return out;
+	}
+
+	static List<Entry> search(String q) {
+		List<Entry> out = new ArrayList<>();
+		for (NavCategory cat : NavCategory.values()) {
+			if (cat == NavCategory.FAVORITES) continue;
+			for (Entry e : entriesFor(cat)) {
+				if (e.matches(q)) out.add(e);
+			}
+		}
+		return out;
+	}
+
+	static boolean anyActive(ClientStateSnapshot s, NavCategory cat) {
+		for (Entry e : entriesFor(cat)) {
+			if (e.active(s)) return true;
+		}
+		return false;
+	}
+
+	// ------------------------------------------------------------------ list
+
+	@Override
+	int render(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		String q = dash.navQuery.trim().toLowerCase(Locale.ROOT);
+		NavCategory cat = DashboardPrefs.category;
+		List<Entry> list = q.isEmpty() ? entriesFor(cat) : search(q);
+
+		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, q.isEmpty() ? cat.label.toUpperCase(Locale.ROOT) : "RESULTS");
+		y += 18;
+
+		if (list.isEmpty()) {
+			String empty = !q.isEmpty() ? "No results" : (cat == NavCategory.FAVORITES ? "Star a feature to pin it here" : "Nothing here yet");
+			ctx.drawString(textRenderer, empty, x + 6, y + 2, CrimsonTheme.TEXT_MUTED);
+			return y + 14;
+		}
+
+		for (Entry e : list) {
+			y = e.module() != null
+					? moduleRow(ctx, s, e, x, y, w, clipTop, clipBot, mx, my)
+					: pageRow(ctx, s, e, x, y, w, clipTop, clipBot, mx, my);
+		}
+		return y;
+	}
+
+	private int pageRow(GuiGraphics ctx, ClientStateSnapshot s, Entry e, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov, e.active(s) ? CrimsonTheme.EMERALD : 0);
+		ctx.drawString(textRenderer, trimToWidth(e.name(), w - 46), x + 8, y + 6, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(textRenderer, "›", x + w - 11, y + 6, hov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+
+		addClippedClick(x, y, w, ROW_H, clipTop, clipBot, () -> dash.openPage(e.tab()));
+		drawStar(ctx, e, x + w - 28, y, hov, clipTop, clipBot, mx, my);
+		return y + ROW_H + 3;
+	}
+
+	private int moduleRow(GuiGraphics ctx, ClientStateSnapshot s, Entry e, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		Module m = e.module();
+		boolean open = dash.expandedModule == m;
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || open, m.isActive() ? CrimsonTheme.CRIMSON : 0);
+		ctx.drawString(textRenderer, trimToWidth(m.title, w - 76), x + 8, y + 6,
+				m.isActive() || hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		if (m.keybind.isSet()) {
+			String key = trimToWidth(m.keybind.toString(), 40);
+			int kw = textRenderer.width(key);
+			int kx = x + w - 62 - kw;
+			if (kx > x + 8 + textRenderer.width(m.title) + 6) ctx.drawString(textRenderer, key, kx, y + 6, CrimsonTheme.TEXT_MUTED);
+		}
+		CrimsonTheme.drawPillSwitch(ctx, x + w - 36, y + 3, m.isActive(), hov);
+		if (hov && !m.description.isEmpty()) dash.hoveredCustomTip = m.description;
+
+		addClippedClick(x, y, w, ROW_H, clipTop, clipBot, () -> dash.expandedModule = open ? null : m);
+		addClippedClick(x + w - 40, y, 40, ROW_H, clipTop, clipBot, m::toggle);
+		drawStar(ctx, e, x + w - 54, y, hov, clipTop, clipBot, mx, my);
+		y += ROW_H + 3;
+
+		if (open) y = settingsPanel(ctx, m, x + 8, y, w - 8, clipTop, clipBot, mx, my);
+		return y;
+	}
+
+	private void drawStar(GuiGraphics ctx, Entry e, int sx, int y, boolean rowHover, int clipTop, int clipBot, int mx, int my) {
+		boolean fav = e.favorite();
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, sx - 2, y, 14, ROW_H);
+		if (fav || rowHover) {
+			ctx.drawString(textRenderer, fav ? "★" : "☆", sx, y + 6, fav ? CrimsonTheme.GOLD : (hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_MUTED));
+		}
+		addClippedClick(sx - 2, y, 14, ROW_H, clipTop, clipBot, e::toggleFavorite);
+	}
+
+	// ------------------------------------------------------------------ settings
+
+	private int settingsPanel(GuiGraphics ctx, Module m, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		boolean groupTitles = m.settings.sizeGroups() > 1;
+		for (SettingGroup group : m.settings) {
+			boolean any = false;
+			for (Setting<?> st : group) {
+				if (st.isVisible()) {
+					any = true;
+					break;
+				}
+			}
+			if (!any) continue;
+			if (groupTitles) {
+				ctx.drawString(textRenderer, group.name, x + 2, y + 2, CrimsonTheme.TEXT_MUTED);
+				y += 13;
+			}
+			for (Setting<?> st : group) {
+				if (st.isVisible()) y = settingRow(ctx, m, st, x, y, w, clipTop, clipBot, mx, my);
+			}
+		}
+
+		boolean binding = dash.bindingTarget == m.keybind;
+		y = valueRow(ctx, x, y, w, "Bind", binding ? "Press a key" : m.keybind.toString(), binding, clipTop, clipBot, mx, my,
+				() -> dash.startBinding(m.keybind, m, null));
+		int half = (w - 4) / 2;
+		drawActionBtn(ctx, x, y, half, 16, "Reset", CrimsonTheme.CRIMSON_DARK, clipTop, clipBot, mx, my, () -> {
+			m.settings.reset();
+			Modules.get().save();
+		});
+		drawActionBtn(ctx, x + half + 4, y, w - half - 4, 16, m.chatFeedback ? "Chat: ON" : "Chat: OFF", CrimsonTheme.CRIMSON_DARK,
+				clipTop, clipBot, mx, my, () -> m.chatFeedback = !m.chatFeedback);
+		return y + 22;
+	}
+
+	private int settingRow(GuiGraphics ctx, Module m, Setting<?> st, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		String id = m.name + "/" + st.name;
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		if (hov && !st.description.isEmpty()) dash.hoveredCustomTip = st.description;
+
+		if (st instanceof BoolSetting b) {
+			return drawToggleCard(ctx, x, y, w, b.title, b.get(), clipTop, clipBot, mx, my, () -> b.set(!b.get()));
+		}
+		if (st instanceof IntSetting is) {
+			int lo = Math.max(is.min, is.sliderMin);
+			int hi = Math.min(is.max, is.sliderMax);
+			if (hi <= lo) hi = lo + 1;
+			IntConsumer apply = v -> is.set(v);
+			return drawSliderCard(ctx, id, x, y, w, is.title, String.valueOf(is.get()), is.get(), lo, hi, clipTop, clipBot, mx, my, apply, apply);
+		}
+		if (st instanceof DoubleSetting ds) {
+			return doubleRow(ctx, id, ds, x, y, w, clipTop, clipBot, mx, my);
+		}
+		if (st instanceof EnumSetting<?> es) {
+			return valueRow(ctx, x, y, w, es.title, es.get().toString(), false, clipTop, clipBot, mx, my, () -> cycle(es));
+		}
+		if (st instanceof ColorSetting cs) {
+			return colorRow(ctx, id, cs, x, y, w, clipTop, clipBot, mx, my);
+		}
+		if (st instanceof KeybindSetting ks) {
+			boolean binding = dash.bindingTarget == ks.get();
+			return valueRow(ctx, x, y, w, ks.title, binding ? "Press a key" : ks.get().toString(), binding, clipTop, clipBot, mx, my,
+					() -> dash.startBinding(ks.get(), null, ks));
+		}
+		if (st instanceof StringSetting ss) {
+			return stringRow(ctx, ss, x, y, w, clipTop, clipBot, mx, my);
+		}
+		// lists, single block/item: summary only for now
+		return valueRow(ctx, x, y, w, st.title, summary(st.get()), false, clipTop, clipBot, mx, my, null);
+	}
+
+	private int doubleRow(GuiGraphics ctx, String id, DoubleSetting ds, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		double lo = Math.max(ds.min, ds.sliderMin);
+		double hi = Math.min(ds.max, ds.sliderMax);
+		if (hi <= lo) hi = lo + 1;
+		final double fLo = lo, fHi = hi;
+		double shown = pendingDoubles.getOrDefault(id, ds.get());
+		int pos = (int) Math.round((shown - lo) / (hi - lo) * 1000.0);
+		String badge = String.format(Locale.ROOT, "%." + Math.max(0, ds.decimalPlaces) + "f", shown);
+		double scale = Math.pow(10, Math.max(0, ds.decimalPlaces));
+		IntConsumer apply = v -> {
+			pendingDoubles.remove(id);
+			ds.set(Math.round((fLo + (fHi - fLo) * v / 1000.0) * scale) / scale);
+		};
+		IntConsumer preview = ds.onSliderRelease
+				? v -> pendingDoubles.put(id, Math.round((fLo + (fHi - fLo) * v / 1000.0) * scale) / scale)
+				: apply;
+		return drawSliderCard(ctx, id, x, y, w, ds.title, badge, pos, 0, 1000, clipTop, clipBot, mx, my, preview, apply);
+	}
+
+	private int colorRow(GuiGraphics ctx, String id, ColorSetting cs, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		SettingColor c = cs.get();
+		boolean open = openColors.contains(id);
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || open, 0);
+		ctx.drawString(textRenderer, trimToWidth(cs.title, w - 50), x + 8, y + 6, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		int sw = 22;
+		CrimsonTheme.drawRoundedRect(ctx, x + w - sw - 6, y + 5, sw, 10, 3.0F, 0xFF000000 | (c.getPacked() & 0xFFFFFF));
+		CrimsonTheme.drawRoundedOutline(ctx, x + w - sw - 6, y + 5, sw, 10, 3.0F, 0.55F, CrimsonTheme.BORDER_SUBTLE);
+		addClippedClick(x, y, w, ROW_H, clipTop, clipBot, () -> {
+			if (!openColors.remove(id)) openColors.add(id);
+		});
+		y += ROW_H + 3;
+		if (!open) return y;
+
+		int ix = x + 6, iw = w - 6;
+		y = channel(ctx, id + "/r", "Red", c.r, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.r = v; cs.onChanged(); });
+		y = channel(ctx, id + "/g", "Green", c.g, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.g = v; cs.onChanged(); });
+		y = channel(ctx, id + "/b", "Blue", c.b, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.b = v; cs.onChanged(); });
+		y = channel(ctx, id + "/a", "Alpha", c.a, ix, y, iw, clipTop, clipBot, mx, my, v -> { c.a = v; cs.onChanged(); });
+		return drawToggleCard(ctx, ix, y, iw, "Rainbow", c.rainbow, clipTop, clipBot, mx, my, () -> {
+			c.rainbow = !c.rainbow;
+			cs.onChanged();
+		});
+	}
+
+	private int channel(GuiGraphics ctx, String id, String label, int value, int x, int y, int w, int clipTop, int clipBot, int mx, int my, IntConsumer set) {
+		return drawSliderCard(ctx, id, x, y, w, label, String.valueOf(value), value, 0, 255, clipTop, clipBot, mx, my, set, set);
+	}
+
+	private int stringRow(GuiGraphics ctx, StringSetting ss, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		if (dash.editingString != ss) {
+			String v = ss.get().isEmpty() ? "-" : ss.get();
+			return valueRow(ctx, x, y, w, ss.title, v, false, clipTop, clipBot, mx, my, () -> dash.beginStringEdit(ss));
+		}
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, true, CrimsonTheme.CRIMSON);
+		int titleW = Math.min(w / 2, textRenderer.width(ss.title));
+		ctx.drawString(textRenderer, trimToWidth(ss.title, w / 2), x + 8, y + 6, CrimsonTheme.TEXT_PRIMARY);
+		int bx = x + 8 + titleW + 8;
+		int bw = Math.max(30, x + w - 6 - bx);
+		CrimsonTheme.drawRoundedRect(ctx, bx, y + 3, bw, 14, 4.0F, CrimsonTheme.BG_INPUT);
+		CrimsonTheme.drawRoundedOutline(ctx, bx, y + 3, bw, 14, 4.0F, 0.55F, CrimsonTheme.CRIMSON_BRIGHT);
+		dash.placeStringInput(bx + 4, y + 6, bw - 8);
+		dash.stringInput.render(ctx, mx, my, 0.0F);
+		return y + ROW_H + 3;
+	}
+
+	/** Card with the title left and the current value right; click runs {@code onClick} (null = read-only). */
+	private int valueRow(GuiGraphics ctx, int x, int y, int w, String title, String value, boolean highlight,
+						 int clipTop, int clipBot, int mx, int my, Runnable onClick) {
+		boolean hov = onClick != null && inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || highlight, highlight ? CrimsonTheme.GOLD : 0);
+		int maxValueW = Math.max(30, w / 2 - 8);
+		String v = trimToWidth(value, maxValueW);
+		int vw = textRenderer.width(v);
+		ctx.drawString(textRenderer, trimToWidth(title, w - vw - 24), x + 8, y + 6, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(textRenderer, v, x + w - vw - 8, y + 6, highlight ? CrimsonTheme.GOLD : (onClick == null ? CrimsonTheme.TEXT_MUTED : CrimsonTheme.CRIMSON_BRIGHT));
+		if (onClick != null) addClippedClick(x, y, w, ROW_H, clipTop, clipBot, onClick);
+		return y + ROW_H + 3;
+	}
+
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	private static void cycle(EnumSetting es) {
+		Enum<?> cur = (Enum<?>) es.get();
+		Object[] values = cur.getDeclaringClass().getEnumConstants();
+		es.set(values[(cur.ordinal() + 1) % values.length]);
+	}
+
+	private static String summary(Object value) {
+		if (value instanceof Collection<?> c) return c.size() + " selected";
+		if (value instanceof Block b) return b.getName().getString();
+		if (value instanceof Item i) return new ItemStack(i).getHoverName().getString();
+		return String.valueOf(value);
+	}
+}
