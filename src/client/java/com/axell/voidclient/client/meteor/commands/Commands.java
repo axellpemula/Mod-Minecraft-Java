@@ -8,6 +8,7 @@
  * Void: Meteor's commands run client-side under /vc. The command tree is merged into the server's /vc node
  * (attach) so the vanilla chat suggestions work, and /vc <command> is caught before it reaches the server
  * (handle). Void's own server-side /vc subcommands (config, back, damage, gamemode, gm) keep going to the server.
+ * Plain "/vc ..." chat links are put into the chat box for confirmation (handleUnattended).
  */
 
 package com.axell.voidclient.client.meteor.commands;
@@ -22,6 +23,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.CommandNode;
 import meteordevelopment.orbit.EventHandler;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import net.minecraft.commands.CommandBuildContext;
@@ -105,6 +107,13 @@ public class Commands {
             if (SERVER_SUBCOMMANDS.contains(name)) throw new IllegalArgumentException("/vc " + name + " is a Void server command");
         }
         COMMANDS.removeIf(existing -> existing.getName().equals(command.getName()));
+        // two commands on the same literal would be merged by brigadier (the later executes wins)
+        List<String> mine = names(command);
+        for (Command existing : COMMANDS) {
+            for (String name : names(existing)) {
+                if (mine.contains(name)) throw new IllegalArgumentException("/vc " + name + " is used by both " + existing.getName() + " and " + command.getName());
+            }
+        }
         COMMANDS.add(command);
     }
 
@@ -165,6 +174,34 @@ public class Commands {
             ChatUtils.error("Command failed: %s", e.toString());
             VoidCore.LOG.error("/vc {} failed", rest, e);
         }
+        return true;
+    }
+
+    /**
+     * True when {@link #handle} would run {@code command} (without the slash) locally instead of sending it.
+     */
+    public static boolean isClientCommand(String command) {
+        if (!initialized || mc.getConnection() == null) return false;
+        if (!command.equals(ROOT) && !command.startsWith(ROOT + " ")) return false;
+
+        String rest = command.substring(ROOT.length()).trim();
+        boolean serverHasRoot = createdRoot == null || createdRoot != rootNode();
+        if (rest.isEmpty() || rest.equals("config")) return !serverHasRoot;
+        if (DISPATCHER.getRoot().getChild(rest.split(" ", 2)[0]) == null) return !serverHasRoot;
+        return true;
+    }
+
+    /**
+     * ClientPacketListener#sendUnattendedCommand HEAD: "/vc ..." from a plain chat link (ClickEvent.RunCommand, which
+     * a server can put into any message). Vanilla would send it straight to the server; running it here would let
+     * servers trigger client commands, so the command is put into the chat box and only runs once the player presses
+     * Enter. Void's own links use MeteorClickEvent / RunnableClickEvent and never get here.
+     *
+     * @return true when the command was a client command and must not be sent to the server
+     */
+    public static boolean handleUnattended(String command) {
+        if (!isClientCommand(command)) return false;
+        mc.setScreen(new ChatScreen("/" + command, false));
         return true;
     }
 

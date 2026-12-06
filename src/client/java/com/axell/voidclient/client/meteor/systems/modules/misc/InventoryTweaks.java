@@ -8,6 +8,7 @@
 
 package com.axell.voidclient.client.meteor.systems.modules.misc;
 
+import com.axell.voidclient.client.autopilot.AutoPilotController;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.entity.DropItemsEvent;
 import com.axell.voidclient.client.meteor.events.entity.player.InteractBlockEvent;
@@ -316,6 +317,7 @@ public class InventoryTweaks extends Module {
     private boolean sort() {
         if (!sortingEnabled.get() || !(mc.screen instanceof AbstractContainerScreen<?> screen) || sorter != null || (mc.player.isCreative() && disableInCreative.get()))
             return false;
+        if (AutoPilotController.isControlling()) return false; // Void: AutoPilot moves loot into the Void Backpack itself
 
         if (!mc.player.containerMenu.getCarried().isEmpty()) {
             FindItemResult empty = InvUtils.findEmpty();
@@ -337,6 +339,7 @@ public class InventoryTweaks extends Module {
 
     @EventHandler
     private void onTickPre(TickEvent.Pre event) {
+        if (sorter != null && AutoPilotController.isControlling()) sorter = null; // Void: AutoPilot owns the inventory
         if (sorter != null && sorter.tick(sortingDelay.get())) sorter = null;
     }
 

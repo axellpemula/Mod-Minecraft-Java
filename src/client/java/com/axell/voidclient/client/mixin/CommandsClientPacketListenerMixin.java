@@ -5,6 +5,7 @@
 package com.axell.voidclient.client.mixin;
 
 import com.axell.voidclient.client.meteor.commands.Commands;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,6 +19,12 @@ public abstract class CommandsClientPacketListenerMixin {
 	@Inject(method = "sendCommand", at = @At("HEAD"), cancellable = true)
 	private void void$onSendCommand(String command, CallbackInfo ci) {
 		if (Commands.handle(command)) ci.cancel();
+	}
+
+	// Chat links (ClickEvent.RunCommand) skip sendCommand and send the packet directly
+	@Inject(method = "sendUnattendedCommand", at = @At("HEAD"), cancellable = true)
+	private void void$onSendUnattendedCommand(String command, Screen screen, CallbackInfo ci) {
+		if (Commands.handleUnattended(command)) ci.cancel();
 	}
 
 	@Inject(method = "handleCommands", at = @At("TAIL"))

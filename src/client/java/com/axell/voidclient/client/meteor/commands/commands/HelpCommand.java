@@ -4,6 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/HelpCommand.java
+ * Void: without arguments it lists all commands (Meteor showed the help of "help" itself).
  */
 
 package com.axell.voidclient.client.meteor.commands.commands;
@@ -34,7 +35,8 @@ public class HelpCommand extends Command {
         }));
 
         builder.executes(unused -> {
-            showHelp(this);
+            CommandsCommand.sendList();
+            ChatUtils.info("Use (highlight)%shelp <command>(default) for details.", Commands.PREFIX);
             return SINGLE_SUCCESS;
         });
     }

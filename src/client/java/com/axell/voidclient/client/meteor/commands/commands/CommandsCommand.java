@@ -4,6 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/CommandsCommand.java
+ * Void: no "help" alias (it clashed with HelpCommand in the dispatcher); /vc help without arguments prints this list.
  */
 
 package com.axell.voidclient.client.meteor.commands.commands;
@@ -23,23 +24,27 @@ import net.minecraft.network.chat.MutableComponent;
 
 public class CommandsCommand extends Command {
     public CommandsCommand() {
-        super("commands", "List of all commands.", "help");
+        super("commands", "List of all commands.");
     }
 
     @Override
     public void build(LiteralArgumentBuilder<ClientSuggestionProvider> builder) {
         builder.executes(unused -> {
-            ChatUtils.info("--- Commands ((highlight)%d(default)) ---", Commands.COMMANDS.size());
-
-            MutableComponent commands = Component.literal("");
-            Commands.COMMANDS.forEach(command -> commands.append(getCommandText(command)));
-            ChatUtils.sendMsg(commands);
-
+            sendList();
             return SINGLE_SUCCESS;
         });
     }
 
-    private MutableComponent getCommandText(Command command) {
+    /** Also used by {@code /vc help} without arguments. */
+    public static void sendList() {
+        ChatUtils.info("--- Commands ((highlight)%d(default)) ---", Commands.COMMANDS.size());
+
+        MutableComponent commands = Component.literal("");
+        Commands.COMMANDS.forEach(command -> commands.append(getCommandText(command)));
+        ChatUtils.sendMsg(commands);
+    }
+
+    private static MutableComponent getCommandText(Command command) {
         // Hover tooltip
         MutableComponent tooltip = Component.literal("");
 

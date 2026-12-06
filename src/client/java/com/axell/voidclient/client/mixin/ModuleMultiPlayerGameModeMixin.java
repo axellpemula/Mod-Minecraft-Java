@@ -64,7 +64,7 @@ public abstract class ModuleMultiPlayerGameModeMixin {
 	private void void$onStartDestroyBlock(BlockPos pos, Direction direction, CallbackInfoReturnable<Boolean> cir) {
 		Minecraft mc = Minecraft.getInstance();
 		if (VoidCore.mc == null || mc.level == null || mc.player == null) return;
-		if (VoidCore.EVENT_BUS.post(StartBreakingBlockEvent.get(pos, direction)).isCancelled()) cir.cancel();
+		if (VoidCore.EVENT_BUS.post(StartBreakingBlockEvent.get(pos, direction)).isCancelled()) cir.setReturnValue(false);
 		else {
 			SpeedMine sm = ModuleHooks.get(SpeedMine.class);
 			BlockState state = mc.level.getBlockState(pos);
