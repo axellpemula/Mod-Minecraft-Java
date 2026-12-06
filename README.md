@@ -38,6 +38,7 @@ dengan dashboard modern, AI Auto Pilot, System Quest ala manhwa, Time Stop sinem
   - [House Builder](#-house-builder)
   - [Void Backpack](#-void-backpack)
   - [Merchant Decree](#-merchant-decree)
+- [Fitur dari Meteor Client](#️-fitur-dari-meteor-client)
 - [Multiplayer & Izin](#-multiplayer--izin)
 - [Build dari Source](#️-build-dari-source)
 - [Migrasi dari Versi Lama](#-migrasi-dari-hardcore-tools--void-sovereign)
@@ -128,14 +129,28 @@ Command bisa dipakai di world **Survival maupun Hardcore tanpa menyalakan cheat*
 | `/vc damage reset` | Kembalikan damage item di tangan ke bawaan |
 | `/vc gamemode <mode>` · `/vc gm <mode>` | Ganti gamemode: `survival`, `creative`, `adventure`, `spectator`, `hardcore` |
 | `/gamemode hardcore` | Tambahan untuk command vanilla: pindah ke mode Hardcore |
+| `/vc help` · `/vc commands` | Daftar command client (dari Meteor Client, lihat di bawah) |
+
+**Command client** (port dari Meteor Client) juga diketik di bawah `/vc` dan dijalankan di sisi client, jadi ikut
+muncul di saran (autocomplete) chat dan bisa dipakai di server mana pun — bahkan yang tidak memasang Void Client:
+`bind`, `binds`, `commands`, `disconnect`, `dismount`, `drop`, `enchant`, `ender-chest`, `fake-player`, `fov`,
+`friends`, `give`, `hclip`, `help`, `input`, `inventory`, `locate`, `macro`, `modules`, `name-history`, `nbt`,
+`notebot`, `peek`, `profiles`, `reload`, `reset`, `rotation`, `save-map`, `say`, `server`, `settings`, `spectate`,
+`swarm`, `toggle`, `vclip`, `wasp`, `waypoint`, serta `selfdamage` (`.damage` Meteor) dan `fake-gamemode` (`.gamemode`
+Meteor) — dua nama terakhir diganti supaya tidak bentrok dengan `/vc damage` dan `/vc gamemode` milik Void.
+Contoh: `/vc toggle kill-aura`, `/vc settings nametags` (membuka modul di dashboard), `/vc waypoint add Rumah`.
 
 ---
 
 ## 🧩 Fitur
 
+Semua fitur di bagian ini adalah **fitur asli Void Client**. Modul yang diambil dari Meteor Client dicantumkan terpisah di
+[Fitur dari Meteor Client](#️-fitur-dari-meteor-client).
+
 ### 🖥 Dashboard
 
-- **21 tab** dengan ikon, bisa di-scroll, plus tab **Info** yang merangkum semua fitur.
+- **Sidebar kategori** tanpa ikon: Search, Favorites, Combat, Player, Movement, Render, World, Misc. Fitur Void dan modul
+  digabung per kategori; tiap modul punya toggle, favorit, bind, dan halaman settings. Tab **Info** merangkum semua fitur.
 - **5 tema**: Crimson Obsidian, Witch's Amethyst, Cyber Emerald, Solar Gold, Arctic Sapphire.
 - Teks dashboard tersedia dalam **Bahasa Indonesia & English**. Nama item dan keybind diterjemahkan ke 29 bahasa.
 - **Quick Radial Wheel** (`R`): menu roda transparan berisi pintasan ke fitur utama.
@@ -277,6 +292,51 @@ Untuk villager: *reroll* trade instan, **diskon 1 Emerald**, **restock tanpa bat
 
 ---
 
+## ☄️ Fitur dari Meteor Client
+
+Modul di bawah ini di-port dari **[Meteor Client](https://github.com/MeteorDevelopment/meteor-client)** (GPL-3.0,
+© Meteor Development) dan disesuaikan untuk Void Client. Setiap file yang di-port menyimpan header hak cipta Meteor
+beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Port dilakukan bertahap per kategori.
+
+| Kategori | Modul |
+|---|---|
+| Combat | Anchor Aura, Anti Anchor, Anti Anvil, Anti Bed, Arrow Dodge, Attribute Swap, Auto Anvil, Auto Armor, Auto City, Auto EXP, Auto Log, Auto Trap, Auto Weapon, Auto Web, Bed Aura, Bow Aimbot, Bow Spam, Burrow, Crystal Aura, Hitboxes, Hole Filler, Kill Aura, Offhand, Quiver, Self Anvil, Self Trap, Self Web, Surround |
+| Movement | Air Jump, Anchor, Anti Void, Auto Jump, Auto Walk, Auto Wasp, Blink, Click TP, Elytra Boost, Elytra Fly (Vanilla / Packet / Pitch40 / Bounce), Entity Control, Fast Climb, Flight, GUI Move, High Jump, Jesus, Long Jump, No Fall, No Slow, Parkour, Reverse Step, Safe Walk, Scaffold, Slippy, Sneak, Speed (Strafe / Vanilla), Spider, Sprint, Step, Trident Boost, Velocity |
+| Player | Air Place, Anti AFK, Anti Hunger, Auto Clicker, Auto Eat, Auto Fish, Auto Gap, Auto Mend, Auto Replenish, Auto Respawn, Auto Tool, Break Delay, Chest Swap, EXP Thrower, Fake Player, Fast Use, Ghost Hand, Instant Rebreak, Liquid Interact, Middle Click Extra, Multitask, Name Protect, No Interact, No Mining Trace, No Rotate, No Status Effects, Portals, Potion Saver, Reach, Rotation, Speed Mine |
+| World | Ambience, Auto Breed, Auto Brewer, Auto Mount, Auto Nametag, Auto Shearer, Auto Sign, Auto Smelter, Build Height, Collisions, EChest Farmer, Enderman Look, Flamethrower, Highway Builder, Liquid Filler, No Ghost Blocks, Nuker, Packet Mine, Spawn Proofer, Stash Finder, Timer |
+| Misc | Anti Packet Kick, Auto Reconnect, Better Beacons, Better Chat, Book Bot, Inventory Tweaks, Message Aura, Notebot, Notifier, Packet Canceller, Packet Logger, Server Spoof, Sound Blocker, Spam, Swarm |
+| Render | Better Tab, Better Tooltips (inti), Block ESP, Block Selection, Blur (blur vanilla), Boss Stack, Break Indicators, Breadcrumbs, Camera Tweaks, Chams, City ESP, Entity Owner, ESP (Box / 2D / Glow), Free Look, Freecam, Hand View, Hole ESP, Item Highlight, Item Physics, Light Overlay, Logout Spots, Marker (Cuboid / Sphere 2D), Nametags, No Render, Pop Chams, Time Changer, Tracers, Trail, Trajectories, Tunnel ESP, Void ESP, Wall Hack, Weather Changer, Xray, Zoom |
+
+Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright, Waypoints, Auto Totem, Criticals, Vein Miner, dan Infinity Miner) tetap memakai versi Void. Excavator menyusul bersama integrasi Baritone.
+
+Auto Replenish tidak mengisi offhand selama Auto Totem Void (mode offhand) aktif, dan Auto Tool diam saat Auto Pilot
+mengendalikan pemain. Fake Player: aktifkan modul untuk memunculkan satu fake player, matikan untuk menghapus semuanya.
+Auto Eat / Auto Gap menjeda Kill Aura, Crystal Aura, Anchor Aura, dan Bed Aura selama makan. Offhand menganggap Auto
+Totem Void (mode offhand) sebagai pengunci totem, dan Auto Log mematikan Auto Reconnect saat logout
+(opsi *toggle-auto-reconnect*).
+Better Chat (filter regex, anti spam, anti clear, timestamp, kepala pemain, chat lebih panjang, prefix/suffix, fancy,
+proteksi koordinat, simpan riwayat) berjalan di ketiga versi; pesan Void (`[Void]`) memakai emblem Void sebagai
+kepala, dan tombol *[SEND ANYWAY]* proteksi koordinat langsung mengirim pesan tanpa sistem command Meteor.
+Notebot memutar lagu `.nbs` (Note Block Studio) dan `.txt` dari folder `config/void_client/notebot`: daftar lagu
+(Preview / Play), Pause/Resume, Stop, Align Center, dan lagu acak ada di panel modul pada dashboard. Swarm (host/worker
+lewat socket) bisa di-Start/Stop dari dashboard dan dikendalikan dengan `/vc swarm` (follow/goto/scatter menunggu
+integrasi Baritone). Macro (`/vc macro`) dan Profile (`/vc profiles`) juga ikut; `/vc waypoint` memakai waypoint Void,
+dan `/vc locate` memindai chunk yang sudah dimuat untuk struktur yang perlu Baritone di Meteor.
+Tombak (spear) dan enchant Lunge di Kill Aura, Hitboxes, dan Attribute Swap hanya ada di 1.21.11 ke atas.
+
+GUI Move membiarkan pemain bergerak saat inventory atau dashboard Void terbuka (mode *GUI* = dashboard Void), dan
+otomatis berhenti selama kamu mengetik di kolom teks dashboard. Timer ikut di-port lebih awal karena dipakai Speed,
+Fast Climb, dan No Slow.
+
+Xray, Wall Hack, dan No Render juga bekerja dengan **[Sodium](https://modrinth.com/mod/sodium)** (opsional): mixin
+kompatibilitasnya hanya aktif kalau Sodium terpasang. Dengan shader Iris aktif, blok yang disembunyikan Xray tidak digambar
+sama sekali (tanpa transparansi).
+
+> ⚠️ Beberapa modul (ESP, Tracers, Reach, Speed Mine, Flight, Speed, No Fall, Velocity, Timer, dan sejenisnya) bisa dianggap curang dan terdeteksi anticheat di server multiplayer.
+> Gunakan sesuai aturan server.
+
+---
+
 ## 👥 Multiplayer & Izin
 
 - Mod ini dipasang di **client** (untuk dashboard, HUD, dan Auto Pilot) dan juga di **server / host** (untuk fitur yang mengubah dunia).
@@ -321,6 +381,8 @@ Build satu versi saja: `./gradlew :1.21.10:build`.
 
 Setiap push dan pull request otomatis di-build oleh GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
 dan file `.jar`-nya bisa diunduh dari halaman run tersebut.
+Workflow [`audit.yml`](.github/workflows/audit.yml) menjalankan client sungguhan (Xvfb) di ketiga versi, dengan dan tanpa
+Sodium, lalu menerapkan semua mixin — mixin yang target-nya hilang di salah satu versi langsung membuat CI gagal, bukan crash di game.
 
 > **Aturan compat:** API Minecraft yang berubah antar versi (mis. game rule, izin operator, kamera `yRot()`,
 > `pose().pushMatrix()`, sampler tekstur, `KeyMapping.Category`) hanya boleh dipanggil dari `compat/` — kode lain memakai `McCompat` / `GuiCompat` / `ClientCompat`.

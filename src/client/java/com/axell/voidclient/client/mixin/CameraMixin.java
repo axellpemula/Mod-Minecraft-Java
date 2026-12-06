@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.mixin;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,8 +16,6 @@ import com.axell.voidclient.client.render.SystemHologramWorldRenderer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
 
 /**
  * Applies the Return by Death "soul leaving the body" framing AFTER vanilla has already
@@ -49,17 +48,12 @@ public abstract class CameraMixin {
 	private void void$applySystemHologramOrbit(float tickProgress, CallbackInfo ci) {
 		boolean thirdPerson = !Minecraft.getInstance().options.getCameraType().isFirstPerson();
 	*///?} else {
-	@Inject(
-			method = "setup(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;ZZF)V",
-			at = @At("TAIL")
-	)
+	// setup's first parameter is a Level on 1.21.11 but a BlockGetter on 1.21.10, so match by name only
+	@Inject(method = "setup", at = @At("TAIL"))
 	private void void$applySystemHologramOrbit(
-			Level area,
-			Entity focusedEntity,
-			boolean thirdPerson,
-			boolean inverseView,
-			float tickProgress,
-			CallbackInfo ci
+			CallbackInfo ci,
+			@Local(argsOnly = true, ordinal = 0) boolean thirdPerson,
+			@Local(argsOnly = true) float tickProgress
 	) {
 	//?}
 		if (ReturnByDeathClientController.isActive()) {

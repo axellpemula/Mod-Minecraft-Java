@@ -5,7 +5,6 @@ import com.axell.voidclient.feature.MerchantFeature;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -23,12 +22,10 @@ final class MerchantTab extends DashboardTab {
 
 		int heroH = 42;
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, CrimsonTheme.EMERALD);
-		ctx.blit(RenderPipelines.GUI_TEXTURED, icon("merchant"), x + 9, y + 11,
-				0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
 		ctx.drawString(textRenderer, s.nearbyVillagers.size() + " Villagers Nearby",
-				x + 35, y + 8, CrimsonTheme.TEXT_PRIMARY);
-		ctx.drawString(textRenderer, "Side dock also active inside any Villager trade window",
-				x + 35, y + 21, CrimsonTheme.TEXT_SECONDARY);
+				x + 10, y + 8, CrimsonTheme.TEXT_PRIMARY);
+		ctx.drawString(textRenderer, trimToWidth("Side dock also active inside any Villager trade window", w - 16),
+				x + 10, y + 21, CrimsonTheme.TEXT_SECONDARY);
 		y += heroH + 6;
 
 		int half = (w - 6) / 2;

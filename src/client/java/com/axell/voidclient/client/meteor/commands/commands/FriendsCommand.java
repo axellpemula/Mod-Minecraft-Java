@@ -1,0 +1,69 @@
+/*
+ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
+ * Copyright (c) Meteor Development.
+ *
+ * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
+ * Original: https://github.com/MeteorDevelopment/meteor-client/blob/efb676db75/src/main/java/meteordevelopment/meteorclient/commands/commands/FriendsCommand.java
+ */
+
+package com.axell.voidclient.client.meteor.commands.commands;
+
+import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.axell.voidclient.client.meteor.commands.Command;
+import com.axell.voidclient.client.meteor.commands.arguments.FriendArgumentType;
+import com.axell.voidclient.client.meteor.commands.arguments.PlayerListEntryArgumentType;
+import com.axell.voidclient.client.meteor.systems.friends.Friend;
+import com.axell.voidclient.client.meteor.systems.friends.Friends;
+import com.axell.voidclient.client.meteor.utils.player.ChatUtils;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.multiplayer.ClientSuggestionProvider;
+
+public class FriendsCommand extends Command {
+    public FriendsCommand() {
+        super("friends", "Manages friends.");
+    }
+
+    @Override
+    public void build(LiteralArgumentBuilder<ClientSuggestionProvider> builder) {
+        builder.then(literal("add")
+            .then(argument("player", PlayerListEntryArgumentType.create())
+                .executes(context -> {
+                    GameProfile profile = PlayerListEntryArgumentType.get(context).getProfile();
+                    Friend friend = new Friend(profile.name(), profile.id());
+
+                    if (Friends.get().add(friend)) {
+                        ChatUtils.sendMsg(friend.hashCode(), ChatFormatting.GRAY, "Added (highlight)%s (default)to friends.".formatted(friend.getName()));
+                    } else error("Already friends with that player.");
+
+                    return SINGLE_SUCCESS;
+                })
+            )
+        );
+
+        builder.then(literal("remove")
+            .then(argument("friend", FriendArgumentType.create())
+                .executes(context -> {
+                    Friend friend = FriendArgumentType.get(context);
+                    if (friend == null) {
+                        error("Not friends with that player.");
+                        return SINGLE_SUCCESS;
+                    }
+
+                    if (Friends.get().remove(friend)) {
+                        ChatUtils.sendMsg(friend.hashCode(), ChatFormatting.GRAY, "Removed (highlight)%s (default)from friends.".formatted(friend.getName()));
+                    } else error("Failed to remove that friend.");
+
+                    return SINGLE_SUCCESS;
+                })
+            )
+        );
+
+        builder.then(literal("list").executes(unused -> {
+                info("--- Friends ((highlight)%s(default)) ---", Friends.get().count());
+                Friends.get().forEach(friend -> ChatUtils.info("(highlight)%s".formatted(friend.getName())));
+                return SINGLE_SUCCESS;
+            })
+        );
+    }
+}

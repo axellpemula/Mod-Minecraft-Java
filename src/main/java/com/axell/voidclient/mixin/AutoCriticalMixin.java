@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -51,12 +52,21 @@ public abstract class AutoCriticalMixin {
 		void$critTarget = null;
 	}
 
+	//? if >=1.21.11 {
 	@Inject(method = "canCriticalAttack(Lnet/minecraft/world/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
 	private void void$autoCritAlways(Entity target, CallbackInfoReturnable<Boolean> cir) {
 		if (void$critOn && target instanceof LivingEntity) {
 			cir.setReturnValue(true);
 		}
 	}
+	//?} else {
+	/*// 1.21.10 has no canCriticalAttack: the crit check is the third boolean local of attack() ("bl3", after the
+	// charged and sprint-knockback flags), which also requires a charged hit
+	@ModifyVariable(method = "attack(Lnet/minecraft/world/entity/Entity;)V", at = @At("STORE"), ordinal = 2)
+	private boolean void$autoCritAlways(boolean crit) {
+		return crit || (void$critOn && void$critCharge > 0.9F && void$critTarget instanceof LivingEntity);
+	}
+	*///?}
 
 	@ModifyArg(
 			method = "attack(Lnet/minecraft/world/entity/Entity;)V",

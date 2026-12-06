@@ -1,0 +1,197 @@
+/*
+ * This file is part of the Meteor Client distribution (https://github.com/MeteorDevelopment/meteor-client).
+ * Copyright (c) Meteor Development.
+ *
+ * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
+ * Original: https://github.com/MeteorDevelopment/meteor-client/blob/e558115690/src/main/java/meteordevelopment/meteorclient/systems/modules/player/AutoReplenish.java
+ */
+
+package com.axell.voidclient.client.meteor.systems.modules.player;
+
+import com.axell.voidclient.client.ClientStateSnapshot;
+import com.axell.voidclient.compat.McCompat;
+import com.axell.voidclient.client.meteor.events.world.TickEvent;
+import com.axell.voidclient.client.meteor.settings.*;
+import com.axell.voidclient.client.meteor.systems.modules.Categories;
+import com.axell.voidclient.client.meteor.systems.modules.Module;
+import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.utils.player.InvUtils;
+import com.axell.voidclient.client.meteor.utils.player.SlotUtils;
+import meteordevelopment.orbit.EventHandler;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.List;
+
+public class AutoReplenish extends Module {
+    private final SettingGroup sgGeneral = settings.getDefaultGroup();
+
+    private final Setting<Integer> minCount = sgGeneral.add(new IntSetting.Builder()
+        .name("min-count")
+        .description("Replenish a slot when it reaches this item count.")
+        .defaultValue(8)
+        .min(1)
+        .sliderRange(1, 63)
+        .build()
+    );
+
+    private final Setting<Integer> tickDelay = sgGeneral.add(new IntSetting.Builder()
+        .name("delay")
+        .description("How long in ticks to wait between replenishing your hotbar.")
+        .defaultValue(1)
+        .min(0)
+        .build()
+    );
+
+    private final Setting<Boolean> offhand = sgGeneral.add(new BoolSetting.Builder()
+        .name("offhand")
+        .description("Whether or not to replenish items in your offhand.")
+        .defaultValue(true)
+        .build()
+    );
+
+    private final Setting<Boolean> unstackable = sgGeneral.add(new BoolSetting.Builder()
+        .name("unstackable")
+        .description("Replenish unstackable items.")
+        .defaultValue(true)
+        .build()
+    );
+
+    private final Setting<Boolean> sameEnchants = sgGeneral.add(new BoolSetting.Builder()
+        .name("same-enchants")
+        .description("Only replace unstackables with items that have the same enchants.")
+        .defaultValue(true)
+        .visible(unstackable::get)
+        .build()
+    );
+
+    private final Setting<Boolean> searchHotbar = sgGeneral.add(new BoolSetting.Builder()
+        .name("search-hotbar")
+        .description("Combine stacks in your hotbar/offhand as a last resort.")
+        .defaultValue(false)
+        .build()
+    );
+
+    private final Setting<List<Item>> excludedItems = sgGeneral.add(new ItemListSetting.Builder()
+        .name("excluded-items")
+        .description("Items that won't be replenished.")
+        .build()
+    );
+
+    /**
+     * Represents the items the player had last tick. Indices 0-8 represent the
+     * hotbar from left to right, index 9 represents the player's offhand
+     */
+    private final ItemStack[] items = new ItemStack[10];
+    private boolean prevHadOpenScreen;
+    private int tickDelayLeft;
+
+    public AutoReplenish() {
+        super(Categories.Player, "auto-replenish", "Automatically refills items in your hotbar, main hand, or offhand.");
+    }
+
+    @Override
+    public void onActivate() {
+        fillItems();
+        tickDelayLeft = tickDelay.get();
+        prevHadOpenScreen = mc.screen != null;
+    }
+
+    @EventHandler
+    private void onTick(TickEvent.Pre event) {
+        if (mc.screen == null && prevHadOpenScreen) {
+            fillItems();
+        }
+
+        prevHadOpenScreen = mc.screen != null;
+        if (mc.player.containerMenu.getItems().size() != 46 || mc.screen != null) return;
+
+        if (tickDelayLeft > 0) {
+            tickDelayLeft--;
+            return;
+        }
+
+        // Hotbar
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = mc.player.getInventory().getItem(i);
+            checkSlot(i, stack);
+        }
+
+        // Offhand
+        // Void: Void's AutoTotem (server-backed protection) owns the offhand while its offhand mode is on (Meteor: AutoTotem#isLocked)
+        if (offhand.get() && !(ClientStateSnapshot.INSTANCE.autoTotem && ClientStateSnapshot.INSTANCE.autoTotemOffhand)) {
+            ItemStack stack = mc.player.getOffhandItem();
+            checkSlot(9, stack);
+        }
+
+        tickDelayLeft = tickDelay.get();
+    }
+
+    private void checkSlot(int slot, ItemStack stack) {
+        ItemStack prevStack = items[slot];
+        items[slot] = stack.copy();
+
+        if (slot == 9) slot = SlotUtils.OFFHAND;
+
+        if (excludedItems.get().contains(stack.getItem())) return;
+        if (excludedItems.get().contains(prevStack.getItem())) return;
+
+        int fromSlot = -1;
+
+        // If there are still items left in the stack, but it just crossed the threshold
+        if (stack.isStackable() && !stack.isEmpty() && stack.getCount() <= minCount.get()) {
+            fromSlot = findItem(stack, slot, minCount.get() - stack.getCount() + 1, true);
+        }
+
+        // If the stack just went from above the threshold to empty in a single tick
+        // this can happen if the threshold is set low enough while using modules that
+        // place many blocks per tick, like surround or holefiller
+        if (prevStack.isStackable() && stack.isEmpty() && !prevStack.isEmpty()) {
+            fromSlot = findItem(prevStack, slot, minCount.get() - stack.getCount() + 1, false);
+        }
+
+        // Unstackable items
+        if (unstackable.get() && !prevStack.isStackable() && stack.isEmpty() && !prevStack.isEmpty()) {
+            fromSlot = findItem(prevStack, slot, 1, false);
+        }
+
+        // eliminate occasional loops when moving items from hotbar to itself
+        if (fromSlot == McCompat.selectedSlot(mc.player.getInventory()) || fromSlot == SlotUtils.OFFHAND) return;
+        if (fromSlot < 9 && fromSlot < slot && slot != McCompat.selectedSlot(mc.player.getInventory()) && slot != SlotUtils.OFFHAND)
+            return;
+
+        InvUtils.move().from(fromSlot).to(slot);
+    }
+
+    private int findItem(ItemStack lookForStack, int excludedSlot, int goodEnoughCount, boolean mustCombine) {
+        int slot = -1;
+        int count = 0;
+
+        for (int i = mc.player.getInventory().getContainerSize() - 2; i >= (searchHotbar.get() ? 0 : 9); i--) {
+            if (i == excludedSlot) continue;
+
+            ItemStack stack = mc.player.getInventory().getItem(i);
+            if (stack.getItem() != lookForStack.getItem()) continue;
+
+            if (mustCombine && !ItemStack.isSameItemSameComponents(lookForStack, stack)) continue;
+            if (sameEnchants.get() && !stack.getEnchantments().equals(lookForStack.getEnchantments())) continue;
+
+            if (stack.getCount() > count) {
+                slot = i;
+                count = stack.getCount();
+
+                if (count >= goodEnoughCount) break;
+            }
+        }
+
+        return slot;
+    }
+
+    private void fillItems() {
+        for (int i = 0; i < 9; i++) {
+            items[i] = mc.player.getInventory().getItem(i).copy();
+        }
+
+        items[9] = mc.player.getOffhandItem().copy();
+    }
+}

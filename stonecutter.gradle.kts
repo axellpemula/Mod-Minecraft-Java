@@ -37,6 +37,12 @@ stonecutter parameters {
 			replace("net.minecraft.client.renderer.state.CameraRenderState;", "net.minecraft.client.renderer.state.level.CameraRenderState;")
 			replace("import net.minecraft.client.gui.render.state.", "import net.minecraft.client.renderer.state.gui.")
 			replace("import net.minecraft.client.renderer.block.model.BakedQuad;", "import net.minecraft.client.resources.model.geometry.BakedQuad;")
+			replace("import net.minecraft.client.renderer.block.model.ItemTransform;", "import net.minecraft.client.resources.model.cuboid.ItemTransform;")
+			replace("renderer/state/CameraRenderState;", "renderer/state/level/CameraRenderState;") // mixin descriptors
+			// 26.1 moved the client block-rendering view and chat messages into client packages
+			replace("import net.minecraft.world.level.BlockAndTintGetter;", "import net.minecraft.client.renderer.block.BlockAndTintGetter;")
+			replace("import net.minecraft.client.GuiMessage;", "import net.minecraft.client.multiplayer.chat.GuiMessage;")
+			replace("import net.minecraft.client.GuiMessageTag;", "import net.minecraft.client.multiplayer.chat.GuiMessageTag;")
 			// GUI: render* -> extract*, GuiGraphics -> GuiGraphicsExtractor (draw*/render* prefixes dropped, String -> Text)
 			replace("ScreenEvents.afterRender(", "ScreenEvents.afterExtract(")
 			replace("renderBlurredBackground(", "extractBlurredBackground(")
@@ -66,6 +72,9 @@ stonecutter parameters {
 		string(current.parsed >= "1.21.11") {
 			replace("ResourceLocation", "Identifier")
 			replace(".location()", ".identifier()") // ResourceKey
+			// 1.21.11 moved the boats into entity.vehicle.boat
+			replace("import net.minecraft.world.entity.vehicle.AbstractBoat;", "import net.minecraft.world.entity.vehicle.boat.AbstractBoat;")
+			replace("Lnet/minecraft/world/entity/vehicle/AbstractBoat;", "Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat;") // mixin descriptors
 			// 1.21.11 moved RenderType into renderer.rendertype and its factories into RenderTypes.
 			replace("import net.minecraft.client.renderer.RenderType;", "import net.minecraft.client.renderer.rendertype.RenderType;")
 			replace("import net.minecraft.client.renderer.RenderType; // RenderTypes", "import net.minecraft.client.renderer.rendertype.RenderTypes;")
@@ -74,6 +83,11 @@ stonecutter parameters {
 			replace("RenderType.eyes(", "RenderTypes.eyes(")
 			replace("RenderType.energySwirl(", "RenderTypes.energySwirl(")
 			replace("RenderType.entityCutoutNoCull(", "RenderTypes.entityCutoutNoCull(")
+			replace("RenderType.lines(", "RenderTypes.lines(") // module system Renderer3D
+			replace("RenderType.debugQuads(", "RenderTypes.debugQuads(")
+			replace("client/renderer/RenderType;", "client/renderer/rendertype/RenderType;") // mixin descriptors
+			replace("import net.minecraft.client.model.EndCrystalModel;", "import net.minecraft.client.model.object.crystal.EndCrystalModel;")
+			replace("net.minecraft.world.entity.vehicle.MinecartTNT;", "net.minecraft.world.entity.vehicle.minecart.MinecartTNT;")
 			replace("import net.minecraft.client.model.PlayerModel;", "import net.minecraft.client.model.player.PlayerModel;")
 			replace("net.minecraft.world.entity.boss.EnderDragonPart;", "net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;")
 			// 1.21.11 moved many entity classes into sub-packages (imports only; one line per class).
@@ -89,6 +103,14 @@ stonecutter parameters {
 			replace("net.minecraft.world.entity.monster.WitherSkeleton;", "net.minecraft.world.entity.monster.skeleton.WitherSkeleton;")
 			replace("net.minecraft.world.entity.monster.Husk;", "net.minecraft.world.entity.monster.zombie.Husk;")
 			replace("net.minecraft.world.entity.monster.ZombifiedPiglin;", "net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;")
+			replace("net.minecraft.world.entity.monster.Zombie;", "net.minecraft.world.entity.monster.zombie.Zombie;")
+			replace("net.minecraft.world.entity.projectile.Arrow;", "net.minecraft.world.entity.projectile.arrow.Arrow;")
+			replace("net.minecraft.world.entity.projectile.SpectralArrow;", "net.minecraft.world.entity.projectile.arrow.SpectralArrow;")
+			replace("net.minecraft.world.entity.animal.Parrot;", "net.minecraft.world.entity.animal.parrot.Parrot;")
+			replace("net.minecraft.world.entity.animal.Pig;", "net.minecraft.world.entity.animal.pig.Pig;")
+			replace("net.minecraft.world.entity.animal.horse.Llama;", "net.minecraft.world.entity.animal.equine.Llama;")
+			replace("net.minecraft.world.entity.animal.horse.SkeletonHorse;", "net.minecraft.world.entity.animal.equine.SkeletonHorse;")
+			replace("net.minecraft.world.entity.animal.horse.ZombieHorse;", "net.minecraft.world.entity.animal.equine.ZombieHorse;")
 			replace("net.minecraft.world.entity.animal.horse.AbstractHorse;", "net.minecraft.world.entity.animal.equine.AbstractHorse;")
 			replace("net.minecraft.world.entity.animal.AbstractGolem;", "net.minecraft.world.entity.animal.golem.AbstractGolem;")
 		}

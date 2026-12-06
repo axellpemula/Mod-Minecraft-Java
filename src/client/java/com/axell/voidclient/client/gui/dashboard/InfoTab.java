@@ -6,7 +6,6 @@ import com.axell.voidclient.VoidMod;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
@@ -25,7 +24,6 @@ final class InfoTab extends DashboardTab {
 	private static boolean infoLangIndonesian = false;
 
 	private record InfoEntry(
-			Identifier icon,
 			String title,
 			String category,
 			int accentColor,
@@ -35,67 +33,67 @@ final class InfoTab extends DashboardTab {
 	}
 
 	private static final List<InfoEntry> INFO_ENTRIES = List.of(
-			new InfoEntry(icon("merchant"), "Merchant Decree", "Village", 0xFF34D399,
+			new InfoEntry("Merchant Decree", "World", 0xFF34D399,
 					"Reroll instan, diskon 1-Emerald, restock tanpa batas, snipe buku Mending, dan breeding instan pada Villager.",
 					"Instant trade reroll, 1-Emerald discounts, infinite restock, Mending book sniper, and instant breeding on Villagers."),
-			new InfoEntry(icon("backpack"), "Void Backpack", "Storage", 0xFFA855F7,
+			new InfoEntry("Void Backpack", "Player", 0xFFA855F7,
 					"Tekan {KEY_BACKPACK} untuk membuka 270 slot (5 halaman), Sort, Quick-Stack peti, dan overflow tambang.",
 					"Press {KEY_BACKPACK} for 270 slots (5 pages), Sort, Quick-Stack to chests, and mining overflow."),
-			new InfoEntry(icon("builder"), "House Builder", "Builder", 0xFF38E8B0,
+			new InfoEntry("House Builder", "World", 0xFF38E8B0,
 					"Pratinjau 3D 308+ struktur, scan blueprint kustom, Auto-Foundation, dan tarik blok dari Backpack & peti.",
 					"3D preview for 308+ structures, custom blueprint scanner, Auto-Foundation, and Backpack/chest pull."),
-			new InfoEntry(icon("system_quest"), "System Quest & 3D Hologram", "Divine", 0xFF00E5FF,
+			new InfoEntry("System Quest & 3D Hologram", "Misc", 0xFF00E5FF,
 					"Buka jendela Hunter 3D dengan {KEY_SYSTEM}, ekstrak prajurit bayangan dengan {KEY_ARISE}, dan aktifkan Rune Skill dengan {KEY_SKILL}.",
 					"Open the 3D Hunter window with {KEY_SYSTEM}, extract Shadow Soldiers with {KEY_ARISE}, and cast Rune Skills with {KEY_SKILL}."),
-			new InfoEntry(icon("adaptation"), "Wheel of Adaptation", "Divine", 0xFFFFC94A,
+			new InfoEntry("Wheel of Adaptation", "Combat", 0xFFFFC94A,
 					"Pasang pada Sub-Slot Kepala di Inventory {KEY_INV} untuk adaptasi otomatis terhadap serangan, efek buruk, dan armor lawan.",
 					"Equip in the Head Sub-Slot via Inventory {KEY_INV} to adapt to incoming hits, debuffs, and enemy armor."),
-			new InfoEntry(icon("immortal"), "Immortal", "Protection", 0xFF23D17B,
+			new InfoEntry("Immortal", "Combat", 0xFF23D17B,
 					"Kebal terhadap semua jenis damage, menjaga lapar tetap penuh, dan menyelamatkan otomatis dari Void.",
 					"Blocks all incoming damage, keeps hunger full, and rescues you from the Void."),
-			new InfoEntry(icon("fullbright"), "Fullbright", "Protection", 0xFFFFB838,
+			new InfoEntry("Fullbright", "Render", 0xFFFFB838,
 					"Tekan {KEY_FULLBRIGHT} untuk penerangan penuh di gua gelap dan Nether tanpa efek kabut.",
 					"Press {KEY_FULLBRIGHT} for clear daylight vision in dark caves and the Nether."),
-			new InfoEntry(icon("totem"), "Auto-Totem", "Protection", 0xFFFFB838,
+			new InfoEntry("Auto-Totem", "Combat", 0xFFFFB838,
 					"Memicu Totem of Undying otomatis dari slot tas mana pun saat terkena serangan mematikan.",
 					"Triggers Totems of Undying directly from any bag slot upon taking fatal damage."),
-			new InfoEntry(icon("rbd"), "Return by Death", "Protection", 0xFFC86BFF,
+			new InfoEntry("Return by Death", "Combat", 0xFFC86BFF,
 					"Mencegah kematian permanen lalu memutar balik waktu dunia ke kondisi aman beberapa detik sebelumnya.",
 					"Prevents fatal death and rewinds world state back up to 60 seconds."),
-			new InfoEntry(icon("timestop"), "Time Stop", "Protection", 0xFF7DD3FC,
+			new InfoEntry("Time Stop", "Combat", 0xFF7DD3FC,
 					"Tekan {KEY_TIMESTOP} untuk membekukan waktu dunia sementara semua seranganmu menumpuk hingga waktu berjalan lagi.",
 					"Press {KEY_TIMESTOP} to freeze world time and stack attacks until time resumes."),
-			new InfoEntry(icon("veinminer"), "Vein Miner & Instant Smelt", "World & Ore", 0xFF38C9FF,
+			new InfoEntry("Vein Miner & Instant Smelt", "World", 0xFF38C9FF,
 					"Tambang bijih & pohon sekaligus dengan Auto-Collect dan Instant Smelt hemat bahan bakar.",
 					"Mine veins & trees at once with Auto-Collect and fuel-balanced Instant Smelt."),
-			new InfoEntry(icon("sneakgrow"), "Sneak Grow", "World & Ore", 0xFF23D17B,
+			new InfoEntry("Sneak Grow", "World", 0xFF23D17B,
 					"Jongkok di dekat tanaman atau bibit pohon untuk mempercepat pertumbuhannya secara instan.",
 					"Sneak near crops or saplings to rapidly accelerate growth."),
-			new InfoEntry(icon("oreplus"), "Ore Plus+", "World & Ore", 0xFFFF8C38,
+			new InfoEntry("Ore Plus+", "World", 0xFFFF8C38,
 					"Lipatgandakan hasil tambang bijih mentah dengan filter aktif per jenis bijih.",
 					"Multiply raw ore drops with individual per-ore toggles."),
-			new InfoEntry(icon("weapons"), "Weapons & Aim Assist", "Gear & Magic", 0xFFFF4264,
+			new InfoEntry("Weapons & Aim Assist", "Combat", 0xFFFF4264,
 					"Ubah Attack Damage dan Speed senjata, serta atur Aimbot, Silent Aim, dan daftar proteksi mob.",
 					"Customize weapon Damage and Speed, and configure Aimbot, Silent Aim, and target filters."),
-			new InfoEntry(icon("enchant"), "Enchants & Books", "Gear & Magic", 0xFFC86BFF,
+			new InfoEntry("Enchants & Books", "Player", 0xFFC86BFF,
 					"Pasang enchant hingga Lv. 25, gabungkan enchant bebas konflik dengan God Stack, atau ambil Enchanted Book instan.",
 					"Apply enchantments up to Lv. 25, stack conflicting enchants with God Stack, or claim Enchanted Books."),
-			new InfoEntry(icon("repair"), "Instant Repair", "Gear & Magic", 0xFF38C9FF,
+			new InfoEntry("Instant Repair", "Player", 0xFF38C9FF,
 					"Pulihkan penuh durability item di tangan, armor, hotbar, atau seluruh tas tanpa biaya XP.",
 					"Restore full durability to held gear, armor, hotbar, or your entire bag."),
-			new InfoEntry(icon("upgrader"), "Item Upgrader", "Gear & Magic", 0xFFE02444,
+			new InfoEntry("Item Upgrader", "Player", 0xFFE02444,
 					"Korbankan item untuk peluang tempa ke item target pilihan dengan pewarisan enchant dan jaminan Pity 100%.",
 					"Sacrifice items to roll for any target item with enchantment inheritance and 100% Pity."),
-			new InfoEntry(icon("uncraft"), "Uncraft", "Gear & Magic", 0xFF23D17B,
+			new InfoEntry("Uncraft", "Player", 0xFF23D17B,
 					"Urai kembali item hasil crafting ke bahan dasar dan ekstrak semua enchant menjadi buku.",
 					"Break crafted items back into raw materials and extract enchantments into books."),
-			new InfoEntry(icon("effects"), "Effects & XP", "Gear & Magic", 0xFFC86BFF,
+			new InfoEntry("Effects & XP", "Player", 0xFFC86BFF,
 					"Berikan efek potion hingga durasi tak terbatas, hapus efek buruk, dan atur level XP secara instan.",
 					"Apply custom or infinite potion buffs, clear debuffs, and manage XP levels."),
-			new InfoEntry(icon("teleport"), "Teleport, Waypoints & Console", "Navigation", 0xFF38C9FF,
+			new InfoEntry("Teleport, Waypoints & Console", "Movement", 0xFF38C9FF,
 					"Teleport ke Biome, Struktur, Pemain, atau Waypoint lintas dimensi, serta kelola Gamemode dan Gamerules.",
 					"Warp to Biomes, Structures, Players, or saved Waypoints, and toggle Gamemodes or Gamerules."),
-			new InfoEntry(EMBLEM_TEX, "Quick Radial Wheel", "Shortcut", 0xFFFF4264,
+			new InfoEntry("Quick Radial Wheel", "Misc", 0xFFFF4264,
 					"Tekan {KEY_WHEEL} untuk membuka menu roda cepat berisi pintasan fitur utama.",
 					"Press {KEY_WHEEL} to open the quick 8-slice shortcut wheel.")
 	);
@@ -135,7 +133,7 @@ final class InfoTab extends DashboardTab {
 
 		String devLabel = (infoLangIndonesian ? "Developer: " : "Developer: ") + DEVELOPER_NAME;
 		ctx.drawString(textRenderer, trimToWidth(devLabel, w - 50), infoX, y + 22, CrimsonTheme.GOLD);
-		String repoLine = "GitHub: axellpemula/Mod-Minecraft-Java  ·  MIT License";
+		String repoLine = "GitHub: axellpemula/Mod-Minecraft-Java  ·  GPL-3.0";
 		ctx.drawString(textRenderer, trimToWidth(repoLine, w - 50), infoX, y + 35, CrimsonTheme.TEXT_MUTED);
 		y += heroH + 6;
 
@@ -191,10 +189,9 @@ final class InfoTab extends DashboardTab {
 			boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, cardH);
 			CrimsonTheme.drawCard(ctx, x, y, w, cardH, hov, entry.accentColor());
 
-			// Feature Icon + Title + Category Badge
-			ctx.blit(RenderPipelines.GUI_TEXTURED, entry.icon(), x + 8, y + 5, 0.0F, 0.0F, 14, 14, 64, 64, 64, 64);
+			// Title + Category Badge
 			int catW = textRenderer.width(entry.category()) + 10;
-			ctx.drawString(textRenderer, trimToWidth(entry.title(), w - catW - 34), x + 26, y + 8, CrimsonTheme.TEXT_PRIMARY);
+			ctx.drawString(textRenderer, trimToWidth(entry.title(), w - catW - 20), x + 9, y + 8, CrimsonTheme.TEXT_PRIMARY);
 			CrimsonTheme.drawBadge(ctx, textRenderer, x + w - catW - 6, y + 5, entry.category(),
 					CrimsonTheme.withAlpha(entry.accentColor(), 42), entry.accentColor(), entry.accentColor());
 

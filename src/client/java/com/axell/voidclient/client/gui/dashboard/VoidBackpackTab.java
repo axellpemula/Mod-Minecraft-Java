@@ -5,7 +5,6 @@ import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.gui.*;
 import com.google.gson.JsonObject;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
 
 import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
 
@@ -24,14 +23,12 @@ final class VoidBackpackTab extends DashboardTab {
 		String kBp = VoidModClient.getKeyLabel(VoidModClient.voidBackpackKey, "B");
 		int heroH = 44;
 		CrimsonTheme.drawCard(ctx, x, y, w, heroH, false, 0xFFA855F7);
-		ctx.blit(RenderPipelines.GUI_TEXTURED, icon("backpack"), x + 9, y + 12,
-				0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
 		ctx.drawString(textRenderer, s.backpackUsed + " / 270 Slots",
-				x + 35, y + 9, CrimsonTheme.TEXT_PRIMARY);
+				x + 10, y + 9, CrimsonTheme.TEXT_PRIMARY);
 		ctx.drawString(textRenderer, "5 Pages · Key [" + kBp + "]",
-				x + 35, y + 20, CrimsonTheme.TEXT_SECONDARY);
+				x + 10, y + 20, CrimsonTheme.TEXT_SECONDARY);
 		ctx.drawString(textRenderer, s.backpackAutoOverflow ? "Overflow: ON" : "Overflow: OFF",
-				x + 35, y + 31, s.backpackAutoOverflow ? CrimsonTheme.EMERALD : CrimsonTheme.TEXT_MUTED);
+				x + 10, y + 31, s.backpackAutoOverflow ? CrimsonTheme.EMERALD : CrimsonTheme.TEXT_MUTED);
 		y += heroH + 6;
 
 		int half = (w - 6) / 2;

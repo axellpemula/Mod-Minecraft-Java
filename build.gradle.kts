@@ -14,6 +14,19 @@ base.archivesName = property("archives_base_name") as String
 repositories {
 	maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
 	mavenCentral()
+	// Orbit event bus and Starscript (MIT) used by the module system / HUD ported from Meteor Client
+	maven("https://maven.meteordev.org/releases") {
+		name = "MeteorDev"
+		content {
+			includeGroup("meteordevelopment")
+			includeGroup("org.meteordev")
+		}
+	}
+	// Sodium (compile only): optional compat mixins for Xray / WallHack / NoRender
+	maven("https://api.modrinth.com/maven") {
+		name = "Modrinth"
+		content { includeGroup("maven.modrinth") }
+	}
 }
 
 loom {
@@ -33,6 +46,22 @@ dependencies {
 	loomx.applyMojangMappings()
 	modImplementation("net.fabricmc:fabric-loader:${property("loader_version")}")
 	modImplementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_version")}")
+	// shipped inside the mod jar (jar-in-jar)
+	implementation("meteordevelopment:orbit:${property("orbit_version")}")
+	include("meteordevelopment:orbit:${property("orbit_version")}")
+	implementation("org.meteordev:starscript:${property("starscript_version")}")
+	include("org.meteordev:starscript:${property("starscript_version")}")
+	// optional at runtime: the compat mixins only apply when Sodium is installed
+	modCompileOnly("maven.modrinth:sodium:${property("sodium_version")}") { isTransitive = false }
+}
+
+// CI mixin audit (audit workflow): -PvoidAudit makes runClient apply every mixin and exit, -PvoidAudit=sodium adds Sodium
+val voidAudit = providers.gradleProperty("voidAudit")
+if (voidAudit.isPresent) {
+	if (voidAudit.get() == "sodium") {
+		dependencies { "modLocalRuntime"("maven.modrinth:sodium:${property("sodium_version")}") { isTransitive = false } }
+	}
+	loom.runs.named("client") { vmArg("-Dvoid.mixinAudit=true") }
 }
 
 val resourceProps = mapOf(
