@@ -21,6 +21,9 @@ stonecutter parameters {
 			replace("import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;", "import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;")
 			replace("KeyBindingHelper.registerKeyBinding(", "KeyMappingHelper.registerKeyMapping(")
 			replace("LivingEntityFeatureRendererRegistrationCallback", "LivingEntityRenderLayerRegistrationCallback")
+			// 26.1 Minecraft renames
+			replace("FarmBlock", "FarmlandBlock")
+			replace(".getTags()", ".entityTags()") // entity scoreboard tags
 		}
 		// Mojang renamed ResourceLocation -> Identifier in 1.21.11.
 		string(current.parsed >= "1.21.11") {

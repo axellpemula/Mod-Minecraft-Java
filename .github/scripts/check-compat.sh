@@ -21,6 +21,9 @@ rules=(
   'AttackStrengthTicker\( => ClientCompat.resetAttackTicker(player)'
   '\.renderOutline\(|\.drawStrokedRectangle\( => GuiCompat.outline(...)'
   'getSamplerCache\(|\.getSampler\(\) => GuiCompat.singleTexture/singleTextureLinear'
+  '\.displayClientMessage\(|\.sendOverlayMessage\( => McCompat.message(player, text, overlay)'
+  '\.(getDayTime|setDayTime|setWeatherParameters)\(|clockManager\(\) => McCompat.dayTime/setDayTime/setWeather'
+  'getCraftingRemainder\(\) => McCompat.hasCraftingRemainder(item)'
 )
 
 fail=0

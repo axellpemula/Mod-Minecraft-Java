@@ -85,7 +85,7 @@ public final class VoidCommands {
 		if (msg == null) {
 			return 0;
 		}
-		player.displayClientMessage(Component.literal(msg).withStyle("hardcore".equals(mode) ? ChatFormatting.RED : ChatFormatting.GOLD), true);
+		McCompat.message(player, Component.literal(msg).withStyle("hardcore".equals(mode) ? ChatFormatting.RED : ChatFormatting.GOLD), true);
 		VoidNetworking.sendSyncState(player, msg, true);
 		return 1;
 	}
@@ -116,10 +116,10 @@ public final class VoidCommands {
 		}
 		WaypointEntry target = TeleportFeature.teleportBack(player);
 		if (target == null) {
-			player.displayClientMessage(Component.literal("✦ No previous teleport location saved yet.").withStyle(ChatFormatting.RED), true);
+			McCompat.message(player, Component.literal("✦ No previous teleport location saved yet.").withStyle(ChatFormatting.RED), true);
 			return 0;
 		}
-		player.displayClientMessage(
+		McCompat.message(player, 
 				Component.literal("↩ Returned to ")
 						.withStyle(ChatFormatting.GOLD)
 						.append(Component.literal((int) target.x + ", " + (int) target.y + ", " + (int) target.z + " (" + target.dimension.replace("minecraft:", "") + ")").withStyle(ChatFormatting.YELLOW)),
@@ -142,7 +142,7 @@ public final class VoidCommands {
 		int slot = McCompat.selectedSlot(player.getInventory());
 		ItemStack held = player.getMainHandItem();
 		if (held.isEmpty()) {
-			player.displayClientMessage(Component.literal("✦ Hold a weapon or item in your main hand first.").withStyle(ChatFormatting.RED), true);
+			McCompat.message(player, Component.literal("✦ Hold a weapon or item in your main hand first.").withStyle(ChatFormatting.RED), true);
 			return 0;
 		}
 		WeaponDamageFeature.WeaponStats cur = WeaponDamageFeature.readCurrentStackStats(
@@ -153,7 +153,7 @@ public final class VoidCommands {
 		WeaponDamageFeature.applyCustomStatsToSlot(player, slot, amount, spd);
 		String msg = "⚔ Forged " + held.getHoverName().getString() + " → " + WeaponDamageFeature.clampDamage(amount)
 				+ " DMG · " + WeaponDamageFeature.clampSpeed(spd) + " SPD";
-		player.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.GOLD), true);
+		McCompat.message(player, Component.literal(msg).withStyle(ChatFormatting.GOLD), true);
 		VoidNetworking.sendSyncState(player, msg, true);
 		return 1;
 	}
@@ -171,12 +171,12 @@ public final class VoidCommands {
 		int slot = McCompat.selectedSlot(player.getInventory());
 		ItemStack held = player.getMainHandItem();
 		if (held.isEmpty()) {
-			player.displayClientMessage(Component.literal("✦ Hold a weapon or item in your main hand first.").withStyle(ChatFormatting.RED), true);
+			McCompat.message(player, Component.literal("✦ Hold a weapon or item in your main hand first.").withStyle(ChatFormatting.RED), true);
 			return 0;
 		}
 		WeaponDamageFeature.resetSlotWeaponToDefault(player, slot);
 		String msg = "↺ Reset " + held.getHoverName().getString() + " to default stats";
-		player.displayClientMessage(Component.literal(msg).withStyle(ChatFormatting.AQUA), true);
+		McCompat.message(player, Component.literal(msg).withStyle(ChatFormatting.AQUA), true);
 		VoidNetworking.sendSyncState(player, msg, true);
 		return 1;
 	}

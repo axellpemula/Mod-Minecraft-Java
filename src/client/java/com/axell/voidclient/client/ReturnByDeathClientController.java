@@ -555,6 +555,8 @@ public final class ReturnByDeathClientController {
 
 		long isky = Math.round(p1.skyTime + (p2.skyTime - p1.skyTime) * t);
 		if (isky >= 0L && "minecraft:overworld".equals(currentDim)) {
+			// 26.1: the client clock follows the server (which rewinds the overworld clock itself)
+			//? if <26.1
 			mc.level.getLevelData().setDayTime(isky);
 		}
 	}

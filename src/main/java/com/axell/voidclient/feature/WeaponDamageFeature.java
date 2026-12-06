@@ -9,6 +9,7 @@ import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.state.VoidStateManager;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -540,7 +541,7 @@ public final class WeaponDamageFeature {
 
 			list.add(new CatalogWeaponEntry(
 					idStr,
-					item.getName().getString(),
+					Component.translatable(item.getDescriptionId()).getString(),
 					cat,
 					proto.damage(),
 					proto.speed(),

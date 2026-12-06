@@ -690,7 +690,7 @@ public final class SystemQuestFeature {
 		if (ticks % 20L != 0L) {
 			return;
 		}
-		long currentDay = Math.max(0L, server.overworld().getDayTime() / 24000L);
+		long currentDay = Math.max(0L, McCompat.dayTime(server.overworld()) / 24000L);
 		boolean dirtySave = false;
 
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -833,7 +833,7 @@ public final class SystemQuestFeature {
 							|| player.isUnderWater()
 							|| (player.isPassenger() && player.getVehicle() != null && player.getVehicle().isInWater())
 							|| (world.isRaining() && sprinting);
-					long tod = world.getDayTime() % 24000L;
+					long tod = McCompat.dayTime(world) % 24000L;
 					boolean nightOrDark = (tod >= 12500L && tod <= 23500L)
 							|| !Level.OVERWORLD.equals(world.dimension())
 							|| world.getMaxLocalRawBrightness(playerBlockPos) <= 7;
@@ -1018,7 +1018,7 @@ public final class SystemQuestFeature {
 								&& !e.getTags().contains(PENALTY_STALKER_TAG)
 								&& !e.getTags().contains(SHADOW_SOLDIER_TAG)
 				);
-				long tod = world.getDayTime() % 24000L;
+				long tod = McCompat.dayTime(world) % 24000L;
 				if (nearbyHostiles.size() >= 5) {
 					int goal = Math.min(10, Math.max(5, nearbyHostiles.size()));
 					triggerUrgentQuest(player, profile, "HORDE", "Hostile Pack", goal, 20L * 95L, ticks);
@@ -1156,11 +1156,11 @@ public final class SystemQuestFeature {
 
 		// Classify monster & combat technique for varied Quests & Bounties
 		String entPath = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath();
-		boolean isUndead = entity.getType().is(UNDEAD_ENTITY_TAG)
+		boolean isUndead = entity.getType().builtInRegistryHolder().is(UNDEAD_ENTITY_TAG)
 				|| entity instanceof WitherBoss
 				|| entity instanceof AbstractSkeleton
 				|| entity instanceof Husk;
-		boolean isPest = entity.getType().is(ARTHROPOD_ENTITY_TAG)
+		boolean isPest = entity.getType().builtInRegistryHolder().is(ARTHROPOD_ENTITY_TAG)
 				|| entity instanceof Creeper
 				|| entPath.contains("spider")
 				|| entPath.contains("slime")
@@ -1173,7 +1173,7 @@ public final class SystemQuestFeature {
 		boolean hasActiveShadows = isShadowKill || (profile.shadowsSummoned && profile.shadowArmy != null && !profile.shadowArmy.isEmpty());
 		boolean isElite = isBoss
 				|| entity.getMaxHealth() >= 26.0F
-				|| entity.getType().is(RAIDERS_ENTITY_TAG)
+				|| entity.getType().builtInRegistryHolder().is(RAIDERS_ENTITY_TAG)
 				|| entity instanceof Blaze
 				|| entity instanceof WitherSkeleton
 				|| entity instanceof Ravager
@@ -1183,7 +1183,7 @@ public final class SystemQuestFeature {
 				|| entPath.contains("witch")
 				|| entPath.contains("breeze")
 				|| entPath.contains("guardian");
-		long tod = world.getDayTime() % 24000L;
+		long tod = McCompat.dayTime(world) % 24000L;
 		boolean isDarkOrNight = (tod >= 12500L && tod <= 23500L)
 				|| !Level.OVERWORLD.equals(world.dimension())
 				|| world.getMaxLocalRawBrightness(entity.blockPosition()) <= 7;
@@ -2017,7 +2017,7 @@ public final class SystemQuestFeature {
 					}
 					profile.systemCoins -= cost;
 				}
-				long day = Math.max(0L, server.overworld().getDayTime() / 24000L);
+				long day = Math.max(0L, McCompat.dayTime(server.overworld()) / 24000L);
 				RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 				resetDailyForDay(world.getRandom(), profile, day, false, tracker);
 				VoidStateManager.save(server);
@@ -2162,7 +2162,7 @@ public final class SystemQuestFeature {
 					case "blessed_box" -> profile.systemBlessedBoxes += 1;
 					case "sovereign_box" -> profile.systemSovereignBoxes += 1;
 					case "reroll_daily" -> {
-						long day = Math.max(0L, server.overworld().getDayTime() / 24000L);
+						long day = Math.max(0L, McCompat.dayTime(server.overworld()) / 24000L);
 						RuntimeTracker tr = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 						resetDailyForDay(world.getRandom(), profile, day, false, tr);
 					}
@@ -2324,7 +2324,7 @@ public final class SystemQuestFeature {
 		int maxCap = getMaxShadowCapacity(profile);
 		if (profile.shadowArmy.size() >= maxCap) {
 			playServerSound(world, player, "block.note_block.bass", 0.75F, 0.72F);
-			player.displayClientMessage(
+			McCompat.message(player, 
 					Component.literal("« ARISE » Army Full " + maxCap + "/" + maxCap + " · Dismiss in [")
 							.append(Component.keybind("key.void_client.system_quest"))
 							.append(Component.literal("] → SHADOWS"))
@@ -2373,13 +2373,13 @@ public final class SystemQuestFeature {
 			playServerSound(world, player, "block.respawn_anchor.deplete", 0.75F, 0.65F);
 			if (nearest.attemptsLeft <= 0) {
 				tracker.ariseSouls.remove(nearest);
-				player.displayClientMessage(
+				McCompat.message(player, 
 						Component.literal("« EXTRACTION FAILED » " + nearest.mobName + "'s shadow faded.")
 								.withStyle(ChatFormatting.GRAY),
 						true
 				);
 			} else {
-				player.displayClientMessage(
+				McCompat.message(player, 
 						Component.literal("« ARISE... » Failed · " + nearest.attemptsLeft + " tries left")
 								.withStyle(ChatFormatting.LIGHT_PURPLE),
 						true
@@ -2398,7 +2398,7 @@ public final class SystemQuestFeature {
 	) {
 		if (profile.shadowArmy.isEmpty()) {
 			playServerSound(world, player, "block.note_block.bass", 0.65F, 0.85F);
-			player.displayClientMessage(
+			McCompat.message(player, 
 					Component.literal("« SHADOW » No shadows yet · Slay a mob and press [")
 							.append(Component.keybind("key.void_client.shadow_arise"))
 							.append(Component.literal("] near its soul"))
@@ -2412,7 +2412,7 @@ public final class SystemQuestFeature {
 		if (profile.shadowsSummoned) {
 			maintainShadowArmy(server, world, player, profile, tracker, server.getTickCount());
 			playServerSound(world, player, "block.beacon.activate", 0.80F, 0.72F);
-			player.displayClientMessage(
+			McCompat.message(player, 
 					Component.literal("« COME FORTH » Summoned " + profile.shadowArmy.size() + " Shadow Soldiers!")
 							.withStyle(ChatFormatting.LIGHT_PURPLE),
 					true
@@ -2422,7 +2422,7 @@ public final class SystemQuestFeature {
 			world.sendParticles(ParticleTypes.SCULK_SOUL, player.getX(), player.getY() + 0.3, player.getZ(),
 					10, 0.4, 0.2, 0.4, 0.02);
 			playServerSound(world, player, "block.beacon.deactivate", 0.75F, 0.80F);
-			player.displayClientMessage(
+			McCompat.message(player, 
 					Component.literal("« RETURN » Shadow Army recalled.")
 							.withStyle(ChatFormatting.GRAY),
 					true
@@ -2780,7 +2780,7 @@ public final class SystemQuestFeature {
 		if (nowTick < tracker.runeCooldownEndTick) {
 			int left = (int) Math.ceil((tracker.runeCooldownEndTick - nowTick) / 20.0);
 			playServerSound(world, player, "block.note_block.bass", 0.55F, 0.85F);
-			player.displayClientMessage(
+			McCompat.message(player, 
 					Component.literal("« " + def.name() + " » Cooldown: " + left + "s")
 							.withStyle(ChatFormatting.GRAY),
 					true
@@ -2811,7 +2811,7 @@ public final class SystemQuestFeature {
 						22, 1.2, 0.4, 1.2, 0.06);
 				playServerSound(world, player, "entity.warden.roar", 0.65F, 1.35F);
 				playServerSound(world, player, "block.respawn_anchor.deplete", 0.80F, 0.72F);
-				player.displayClientMessage(
+				McCompat.message(player, 
 						Component.literal("« BLOODLUST » Suppressed " + targets.size() + " enemies!")
 								.withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
 						true
@@ -2843,7 +2843,7 @@ public final class SystemQuestFeature {
 						18, 0.4, 0.4, 0.4, 0.12);
 				playServerSound(world, player, "entity.breeze.wind_burst", 0.85F, 1.35F);
 				playServerSound(world, player, "entity.player.attack.sweep", 0.85F, 1.25F);
-				player.displayClientMessage(
+				McCompat.message(player, 
 						Component.literal("« QUICKSILVER DASH » Speed III · No Fall DMG")
 								.withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
 						true
@@ -2866,7 +2866,7 @@ public final class SystemQuestFeature {
 				world.sendParticles(ParticleTypes.LARGE_SMOKE, player.getX(), player.getY(0.4), player.getZ(),
 						12, 0.3, 0.4, 0.3, 0.02);
 				playServerSound(world, player, "entity.enderman.teleport", 0.70F, 0.72F);
-				player.displayClientMessage(
+				McCompat.message(player, 
 						Component.literal("« SHADOW STEALTH » Invisible 8s · Next Hit 2.4× Crit")
 								.withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
 						true
@@ -2919,7 +2919,7 @@ public final class SystemQuestFeature {
 							8, 0.25, 0.3, 0.25, 0.1);
 				}
 				playServerSound(world, player, "entity.warden.sonic_boom", 0.55F, 1.38F);
-				player.displayClientMessage(
+				McCompat.message(player, 
 						Component.literal(vortexPull
 								? ("« RULER'S AUTHORITY » Pulled " + affected + " foes & loot!")
 								: ("« RULER'S AUTHORITY » Slammed " + affected + " foes & loot!"))
@@ -3173,7 +3173,7 @@ public final class SystemQuestFeature {
 		RuntimeTracker tracker = TRACKERS.computeIfAbsent(player.getUUID(), k -> new RuntimeTracker());
 		RandomSource rng = McCompat.world(player).getRandom();
 		boolean initChanged = ensureQuestStateInitialized(rng, profile, tracker);
-		long currentDay = Math.max(0L, server.overworld().getDayTime() / 24000L);
+		long currentDay = Math.max(0L, McCompat.dayTime(server.overworld()) / 24000L);
 		if (profile.dailyQuestDay != currentDay) {
 			resetDailyForDay(rng, profile, currentDay, true, tracker);
 			VoidStateManager.save(server);
@@ -3641,7 +3641,7 @@ public final class SystemQuestFeature {
 
 	public static JsonObject buildSystemJsonForPlayer(MinecraftServer server, ServerPlayer player, PlayerProfile p) {
 		long ticks = server != null ? server.getTickCount() : 0L;
-		long timeOfDay = (server != null && server.overworld() != null) ? server.overworld().getDayTime() : 0L;
+		long timeOfDay = (server != null && server.overworld() != null) ? McCompat.dayTime(server.overworld()) : 0L;
 		int dawnSecsLeft = (int) Math.max(0L, (24000L - (timeOfDay % 24000L)) / 20L);
 		int urgentSecsLeft = (!p.urgentQuestType.isEmpty() && p.urgentEndTick > ticks)
 				? (int) Math.ceil((p.urgentEndTick - ticks) / 20.0) : 0;

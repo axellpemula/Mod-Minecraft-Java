@@ -205,7 +205,7 @@ public final class AutoPilotController {
 		fullInventoryTicks = 0;
 		status = "Starting";
 		if (client.player != null) {
-			client.player.displayClientMessage(Component.literal("⛏ Auto Pilot ").withStyle(ChatFormatting.LIGHT_PURPLE)
+			McCompat.message(client.player, Component.literal("⛏ Auto Pilot ").withStyle(ChatFormatting.LIGHT_PURPLE)
 					.append(Component.literal("engaged").withStyle(ChatFormatting.GREEN)), true);
 		}
 	}
@@ -237,7 +237,7 @@ public final class AutoPilotController {
 		o.addProperty("reason", reason);
 		sendAction("ap_stop", o);
 		if (client.player != null) {
-			client.player.displayClientMessage(Component.literal("⛏ Auto Pilot: ").withStyle(ChatFormatting.LIGHT_PURPLE)
+			McCompat.message(client.player, Component.literal("⛏ Auto Pilot: ").withStyle(ChatFormatting.LIGHT_PURPLE)
 					.append(Component.literal(reason).withStyle(ChatFormatting.WHITE)), true);
 		}
 		stop(client);

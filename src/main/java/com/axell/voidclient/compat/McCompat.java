@@ -12,7 +12,15 @@ import net.minecraft.world.level.gamerules.GameRules;
 //?} else {
 /*import net.minecraft.world.level.GameRules;
 *///?}
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+//? if >=26.1 {
+/*import net.minecraft.core.Holder;
+import net.minecraft.world.clock.WorldClock;
+import net.minecraft.world.clock.WorldClocks;
+*///?}
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -154,4 +162,63 @@ public final class McCompat {
 		};
 	}
 	*///?}
+
+	// ------------------------------------------------------------------ time & weather (26.1: world clocks / server weather)
+
+	//? if >=26.1 {
+	/*private static Holder<WorldClock> overworldClock(Level level) {
+		return level.registryAccess().getOrThrow(WorldClocks.OVERWORLD);
+	}
+	*///?}
+
+	/** Total day time (days * 24000 + time of day) of the overworld clock. (≤1.21.11: {@code level.getDayTime()}) */
+	public static long dayTime(Level level) {
+		//? if >=26.1 {
+		/*return level.clockManager().getTotalTicks(overworldClock(level));
+		*///?} else {
+		return level.getDayTime();
+		//?}
+	}
+
+	/** Sets the overworld day time. (≤1.21.11: {@code level.setDayTime(t)}) */
+	public static void setDayTime(ServerLevel level, long time) {
+		//? if >=26.1 {
+		/*level.clockManager().setTotalTicks(overworldClock(level), time);
+		*///?} else {
+		level.setDayTime(time);
+		//?}
+	}
+
+	/** Weather: clear/rain durations in ticks. (26.1: weather lives on the server, not the level) */
+	public static void setWeather(ServerLevel level, int clearTime, int rainTime, boolean raining, boolean thundering) {
+		//? if >=26.1 {
+		/*level.getServer().setWeatherParameters(clearTime, rainTime, raining, thundering);
+		*///?} else {
+		level.setWeatherParameters(clearTime, rainTime, raining, thundering);
+		//?}
+	}
+
+	// ------------------------------------------------------------------ misc
+
+	/** Chat message ({@code overlay = false}) or action-bar message ({@code overlay = true}). */
+	public static void message(Player player, Component message, boolean overlay) {
+		//? if >=26.1 {
+		/*if (overlay) {
+			player.sendOverlayMessage(message);
+		} else {
+			player.sendSystemMessage(message);
+		}
+		*///?} else {
+		player.displayClientMessage(message, overlay);
+		//?}
+	}
+
+	/** True if crafting with this item leaves something behind (bucket, bottle, …). (26.1: returns a nullable template) */
+	public static boolean hasCraftingRemainder(Item item) {
+		//? if >=26.1 {
+		/*return item.getCraftingRemainder() != null;
+		*///?} else {
+		return !item.getCraftingRemainder().isEmpty();
+		//?}
+	}
 }

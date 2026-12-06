@@ -87,7 +87,7 @@ public final class ProtectionHandler {
 						refillOffhandTotem(player);
 					}
 					int remaining = countTotems(player);
-					player.displayClientMessage(
+					McCompat.message(player, 
 							Component.literal("✦ Auto-Totem ")
 									.withStyle(ChatFormatting.GOLD)
 									.append(Component.literal("saved your life! (" + remaining + " left)").withStyle(ChatFormatting.YELLOW)),
@@ -165,7 +165,7 @@ public final class ProtectionHandler {
 								refillOffhandTotem(player);
 							}
 							int remaining = countTotems(player);
-							player.displayClientMessage(
+							McCompat.message(player, 
 									Component.literal("✦ Panic Totem ")
 											.withStyle(ChatFormatting.RED)
 											.append(Component.literal("triggered at low HP! (" + remaining + " left)").withStyle(ChatFormatting.GRAY)),
