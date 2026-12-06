@@ -1,2 +1,0 @@
-src:net.minecraft.client.player.LocalPlayer#6\.0F|hasEnoughFood
-src:net.minecraft.world.entity.Entity#getFlow|updateFluidHeightAndDoFluidPushing

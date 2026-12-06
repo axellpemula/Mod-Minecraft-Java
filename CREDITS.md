@@ -9,6 +9,9 @@ Void Client is free software licensed under the **GNU General Public License v3.
 - Copyright (c) Meteor Development
 - License: GNU General Public License v3.0
 - Base commit: [`e558115690`](https://github.com/MeteorDevelopment/meteor-client/tree/e55811569069a1d00ec55532e5c9fdf9d10f23f8)
+- Movement (and the files ported with it) use Meteor's Minecraft 26.1 tree,
+  [`efb676db75`](https://github.com/MeteorDevelopment/meteor-client/tree/efb676db75f62853cf3e3c95af75d673839a0829),
+  because the base commit already targets a newer Minecraft. Each file's `Original:` link names the commit it came from.
 
 The module system in `src/client/java/com/axell/voidclient/client/meteor/` (modules, categories,
 settings, keybinds, friends, rotation/inventory helpers, 3D renderer) and the `Module*Mixin` classes
