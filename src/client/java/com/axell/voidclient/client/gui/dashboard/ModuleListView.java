@@ -21,6 +21,7 @@ import com.axell.voidclient.client.meteor.settings.Setting;
 import com.axell.voidclient.client.meteor.settings.SettingGroup;
 import com.axell.voidclient.client.meteor.settings.Settings;
 import com.axell.voidclient.client.meteor.settings.StringSetting;
+import com.axell.voidclient.client.meteor.settings.Vector3dSetting;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.marker.BaseMarker;
@@ -312,6 +313,10 @@ final class ModuleListView extends DashboardTab {
 		if (st instanceof IntSetting is && is.noSlider) {
 			return textSettingRow(ctx, is, is.title, String.valueOf(is.get()), x, y, w, clipTop, clipBot, mx, my);
 		}
+		if (st instanceof Vector3dSetting vs) {
+			String v = num(vs.get().x) + ", " + num(vs.get().y) + ", " + num(vs.get().z);
+			return textSettingRow(ctx, vs, vs.title, v, x, y, w, clipTop, clipBot, mx, my);
+		}
 		if (st instanceof BlockPosSetting bs) {
 			return blockPosRow(ctx, bs, x, y, w, clipTop, clipBot, mx, my);
 		}
@@ -416,6 +421,13 @@ final class ModuleListView extends DashboardTab {
 		dash.placeStringInput(bx + 4, y + 6, bw - 8);
 		dash.stringInput.render(ctx, mx, my, 0.0F);
 		return y + ROW_H + 3;
+	}
+
+	private static String num(double d) {
+		if (d == Math.rint(d) && Math.abs(d) < 1e9) return String.valueOf((long) d);
+		String s = String.format(Locale.ROOT, "%.3f", d);
+		s = s.replaceAll("0+$", "");
+		return s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
 	}
 
 	/** x, y, z as text plus a button that takes the player's block position. */

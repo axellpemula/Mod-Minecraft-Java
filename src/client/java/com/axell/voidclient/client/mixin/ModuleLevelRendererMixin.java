@@ -3,6 +3,7 @@ package com.axell.voidclient.client.mixin;
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.BlockSelection;
+import com.axell.voidclient.client.meteor.systems.modules.render.Freecam;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.renderer.LevelRenderer;
 //? if >=26.1 {
@@ -13,6 +14,7 @@ import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Module system hooks in LevelRenderer (Render category). */
@@ -37,4 +39,11 @@ public abstract class ModuleLevelRendererMixin {
 		VoidCore.onLevelMatrices(modelView, projection);
 	}
 	//?}
+
+	// Freecam: treat the player as a spectator so smart culling does not hide sections around a camera inside blocks
+	// (Meteor: CameraMixin isSpectator in extractRenderState)
+	@ModifyVariable(method = "cullTerrain", at = @At("HEAD"), argsOnly = true)
+	private boolean void$freecamCull(boolean spectator) {
+		return spectator || (Modules.get() != null && Modules.get().isActive(Freecam.class));
+	}
 }

@@ -1,14 +1,10 @@
-src:net.minecraft.client.Camera#public void setup|public void update|void alignWithEntity|this.setPosition\(|this.setRotation\(|detached = |isSpectator
-src:net.minecraft.client.renderer.LevelRenderer#isSpectator|public void allChanged
-pgrep:net.minecraft.client.Minecraft#levelRenderer|levelExtractor|void pick|getCameraEntity
-pgrep:net.minecraft.client.renderer.GameRenderer#void pick|renderItemInHand
-src:net.minecraft.client.renderer.GameRenderer#isSpectator|void pick\(
-src:net.minecraft.client.gui.Gui#isFirstPerson
-src:net.minecraft.client.player.KeyboardInput#public void tick|keyPresses = 
-src:net.minecraft.client.renderer.entity.LivingEntityRenderer#getCameraEntity
-pgrep:net.minecraft.client.renderer.chunk.VisGraph#setOpaque
-pgrep:net.minecraft.client.renderer.ItemInHandRenderer#void|boolean|float|ItemStack
-src:net.minecraft.client.renderer.ItemInHandRenderer#Mth.clamp\(|Math.pow|this.renderPlayerArm\(|this.renderItem\(|getAttackAnim|attackAnim\b
-pgrep:net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer#void|boolean|float
-pgrep:net.minecraft.client.renderer.FirstPersonHandsAndItems#void|boolean|float|ItemStack
-src:net.minecraft.world.entity.LivingEntity#getCurrentSwingDuration|public void swing\(|duration\(\)
+pgrep:net.minecraft.client.Camera#setup|alignWithEntity|detached|setPosition|setRotation
+pgrep:net.minecraft.client.renderer.LevelRenderer#cullTerrain
+pgrep:net.minecraft.client.renderer.ItemInHandRenderer#renderArmWithItem|renderPlayerArm|void renderItem|applyEatTransform|shouldInstantly|renderHandsWithItems|void tick
+src:net.minecraft.client.renderer.ItemInHandRenderer#Mth.clamp\(|getAttackAnim
+pgrep:net.minecraft.world.entity.LivingEntity#getCurrentSwingDuration|void swing
+src:net.minecraft.client.gui.Gui#void renderCrosshair|void extractCrosshair
+pgrep:net.minecraft.client.renderer.entity.LivingEntityRenderer#shouldShowName
+pgrep:net.minecraft.client.player.ClientInput#keyPresses
+pgrep:net.minecraft.world.entity.Entity#Vec3 position;|double xo;|float yRotO;|isInWall
+src:net.minecraft.client.Minecraft#private void pick\(

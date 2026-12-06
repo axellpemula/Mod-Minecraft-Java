@@ -76,7 +76,9 @@ public class Modules extends System<Modules> {
         add(new CameraTweaks());
         add(new CityESP());
         add(new ESP());
+        add(new Freecam());
         add(new FreeLook());
+        add(new HandView());
         add(new HoleESP());
         add(new ItemHighlight());
         add(new LightOverlay());

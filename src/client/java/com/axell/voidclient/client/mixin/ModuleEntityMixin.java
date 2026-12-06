@@ -4,6 +4,7 @@ import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.systems.modules.render.ESP;
 import com.axell.voidclient.client.meteor.systems.modules.render.FreeLook;
+import com.axell.voidclient.client.meteor.systems.modules.render.Freecam;
 import com.axell.voidclient.client.meteor.utils.Utils;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,8 +21,12 @@ public abstract class ModuleEntityMixin {
 	private void void$turn(double xo, double yo, CallbackInfo ci) {
 		if (VoidCore.mc == null || (Object) this != VoidCore.mc.player || Modules.get() == null) return;
 
+		Freecam freecam = Modules.get().get(Freecam.class);
 		FreeLook freeLook = Modules.get().get(FreeLook.class);
-		if (freeLook.cameraMode()) {
+		if (freecam.isActive()) {
+			freecam.changeLookDirection(xo * 0.15, yo * 0.15);
+			ci.cancel();
+		} else if (freeLook.cameraMode()) {
 			freeLook.cameraYaw += (float) (xo / freeLook.sensitivity.get().floatValue());
 			freeLook.cameraPitch += (float) (yo / freeLook.sensitivity.get().floatValue());
 
