@@ -4,13 +4,14 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/e558115690/src/main/java/meteordevelopment/meteorclient/mixin/MinecraftMixin.java
- * Player-module hooks: FastUse, DoItemUseEvent (GhostHand), Multitask, IMinecraft click helpers (AutoClicker).
+ * Player-module hooks: FastUse, DoItemUseEvent (GhostHand), ItemUseCrosshairTargetEvent (AutoEat/AutoGap), Multitask, IMinecraft click helpers (AutoClicker).
  */
 
 package com.axell.voidclient.client.mixin;
 
 import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.entity.player.DoItemUseEvent;
+import com.axell.voidclient.client.meteor.events.entity.player.ItemUseCrosshairTargetEvent;
 import com.axell.voidclient.client.meteor.mixininterface.IMinecraft;
 import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
 import com.axell.voidclient.client.meteor.systems.modules.player.FastUse;
@@ -19,6 +20,8 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.HitResult;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -92,6 +95,13 @@ public abstract class ModulePlayerMinecraftMixin implements IMinecraft {
 	private void void$doItemUse(CallbackInfo ci) {
 		if (VoidCore.mc == null) return;
 		if (VoidCore.EVENT_BUS.post(DoItemUseEvent.get()).isCancelled()) ci.cancel();
+	}
+
+	// ordinal 1 = the "hitResult != null" read inside the hand loop (same on 1.21.10, 1.21.11 and 26.1)
+	@ModifyExpressionValue(method = "startUseItem", at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;hitResult:Lnet/minecraft/world/phys/HitResult;", ordinal = 1, opcode = Opcodes.GETFIELD))
+	private HitResult void$itemUseCrosshairTarget(HitResult original) {
+		if (VoidCore.mc == null) return original;
+		return VoidCore.EVENT_BUS.post(ItemUseCrosshairTargetEvent.get(original)).target;
 	}
 
 	// Multitask

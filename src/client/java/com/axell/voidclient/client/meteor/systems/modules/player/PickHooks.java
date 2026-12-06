@@ -9,6 +9,7 @@
 package com.axell.voidclient.client.meteor.systems.modules.player;
 
 import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
+import com.axell.voidclient.client.meteor.utils.entity.fakeplayer.FakePlayerEntity;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.EntityHitResult;
@@ -26,7 +27,7 @@ public final class PickHooks {
 		if (original instanceof EntityHitResult ehr && blockHitResult != null && blockHitResult.getType() == HitResult.Type.BLOCK) {
 			NoMiningTrace nmt = ModuleHooks.get(NoMiningTrace.class);
 			if (nmt != null && nmt.canWork(ehr.getEntity())) return blockHitResult;
-			// Meteor also skips FakePlayerEntity#noHit here (FakePlayer is not ported yet)
+			if (ehr.getEntity() instanceof FakePlayerEntity fakePlayer && fakePlayer.noHit) return blockHitResult;
 		}
 		return original;
 	}
