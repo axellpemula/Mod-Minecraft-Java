@@ -95,6 +95,8 @@ def port(meteor_root: str, sha: str, rel: str) -> str:
     rel = rel[:-5] if rel.endswith(".java") else rel
     src = os.path.join(meteor_root, SRC_PREFIX, rel + ".java")
     text = open(src, encoding="utf-8").read()
+    # a few Meteor files write the project URL with a trailing slash
+    text = text.replace("distribution (https://github.com/MeteorDevelopment/meteor-client/).", "distribution (https://github.com/MeteorDevelopment/meteor-client).", 1)
     if not text.startswith(HEADER):
         raise SystemExit(f"{rel}: unexpected header")
     notice = (

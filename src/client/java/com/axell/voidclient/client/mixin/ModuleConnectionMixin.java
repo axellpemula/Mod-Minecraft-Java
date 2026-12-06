@@ -4,7 +4,7 @@
  *
  * Modified for Void Client by xVoid Axell, 2026 (GPL-3.0 section 5a).
  * Original: https://github.com/MeteorDevelopment/meteor-client/blob/e558115690/src/main/java/meteordevelopment/meteorclient/mixin/ConnectionMixin.java
- * Only the packet events; Meteor's proxy, disconnect and HighwayBuilder hooks are not ported.
+ * Packet events, HighwayBuilder stats and Anti Packet Kick (exceptionCaught); Meteor's proxy hook is not ported.
  */
 
 package com.axell.voidclient.client.mixin;
@@ -15,7 +15,15 @@ import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.meteor.events.packets.PacketEvent;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.handler.timeout.TimeoutException;
 import net.minecraft.network.Connection;
+//? if >=26.1 {
+/*import net.minecraft.network.SkipPacketEncoderException;
+*///?} else {
+import net.minecraft.network.SkipPacketException;
+//?}
+import com.axell.voidclient.client.meteor.systems.modules.ModuleHooks;
+import com.axell.voidclient.client.meteor.systems.modules.misc.AntiPacketKick;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
@@ -56,5 +64,19 @@ public abstract class ModuleConnectionMixin {
 	@Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;)V", at = @At("TAIL"))
 	private void void$onSendPacketTail(Packet<?> packet, ChannelFutureListener listener, CallbackInfo ci) {
 		VoidCore.EVENT_BUS.post(new PacketEvent.Sent(packet, (Connection) (Object) this));
+	}
+
+	@Inject(method = "exceptionCaught", at = @At("HEAD"), cancellable = true)
+	private void void$exceptionCaught(ChannelHandlerContext ctx, Throwable cause, CallbackInfo ci) {
+		AntiPacketKick apk = ModuleHooks.get(AntiPacketKick.class);
+		//? if >=26.1 {
+		/*boolean skip = cause instanceof SkipPacketEncoderException;
+		*///?} else {
+		boolean skip = cause instanceof SkipPacketException;
+		//?}
+		if (apk != null && !(cause instanceof TimeoutException) && !skip && apk.catchExceptions()) {
+			if (apk.logExceptions.get()) apk.warning("Caught exception: %s", cause);
+			ci.cancel();
+		}
 	}
 }

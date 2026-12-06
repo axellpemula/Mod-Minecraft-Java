@@ -17,6 +17,7 @@ import com.axell.voidclient.client.meteor.settings.*;
 import com.axell.voidclient.client.meteor.systems.friends.Friends;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
 import com.axell.voidclient.client.meteor.systems.modules.Module;
+import com.axell.voidclient.client.meteor.systems.modules.misc.AutoReconnect;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.utils.Utils;
 import com.axell.voidclient.client.meteor.utils.entity.DamageUtils;
@@ -255,9 +256,8 @@ public class AutoLog extends Module {
         MutableComponent text = Component.literal("[AutoLog] ");
         text.append(reason);
 
-        // Void: looked up by name until Misc (F7) ports AutoReconnect
-        Module autoReconnect = Modules.get().get("auto-reconnect");
-        if (autoReconnect != null && autoReconnect.isActive() && toggleAutoReconnect.get()) {
+        AutoReconnect autoReconnect = Modules.get().get(AutoReconnect.class);
+        if (autoReconnect.isActive() && toggleAutoReconnect.get()) {
             text.append(Component.literal("\n\nINFO - AutoReconnect was disabled").withColor(CommonColors.GRAY));
             autoReconnect.toggle();
         }

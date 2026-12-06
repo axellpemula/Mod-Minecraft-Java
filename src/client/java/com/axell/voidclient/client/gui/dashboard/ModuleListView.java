@@ -28,6 +28,10 @@ import com.axell.voidclient.client.meteor.settings.ParticleTypeListSetting;
 import com.axell.voidclient.client.meteor.settings.StatusEffectListSetting;
 import com.axell.voidclient.client.meteor.settings.StorageBlockListSetting;
 import com.axell.voidclient.client.meteor.settings.StringListSetting;
+import com.axell.voidclient.client.meteor.settings.FileSetting;
+import com.axell.voidclient.client.meteor.settings.PacketListSetting;
+import com.axell.voidclient.client.meteor.settings.ScreenHandlerListSetting;
+import com.axell.voidclient.client.meteor.settings.SoundEventListSetting;
 import com.axell.voidclient.client.meteor.settings.BoolSetting;
 import com.axell.voidclient.client.meteor.settings.ColorSetting;
 import com.axell.voidclient.client.meteor.settings.DoubleSetting;
@@ -380,7 +384,8 @@ final class ModuleListView extends DashboardTab {
 		}
 		if (st instanceof BlockListSetting || st instanceof ItemListSetting || st instanceof EntityTypeListSetting
 				|| st instanceof ParticleTypeListSetting || st instanceof StringListSetting || st instanceof EnchantmentListSetting
-				|| st instanceof StatusEffectListSetting || st instanceof ModuleListSetting || st instanceof StorageBlockListSetting || st instanceof BlockSetting || st instanceof ItemSetting) {
+				|| st instanceof StatusEffectListSetting || st instanceof ModuleListSetting || st instanceof StorageBlockListSetting || st instanceof BlockSetting || st instanceof ItemSetting
+				|| st instanceof PacketListSetting || st instanceof SoundEventListSetting || st instanceof ScreenHandlerListSetting || st instanceof FileSetting) {
 			return idListRow(ctx, st, x, y, w, clipTop, clipBot, mx, my);
 		}
 		if (st instanceof GenericSetting<?> gs) {
@@ -620,6 +625,10 @@ final class ModuleListView extends DashboardTab {
 		else if (o instanceof net.minecraft.world.level.block.entity.BlockEntityType<?> be) key = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be);
 		else if (o instanceof net.minecraft.world.effect.MobEffect e) key = BuiltInRegistries.MOB_EFFECT.getKey(e);
 		else if (o instanceof ResourceKey<?> rk) key = rk.identifier();
+		else if (o instanceof net.minecraft.sounds.SoundEvent se) key = BuiltInRegistries.SOUND_EVENT.getKey(se);
+		else if (o instanceof net.minecraft.world.inventory.MenuType<?> mt) key = BuiltInRegistries.MENU.getKey(mt);
+		else if (o instanceof net.minecraft.network.protocol.PacketType<?> pt) return pt.toString(); // "clientbound/minecraft:..."
+		else if (o instanceof java.io.File f) return f.getPath();
 		if (key == null) return String.valueOf(o);
 		return "minecraft".equals(key.getNamespace()) ? key.getPath() : key.toString();
 	}
