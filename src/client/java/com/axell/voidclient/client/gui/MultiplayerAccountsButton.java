@@ -36,12 +36,20 @@ public final class MultiplayerAccountsButton {
 
 			// AFTER_INIT also runs when the screen is shown again or resized; drop the previous button first
 			Button previous = BUTTONS.remove(screen);
+			//? if >=26.1 {
+			/*if (previous != null) Screens.getWidgets(screen).remove(previous);
+			*///?} else {
 			if (previous != null) Screens.getButtons(screen).remove(previous);
+			//?}
 
 			Button accounts = Button.builder(Component.literal("Accounts"), b -> client.setScreen(VoidDashboardScreen.forAccounts(screen)))
 					.bounds(scaledWidth - MARGIN - BUTTON_W, MARGIN, BUTTON_W, 20)
 					.build();
+			//? if >=26.1 {
+			/*Screens.getWidgets(screen).add(accounts);
+			*///?} else {
 			Screens.getButtons(screen).add(accounts);
+			//?}
 			BUTTONS.put(screen, accounts);
 
 			ScreenEvents.afterRender(screen).register((scr, ctx, mouseX, mouseY, tickDelta) -> {
