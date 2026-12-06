@@ -51,11 +51,15 @@ API_RE = [
     # compat guard (.github/scripts/check-compat.sh): selected hotbar slot goes through McCompat
     (re.compile(r"((?<![\w.])(?:\w+\.)*\w+\.getInventory\(\))\.getSelectedSlot\(\)"), r"McCompat.selectedSlot(\1)"),
     (re.compile(r"((?<![\w.])(?:\w+\.)*\w+\.getInventory\(\))\.setSelectedSlot\(([^;]*?)\);"), r"McCompat.setSelectedSlot(\1, \2);"),
+    # 1.21.11 dropped the get- prefix on Camera#position; 26.3 renamed getMainCamera
+    (re.compile(r"\bmc\.gameRenderer\.mainCamera\(\)\.position\(\)"), "ClientCompat.camPos(mc.gameRenderer.getMainCamera())"),
+    (re.compile(r"\.mainCamera\(\)"), ".getMainCamera()"),
     (re.compile(r"\(\(IMultiPlayerGameMode\) mc\.gameMode\)\.meteor\$syncSelected\(\)"), "((MultiPlayerGameModeAccessor) mc.gameMode).void$syncSelected()"),
 ]
 
 IMPORTS = {
     "McCompat.": "com.axell.voidclient.compat.McCompat",
+    "ClientCompat.": "com.axell.voidclient.client.compat.ClientCompat",
     "MultiPlayerGameModeAccessor": "com.axell.voidclient.client.mixin.MultiPlayerGameModeAccessor",
 }
 

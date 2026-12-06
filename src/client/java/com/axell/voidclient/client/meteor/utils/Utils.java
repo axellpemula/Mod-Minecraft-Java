@@ -13,6 +13,8 @@ import com.axell.voidclient.client.meteor.events.world.TickEvent;
 import com.axell.voidclient.client.meteor.utils.render.color.Color;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientChunkCache;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Mth;
@@ -20,11 +22,17 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.StringUtils;
 import org.joml.Vector3d;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import java.util.stream.Collectors;
@@ -84,6 +92,37 @@ public class Utils {
 
     public static int getRenderDistance() {
         return mc.options.renderDistance().get();
+    }
+
+    // Void: Meteor walks the client chunk map through mixin accessors; here the loaded chunks around the player are
+    // looked up through the public ClientChunkCache API instead.
+    public static Iterable<ChunkAccess> chunks(boolean onlyWithLoadedNeighbours) {
+        List<ChunkAccess> list = new ArrayList<>();
+        if (mc.level == null || mc.player == null) return list;
+
+        ClientChunkCache cache = mc.level.getChunkSource();
+        int r = getRenderDistance() + 1;
+        int pcx = SectionPos.blockToSectionCoord(mc.player.getBlockX());
+        int pcz = SectionPos.blockToSectionCoord(mc.player.getBlockZ());
+
+        for (int cx = pcx - r; cx <= pcx + r; cx++) {
+            for (int cz = pcz - r; cz <= pcz + r; cz++) {
+                LevelChunk chunk = cache.getChunk(cx, cz, ChunkStatus.FULL, false);
+                if (chunk == null || chunk.isEmpty()) continue;
+                if (onlyWithLoadedNeighbours && !(cache.hasChunk(cx + 1, cz) && cache.hasChunk(cx - 1, cz) && cache.hasChunk(cx, cz + 1) && cache.hasChunk(cx, cz - 1))) continue;
+                list.add(chunk);
+            }
+        }
+
+        return list;
+    }
+
+    public static Iterable<BlockEntity> blockEntities() {
+        List<BlockEntity> list = new ArrayList<>();
+        for (ChunkAccess chunk : chunks(false)) {
+            if (chunk instanceof LevelChunk levelChunk) list.addAll(levelChunk.getBlockEntities().values());
+        }
+        return list;
     }
 
     public static int getWindowWidth() {

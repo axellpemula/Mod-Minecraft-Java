@@ -4,6 +4,7 @@
 	"compatibilityLevel": "${java}",
 	"client": [
 		"BipedEntityModelMixin",
+		"BlockBehaviourAccessor",
 		"CameraAccessor",
 		"CameraMixin",
 		"ClientFireRenderMixin",
@@ -27,6 +28,7 @@
 		"ModuleClientMixin",
 		"ModuleContainerScreenMixin",
 		"ModuleEntityMixin",
+		"ModuleEntityRendererMixin",
 		"ModuleGameRendererMixin",
 		"ModuleGuiMixin",
 		"ModuleLevelRendererMixin",

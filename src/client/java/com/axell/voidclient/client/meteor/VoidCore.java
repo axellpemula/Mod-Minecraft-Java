@@ -14,13 +14,18 @@ import com.axell.voidclient.client.meteor.events.game.GameLeftEvent;
 import com.axell.voidclient.client.meteor.events.render.Render2DEvent;
 import com.axell.voidclient.client.meteor.events.render.Render3DEvent;
 import com.axell.voidclient.client.meteor.events.world.TickEvent;
+import com.axell.voidclient.client.meteor.renderer.Renderer2D;
 import com.axell.voidclient.client.meteor.renderer.Renderer3D;
 import com.axell.voidclient.client.meteor.systems.Systems;
 import com.axell.voidclient.client.meteor.systems.modules.Categories;
 import com.axell.voidclient.client.meteor.systems.modules.Modules;
 import com.axell.voidclient.client.meteor.utils.Utils;
+import com.axell.voidclient.client.meteor.utils.network.MeteorExecutor;
 import com.axell.voidclient.client.meteor.utils.player.Rotations;
+import com.axell.voidclient.client.meteor.utils.render.NametagUtils;
+import com.axell.voidclient.client.meteor.utils.render.RenderUtils;
 import com.axell.voidclient.client.meteor.utils.render.color.RainbowColors;
+import com.axell.voidclient.client.meteor.utils.world.BlockIterator;
 import com.mojang.blaze3d.vertex.PoseStack;
 import meteordevelopment.orbit.EventBus;
 import meteordevelopment.orbit.IEventBus;
@@ -33,6 +38,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.LevelRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4fc;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -72,6 +78,8 @@ public final class VoidCore {
         if (!FOLDER.exists()) FOLDER.mkdirs();
 
         VoidRenderLayers.init();
+        MeteorExecutor.init();
+        BlockIterator.init();
         Utils.init();
         Rotations.init();
         RainbowColors.init();
@@ -79,6 +87,7 @@ public final class VoidCore {
         Systems.init();
         Modules.get().sortModules();
         Systems.load();
+        RenderUtils.init();
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> EVENT_BUS.post(TickEvent.Pre.get()));
         ClientTickEvents.END_CLIENT_TICK.register(client -> EVENT_BUS.post(TickEvent.Post.get()));
@@ -87,12 +96,22 @@ public final class VoidCore {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
             client.execute(() -> EVENT_BUS.post(GameLeftEvent.get())));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "modules_hud"), (graphics, tickCounter) -> {
-            if (Utils.canUpdate() && !mc.options.hideGui)
+            if (Utils.canUpdate() && !mc.options.hideGui) {
+                Renderer2D.setGraphics(graphics);
                 EVENT_BUS.post(Render2DEvent.get(graphics, graphics.guiWidth(), graphics.guiHeight(), tickCounter.getGameTimeDeltaPartialTick(true)));
+                Renderer2D.setGraphics(null);
+            }
         });
 
         Runtime.getRuntime().addShutdownHook(new Thread(Systems::save, "Void Client module save"));
         LOG.info("Module system ready: {} modules", Modules.get().getCount());
+    }
+
+    /** ModuleLevelRendererMixin (LevelRenderer#renderLevel HEAD): camera matrices for world -> screen projection. */
+    public static void onLevelMatrices(Matrix4fc modelView, Matrix4fc projection) {
+        if (mc == null || mc.level == null) return;
+        RenderUtils.updateScreenCenter(projection, modelView);
+        NametagUtils.onRender(modelView);
     }
 
     /** WorldRendererMixin (LevelRenderer#submitEntities): modules draw boxes/lines through Render3DEvent. */

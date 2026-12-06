@@ -9,6 +9,7 @@ cd "$(dirname "$0")/../.."
 PKG=src/client/java/com/axell/voidclient/client/meteor
 VOID_ONLY=(
   "$PKG/VoidCore.java"
+  "$PKG/systems/config/Config.java"
 )
 
 is_void_only() {

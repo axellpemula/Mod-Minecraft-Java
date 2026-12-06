@@ -72,10 +72,18 @@ public class Modules extends System<Modules> {
         add(new BossStack());
         add(new Breadcrumbs());
         add(new CameraTweaks());
+        add(new CityESP());
+        add(new ESP());
         add(new FreeLook());
+        add(new HoleESP());
         add(new ItemHighlight());
+        add(new LightOverlay());
+        add(new LogoutSpots());
         add(new TimeChanger());
+        add(new Tracers());
         add(new Trail());
+        add(new TunnelESP());
+        add(new VoidESP());
         add(new WeatherChanger());
         add(new Zoom());
     }
