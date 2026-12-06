@@ -38,6 +38,7 @@ dengan dashboard modern, AI Auto Pilot, System Quest ala manhwa, Time Stop sinem
   - [House Builder](#-house-builder)
   - [Void Backpack](#-void-backpack)
   - [Merchant Decree](#-merchant-decree)
+- [Fitur dari Meteor Client](#️-fitur-dari-meteor-client)
 - [Multiplayer & Izin](#-multiplayer--izin)
 - [Build dari Source](#️-build-dari-source)
 - [Migrasi dari Versi Lama](#-migrasi-dari-hardcore-tools--void-sovereign)
@@ -133,9 +134,13 @@ Command bisa dipakai di world **Survival maupun Hardcore tanpa menyalakan cheat*
 
 ## 🧩 Fitur
 
+Semua fitur di bagian ini adalah **fitur asli Void Client**. Modul yang diambil dari Meteor Client dicantumkan terpisah di
+[Fitur dari Meteor Client](#️-fitur-dari-meteor-client).
+
 ### 🖥 Dashboard
 
-- **21 tab** dengan ikon, bisa di-scroll, plus tab **Info** yang merangkum semua fitur.
+- **Sidebar kategori** tanpa ikon: Search, Favorites, Combat, Player, Movement, Render, World, Misc. Fitur Void dan modul
+  digabung per kategori; tiap modul punya toggle, favorit, bind, dan halaman settings. Tab **Info** merangkum semua fitur.
 - **5 tema**: Crimson Obsidian, Witch's Amethyst, Cyber Emerald, Solar Gold, Arctic Sapphire.
 - Teks dashboard tersedia dalam **Bahasa Indonesia & English**. Nama item dan keybind diterjemahkan ke 29 bahasa.
 - **Quick Radial Wheel** (`R`): menu roda transparan berisi pintasan ke fitur utama.
@@ -274,6 +279,23 @@ Opsi tambahan: *Mining Overflow* (hasil tambang masuk backpack saat inventory pe
 ### 🏘 Merchant Decree
 
 Untuk villager: *reroll* trade instan, **diskon 1 Emerald**, **restock tanpa batas**, *sniper* buku Mending, dan breeding instan.
+
+---
+
+## ☄️ Fitur dari Meteor Client
+
+Modul di bawah ini di-port dari **[Meteor Client](https://github.com/MeteorDevelopment/meteor-client)** (GPL-3.0,
+© Meteor Development) dan disesuaikan untuk Void Client. Setiap file yang di-port menyimpan header hak cipta Meteor
+beserta catatan perubahan; daftar lengkapnya ada di [CREDITS.md](CREDITS.md). Port dilakukan bertahap per kategori.
+
+| Kategori | Modul |
+|---|---|
+| Render | Block Selection, Boss Stack, Breadcrumbs, Camera Tweaks, City ESP, ESP (Box / 2D / Glow), Free Look, Hole ESP, Item Highlight, Light Overlay, Logout Spots, Time Changer, Tracers, Trail, Tunnel ESP, Void ESP, Weather Changer, Zoom |
+
+Modul yang tumpang tindih dengan fitur asli (misalnya Fullbright dan Waypoints) tetap memakai versi Void.
+
+> ⚠️ Beberapa modul (ESP, Tracers, dan sejenisnya) bisa dianggap curang dan terdeteksi anticheat di server multiplayer.
+> Gunakan sesuai aturan server.
 
 ---
 
