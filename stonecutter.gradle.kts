@@ -49,6 +49,12 @@ stonecutter parameters {
 			replace("void renderBackground(GuiGraphics ", "void extractBackground(GuiGraphicsExtractor ")
 			replace("Input.render(", "Input.extractRenderState(") // EditBox widgets
 			replace("Field.render(", "Field.extractRenderState(")
+			replace("this.renderBackground(", "this.extractBackground(")
+			replace(".guiRenderState.submitGuiElement(", ".guiRenderState.addGuiElement(")
+			// mixin targets in AbstractContainerScreen
+			replace("method = \"renderContents\"", "method = \"extractContents\"")
+			replace("method = \"renderCarriedItem\"", "method = \"extractCarriedItem\"")
+			replace("method = \"renderTooltip\"", "method = \"extractTooltip\"")
 		}
 		regex(current.parsed >= "26.1") {
 			replace("\\bGuiGraphics\\b", "GuiGraphicsExtractor", "\\bGuiGraphicsExtractor\\b", "GuiGraphics")

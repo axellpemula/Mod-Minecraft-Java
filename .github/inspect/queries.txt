@@ -1,18 +1,6 @@
-net.minecraft.client.resources.model.sprite.Material$Baked
-find:(ColorTargetState|DepthStencilState|CompareOp)$
-priv:net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-priv:net.minecraft.client.Camera
-priv:net.minecraft.client.renderer.GameRenderer
-priv:net.minecraft.client.renderer.entity.layers.RenderLayer
-priv:net.minecraft.client.renderer.entity.layers.EyesLayer
-priv:net.minecraft.client.model.HumanoidModel
-priv:net.minecraft.client.renderer.entity.LivingEntityRenderer
-src:net.minecraft.client.Minecraft#void startAttack|boolean startAttack|void continueAttack|void startUseItem
-priv:net.minecraft.client.player.KeyboardInput
-src:net.minecraft.world.entity.Entity#public void turn|displayFireAnimation\(|public boolean isOnFire|setRemainingFireTicks\(
-priv:net.minecraft.client.multiplayer.ClientLevel$ClientLevelData
-priv:net.minecraft.client.KeyMapping
-priv:net.minecraft.client.model.geom.ModelPart
-priv:net.minecraft.client.renderer.state.gui.GuiRenderState
-src:net.minecraft.client.multiplayer.MultiPlayerGameMode#public void handle|public void click|ContainerInput
-src:net.minecraft.client.gui.screens.inventory.InventoryScreen#public static void
+src:net.minecraft.client.Camera#public void update|private void alignWithEntity|private float calculateFov|this.fov =
+src:net.minecraft.client.renderer.GameRenderer#getFov\(|bobHurt\(|private void bobView|public void renderLevel
+priv:net.minecraft.client.multiplayer.MultiPlayerGameMode
+grep:InventoryScreen :: .*static
+grep:^public class net\.minecraft\.client\.Minecraft .* :: .*(startAttack|continueAttack|startUseItem)
+grep:^public abstract class net\.minecraft\.world\.entity\.Entity .* :: .*( turn\(|displayFireAnimation|isOnFire|setRemainingFireTicks)
