@@ -39,7 +39,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 
@@ -137,6 +139,11 @@ public final class AutoPilotController {
 
 	/** CI counters (MoveAudit): route re-plans and stall events since the game started. */
 	public static int routeRestarts, stallEvents;
+
+	/** CI: checks the path-following geometry (null = all fine). */
+	public static String moveMathSelfTest() {
+		return PathFollower.selfTest();
+	}
 
 	/** CI: checks the combat formulas (null = all fine). */
 	public static String combatMathSelfTest() {
@@ -657,12 +664,23 @@ public final class AutoPilotController {
 		double dx = tx - p.getX(), dz = tz - p.getZ();
 		double hdist = Math.sqrt(dx * dx + dz * dz);
 
-		boolean straightNext = stepIdx + 1 < path.size()
-				&& path.get(stepIdx + 1).dx() == st.dx() && path.get(stepIdx + 1).dz() == st.dz();
-		if (f.getX() == st.to().getX() && f.getZ() == st.to().getZ() && Math.abs(p.getY() - st.to().getY()) < 0.6
-				&& (hdist < 0.42 || (straightNext && hdist < 0.8))
-				&& (p.onGround() || p.isInWater())) {
-			stepIdx++;
+		// step reached: feet in its cell (near the middle when a special move follows). Along a run of plain WALK
+		// steps any later cell counts too — the smoothed line cuts corners and may never enter the corner cells.
+		int reached = -1;
+		if (p.onGround() || p.isInWater()) {
+			for (int k = stepIdx; k < Math.min(path.size(), stepIdx + PathFollower.MAX_CHAIN); k++) {
+				PathFinder.Step sk = path.get(k);
+				if (k > stepIdx && (sk.type() != PathFinder.MoveType.WALK || path.get(k - 1).type() != PathFinder.MoveType.WALK)) break;
+				if (f.getX() != sk.to().getX() || f.getZ() != sk.to().getZ() || Math.abs(p.getY() - sk.to().getY()) >= 0.6) continue;
+				boolean nextWalk = k + 1 < path.size() && path.get(k + 1).type() == PathFinder.MoveType.WALK;
+				boolean straightNext = k + 1 < path.size() && path.get(k + 1).dx() == sk.dx() && path.get(k + 1).dz() == sk.dz();
+				double kx = sk.to().getX() + 0.5 - p.getX(), kz = sk.to().getZ() + 0.5 - p.getZ();
+				double kd = Math.sqrt(kx * kx + kz * kz);
+				if ((sk.type() == PathFinder.MoveType.WALK && nextWalk) || kd < 0.42 || (straightNext && kd < 0.8)) reached = k;
+			}
+		}
+		if (reached >= 0) {
+			stepIdx = reached + 1;
 			resetStall();
 			breakTarget = null;
 			doTravel(client, p, s);
@@ -750,21 +768,31 @@ public final class AutoPilotController {
 			return;
 		}
 
-		// 4. walk
-		float pitch = switch (st.type()) {
-			case ASCEND -> -5.0F;
-			case DESCEND, FALL -> 32.0F;
-			default -> 14.0F;
-		};
-		// right on top of the step point the angle to it is noise → follow the path direction instead
+		// 4. walk: pure pursuit along the smoothed route, eyes on the ground a few blocks ahead
+		PathFollower.Plan plan = PathFollower.plan(model, path, stepIdx, p.position(), p.onGround(),
+				step -> nextCellToClear(step) != null);
 		boolean vertical = st.dx() == 0 && st.dz() == 0;
 		if (vertical) {
 			// pillar / dig-down column: just side-step to its middle, camera stays calm
 			if (hdist > 0.12) motor.moveWorld(p, dx, dz);
 		} else {
-			float yaw = hdist < 0.6 ? Motor.yawTo(st.dx(), st.dz()) : Motor.yawTo(dx, dz);
+			double ax = plan.aim().x - p.getX(), az = plan.aim().z - p.getZ();
+			double ad = Math.sqrt(ax * ax + az * az);
+			// right on top of the aim point the angle to it is noise → follow the path direction instead
+			float yaw = ad < 0.6 ? Motor.yawTo(st.dx(), st.dz()) : Motor.yawTo(ax, az);
+			Vec3 eye = p.getEyePosition();
+			Vec3 g = plan.gaze();
+			double gx = g.x - eye.x, gz = g.z - eye.z;
+			float pitch = gx * gx + gz * gz < 1.0
+					? (st.type() == PathFinder.MoveType.ASCEND ? -5.0F : st.type() == PathFinder.MoveType.WALK ? 14.0F : 32.0F)
+					: Mth.clamp(Motor.pitchTo(gx, g.y - eye.y, gz), -25.0F, 45.0F);
 			motor.look(yaw, pitch, 20.0F);
-			if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
+			// keys follow the world direction, so we keep walking while the camera is still turning (no stop at
+			// every corner); only a near about-turn waits for the camera
+			if (hdist > 0.12 && motor.yawError(p) < 100.0F) {
+				if (ad < 0.6) motor.moveWorld(p, dx, dz);
+				else motor.moveWorld(p, ax, az);
+			}
 		}
 		if (st.type() == PathFinder.MoveType.ASCEND && p.onGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
 			motor.jump = true;
@@ -773,7 +801,8 @@ public final class AutoPilotController {
 		if (p.horizontalCollision && p.onGround() && st.type() == PathFinder.MoveType.WALK && stallTicks > 8) {
 			motor.jump = true;
 		}
-		motor.sprint = st.type() == PathFinder.MoveType.WALK && clearRunAhead(3);
+		motor.sprint = st.type() == PathFinder.MoveType.WALK && motor.forward && motor.yawError(p) < 25.0F
+				&& (plan.chainLen() >= 4.0 || clearRunAhead(3));
 		status = fetchingDrops ? "Collecting drops below" : exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.distanceToSqr(Vec3.atCenterOf(target.pos()))) + "m");
 
 		double progress = hdist + Math.abs(p.getY() - st.to().getY());
@@ -840,10 +869,7 @@ public final class AutoPilotController {
 			boolean heldIsTool = !held.isEmpty() && (held.isDamageableItem());
 			InventoryBrain.selectSlot(client, tool, heldIsTool ? sel : InventoryBrain.spareHotbarSlot(inv, -1));
 		}
-		Vec3 eye = p.getEyePosition();
-		Vec3 c = Vec3.atCenterOf(pos);
-		Direction side = Direction.getApproximateNearest(eye.x - c.x, eye.y - c.y, eye.z - c.z);
-		Vec3 face = c.add(side.getStepX() * 0.45, side.getStepY() * 0.45, side.getStepZ() * 0.45);
+		Vec3 face = visibleFacePoint(client, p, pos);
 		motor.lookAt(p, face, 16.0F);
 		breakTarget = pos;
 		// something else in front of the crosshair? a player would just mine through it
@@ -857,6 +883,59 @@ public final class AutoPilotController {
 				}
 			}
 		}
+	}
+
+	private static BlockPos faceCachePos;
+	private static Vec3 faceCacheEye, faceCachePoint;
+
+	/**
+	 * A point on a face of the block that the eye can really see: the face must be open (air next to it) and the ray
+	 * from the eye must hit this block first. "The face nearest to the eye" is not enough — an ore at foot height
+	 * below a ledge has its top face nearest, but covered, and the crosshair would sit on the ledge forever. Among
+	 * the visible points the one closest to where we already look wins (smallest camera move).
+	 */
+	private static Vec3 visibleFacePoint(Minecraft client, LocalPlayer p, BlockPos pos) {
+		Vec3 eye = p.getEyePosition();
+		if (pos.equals(faceCachePos) && faceCacheEye != null && faceCacheEye.distanceToSqr(eye) < 0.01) return faceCachePoint;
+		Vec3 c = Vec3.atCenterOf(pos);
+		Vec3 look = p.getViewVector(1.0F);
+		double reach = p.blockInteractionRange() - 0.1;
+		Vec3 best = null;
+		double bestScore = Double.MAX_VALUE;
+		for (Direction d : Direction.values()) {
+			BlockPos n = pos.relative(d);
+			if (!model.isPassable(n.getX(), n.getY(), n.getZ())) continue;
+			// the face looks away from us (its normal points away from the eye): can't be seen
+			if ((eye.x - c.x) * d.getStepX() + (eye.y - c.y) * d.getStepY() + (eye.z - c.z) * d.getStepZ() <= 0.5) continue;
+			// face centre and four points inside the face (a face can be half covered)
+			Direction u = d.getAxis() == Direction.Axis.Y ? Direction.EAST : Direction.UP;
+			Direction v = d.getAxis() == Direction.Axis.Z ? Direction.EAST : Direction.SOUTH;
+			for (int i = 0; i < 5; i++) {
+				double ou = i == 1 ? 0.3 : i == 2 ? -0.3 : 0.0, ov = i == 3 ? 0.3 : i == 4 ? -0.3 : 0.0;
+				Vec3 pt = c.add(d.getStepX() * 0.49 + u.getStepX() * ou + v.getStepX() * ov,
+						d.getStepY() * 0.49 + u.getStepY() * ou + v.getStepY() * ov,
+						d.getStepZ() * 0.49 + u.getStepZ() * ou + v.getStepZ() * ov);
+				double dist = Math.sqrt(eye.distanceToSqr(pt));
+				if (dist > reach) continue;
+				BlockHitResult r = client.level.clip(new ClipContext(eye, pt.add(d.getStepX() * -0.06, d.getStepY() * -0.06, d.getStepZ() * -0.06),
+						ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+				if (r.getType() != HitResult.Type.BLOCK || !r.getBlockPos().equals(pos)) continue;
+				Vec3 dir = pt.subtract(eye).scale(1.0 / Math.max(1.0E-6, dist));
+				double score = 1.0 - dir.dot(look) + (i == 0 ? 0.0 : 0.02); // camera move, centres slightly preferred
+				if (score < bestScore) {
+					bestScore = score;
+					best = pt;
+				}
+			}
+		}
+		if (best == null) { // nothing visible (yet): the old guess, the crosshair code mines through what's in front
+			Direction side = Direction.getApproximateNearest(eye.x - c.x, eye.y - c.y, eye.z - c.z);
+			best = c.add(side.getStepX() * 0.45, side.getStepY() * 0.45, side.getStepZ() * 0.45);
+		}
+		faceCachePos = pos;
+		faceCacheEye = eye;
+		faceCachePoint = best;
+		return best;
 	}
 
 	/** @return false when a block refuses to break for far too long. */

@@ -96,6 +96,9 @@ final class MoveAudit {
 	}
 
 	static BooleanSupplier start(Minecraft mc) {
+		String math = AutoPilotController.moveMathSelfTest();
+		if (math != null) WorldAudit.fail("move math self test: " + math);
+		else System.out.println("VOID-AUDIT move math self test ok");
 		index = 0;
 		settling = true;
 		ticks = 0;
