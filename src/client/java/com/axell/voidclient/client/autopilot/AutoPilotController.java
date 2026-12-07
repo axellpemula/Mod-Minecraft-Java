@@ -597,6 +597,7 @@ public final class AutoPilotController {
 			status = "Partial route → " + targetLabel();
 		}
 		stepIdx = 0;
+		lastAimIdx = -1;
 		resetStall();
 		setPhase(Phase.TRAVEL);
 	}
@@ -775,7 +776,7 @@ public final class AutoPilotController {
 		}
 
 		// 4. walk: pure pursuit along the smoothed route, eyes on the ground a few blocks ahead
-		PathFollower.Plan plan = PathFollower.plan(model, path, stepIdx, p.position(), p.onGround(),
+		PathFollower.Plan plan = PathFollower.plan(model, path, stepIdx, p.position(), p.onGround(), lastAimIdx,
 				step -> nextCellToClear(step) != null);
 		boolean vertical = st.dx() == 0 && st.dz() == 0;
 		if (vertical) {
@@ -816,12 +817,12 @@ public final class AutoPilotController {
 		if (!vertical && st.type() == PathFinder.MoveType.WALK) {
 			double px = plan.aim().x - p.getX(), pz = plan.aim().z - p.getZ();
 			progress = Math.sqrt(px * px + pz * pz);
-			if (lastAim == null || lastAim.distanceToSqr(plan.aim()) > 0.25) bestProgress = progress + 0.05; // new aim
-			lastAim = plan.aim();
+			// a new aim further along the route is progress; flipping back and forth is not
+			if (plan.aimIdx() > lastAimIdx) bestProgress = progress + 0.05;
 		} else {
 			progress = hdist + Math.abs(p.getY() - st.to().getY());
-			lastAim = null;
 		}
+		lastAimIdx = Math.max(lastAimIdx, plan.aimIdx());
 		if (progress < bestProgress - 0.04) {
 			bestProgress = progress;
 			stallTicks = 0;
@@ -901,7 +902,8 @@ public final class AutoPilotController {
 		}
 	}
 
-	private static Vec3 lastAim;
+	/** Furthest path index aimed at on the current path (string-pulling hysteresis / progress). */
+	private static int lastAimIdx = -1;
 	private static BlockPos faceCachePos;
 	private static Vec3 faceCacheEye, faceCachePoint;
 

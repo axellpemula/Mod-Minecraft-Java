@@ -30,9 +30,10 @@ final class PathFollower {
 	/**
 	 * @param aim      where to walk / turn to (feet level)
 	 * @param gaze     where to look (a point on the route ahead, knee height)
-	 * @param chainLen length of the straight-walkable stretch ahead (blocks) — sprint only on a long one
+	 * @param chainLen straight distance to the aim (blocks) — sprint only on a long one
+	 * @param aimIdx   path index of the step whose cell is aimed at, −1 for a fallback point
 	 */
-	record Plan(Vec3 aim, Vec3 gaze, double chainLen) {
+	record Plan(Vec3 aim, Vec3 gaze, double chainLen, int aimIdx) {
 	}
 
 	private PathFollower() {
@@ -43,42 +44,59 @@ final class PathFollower {
 	}
 
 	/**
+	 * String pulling over the next {@link #MAX_CHAIN} plain-walk steps: aim at the furthest step cell that the body
+	 * can reach in a straight line from where it is now. Earlier cells don't have to be visible (the line is walkable,
+	 * that is all that matters). The previous aim is kept while it is still reachable (hysteresis), so the target
+	 * doesn't flicker between two cells at the edge of visibility.
+	 *
+	 * @param stickyIdx the previous plan's aimIdx (or −1)
 	 * @param needsWork true when a step still needs digging (it can't be walked through yet)
 	 */
-	static Plan plan(WorldModel w, List<PathFinder.Step> path, int idx, Vec3 pos, boolean onGround,
+	static Plan plan(WorldModel w, List<PathFinder.Step> path, int idx, Vec3 pos, boolean onGround, int stickyIdx,
 			Predicate<PathFinder.Step> needsWork) {
 		PathFinder.Step st = path.get(idx);
 		Vec3 cur = center(st.to());
 		Vec3 gaze = gazePoint(path, idx, pos);
 		if (st.type() != PathFinder.MoveType.WALK || !onGround || Math.abs(pos.y - st.to().getY()) > 0.6) {
-			return new Plan(cur, gaze, 0.0);
+			return new Plan(cur, gaze, dist2d(pos, cur), -1);
 		}
 		int y = st.to().getY();
-		if (!corridorClear(w, pos.x, pos.z, cur.x, cur.z, y)) {
-			// a wall corner is in the way of the straight line: first back to the middle of our own cell
+		int end = idx; // last index of the plain-walk run at our height
+		while (end + 1 < path.size() && end + 1 - idx < MAX_CHAIN) {
+			PathFinder.Step n = path.get(end + 1);
+			if (n.type() != PathFinder.MoveType.WALK || n.to().getY() != y || needsWork.test(n)) break;
+			end++;
+		}
+		int far = -1;
+		int from = stickyIdx >= idx && stickyIdx <= end
+				&& corridorClear(w, pos.x, pos.z, center(path.get(stickyIdx).to()).x, center(path.get(stickyIdx).to()).z, y)
+				? stickyIdx : idx;
+		if (from != idx) far = from;
+		for (int j = end; j >= from; j--) { // furthest first: one hit is enough
+			if (j == far) break;
+			Vec3 c = center(path.get(j).to());
+			if (corridorClear(w, pos.x, pos.z, c.x, c.z, y)) {
+				far = j;
+				break;
+			}
+		}
+		if (far < 0) {
+			// nothing reachable in a straight line (we stand beside a wall corner): middle of our own cell first
 			Vec3 own = center(st.from());
 			double ox = own.x - pos.x, oz = own.z - pos.z;
-			return new Plan(ox * ox + oz * oz > 0.09 ? own : cur, gaze, 0.0);
+			Vec3 aim = ox * ox + oz * oz > 0.09 ? own : cur;
+			return new Plan(aim, gaze, 0.0, -1);
 		}
-		List<Vec3> pts = new ArrayList<>();
-		pts.add(cur);
-		for (int j = idx + 1; j < path.size() && j - idx < MAX_CHAIN; j++) {
-			PathFinder.Step n = path.get(j);
-			if (n.type() != PathFinder.MoveType.WALK || n.to().getY() != y || needsWork.test(n)) break;
-			Vec3 c = center(n.to());
-			if (!corridorClear(w, pos.x, pos.z, c.x, c.z, y)) break;
-			pts.add(c);
+		Vec3 aim = center(path.get(far).to());
+		double farDist = dist2d(pos, aim);
+		if (farDist < LOOKAHEAD && far < end) {
+			// close to the aim cell: slide on along the route instead of slowing down onto it
+			List<Vec3> pts = new ArrayList<>();
+			for (int j = far; j <= end; j++) pts.add(center(path.get(j).to()));
+			Vec3 slide = pointAlong(pos, pts, LOOKAHEAD);
+			if (corridorClear(w, pos.x, pos.z, slide.x, slide.z, y)) aim = slide;
 		}
-		// string pulling: walk straight at the furthest cell of the route we can walk to in a straight line (a
-		// staircase becomes a diagonal); only when that cell is very close, slide along the route instead
-		Vec3 far = pts.get(pts.size() - 1);
-		double farDist = dist2d(pos, far);
-		Vec3 aim = far;
-		if (farDist < LOOKAHEAD && pts.size() > 1) {
-			aim = pointAlong(pos, pts, LOOKAHEAD);
-			if (aim != far && !corridorClear(w, pos.x, pos.z, aim.x, aim.z, y)) aim = lastVertexBefore(pos, pts, LOOKAHEAD);
-		}
-		return new Plan(aim, gaze, farDist);
+		return new Plan(aim, gaze, farDist, far);
 	}
 
 	/** Point at knee height on the route about {@link #GAZE} blocks ahead (follows slopes up and down). */
@@ -94,26 +112,31 @@ final class PathFollower {
 	}
 
 	/**
-	 * Can the player's hitbox (0.6 wide) walk the straight line a→b at feet level {@code y}: every cell under the
+	 * Can the player's hitbox (0.6 × 0.6) walk the straight line a→b at feet level {@code y}: every cell under the
 	 * swept body has room for feet and head, a floor, and no lava?
 	 */
 	static boolean corridorClear(WorldModel w, double ax, double az, double bx, double bz, int y) {
 		double dx = bx - ax, dz = bz - az;
 		double len = Math.sqrt(dx * dx + dz * dz);
 		Set<Long> seen = new HashSet<>();
-		double nx = len < 1.0E-6 ? 0.0 : -dz / len * 0.3, nz = len < 1.0E-6 ? 0.0 : dx / len * 0.3;
-		int n = Math.max(1, (int) Math.ceil(len / 0.25));
+		int n = Math.max(1, (int) Math.ceil(len / 0.2));
 		for (int i = 0; i <= n; i++) {
 			double t = (double) i / n;
 			double cx = ax + dx * t, cz = az + dz * t;
-			for (int s = -1; s <= 1; s++) {
-				int x = Mth.floor(cx + nx * s), z = Mth.floor(cz + nz * s);
+			// the hitbox is an axis-aligned square: its centre and four corners (a corner reaches √2·0.3 diagonally)
+			for (int k = 0; k < 5; k++) {
+				double ox = k == 0 ? 0.0 : (k == 1 || k == 2 ? HALF : -HALF);
+				double oz = k == 0 ? 0.0 : (k == 1 || k == 3 ? HALF : -HALF);
+				int x = Mth.floor(cx + ox), z = Mth.floor(cz + oz);
 				if (!seen.add(BlockPos.asLong(x, y, z))) continue;
 				if (!cellWalkable(w, x, y, z)) return false;
 			}
 		}
 		return true;
 	}
+
+	/** Half the player's width plus a hair of margin. */
+	private static final double HALF = 0.31;
 
 	static boolean cellWalkable(WorldModel w, int x, int y, int z) {
 		return w.isPassable(x, y, z) && w.isPassable(x, y + 1, z) && w.isStandable(x, y - 1, z)
