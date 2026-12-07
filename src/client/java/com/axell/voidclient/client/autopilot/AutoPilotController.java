@@ -82,7 +82,7 @@ public final class AutoPilotController {
 	private static int collectStuckTicks;
 	private static BlockPos collectLastFeet;
 
-	private record DropSpot(BlockPos pos, int born) {
+	private record DropSpot(BlockPos pos, long born) {
 	}
 
 	private static Phase phase = Phase.SEARCH;
