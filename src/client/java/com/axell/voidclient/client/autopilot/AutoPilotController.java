@@ -675,8 +675,10 @@ public final class AutoPilotController {
 		double dx = safe.getX() + 0.5 - p.getX(), dz = safe.getZ() + 0.5 - p.getZ();
 		motor.clearKeys();
 		motor.look(Motor.yawTo(dx, dz), 10.0F, 24.0F);
+		motor.applyRotation(p); // face the target right now: the movement keys are camera-relative
 		if (dx * dx + dz * dz > 0.09) motor.moveWorld(p, dx, dz);
-		if ((safe.getY() > f.getY() || p.horizontalCollision) && p.onGround()) motor.jump = true;
+		motor.jump = true; // held every tick: swim up out of the lava and hop the ledge (no onGround gate —
+		// in lava you are rarely "on ground", and gating on it is exactly what stranded the bot before)
 		status = inLava ? "Escaping lava" : "Escaping fire";
 		return true;
 	}
