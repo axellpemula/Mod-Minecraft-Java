@@ -454,8 +454,12 @@ final class CombatBrain {
 		for (LivingEntity e : threats) {
 			double d = p.distanceTo(e);
 			boolean aiming = isRanged(e) && e.isUsingItem() && d <= 16.0;
-			if (d <= engage || (isHissing(e) && d < 8.0) || aiming) relevant.add(e);
+			// a mob that is chasing us (aggressive flag, synced to the client) stays a threat until it is dead or
+			// lost: walking off to explore while two husks follow us 12 blocks behind only drags the fight along
+			boolean chasing = e instanceof Mob m && m.isAggressive() && d <= 20.0;
+			if (d <= engage || (isHissing(e) && d < 8.0) || aiming || chasing) relevant.add(e);
 		}
+		if (!relevant.isEmpty()) alertTicks = Math.max(alertTicks, 60); // mid-fight: keep the wide radius
 
 		float hp = p.getHealth();
 		if (relevant.isEmpty()) {
