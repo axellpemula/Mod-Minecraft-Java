@@ -69,8 +69,8 @@ final class RbdAudit {
 			chestPos = p.blockPosition().offset(2, 0, 0);
 			level.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
 			if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) chest.setItem(0, new ItemStack(Items.GOLD_INGOT, 4));
-			groundIron = new ItemEntity(level, p.getX() - 2, p.getY(), p.getZ(), new ItemStack(Items.IRON_INGOT, 3));
-			groundIron.setNoPickUpDelay();
+			groundIron = new ItemEntity(level, p.getX() - 5, p.getY(), p.getZ(), new ItemStack(Items.IRON_INGOT, 3));
+			groundIron.setNeverPickUp(); // only the scripted pickup below (no walking into it before the checkpoint)
 			level.addFreshEntity(groundIron);
 			return report("setup", server, p);
 		}), 100);
@@ -86,7 +86,12 @@ final class RbdAudit {
 			}
 			p.getEnderChestInventory().setItem(0, inv.getItem(1).copy());
 			inv.setItem(1, ItemStack.EMPTY);
-			groundIron.playerTouch(p);
+			if (groundIron.isAlive()) {
+				groundIron.setNoPickUpDelay();
+				groundIron.playerTouch(p);
+			} else {
+				WorldAudit.fail("rbd ground item gone before the pickup");
+			}
 			ItemStack dropped = inv.removeItem(2, 6);
 			level.addFreshEntity(new ItemEntity(level, p.getX() + 30, p.getY() + 1, p.getZ(), dropped));
 			return report("moved", server, p);
