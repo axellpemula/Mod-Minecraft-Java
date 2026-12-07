@@ -192,6 +192,16 @@ lewat **keybind asli** (WASD, lompat, klik kiri/kanan, tombol 1–9, `E`) dan **
 - Menghindari lava, air, dan lubang. Mencari rute dibagi beberapa tick dengan batas waktu supaya FPS tidak drop.
 - Pilihan bijih: klik sekali = **ON**, klik lagi = **★ Prioritas**, klik lagi = **OFF**. Radius dan batas Y bisa diatur.
 - Kamera bebas: F5 tetap jalan. Gerak kamera punya akselerasi dan pengereman (maks ±180°/detik) dan tidak berputar-putar.
+- **Jalan mulus (`PathFollower`):** rute A* diikuti seperti pemain asli, tidak lagi blok per blok.
+  - *String pulling*: AI berjalan lurus ke sel terjauh di rute yang bisa dicapai dengan garis lurus, jadi rute zig-zag jadi diagonal.
+    Garis itu dicek untuk seluruh hitbox (0,6 × 0,6): ada lantai, ada ruang kepala, tidak ada lava. Sudut dinding tidak pernah terpotong.
+  - A* memilih rute "tangga" di sepanjang garis lurus ke tujuan, bukan bentuk L.
+  - Tombol WASD mengikuti arah dunia, jadi AI tetap berjalan saat kamera masih berbelok (tidak berhenti di setiap tikungan).
+  - Mata melihat tanah ±3 blok di depan, ikut naik-turun di tanjakan. Tidak ada lagi lompatan pitch.
+- **Kamera kurva-S:** saat berjalan dan menambang, percepatan kamera naik dan turun bertahap (*jerk-limited*, seperti gerakan tangan),
+  tanpa overshoot. Saat combat, kamera tetap pakai profil responsif + feed-forward.
+- **Menambang sisi yang terlihat:** AI memilih sisi bijih yang benar-benar terlihat (dicek dengan raycast), bukan sisi yang terdekat.
+  Contohnya, bijih di bawah langkan tidak lagi "ditambang" lewat atasnya yang tertutup.
 - Klik mouse kamu sendiri diabaikan selama AI bermain. Matikan toggle untuk berhenti. AI otomatis pause saat kamu membuka menu.
 
 </details>

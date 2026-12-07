@@ -170,19 +170,6 @@ final class PathFollower {
 		return pts.get(pts.size() - 1);
 	}
 
-	/** The last polyline vertex at arc length ≤ {@code l} (at least the first one). */
-	static Vec3 lastVertexBefore(Vec3 start, List<Vec3> pts, double l) {
-		Vec3 prev = start;
-		Vec3 best = pts.get(0);
-		for (Vec3 c : pts) {
-			l -= dist2d(prev, c);
-			if (l < 0.0) break;
-			best = c;
-			prev = c;
-		}
-		return best;
-	}
-
 	static double dist2d(Vec3 a, Vec3 b) {
 		double dx = b.x - a.x, dz = b.z - a.z;
 		return Math.sqrt(dx * dx + dz * dz);
@@ -198,7 +185,6 @@ final class PathFollower {
 		Vec3 b = pointAlong(s, pts, 0.5);
 		if (Math.abs(b.x - 0.5) > 1.0E-9 || Math.abs(b.z) > 1.0E-9) return "pointAlong start " + b;
 		if (pointAlong(s, pts, 9.0) != pts.get(1)) return "pointAlong end";
-		if (lastVertexBefore(s, pts, 2.0) != pts.get(0)) return "lastVertexBefore";
 		return null;
 	}
 }
