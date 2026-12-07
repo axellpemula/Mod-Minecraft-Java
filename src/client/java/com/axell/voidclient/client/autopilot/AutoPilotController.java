@@ -135,6 +135,11 @@ public final class AutoPilotController {
 		return status;
 	}
 
+	/** CI: checks the combat formulas (null = all fine). */
+	public static String combatMathSelfTest() {
+		return CombatMath.selfTest();
+	}
+
 	public static boolean isControlling() {
 		return running && !paused;
 	}

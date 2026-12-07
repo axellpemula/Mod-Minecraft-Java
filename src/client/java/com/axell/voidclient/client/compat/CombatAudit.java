@@ -102,6 +102,9 @@ final class CombatAudit {
 				return false;
 			});
 		}
+		String math = com.axell.voidclient.client.autopilot.AutoPilotController.combatMathSelfTest();
+		if (math != null) WorldAudit.fail("combat math self test: " + math);
+		else System.out.println("VOID-AUDIT combat math self test ok");
 		index = 0;
 		settling = true;
 		ticks = 0;
@@ -128,6 +131,12 @@ final class CombatAudit {
 		Scenario sc = SCENARIOS.get(index);
 		ticks++;
 		if (settling) {
+			// a popup left over from the earlier audit steps (e.g. System Awakening, opened while the bot was
+			// still off) would pause Auto Pilot for the whole scenario: close it before the fight starts
+			if (mc.screen != null) {
+				System.out.println("VOID-AUDIT combat closing leftover screen " + mc.screen.getClass().getSimpleName());
+				mc.setScreen(null);
+			}
 			if (ticks < SETTLE_TICKS) return false;
 			settling = false;
 			ticks = 0;
