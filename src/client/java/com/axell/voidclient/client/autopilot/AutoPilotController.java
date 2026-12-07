@@ -567,7 +567,8 @@ public final class AutoPilotController {
 		double bestScore = Double.MAX_VALUE;
 		for (int i = 0; i < candidates.size(); i++) {
 			double score = costs.get(i);
-			// finish a vein before moving on: a target surrounded by other known ores is worth a detour
+			// finish a vein (or a run of ores along one side) before moving on: every known ore within
+			// 6 blocks is worth a 3-block detour, which keeps the bot from zig-zaging between two clusters
 			BlockPos c = candidates.get(i).pos();
 			int neighbours = 0;
 			for (int j = 0; j < candidates.size(); j++) {
@@ -576,7 +577,7 @@ public final class AutoPilotController {
 				double dx = q.getX() - c.getX(), dy = q.getY() - c.getY(), dz = q.getZ() - c.getZ();
 				if (dx * dx + dy * dy + dz * dz <= 36.0) neighbours++;
 			}
-			score -= neighbours * 1.5;
+			score -= neighbours * 3.0;
 			if (ores.get(i).in(s.apPriorityMask)) score /= 3.0;
 			if (score < bestScore) {
 				bestScore = score;
