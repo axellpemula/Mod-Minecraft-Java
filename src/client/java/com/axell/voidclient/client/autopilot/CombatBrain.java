@@ -77,7 +77,7 @@ final class CombatBrain {
 	private boolean critJump;
 	private double nearestDist = Double.MAX_VALUE;
 	private String status = "";
-	/** Damage we take per tick (EMA, τ ≈ 25 ticks) and whether the fight is being lost (predictive flee). */
+	/** Damage we take per tick (EMA, τ ≈ 200 ticks) and whether the fight is being lost (predictive flee). */
 	private double dmgRate;
 	private float lastHp = -1.0F;
 	private boolean losing;
@@ -410,7 +410,8 @@ final class CombatBrain {
 		tracker.beginTick();
 		for (LivingEntity e : threats) tracker.observe(e);
 		float hpNow = p.getHealth();
-		if (lastHp >= 0.0F) dmgRate = dmgRate * 0.96 + Math.max(0.0F, lastHp - hpNow) * 0.04;
+		// (τ ≈ 200 ticks: one unlucky burst must not look like a lost fight)
+		if (lastHp >= 0.0F) dmgRate = dmgRate * 0.995 + Math.max(0.0F, lastHp - hpNow) * 0.005;
 		lastHp = hpNow;
 		nearestDist = Double.MAX_VALUE;
 		for (LivingEntity e : threats) nearestDist = Math.min(nearestDist, p.distanceTo(e));
@@ -494,6 +495,25 @@ final class CombatBrain {
 			double runSpeed = sprintOk(p) ? 0.26 : 0.19;
 			double escaped = hd + runSpeed * Math.max(0.0, fuse - 3.0); // ~3 ticks to turn and get going
 			double runDamage = CombatMath.afterArmor(CombatMath.blastDamage(escaped, CombatMath.CREEPER_POWER), p.getArmorValue());
+			// hit & run: a charged hit still fits in the fuse if, after it, there is time to get past the blast's
+			// safe radius (blastDamage(5.5, 3) ≈ 3); the hit's knockback also pushes it ~1.5 blocks back.
+			// Running away at the first hiss instead resets the fuse and the dance starts over — forever.
+			float cdNow = p.getAttackStrengthScale(0.5F);
+			double reachH = Math.max(2.5, p.entityInteractionRange() - 0.25);
+			double eyeH = eyeToBox(p, hiss.getBoundingBox());
+			double escapeT = Math.max(0.0, 5.5 - hd - 1.5) / runSpeed + 4.0;
+			if (cdNow >= 0.92F && eyeH <= reachH + 0.3 && fuse > escapeT + 2.0 && !p.isUsingItem()) {
+				aimAt(motor, p, hiss, 0.5, 30.0F);
+				if (eyeH <= reachH && strike(client, p)) {
+					safeMove(w, motor, p, -ax, -az); // lean into the hit: sprint knockback
+					motor.sprint = sprintOk(p);
+				} else {
+					safeMove(w, motor, p, ax, az);   // back-pedal while the crosshair gets there
+				}
+				mode = Mode.FIGHT;
+				status = "Creeper! Hit & run";
+				return true;
+			}
 			if (shieldOk && (runDamage > 1.0 || stuckTicks > 2)) {
 				block(motor, p, hiss);
 				safeMove(w, motor, p, ax, az); // edge away behind the shield
@@ -540,7 +560,7 @@ final class CombatBrain {
 		for (LivingEntity e : relevant) if (!(e instanceof Creeper)) left += e.getHealth() + e.getAbsorptionAmount();
 		double winTicks = left / Math.max(0.05, ourDps(p) / 20.0) * 1.33 + 20.0; // ~75 % of swings land, + walking
 		double deathTicks = (hp - 1.0) / Math.max(1.0E-4, dmgRate);
-		if (!losing) losing = left > 0.0 && hp < p.getMaxHealth() * 0.75F && deathTicks < winTicks;
+		if (!losing) losing = left > 0.0 && hp < p.getMaxHealth() * 0.6F && deathTicks < winTicks;
 		else if (deathTicks > winTicks * 2.0 || hp >= p.getMaxHealth() - 1.0F || left <= 0.0) losing = false;
 		if (losing) lowHp = true;
 

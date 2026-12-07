@@ -64,6 +64,7 @@ final class CombatAudit {
 	private static int knockouts;
 	private static int hitsLanded;
 	private static int kills;
+	private static int strays;
 
 	private static int index;
 	private static int ticks;
@@ -145,8 +146,18 @@ final class CombatAudit {
 		}
 		if (ticks % 20 == 0) ScreenTour.progress("combat " + sc.name() + " " + ticks / 20 + "s");
 		if (ticks % 40 == 0) {
+			String where = serverCall(mc, (server, p) -> {
+				StringBuilder b = new StringBuilder();
+				ServerLevel level = McCompat.world(p);
+				for (UUID id : mobs) {
+					if (!(level.getEntity(id) instanceof Mob m) || !m.isAlive()) continue;
+					b.append(String.format(java.util.Locale.ROOT, " %.1f%s", p.distanceTo(m), m.getTarget() == p ? "*" : ""));
+				}
+				return b.toString();
+			});
 			System.out.println("VOID-AUDIT combat " + sc.name() + " t=" + ticks / 20 + "s hp=" + (mc.player == null ? "?" : mc.player.getHealth())
 					+ " status: " + com.axell.voidclient.client.autopilot.AutoPilotController.statusText()
+					+ " mobs(dist,*=targets us):" + where + " strays=" + strays
 					+ (mc.screen == null ? "" : " screen=" + mc.screen.getClass().getSimpleName()));
 		}
 		String state = serverCall(mc, (server, p) -> {
@@ -158,6 +169,12 @@ final class CombatAudit {
 			}
 			int alive = 0;
 			ServerLevel level = McCompat.world(p);
+			// natural spawns (superflat = slimes everywhere) would turn the scenario into a different fight
+			for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(64.0D),
+					e -> e instanceof net.minecraft.world.entity.monster.Enemy && !mobs.contains(e.getUUID()))) {
+				e.discard();
+				strays++;
+			}
 			for (UUID id : mobs) {
 				Entity e = level.getEntity(id);
 				if (e != null && e.isAlive()) alive++;
