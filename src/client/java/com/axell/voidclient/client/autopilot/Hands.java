@@ -51,7 +51,15 @@ public final class Hands {
 	}
 
 	/** Left click (vanilla doAttack hits whatever is under the crosshair). */
+	private static int attackTaps;
+
+	/** Left clicks the bot has made at entities so far (CI combat audit: swings vs. hits). */
+	public static int attackTaps() {
+		return attackTaps;
+	}
+
 	static void tapAttack(Minecraft c) {
+		attackTaps++;
 		botAttack = true;
 		tap(c.options.keyAttack);
 	}

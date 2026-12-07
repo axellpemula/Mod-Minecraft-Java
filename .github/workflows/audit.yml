@@ -45,7 +45,7 @@ jobs:
           fi
           {
             echo "### ${{ matrix.version }} ${{ matrix.mode }}"
-            grep -E "VOID-AUDIT (targets|FAIL|  |done|screen|world|rbd|hud (activate|add|editor|elements|relaunch))" run.log | grep -v "watchdog state" | head -c 30000
+            grep -E "VOID-AUDIT (targets|FAIL|  |done|screen|world|rbd|combat|hud (activate|add|editor|elements|relaunch))" run.log | grep -v "watchdog state" | head -c 30000
             echo "### last hud steps"
             grep -E "VOID-AUDIT hud " run.log | tail -n 15
             grep -E "VOID-AUDIT screen watchdog" run.log | tail -n 3

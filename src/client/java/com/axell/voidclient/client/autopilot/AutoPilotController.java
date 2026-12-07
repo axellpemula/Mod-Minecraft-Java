@@ -130,6 +130,11 @@ public final class AutoPilotController {
 
 	// =================================================================== public hooks
 
+	/** What the bot is doing right now (HUD line; also printed by the CI combat audit). */
+	public static String statusText() {
+		return status;
+	}
+
 	public static boolean isControlling() {
 		return running && !paused;
 	}

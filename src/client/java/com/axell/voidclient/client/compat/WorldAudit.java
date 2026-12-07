@@ -49,6 +49,8 @@ final class WorldAudit {
 	private static int ticks;
 	private static int wait;
 	private static final Deque<Step> steps = new ArrayDeque<>();
+	/** A long audit part that runs every tick until it returns true (the step queue waits for it). */
+	private static java.util.function.BooleanSupplier blocker;
 
 	private record Step(String label, Runnable action, int waitTicks) {
 	}
@@ -155,6 +157,18 @@ final class WorldAudit {
 			end();
 			return;
 		}
+		if (blocker != null) {
+			boolean done;
+			try {
+				done = blocker.getAsBoolean();
+			} catch (Throwable t) {
+				fail("blocking step: " + t);
+				t.printStackTrace(System.out);
+				done = true;
+			}
+			if (!done) return;
+			blocker = null;
+		}
 		if (wait > 0) {
 			wait--;
 			return;
@@ -210,6 +224,7 @@ final class WorldAudit {
 			steps.add(new Step("close dashboard", () -> mc.setScreen(null), 10));
 			steps.add(new Step("save", hud::save, 1));
 			RbdAudit.queue(mc, WorldAudit::queueRbd);
+			steps.add(new Step("combat", () -> blocker = CombatAudit.start(mc), 1));
 		}, 1));
 	}
 
