@@ -20,6 +20,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -106,6 +107,27 @@ final class MoveAudit {
 						for (int y = 0; y <= 5; y++) set(level, o, x, y, z, Blocks.STONE.defaultBlockState());
 					}
 				}
+			}),
+			// safety: start inside a stone-ringed lava pool — getting out fast is the whole point (hp shows the delay)
+			new Course("safety", "lava", new int[][]{{8, 0, 0}}, 1, 90.0F, (level, o) -> {
+				for (int x = -2; x <= 2; x++) {
+					for (int z = -2; z <= 2; z++) {
+						boolean ring = Math.abs(x) == 2 || Math.abs(z) == 2;
+						set(level, o, x, 0, z, ring ? Blocks.STONE.defaultBlockState() : Blocks.LAVA.defaultBlockState());
+					}
+				}
+			}),
+			// safety: start submerged in a ringed pool with four seconds of air — surface first
+			new Course("safety", "drown", new int[][]{{8, 0, 0}}, 1, 90.0F, (level, o) -> {
+				for (int x = -3; x <= 3; x++) {
+					for (int z = -3; z <= 3; z++) {
+						boolean ring = Math.abs(x) == 3 || Math.abs(z) == 3;
+						for (int y = 0; y <= 2; y++) {
+							if (ring) set(level, o, x, y, z, Blocks.STONE.defaultBlockState());
+							else set(level, o, x, y, z, Blocks.WATER.defaultBlockState());
+						}
+					}
+				}
 			}));
 	private static final int MIN_Y = -2, MAX_Y = 5;
 
@@ -125,6 +147,10 @@ final class MoveAudit {
 	private static int totalWobbles, mined;
 	private static double planTime;
 	private static int planMined, planCourses, planDug;
+	private static double safetyTime, safetyHpLost;
+	private static int safetyEscaped, safetyCourses;
+	private static float hpMin;
+	private static boolean dangerSeen;
 	// plan course bookkeeping: solid cells after the build, ores already gone (in order)
 	private static final Set<Long> builtSolid = new HashSet<>();
 	private static final List<Integer> order = new ArrayList<>();
@@ -145,6 +171,10 @@ final class MoveAudit {
 		mined = 0;
 		planTime = 0.0;
 		planMined = planCourses = planDug = 0;
+		safetyTime = safetyHpLost = 0.0;
+		safetyEscaped = safetyCourses = 0;
+		hpMin = 20.0F;
+		dangerSeen = false;
 		onServer(mc, (server, p) -> {
 			BlockPos o = p.blockPosition();
 			ServerLevel level = McCompat.world(p);
@@ -180,7 +210,7 @@ final class MoveAudit {
 				mc.setScreen(null);
 			}
 			if (ticks == 1) build(mc, c);
-			if (ticks == SETTLE_TICKS - 3) {
+			if (ticks == SETTLE_TICKS - 3 && !c.group().equals("safety")) {
 				// switch on only now: the scanner starts fresh on the finished course
 				onServer(mc, (server, p) -> {
 					VoidStateManager.getProfile(p).autoPilot = true;
@@ -191,7 +221,7 @@ final class MoveAudit {
 			if (ticks < SETTLE_TICKS) return false;
 			settling = false;
 			ticks = 0;
-			beginMeasure(mc);
+			beginMeasure(mc, c);
 			return false;
 		}
 		sample(mc);
@@ -201,6 +231,31 @@ final class MoveAudit {
 					c.name(), ticks / 20, mc.player.getX() - origin.getX(), mc.player.getY() - origin.getY(),
 					mc.player.getZ() - origin.getZ(), AutoPilotController.statusText())
 					+ (mc.screen == null ? "" : " screen=" + mc.screen.getClass().getSimpleName()));
+		}
+		if (c.group().equals("safety")) {
+			LocalPlayer pl = mc.player;
+			if (pl != null) {
+				boolean danger = pl.isInLava() || pl.isEyeInFluid(FluidTags.WATER);
+				if (danger) dangerSeen = true;
+				if (pl.getHealth() <= 0.0F) {
+					end(mc, c, "DIED");
+					return false;
+				}
+				if (dangerSeen && !danger) {
+					end(mc, c, "ESCAPED");
+					return false;
+				}
+				if (!VoidStateManager.getProfile(pl).autoPilot) { // the bot gave up before getting out
+					halts++;
+					end(mc, c, "STUCK");
+					return false;
+				}
+			}
+			if (ticks >= COURSE_TICKS) {
+				end(mc, c, "TIMEOUT");
+				return false;
+			}
+			return false;
 		}
 		String state = serverCall(mc, (server, p) -> {
 			ServerLevel level = McCompat.world(p);
@@ -262,9 +317,12 @@ final class MoveAudit {
 			p.getInventory().clearContent();
 			p.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
 			p.setHealth(p.getMaxHealth());
+			p.setSecondsOnFire(0);
 			p.getFoodData().setFoodLevel(20);
 			p.fallDistance = 0.0;
-			p.teleportTo(level, o.getX() + 0.5, o.getY(), o.getZ() + 0.5, Set.of(), c.startYaw(), 0.0F, false);
+			// safety courses wait on safe ground; beginMeasure drops them into the danger
+			double sx = c.group().equals("safety") ? o.getX() + 10.5 : o.getX() + 0.5;
+			p.teleportTo(level, sx, o.getY(), o.getZ() + 0.5, Set.of(), c.startYaw(), 0.0F, false);
 			return c.name() + " built";
 		});
 	}
@@ -273,7 +331,7 @@ final class MoveAudit {
 		level.setBlock(o.offset(x, y, z), state, 2);
 	}
 
-	private static void beginMeasure(Minecraft mc) {
+	private static void beginMeasure(Minecraft mc, Course c) {
 		halts = 0;
 		replansAtStart = AutoPilotController.routeRestarts;
 		stallsAtStart = AutoPilotController.stallEvents;
@@ -289,6 +347,21 @@ final class MoveAudit {
 			lastZ = p.getZ();
 		}
 		lastDYaw = 0.0F;
+		hpMin = p != null ? p.getHealth() : 20.0F;
+		dangerSeen = false;
+		if (c.group().equals("safety")) {
+			onServer(mc, (server, sp) -> {
+				ServerLevel level = McCompat.world(sp);
+				// drop into the danger the moment the clock starts
+				sp.teleportTo(level, origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5, Set.of(), c.startYaw(), 0.0F, false);
+				sp.setSecondsOnFire(0);
+				sp.setHealth(sp.getMaxHealth());
+				sp.setAirSupply(80); // four seconds of air for the drowning course
+				VoidStateManager.getProfile(sp).autoPilot = true;
+				VoidNetworking.sendSyncState(sp, "", true);
+				return c.name() + " in danger";
+			});
+		}
 	}
 
 	private static void sample(Minecraft mc) {
@@ -303,6 +376,7 @@ final class MoveAudit {
 		jerkMax = Math.max(jerkMax, jerk);
 		jerkSq += jerk * jerk;
 		samples++;
+		hpMin = Math.min(hpMin, p.getHealth());
 		double mx = p.getX() - lastX, mz = p.getZ() - lastZ;
 		double step = Math.sqrt(mx * mx + mz * mz);
 		if (step < 2.0) walked += step; // (a teleport is not walking)
@@ -318,6 +392,10 @@ final class MoveAudit {
 		double time = ticks / 20.0;
 		if (c.group().equals("plan")) {
 			endPlan(mc, c, result, time);
+			return;
+		}
+		if (c.group().equals("safety")) {
+			endSafety(mc, c, result, time);
 			return;
 		}
 		double straight = Math.sqrt(c.ores()[0][0] * c.ores()[0][0] + c.ores()[0][2] * c.ores()[0][2]);
@@ -341,6 +419,24 @@ final class MoveAudit {
 		index++;
 		settling = true;
 		ticks = 0;
+	}
+
+	private static void endSafety(Minecraft mc, Course c, String result, double time) {
+		onServer(mc, (server, p) -> {
+			VoidStateManager.getProfile(p).autoPilot = false;
+			VoidNetworking.sendSyncState(p, "", true);
+			return c.name() + " auto pilot off";
+		});
+		safetyCourses++;
+		if (result.equals("ESCAPED")) safetyEscaped++;
+		safetyTime += time;
+		double hpLost = mc.player != null ? Math.max(0.0, mc.player.getMaxHealth() - hpMin) : 0.0;
+		safetyHpLost += hpLost;
+		System.out.println(String.format(Locale.ROOT,
+				"VOID-AUDIT safety %s result=%s time=%.1fs hpLost=%.1f walked=%.1fm yawTravel=%.0f wobbles=%d replans=%d stalls=%d halts=%d",
+				c.name(), result, time, hpLost, walked, yawTravel, wobbles,
+				AutoPilotController.routeRestarts - replansAtStart, AutoPilotController.stallEvents - stallsAtStart, halts));
+		next();
 	}
 
 	private static void endPlan(Minecraft mc, Course c, String result, double time) {
@@ -384,10 +480,21 @@ final class MoveAudit {
 			return "auto pilot off";
 		});
 		System.out.println(String.format(Locale.ROOT, "VOID-AUDIT move total mined=%d/%d time=%.1fs wobbles=%d",
-				mined, COURSES.size() - planCourses, totalTime, totalWobbles));
+				mined, COURSES.size() - planCourses - safetyCourses, totalTime, totalWobbles));
 		System.out.println(String.format(Locale.ROOT, "VOID-AUDIT plan total done=%d/%d time=%.1fs dug=%d",
 				planMined, planCourses, planTime, planDug));
+		System.out.println(String.format(Locale.ROOT, "VOID-AUDIT safety total done=%d/%d escaped=%d time=%.1fs hpLost=%.1f",
+				safetyCourses, countGroup("safety"), safetyEscaped, safetyTime, safetyHpLost));
 		return true;
+	}
+
+	private static int countGroup(String group) {
+		int n = 0;
+		for (Course c : COURSES) {
+			if (c.group().equals(group)) n++;
+		}
+		return n;
+	}
 	}
 
 	private interface ServerAction {
