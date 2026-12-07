@@ -213,6 +213,13 @@ lewat **keybind asli** (WASD, lompat, klik kiri/kanan, tombol 1–9, `E`) dan **
   dan bijih di dinding tidak perlu digali dulu hanya untuk berdiri di sebelahnya.
 - **Strip-mine ke arah segar:** kalau tidak ada bijih dalam radius, arah gali dipilih dari tujuan yang paling jauh dari
   semua tujuan yang sudah dicoba; arah yang baru gagal dilewati. AI tidak menggali ulang koridor yang sama berulang kali.
+- **Rantai menambang:** begitu satu bijih habis dan bijih berikutnya sudah dalam jangkauan, AI langsung membuang yang
+  berikutnya tanpa singgah ke tempat jatuhnya drop. Satu sapuan mengambil semua drop saat cluster selesai.
+- **Drop tidak tertinggal:** posisi tiap bijih yang ditambang dicatat (`dropSpots`). Kalau ada loot di luar kotak sapuan
+  (mis. jatuh ke bawah saat menambang dinding), AI kembali ke situ lewat rute A* — tidak ada diamond yang hilang diam-diam.
+- **Jalan ke drop tidak macet:** kalau jalan serakah ke item tidak maju selama 1 detik, AI membuat rute A* sungguhan
+  ke item itu, bukan terus mendorong ke dinding sampai waktu habis.
+- **Tidak mengejar drop ke lava:** item yang berada di sel lava dilewati — AI tidak mati demi satu rotten flesh.
 - Klik mouse kamu sendiri diabaikan selama AI bermain. Matikan toggle untuk berhenti. AI otomatis pause saat kamu membuka menu.
 
 </details>
