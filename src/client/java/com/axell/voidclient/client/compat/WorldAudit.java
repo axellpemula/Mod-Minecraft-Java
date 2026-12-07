@@ -209,6 +209,7 @@ final class WorldAudit {
 			}
 			steps.add(new Step("close dashboard", () -> mc.setScreen(null), 10));
 			steps.add(new Step("save", hud::save, 1));
+			RbdAudit.queue(mc, WorldAudit::queueRbd);
 		}, 1));
 	}
 
@@ -244,7 +245,15 @@ final class WorldAudit {
 		steps.addAll(list);
 	}
 
-	private static void fail(String what) {
+	/** RbdAudit adds its steps through this (label, action, ticks to wait after it). */
+	private static void queueRbd(String label, Runnable action, int waitTicks) {
+		steps.add(new Step("rbd " + label, () -> {
+			ScreenTour.progress("rbd " + label);
+			action.run();
+		}, waitTicks));
+	}
+
+	static void fail(String what) {
 		System.out.println("VOID-AUDIT FAIL " + what);
 		failures++;
 	}

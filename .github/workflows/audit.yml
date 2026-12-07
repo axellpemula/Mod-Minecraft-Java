@@ -27,7 +27,7 @@ jobs:
           set +e
           chmod +x ./gradlew
           # an existing install: no accessibility onboarding, the game opens the title screen itself
-          for d in run run-prod; do mkdir -p "versions/${{ matrix.version }}/$d" && printf 'onboardAccessibility:false\n' > "versions/${{ matrix.version }}/$d/options.txt"; done
+          for d in run run-prod; do mkdir -p "versions/${{ matrix.version }}/$d" && printf 'onboardAccessibility:false\npauseOnLostFocus:false\n' > "versions/${{ matrix.version }}/$d/options.txt"; done
           if [ "${{ matrix.mode }}" = prod ]; then
             # release jar + Fabric API + Sodium (runProductionClient starts its own xvfb-run on CI)
             task=":${{ matrix.version }}:runProductionClient"; extra=""
@@ -45,7 +45,7 @@ jobs:
           fi
           {
             echo "### ${{ matrix.version }} ${{ matrix.mode }}"
-            grep -E "VOID-AUDIT (targets|FAIL|  |done|screen|world|hud (activate|add|editor|elements|relaunch))" run.log | grep -v "watchdog state" | head -c 30000
+            grep -E "VOID-AUDIT (targets|FAIL|  |done|screen|world|rbd|hud (activate|add|editor|elements|relaunch))" run.log | grep -v "watchdog state" | head -c 30000
             echo "### last hud steps"
             grep -E "VOID-AUDIT hud " run.log | tail -n 15
             grep -E "VOID-AUDIT screen watchdog" run.log | tail -n 3
