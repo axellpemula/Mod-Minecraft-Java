@@ -26,6 +26,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -40,6 +42,9 @@ import java.util.function.Supplier;
  * it prints the time, the distance walked against the straight line, and how the camera moved: total rotation, wobble
  * (the turn direction flipping back and forth) and jerk (change of turn speed per tick) — the numbers used to compare
  * movement / camera AI versions.
+ *
+ * <p>The "plan" courses that follow have several ores: they measure target choice and route order (time, distance,
+ * blocks dug / placed and the order the ores were taken in).
  */
 final class MoveAudit {
 	private static final int COURSE_TICKS = 20 * 60;
@@ -47,7 +52,10 @@ final class MoveAudit {
 	/** Area every course is built in (relative to the origin), cleared before each course. */
 	private static final int MIN_X = -6, MAX_X = 26, MIN_Z = -12, MAX_Z = 16;
 
-	private record Course(String name, int oreX, int oreZ, float startYaw, BiConsumer<ServerLevel, BlockPos> build) {
+	private record Course(String group, String name, int[][] ores, int need, float startYaw, BiConsumer<ServerLevel, BlockPos> build) {
+		Course(String name, int oreX, int oreZ, float startYaw, BiConsumer<ServerLevel, BlockPos> build) {
+			this("move", name, new int[][]{{oreX, 0, oreZ}}, 1, startYaw, build);
+		}
 	}
 
 	private static final List<Course> COURSES = List.of(
@@ -75,7 +83,31 @@ final class MoveAudit {
 						for (int y = 0; y < 3; y++) set(level, o, x, y, z, Blocks.OBSIDIAN.defaultBlockState());
 					}
 				}
+			}),
+			// tour order: ores on both sides of the start in a line. Greedy "nearest next" zig-zags (≈58 blocks),
+			// one side first then the other is ≈30
+			new Course("plan", "field", new int[][]{{2, 0, 3}, {-2, 0, -4}, {2, 0, 7}, {-2, 0, -9}, {2, 0, 12}}, 5, 90.0F,
+					(level, o) -> {
+					}),
+			// target choice (4 wanted): one ore 6 blocks ahead inside deepslate (dig ~4 blocks) or a 4-ore vein
+			// 10 blocks away in the open
+			new Course("plan", "vein", new int[][]{{6, 0, 0}, {0, 0, -10}, {1, 0, -10}, {0, 1, -10}, {1, 1, -10}}, 4, 270.0F,
+					(level, o) -> {
+						for (int x = 2; x <= 10; x++) {
+							for (int z = -3; z <= 3; z++) {
+								for (int y = 0; y <= 3; y++) set(level, o, x, y, z, Blocks.DEEPSLATE.defaultBlockState());
+							}
+						}
+					}),
+			// ores up a cliff face (2 and 3 blocks above the floor): reach them from the ground instead of digging in
+			new Course("plan", "wall", new int[][]{{6, 2, -2}, {6, 3, 0}, {6, 2, 2}}, 3, 270.0F, (level, o) -> {
+				for (int x = 6; x <= 8; x++) {
+					for (int z = -5; z <= 5; z++) {
+						for (int y = 0; y <= 5; y++) set(level, o, x, y, z, Blocks.STONE.defaultBlockState());
+					}
+				}
 			}));
+	private static final int MIN_Y = -2, MAX_Y = 5;
 
 	private static BlockPos origin;
 	private static int index;
@@ -91,6 +123,11 @@ final class MoveAudit {
 	private static int wobbles, samples;
 	private static double totalTime;
 	private static int totalWobbles, mined;
+	private static double planTime;
+	private static int planMined, planCourses, planDug;
+	// plan course bookkeeping: solid cells after the build, ores already gone (in order)
+	private static final Set<Long> builtSolid = new HashSet<>();
+	private static final List<Integer> order = new ArrayList<>();
 
 	private MoveAudit() {
 	}
@@ -106,6 +143,8 @@ final class MoveAudit {
 		totalTime = 0.0;
 		totalWobbles = 0;
 		mined = 0;
+		planTime = 0.0;
+		planMined = planCourses = planDug = 0;
 		onServer(mc, (server, p) -> {
 			BlockPos o = p.blockPosition();
 			ServerLevel level = McCompat.world(p);
@@ -169,15 +208,19 @@ final class MoveAudit {
 				e.discard(); // natural spawns: this audit is about walking, not fighting
 			}
 			PlayerProfile profile = VoidStateManager.getProfile(p);
-			if (!profile.autoPilot) {
-				profile.autoPilot = true;
-				VoidNetworking.sendSyncState(p, "", true);
-				return "halted";
+			for (int i = 0; i < c.ores().length; i++) {
+				int[] o = c.ores()[i];
+				if (!order.contains(i) && !level.getBlockState(origin.offset(o[0], o[1], o[2])).is(Blocks.DIAMOND_ORE)) order.add(i);
 			}
-			BlockState ore = level.getBlockState(origin.offset(c.oreX(), 0, c.oreZ()));
-			return ore.is(Blocks.DIAMOND_ORE) ? "walking" : "mined";
+			if (order.size() >= c.need()) return "mined";
+			return profile.autoPilot ? "walking" : "halted";
 		});
 		if (state.equals("halted")) {
+			onServer(mc, (server, p) -> {
+				VoidStateManager.getProfile(p).autoPilot = true;
+				VoidNetworking.sendSyncState(p, "", true);
+				return c.name() + " auto pilot back on";
+			});
 			halts++;
 			System.out.println("VOID-AUDIT move " + c.name() + " auto pilot stopped itself, status: " + AutoPilotController.statusText());
 		} else if (state.equals("mined")) {
@@ -196,13 +239,26 @@ final class MoveAudit {
 				for (int z = MIN_Z; z <= MAX_Z; z++) {
 					set(level, o, x, -2, z, Blocks.DIRT.defaultBlockState());
 					set(level, o, x, -1, z, Blocks.GRASS_BLOCK.defaultBlockState());
-					for (int y = 0; y <= 5; y++) set(level, o, x, y, z, Blocks.AIR.defaultBlockState());
+					for (int y = 0; y <= MAX_Y; y++) set(level, o, x, y, z, Blocks.AIR.defaultBlockState());
 				}
 			}
 			AABB area = new AABB(o.getX() + MIN_X, o.getY() - 3, o.getZ() + MIN_Z, o.getX() + MAX_X + 1, o.getY() + 6, o.getZ() + MAX_Z + 1);
 			for (Entity e : level.getEntities((Entity) null, area, e -> e instanceof ItemEntity || e instanceof Enemy)) e.discard();
 			c.build().accept(level, o);
-			set(level, o, c.oreX(), 0, c.oreZ(), Blocks.DIAMOND_ORE.defaultBlockState());
+			for (int[] ore : c.ores()) set(level, o, ore[0], ore[1], ore[2], Blocks.DIAMOND_ORE.defaultBlockState());
+			order.clear();
+			builtSolid.clear();
+			for (int x = MIN_X; x <= MAX_X; x++) {
+				for (int z = MIN_Z; z <= MAX_Z; z++) {
+					for (int y = MIN_Y; y <= MAX_Y; y++) {
+						BlockPos b = o.offset(x, y, z);
+						if (!level.getBlockState(b).isAir() && !level.getBlockState(b).is(Blocks.DIAMOND_ORE)) builtSolid.add(b.asLong());
+					}
+				}
+			}
+			PlayerProfile profile = VoidStateManager.getProfile(p);
+			profile.apTarget = c.group().equals("plan") && c.need() < c.ores().length ? c.need() : 0;
+			VoidNetworking.sendSyncState(p, "", true);
 			p.getInventory().clearContent();
 			p.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
 			p.setHealth(p.getMaxHealth());
@@ -259,8 +315,12 @@ final class MoveAudit {
 
 	private static void end(Minecraft mc, Course c, String result) {
 		measuring = false;
-		double straight = Math.sqrt(c.oreX() * c.oreX() + c.oreZ() * c.oreZ());
 		double time = ticks / 20.0;
+		if (c.group().equals("plan")) {
+			endPlan(mc, c, result, time);
+			return;
+		}
+		double straight = Math.sqrt(c.ores()[0][0] * c.ores()[0][0] + c.ores()[0][2] * c.ores()[0][2]);
 		if (result.equals("MINED")) mined++;
 		totalTime += time;
 		totalWobbles += wobbles;
@@ -274,9 +334,47 @@ final class MoveAudit {
 			VoidNetworking.sendSyncState(p, "", true);
 			return c.name() + " auto pilot off";
 		});
+		next();
+	}
+
+	private static void next() {
 		index++;
 		settling = true;
 		ticks = 0;
+	}
+
+	private static void endPlan(Minecraft mc, Course c, String result, double time) {
+		int[] dugPlaced = new int[2];
+		onServer(mc, (server, p) -> {
+			ServerLevel level = McCompat.world(p);
+			for (int x = MIN_X; x <= MAX_X; x++) {
+				for (int z = MIN_Z; z <= MAX_Z; z++) {
+					for (int y = MIN_Y; y <= MAX_Y; y++) {
+						BlockPos b = origin.offset(x, y, z);
+						boolean solid = !level.getBlockState(b).isAir();
+						boolean was = builtSolid.contains(b.asLong());
+						if (was && !solid) dugPlaced[0]++;
+						else if (!was && solid && !level.getBlockState(b).is(Blocks.DIAMOND_ORE)) dugPlaced[1]++;
+					}
+				}
+			}
+			VoidStateManager.getProfile(p).autoPilot = false;
+			VoidStateManager.getProfile(p).apTarget = 0;
+			VoidNetworking.sendSyncState(p, "", true);
+			return c.name() + " auto pilot off";
+		});
+		planCourses++;
+		if (result.equals("MINED")) planMined++;
+		planTime += time;
+		planDug += dugPlaced[0];
+		StringBuilder ord = new StringBuilder();
+		for (int i : order) ord.append(ord.length() == 0 ? "" : ",").append(i);
+		System.out.println(String.format(Locale.ROOT,
+				"VOID-AUDIT plan %s result=%s time=%.1fs ores=%d/%d walked=%.1fm dug=%d placed=%d order=%s yawTravel=%.0f wobbles=%d replans=%d stalls=%d halts=%d",
+				c.name(), result, time, order.size(), c.need(), walked, dugPlaced[0], dugPlaced[1], ord.length() == 0 ? "-" : ord,
+				yawTravel, wobbles, AutoPilotController.routeRestarts - replansAtStart,
+				AutoPilotController.stallEvents - stallsAtStart, halts));
+		next();
 	}
 
 	private static boolean finish(Minecraft mc) {
@@ -286,7 +384,9 @@ final class MoveAudit {
 			return "auto pilot off";
 		});
 		System.out.println(String.format(Locale.ROOT, "VOID-AUDIT move total mined=%d/%d time=%.1fs wobbles=%d",
-				mined, COURSES.size(), totalTime, totalWobbles));
+				mined, COURSES.size() - planCourses, totalTime, totalWobbles));
+		System.out.println(String.format(Locale.ROOT, "VOID-AUDIT plan total done=%d/%d time=%.1fs dug=%d",
+				planMined, planCourses, planTime, planDug));
 		return true;
 	}
 
