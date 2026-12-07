@@ -495,7 +495,6 @@ final class MoveAudit {
 		}
 		return n;
 	}
-	}
 
 	private interface ServerAction {
 		String run(MinecraftServer server, ServerPlayer player);
