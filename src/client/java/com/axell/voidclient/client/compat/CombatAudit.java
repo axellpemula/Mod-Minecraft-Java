@@ -63,13 +63,14 @@ final class CombatAudit {
 	private static int blocked;
 	private static int knockouts;
 	private static int hitsLanded;
+	private static int kills;
 
 	private static int index;
 	private static int ticks;
 	private static boolean settling;
 	private static int tapsAtStart;
 	private static int halts;
-	private static final List<UUID> mobs = new ArrayList<>();
+	private static final List<UUID> mobs = new java.util.concurrent.CopyOnWriteArrayList<>();
 	private static double totalDamage;
 	private static int totalKnockouts;
 	private static int totalTaps;
@@ -90,6 +91,9 @@ final class CombatAudit {
 				} else if (source.getEntity() instanceof Player p && p.getUUID().equals(playerId) && taken > 0.0F) {
 					hitsLanded++;
 				}
+			});
+			ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+				if (active && mobs.contains(entity.getUUID())) kills++;
 			});
 			ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
 				if (!active || playerId == null || !entity.getUUID().equals(playerId)) return true;
@@ -133,7 +137,8 @@ final class CombatAudit {
 		if (ticks % 20 == 0) ScreenTour.progress("combat " + sc.name() + " " + ticks / 20 + "s");
 		if (ticks % 40 == 0) {
 			System.out.println("VOID-AUDIT combat " + sc.name() + " t=" + ticks / 20 + "s hp=" + (mc.player == null ? "?" : mc.player.getHealth())
-					+ " status: " + com.axell.voidclient.client.autopilot.AutoPilotController.statusText());
+					+ " status: " + com.axell.voidclient.client.autopilot.AutoPilotController.statusText()
+					+ (mc.screen == null ? "" : " screen=" + mc.screen.getClass().getSimpleName()));
 		}
 		String state = serverCall(mc, (server, p) -> {
 			PlayerProfile profile = VoidStateManager.getProfile(p);
@@ -154,7 +159,8 @@ final class CombatAudit {
 			halts++;
 			System.out.println("VOID-AUDIT combat " + sc.name() + " auto pilot stopped itself, status: " + com.axell.voidclient.client.autopilot.AutoPilotController.statusText());
 		} else if (state.equals("killed")) {
-			end(mc, sc, "KILLED");
+			int k = serverCall(mc, (server, p) -> String.valueOf(kills)).equals(String.valueOf(mobs.size())) ? 1 : 0;
+			end(mc, sc, k == 1 ? "KILLED" : "EXPLODED");
 		} else if (ticks >= SCENARIO_TICKS) {
 			end(mc, sc, "TIMEOUT");
 		}
@@ -189,6 +195,7 @@ final class CombatAudit {
 			blocked = 0;
 			knockouts = 0;
 			hitsLanded = 0;
+			kills = 0;
 			active = true;
 			return "combat " + sc.name() + " spawned " + mobs.size();
 		});

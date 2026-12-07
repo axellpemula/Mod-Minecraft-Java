@@ -339,7 +339,9 @@ public final class SystemQuestClientController {
 		if (pendingSuddenAwakening && client != null && client.player != null) {
 			if (ClientStateSnapshot.INSTANCE.systemAwakened) {
 				pendingSuddenAwakening = false;
-			} else if (client.screen == null && !ReturnByDeathClientController.isActive()) {
+			} else if (client.screen == null && !ReturnByDeathClientController.isActive()
+					&& !com.axell.voidclient.client.autopilot.AutoPilotController.isControlling()) {
+				// (never pops up while Auto Pilot plays: an open screen pauses the bot, mobs would get free hits)
 				if (suddenAwakeningGraceTicks > 0) {
 					suddenAwakeningGraceTicks--;
 				} else {
