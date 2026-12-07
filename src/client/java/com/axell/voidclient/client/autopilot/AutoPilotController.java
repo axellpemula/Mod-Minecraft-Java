@@ -686,8 +686,14 @@ public final class AutoPilotController {
 			doTravel(client, p, s);
 			return;
 		}
-		if (f.distManhattan(st.from()) > 3 && f.distManhattan(st.to()) > 3) {
-			restartRoute(); // knocked off the path (mob hit, water...)
+		// knocked off the path (mob hit, water...)? measured to the nearest cell of the stretch ahead, because the
+		// smoothed line legitimately leaves the cells when it cuts a corner
+		int offPath = f.distManhattan(st.from());
+		for (int k = stepIdx; k < Math.min(path.size(), stepIdx + PathFollower.MAX_CHAIN) && offPath > 3; k++) {
+			offPath = Math.min(offPath, f.distManhattan(path.get(k).to()));
+		}
+		if (offPath > 3) {
+			restartRoute();
 			return;
 		}
 
@@ -805,7 +811,17 @@ public final class AutoPilotController {
 				&& (plan.chainLen() >= 4.0 || clearRunAhead(3));
 		status = fetchingDrops ? "Collecting drops below" : exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.distanceToSqr(Vec3.atCenterOf(target.pos()))) + "m");
 
-		double progress = hdist + Math.abs(p.getY() - st.to().getY());
+		// progress toward where we actually walk (the pursuit point), not the middle of a corner cell we skip
+		double progress;
+		if (!vertical && st.type() == PathFinder.MoveType.WALK) {
+			double px = plan.aim().x - p.getX(), pz = plan.aim().z - p.getZ();
+			progress = Math.sqrt(px * px + pz * pz);
+			if (lastAim == null || lastAim.distanceToSqr(plan.aim()) > 0.25) bestProgress = progress + 0.05; // new aim
+			lastAim = plan.aim();
+		} else {
+			progress = hdist + Math.abs(p.getY() - st.to().getY());
+			lastAim = null;
+		}
 		if (progress < bestProgress - 0.04) {
 			bestProgress = progress;
 			stallTicks = 0;
@@ -885,6 +901,7 @@ public final class AutoPilotController {
 		}
 	}
 
+	private static Vec3 lastAim;
 	private static BlockPos faceCachePos;
 	private static Vec3 faceCacheEye, faceCachePoint;
 

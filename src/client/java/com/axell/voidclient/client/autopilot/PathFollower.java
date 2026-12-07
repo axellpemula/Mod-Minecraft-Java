@@ -23,7 +23,7 @@ final class PathFollower {
 	/** Pursuit distance along the route (blocks). */
 	static final double LOOKAHEAD = 2.2;
 	/** How many path steps ahead the line of sight is tested. */
-	static final int MAX_CHAIN = 7;
+	static final int MAX_CHAIN = 10;
 	/** Distance (blocks) of the gaze point — where the eyes rest while walking. */
 	static final double GAZE = 3.0;
 
@@ -69,12 +69,16 @@ final class PathFollower {
 			if (!corridorClear(w, pos.x, pos.z, c.x, c.z, y)) break;
 			pts.add(c);
 		}
-		double chain = polylineLength(pos, pts);
-		Vec3 aim = pointAlong(pos, pts, LOOKAHEAD);
-		if (aim != pts.get(pts.size() - 1) && !corridorClear(w, pos.x, pos.z, aim.x, aim.z, y)) {
-			aim = lastVertexBefore(pos, pts, LOOKAHEAD); // the in-between point clips a corner: use the vertex
+		// string pulling: walk straight at the furthest cell of the route we can walk to in a straight line (a
+		// staircase becomes a diagonal); only when that cell is very close, slide along the route instead
+		Vec3 far = pts.get(pts.size() - 1);
+		double farDist = dist2d(pos, far);
+		Vec3 aim = far;
+		if (farDist < LOOKAHEAD && pts.size() > 1) {
+			aim = pointAlong(pos, pts, LOOKAHEAD);
+			if (aim != far && !corridorClear(w, pos.x, pos.z, aim.x, aim.z, y)) aim = lastVertexBefore(pos, pts, LOOKAHEAD);
 		}
-		return new Plan(aim, gaze, chain);
+		return new Plan(aim, gaze, farDist);
 	}
 
 	/** Point at knee height on the route about {@link #GAZE} blocks ahead (follows slopes up and down). */

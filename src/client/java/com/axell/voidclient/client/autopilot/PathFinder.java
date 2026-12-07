@@ -32,6 +32,12 @@ final class PathFinder {
 	static final double BRIDGE_COST = 14.0;
 	static final double PILLAR_COST = 12.0;
 	static final int MAX_BRIDGE = 10;
+	/**
+	 * Tie-breaker (per block of distance from the straight start→goal line). On a 4-neighbour grid every monotone path
+	 * to a diagonal goal costs the same; without it A* returns an "L" (all of x, then all of z). With it the cheapest
+	 * of the equal paths is the staircase hugging the diagonal, which the path follower then walks as a straight line.
+	 */
+	static final double LINE_TIE = 0.4;
 
 	/** One step of a finished path. {@code to} is the feet position after the move. */
 	record Step(BlockPos from, BlockPos to, MoveType type, int dx, int dz) {
@@ -182,6 +188,14 @@ final class PathFinder {
 		return adx + adz == 0 && (dy == 2 || dy == -1);
 	}
 
+	/** Horizontal distance (blocks) of a cell from the straight line start → ore. */
+	private double offLine(int x, int z) {
+		double lx = ore.getX() - start.getX(), lz = ore.getZ() - start.getZ();
+		double len = Math.sqrt(lx * lx + lz * lz);
+		if (len < 1.0E-6) return 0.0;
+		return Math.abs((x - start.getX()) * lz - (z - start.getZ()) * lx) / len;
+	}
+
 	private double heuristic(int x, int y, int z) {
 		double dx = Math.abs(ore.getX() - x);
 		double dz = Math.abs(ore.getZ() - z);
@@ -216,7 +230,7 @@ final class PathFinder {
 		if (g < n.g) {
 			n.g = g;
 			n.h = heuristic(x, y, z);
-			n.f = g + n.h * HEURISTIC_WEIGHT;
+			n.f = g + n.h * HEURISTIC_WEIGHT + offLine(x, z) * LINE_TIE;
 			n.parent = from;
 			n.type = type;
 			n.dx = dx;
