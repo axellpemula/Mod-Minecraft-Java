@@ -135,6 +135,9 @@ public final class AutoPilotController {
 		return status;
 	}
 
+	/** CI counters (MoveAudit): route re-plans and stall events since the game started. */
+	public static int routeRestarts, stallEvents;
+
 	/** CI: checks the combat formulas (null = all fine). */
 	public static String combatMathSelfTest() {
 		return CombatMath.selfTest();
@@ -424,6 +427,7 @@ public final class AutoPilotController {
 	}
 
 	private static void restartRoute() {
+		routeRestarts++;
 		breakTarget = null;
 		finder = null;
 		path = List.of();
@@ -777,6 +781,7 @@ public final class AutoPilotController {
 			bestProgress = progress;
 			stallTicks = 0;
 		} else if (++stallTicks == 30) {
+			stallEvents++;
 			motor.jump = true;
 		} else if (stallTicks > 70) {
 			if (f.equals(stallFeet)) {

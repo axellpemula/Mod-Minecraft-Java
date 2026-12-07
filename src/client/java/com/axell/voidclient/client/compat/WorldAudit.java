@@ -225,6 +225,7 @@ final class WorldAudit {
 			steps.add(new Step("save", hud::save, 1));
 			RbdAudit.queue(mc, WorldAudit::queueRbd);
 			steps.add(new Step("combat", () -> blocker = CombatAudit.start(mc), 1));
+			steps.add(new Step("move", () -> blocker = MoveAudit.start(mc), 1));
 		}, 1));
 	}
 
