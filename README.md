@@ -225,6 +225,22 @@ lewat **keybind asli** (WASD, lompat, klik kiri/kanan, tombol 1–9, `E`) dan **
 </details>
 
 <details>
+<summary><b>🛡️ Keselamatan (safety)</b></summary>
+
+- **Celup ke lava / terbakar:** sebelum fase lain (combat, perencanaan, menambang), AI mencari sel teraman terdekat
+  (lantai padat + ruang kepala, tanpa lava atau api) lalu berenang/meloncat ke sana sambil terus menekan lompat.
+  Dari kolam lava tertutup ia keluar dalam ~1,6 detik — sebelumnya AI terjebak di tempat sampai berhenti sambil
+  terus terbakar.
+- **Tenggelam:** kalau sisa udara < 5 detik, AI langsung berenang ke permukaan sambil mendongak — tidak menunggu
+  rute atau target dulu.
+- **Kebakaran di tanah:** menjauh ke sel aman terdekat; kalau ternyata sudah berdiri di tempat aman, tinggal menunggu
+  api padam.
+- Diuji di audit CI dengan dua kursus keselamatan (kolam lava tertutup + kolam air berudara 4 detik): keduanya
+  berakhir `ESCAPED` di semua mode build.
+
+</details>
+
+<details>
 <summary><b>🧱 Skill blok (otomatis)</b></summary>
 
 Memakai blok sampah (cobble, dirt, netherrack, deepslate…). Satu stack selalu disimpan, tidak ikut dibuang.
