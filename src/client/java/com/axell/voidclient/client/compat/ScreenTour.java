@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  * (the workflow writes an options.txt without accessibility onboarding, like an existing install), then shows the
  * fading title screen, the multiplayer screen
  * and the dashboard's Accounts page for a few seconds each and reads back the frame to check that something was
- * drawn (a black screen without a crash would otherwise pass). A watchdog prints every thread's stack when the
+ * drawn (a black screen without a crash would otherwise pass), then hands over to WorldAudit. A watchdog prints every thread's stack when the
  * tour stops moving (render thread stuck), then ends the client.
  */
 final class ScreenTour {
@@ -38,6 +38,7 @@ final class ScreenTour {
 	private static int step;
 	private static int ticks;
 	private static int failures;
+	private static boolean handedOff;
 
 	private ScreenTour() {
 	}
@@ -54,7 +55,7 @@ final class ScreenTour {
 	}
 
 	private static void tick(Minecraft mc) {
-		if (capturing) return;
+		if (capturing || handedOff) return;
 		if (step == 0) {
 			if (mc.getOverlay() != null) return;
 			progress("overlay gone, screen=" + name(mc.screen));
@@ -79,7 +80,11 @@ final class ScreenTour {
 				case 1 -> mc.setScreen(new TitleScreen(true));
 				case 2 -> mc.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
 				case 3 -> mc.setScreen(VoidDashboardScreen.forAccounts(new TitleScreen()));
-				default -> MixinAudit.finish(failures);
+				default -> {
+					handedOff = true;
+					WorldAudit.start(mc, failures);
+					return;
+				}
 			}
 			next();
 		});
@@ -92,7 +97,7 @@ final class ScreenTour {
 		progress("step " + step);
 	}
 
-	private static void progress(String what) {
+	static void progress(String what) {
 		state = what;
 		lastProgress = System.currentTimeMillis();
 		System.out.println("VOID-AUDIT screen " + what);

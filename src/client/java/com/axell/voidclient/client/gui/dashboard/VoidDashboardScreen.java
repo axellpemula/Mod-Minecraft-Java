@@ -566,75 +566,7 @@ public class VoidDashboardScreen extends Screen {
 			}));
 		}
 
-		// Live Header Status Pills (Collision-Guarded against left title)
-		int minChipLeft = panelX + 38 + Math.max(this.font.width("VOID CLIENT"), this.font.width(subLine)) + 10;
-		int chipRight = swatchStartX - 8;
-		int chipY = panelY + 11;
-
-		String totemChip = "Totem: " + s.totemCount;
-		int tw = this.font.width(totemChip) + 10;
-		if (chipRight - tw >= minChipLeft) {
-			chipRight -= tw;
-			CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, totemChip,
-					s.autoTotem ? 0x38FFB838 : CrimsonTheme.BG_INPUT,
-					s.autoTotem ? CrimsonTheme.GOLD : CrimsonTheme.BORDER_SUBTLE,
-					s.autoTotem ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY);
-		}
-
-		if (s.timeStopActive || s.timeStopEnabled) {
-			String tsChip = s.timeStopActive ? "⏸ TIME STOPPED" : "⏸ TIME STOP";
-			int tsw = this.font.width(tsChip) + 10;
-			if (chipRight - (tsw + 4) >= minChipLeft) {
-				chipRight -= (tsw + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, tsChip,
-						s.timeStopActive ? 0x447DD3FC : CrimsonTheme.BG_INPUT,
-						s.timeStopActive ? 0xFF7DD3FC : CrimsonTheme.BORDER_SUBTLE,
-						s.timeStopActive ? 0xFFE0F2FE : CrimsonTheme.TEXT_SECONDARY);
-			}
-		}
-
-		if (s.wheelEquipped) {
-			String wheelChip = "☼ WHEEL";
-			int ww = this.font.width(wheelChip) + 10;
-			if (chipRight - (ww + 4) >= minChipLeft) {
-				chipRight -= (ww + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, wheelChip,
-						0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
-				clickZones.add(new ClickZone(chipRight, chipY, ww, 12, () -> openPage(15)));
-			}
-		}
-
-		if (s.returnByDeath) {
-			String rbdChip = s.returnByDeathCooldownLeft > 0
-					? ("⏪ " + s.returnByDeathCooldownLeft + "s")
-					: ("⏪ RBD -" + s.returnByDeathSeconds + "s");
-			int rw = this.font.width(rbdChip) + 10;
-			if (chipRight - (rw + 4) >= minChipLeft) {
-				chipRight -= (rw + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, rbdChip,
-						0x38C86BFF, CrimsonTheme.AMETHYST, CrimsonTheme.AMETHYST);
-			}
-		}
-
-		if (s.immortal) {
-			String immChip = "IMMORTAL";
-			int iw = this.font.width(immChip) + 10;
-			if (chipRight - (iw + 4) >= minChipLeft) {
-				chipRight -= (iw + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, immChip,
-						0x3823D17B, CrimsonTheme.EMERALD, CrimsonTheme.EMERALD);
-			}
-		}
-
-		if (s.fullbright) {
-			String fbChip = "☀ FULLBRIGHT";
-			int fw = this.font.width(fbChip) + 10;
-			if (chipRight - (fw + 4) >= minChipLeft) {
-				chipRight -= (fw + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, fbChip,
-						0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
-			}
-		}
+		// (no status pills in the header: Totem / Time Stop / Wheel / RBD / Immortal / Fullbright are shown on their own pages)
 
 		// 2. Sidebar: search + categories (text only)
 		int sideX = panelX + 1;

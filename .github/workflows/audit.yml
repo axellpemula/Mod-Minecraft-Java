@@ -37,10 +37,23 @@ jobs:
           timeout 25m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --init-script gradle/maven-central-mirror.init.gradle \
             "$task" $extra > run.log 2>&1
           echo "exit $?" >> run.log
+          if [ "${{ matrix.mode }}" = prod ]; then
+            # relaunch with the HUD saved by the first run (loaded during client init)
+            timeout 10m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --init-script gradle/maven-central-mirror.init.gradle \
+              "$task" $extra > run2.log 2>&1
+            echo "exit $?" >> run2.log
+          fi
           {
             echo "### ${{ matrix.version }} ${{ matrix.mode }}"
-            grep -E "VOID-AUDIT (targets|FAIL|  |done|screen)" run.log | grep -v "watchdog state" | head -c 40000
+            grep -E "VOID-AUDIT (targets|FAIL|  |done|screen|world|hud (activate|add|editor|elements|relaunch))" run.log | grep -v "watchdog state" | head -c 30000
+            echo "### last hud steps"
+            grep -E "VOID-AUDIT hud " run.log | tail -n 15
             grep -E "VOID-AUDIT screen watchdog" run.log | tail -n 3
+            if [ -f run2.log ]; then
+              echo "### relaunch"
+              grep -E "VOID-AUDIT (FAIL|  |done|hud relaunch)" run2.log | head -c 5000
+              grep -E "Exception|Caused by|exit [0-9]" run2.log | grep -v "VOID-AUDIT" | sort | uniq -c | sort -rn | head -20
+            fi
             echo "### errors"
             grep -E "ERROR|Mixin.*(fail|error)|InvalidInjection|InjectionError|MixinApplyError|Critical injection|Exception|Caused by|exit [0-9]" run.log | grep -v "VOID-AUDIT" | sort | uniq -c | sort -rn | head -80
             echo "### tail"
@@ -48,6 +61,9 @@ jobs:
           } > out.txt
           cat out.txt
           grep -q "VOID-AUDIT done failed=0" run.log || { echo "::error::mixin audit failed (${{ matrix.version }} ${{ matrix.mode }})"; exit 1; }
+          if [ -f run2.log ]; then
+            grep -q "VOID-AUDIT hud relaunch loaded" run2.log && grep -q "VOID-AUDIT done failed=0" run2.log || { echo "::error::relaunch with a saved HUD failed (${{ matrix.version }})"; exit 1; }
+          fi
           # a mixin dropped while the config loads (e.g. an invalid @Shadow) never reaches the class-load audit
           ! grep -E "ERROR.*void_client\.client\.mixins\.json:" run.log || { echo "::error::a Void mixin was rejected (${{ matrix.version }} ${{ matrix.mode }})"; exit 1; }
       - name: publish

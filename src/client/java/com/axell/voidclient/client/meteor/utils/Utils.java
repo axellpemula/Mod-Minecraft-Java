@@ -306,12 +306,14 @@ public class Utils {
         return list;
     }
 
+    // Void: 0 before the window exists (systems load during client init; the HUD loads element positions then
+    // and recomputes them every frame)
     public static int getWindowWidth() {
-        return mc.getWindow().getWidth();
+        return mc.getWindow() == null ? 0 : mc.getWindow().getWidth();
     }
 
     public static int getWindowHeight() {
-        return mc.getWindow().getHeight();
+        return mc.getWindow() == null ? 0 : mc.getWindow().getHeight();
     }
 
     public static boolean searchTextDefault(String text, String filter, boolean caseSensitive) {
