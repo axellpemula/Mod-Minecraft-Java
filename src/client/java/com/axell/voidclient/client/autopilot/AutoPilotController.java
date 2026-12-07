@@ -77,6 +77,13 @@ public final class AutoPilotController {
 	private static boolean rescuePillar;
 	/** Walking down to drops that fell off a high ledge (uses the explore route machinery). */
 	private static boolean fetchingDrops;
+	/** Ore positions we broke without sweeping the drops yet — chain-mining goes on, one sweep collects all. */
+	private static final List<DropSpot> dropSpots = new ArrayList<>();
+	private static int collectStuckTicks;
+	private static BlockPos collectLastFeet;
+
+	private record DropSpot(BlockPos pos, int born) {
+	}
 
 	private static Phase phase = Phase.SEARCH;
 	private static int phaseTicks;
@@ -203,6 +210,9 @@ public final class AutoPilotController {
 		exploreFails = 0;
 		exploreSeen.clear();
 		lastExploreFailYaw = Float.NaN;
+		dropSpots.clear();
+		collectStuckTicks = 0;
+		collectLastFeet = null;
 		finder = null;
 		path = List.of();
 		mined = 0;
@@ -1090,6 +1100,18 @@ public final class AutoPilotController {
 				halt(client, "target reached ✓ (" + mined + " ores)");
 				return;
 			}
+			rememberDropSpot(pos);
+			// another ore is already within mining range: keep going. The drops stay inside the collect box
+			// behind us and one sweep picks everything up when the cluster is finished.
+			if (scanner.hasFullPass()) {
+				OreScanner.OreHit next = pickTarget(client, p, s);
+				if (next != null && PathFinder.isGoalFor(model, next.pos(), feet(p))) {
+					target = next;
+					exploring = false;
+					beginPlan(p, next.pos(), s);
+					return;
+				}
+			}
 			setPhase(Phase.COLLECT);
 			return;
 		}
@@ -1119,6 +1141,10 @@ public final class AutoPilotController {
 	private static void doCollect(Minecraft client, LocalPlayer p) {
 		breakTarget = null;
 		status = "Collecting drops";
+		if (phaseTicks == 0) {
+			collectLastFeet = null;
+			collectStuckTicks = 0;
+		}
 		if (phaseTicks > 50) {
 			target = null;
 			setPhase(Phase.SEARCH);
@@ -1128,6 +1154,7 @@ public final class AutoPilotController {
 		ItemEntity nearest = null;
 		double bestD = Double.MAX_VALUE;
 		for (ItemEntity it : client.level.getEntitiesOfClass(ItemEntity.class, box, e -> e.isAlive())) {
+			if (WorldModel.isLavaLike(client.level.getBlockState(it.blockPosition()))) continue; // no diving into lava for loot
 			double d = p.distanceToSqr(it);
 			if (Math.abs(it.getY() - p.getY()) > 1.6) continue;
 			if (d < bestD) {
@@ -1138,12 +1165,15 @@ public final class AutoPilotController {
 		if (nearest == null) {
 			if (phaseTicks > 8) {
 				target = null;
-				// mined something high up? the drops fell down — go and get them
-				ItemEntity below = droppedBelow(client, p);
-				if (below != null && !fetchingDrops) {
+				// whatever lay inside the sweep box is gone (picked up or despawned)
+				BlockPos fp = feet(p);
+				dropSpots.removeIf(sp -> tick - sp.born() > 600 || sp.pos().distSqr(fp) <= 20);
+				// mined something high up (drops fell) or left loot behind on an earlier sweep — go and get it
+				BlockPos goal = pendingDropGoal(client, p);
+				if (goal != null && !fetchingDrops) {
 					fetchingDrops = true;
 					exploring = true;
-					exploreGoalPos = below.blockPosition();
+					exploreGoalPos = goal;
 					restartRoute();
 					return;
 				}
@@ -1153,8 +1183,49 @@ public final class AutoPilotController {
 		}
 		double dx = nearest.getX() - p.getX(), dz = nearest.getZ() - p.getZ();
 		if (dx * dx + dz * dz < 0.25) return; // basically on it, the pickup will happen
+		// greedy walk; no progress for a second while still far away → plan a real route instead of bumping
+		BlockPos f = feet(p);
+		if (f.equals(collectLastFeet)) {
+			if (++collectStuckTicks >= 20 && bestD > 2.5) {
+				fetchingDrops = true;
+				exploring = true;
+				exploreGoalPos = nearest.blockPosition();
+				restartRoute();
+				return;
+			}
+		} else {
+			collectLastFeet = f;
+			collectStuckTicks = 0;
+		}
 		motor.look(Motor.yawTo(dx, dz), 30.0F, 18.0F);
 		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(model, motor, p, dx, dz);
+	}
+
+	/** Remember where loot is still lying so a later sweep can come back for it. */
+	private static void rememberDropSpot(BlockPos pos) {
+		for (DropSpot sp : dropSpots) {
+			if (sp.pos().equals(pos)) return;
+		}
+		dropSpots.add(new DropSpot(pos, tick));
+		if (dropSpots.size() > 8) dropSpots.remove(0);
+	}
+
+	/** A drop site we have not swept yet: below us, or further out — never in lava. */
+	private static BlockPos pendingDropGoal(Minecraft client, LocalPlayer p) {
+		ItemEntity below = droppedBelow(client, p);
+		if (below != null) return below.blockPosition();
+		BlockPos fp = feet(p);
+		BlockPos best = null;
+		double bestD = Double.MAX_VALUE;
+		for (DropSpot sp : dropSpots) {
+			if (WorldModel.isLavaLike(client.level.getBlockState(sp.pos()))) continue;
+			double d = sp.pos().distSqr(fp);
+			if (d > 20 && d < bestD) { // closer than that is handled by the normal sweep box
+				bestD = d;
+				best = sp.pos();
+			}
+		}
+		return best;
 	}
 
 	/** Item lying up to 12 blocks below us (fell from a wall / ceiling ore we just mined). */
