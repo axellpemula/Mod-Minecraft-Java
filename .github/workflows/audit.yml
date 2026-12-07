@@ -54,6 +54,9 @@ jobs:
               grep -E "VOID-AUDIT (FAIL|  |done|hud relaunch)" run2.log | head -c 5000
               grep -E "Exception|Caused by|exit [0-9]" run2.log | grep -v "VOID-AUDIT" | sort | uniq -c | sort -rn | head -20
             fi
+            for f in versions/${{ matrix.version }}/run*/crash-reports/*.txt; do
+              [ -f "$f" ] && { echo "### crash report $f"; grep -v "^\s*$" "$f" | head -n 60; }
+            done
             echo "### errors"
             grep -E "ERROR|Mixin.*(fail|error)|InvalidInjection|InjectionError|MixinApplyError|Critical injection|Exception|Caused by|exit [0-9]" run.log | grep -v "VOID-AUDIT" | sort | uniq -c | sort -rn | head -80
             echo "### tail"

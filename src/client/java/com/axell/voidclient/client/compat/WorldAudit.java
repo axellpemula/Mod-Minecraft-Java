@@ -43,6 +43,8 @@ final class WorldAudit {
 	private static final int WORLD_TIMEOUT_TICKS = 20 * 120;
 
 	private static int failures;
+	private static boolean started;
+	private static boolean inTick;
 	private static int phase;
 	private static int ticks;
 	private static int wait;
@@ -56,6 +58,8 @@ final class WorldAudit {
 
 	/** Called by ScreenTour after the last screen, {@code previous} = its failure count. */
 	static void start(Minecraft mc, int previous) {
+		if (started) return;
+		started = true;
 		failures = previous;
 		int loaded = Hud.get().getElements().size();
 		if (loaded > 0) {
@@ -64,22 +68,20 @@ final class WorldAudit {
 			MixinAudit.finish(failures);
 			return;
 		}
-		ScreenTour.progress("world create");
-		try {
-			createWorld(mc);
-		} catch (Throwable t) {
-			fail("world create " + t);
-			t.printStackTrace(System.out);
-			MixinAudit.finish(failures);
-			return;
-		}
-		phase = 1;
+		// the world is created from the next client ticks (top level, like a click), not from inside a queued task:
+		// on 1.21.x the create button blocks in a loading loop that never finishes when nested in a task
+		phase = 0;
 		ClientTickEvents.END_CLIENT_TICK.register(WorldAudit::tick);
 	}
 
-	private static void createWorld(Minecraft mc) {
+	private static void openCreateScreen(Minecraft mc) {
+		ScreenTour.progress("world create screen");
 		CreateWorldScreen.openFresh(mc, () -> mc.setScreen(new TitleScreen()));
+	}
+
+	private static void createWorld(Minecraft mc) {
 		if (!(mc.screen instanceof CreateWorldScreen create)) throw new IllegalStateException("CreateWorldScreen not opened: " + mc.screen);
+		ScreenTour.progress("world create");
 		WorldCreationUiState ui = create.getUiState();
 		try {
 			ui.setWorldType(new WorldCreationUiState.WorldTypeEntry(
@@ -104,6 +106,34 @@ final class WorldAudit {
 	}
 
 	private static void tick(Minecraft mc) {
+		if (inTick) return; // nested client ticks while the world loads
+		inTick = true;
+		try {
+			tickImpl(mc);
+		} finally {
+			inTick = false;
+		}
+	}
+
+	private static void tickImpl(Minecraft mc) {
+		if (phase == 0 || phase == -1) {
+			try {
+				if (phase == 0) {
+					openCreateScreen(mc);
+					phase = -1;
+				} else {
+					if (!(mc.screen instanceof CreateWorldScreen) && ++ticks < 200) return;
+					ticks = 0;
+					phase = 1;
+					createWorld(mc);
+				}
+			} catch (Throwable t) {
+				fail("world create " + t);
+				t.printStackTrace(System.out);
+				end();
+			}
+			return;
+		}
 		if (phase == 1) {
 			if (mc.level != null && mc.player != null && mc.screen == null) {
 				ScreenTour.progress("world loaded after " + ticks + " ticks");
