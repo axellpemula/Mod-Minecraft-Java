@@ -239,6 +239,12 @@ final class MoveAudit {
 			if (pl != null) {
 				boolean danger = pl.isInLava() || pl.isEyeInFluid(FluidTags.WATER);
 				if (danger) dangerSeen = true;
+				if (ticks % 5 == 0 && ticks <= 35) {
+					System.out.println(String.format(Locale.ROOT,
+							"VOID-AUDIT safety %s t=%d y=%.2f inWater=%b eyeWater=%b air=%d danger=%b seen=%b status=%s",
+							c.name(), ticks, pl.getY(), pl.isInWater(), pl.isEyeInFluid(FluidTags.WATER),
+							pl.getAirSupply(), danger, dangerSeen, AutoPilotController.statusText()));
+				}
 				if (pl.getHealth() <= 0.0F) {
 					end(mc, c, "DIED");
 					return false;
