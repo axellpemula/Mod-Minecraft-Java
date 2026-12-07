@@ -5,6 +5,7 @@
 package com.axell.voidclient.client.compat;
 
 import com.axell.voidclient.autopilot.AutoPilotOre;
+import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.autopilot.AutoPilotController;
 import com.axell.voidclient.compat.McCompat;
 import com.axell.voidclient.network.VoidNetworking;
@@ -245,7 +246,7 @@ final class MoveAudit {
 					end(mc, c, "ESCAPED");
 					return false;
 				}
-				if (!VoidStateManager.getProfile(pl).autoPilot) { // the bot gave up before getting out
+				if (!ClientStateSnapshot.INSTANCE.autoPilot) { // the bot gave up before getting out
 					halts++;
 					end(mc, c, "STUCK");
 					return false;
@@ -317,7 +318,7 @@ final class MoveAudit {
 			p.getInventory().clearContent();
 			p.getInventory().setItem(0, new ItemStack(Items.IRON_PICKAXE));
 			p.setHealth(p.getMaxHealth());
-			p.setSecondsOnFire(0);
+			p.setRemainingFireTicks(0);
 			p.getFoodData().setFoodLevel(20);
 			p.fallDistance = 0.0;
 			// safety courses wait on safe ground; beginMeasure drops them into the danger
@@ -354,7 +355,7 @@ final class MoveAudit {
 				ServerLevel level = McCompat.world(sp);
 				// drop into the danger the moment the clock starts
 				sp.teleportTo(level, origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5, Set.of(), c.startYaw(), 0.0F, false);
-				sp.setSecondsOnFire(0);
+				sp.setRemainingFireTicks(0);
 				sp.setHealth(sp.getMaxHealth());
 				sp.setAirSupply(80); // four seconds of air for the drowning course
 				VoidStateManager.getProfile(sp).autoPilot = true;
