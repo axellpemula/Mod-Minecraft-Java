@@ -220,6 +220,23 @@ Memakai blok sampah (cobble, dirt, netherrack, deepslate…). Satu stack selalu 
 - **Skeleton**: AI bergerak menyamping saat busur ditarik, menghindari panah dengan *side-step*, lalu mendekat saat skeleton reload.
 - Makan lebih awal saat terluka (food < 18) supaya HP beregenerasi.
 
+**Otak combat (matematika di `CombatMath`):**
+
+- **Tracking mob (filter α-β):** posisi dan kecepatan setiap mob diperkirakan per tick, jadi gerakan mob bisa diprediksi.
+- **Aim mendahului target:** kamera membidik posisi mob saat kamera sampai, bukan posisi sekarang. Ditambah *feed-forward* kecepatan sudut,
+  jadi mob yang bergerak menyamping tetap di crosshair.
+- **Jarak ideal (kontroler PD):** jarak antar-hitbox dijaga di luar jangkauan pukulan mob, tapi masih dalam jangkauan pedang kita.
+  AI baru maju saat pukulan sudah penuh ketika sampai, dan mundur selama cooldown. Saat dikeroyok, ada dorongan menjauh dari mob lain (1/d²) plus *circle-strafe*.
+- **Pilih target (aturan Smith):** urutan bunuh = ancaman ÷ (waktu mendekat + waktu membunuh). Urutan ini meminimalkan total damage yang diterima.
+  Target saat ini dapat bonus +35 % supaya kamera tidak pindah-pindah antara dua mob.
+- **Creeper:** sisa sumbu dan damage ledakan dihitung pakai rumus vanilla (power 3, dikurangi armor). Selama sumbu masih cukup untuk lari keluar radius
+  aman (~5,5 blok), AI memukul dulu lalu lari (*hit & run*).
+- **Panah:** lintasan panah disimulasikan per tick (drag + gravitasi) terhadap hitbox kita. AI hanya menghindar kalau panah benar-benar akan kena,
+  ke sisi yang sudah menjauh dari garis panah.
+- **Kabur prediktif:** laju damage yang diterima dibandingkan dengan waktu untuk menghabisi sisa mob (ala Lanchester). Kalau AI akan kalah, ia kabur
+  sebelum HP mencapai batas.
+- Mob yang sedang mengejar tetap jadi target walau tertinggal jauh, jadi AI tidak jalan-jalan menjelajah sambil dikejar.
+
 </details>
 
 <details>
