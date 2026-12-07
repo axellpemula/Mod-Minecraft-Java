@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.autopilot;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -86,6 +87,9 @@ public final class AutoPilotController {
 	private static boolean exploring;
 	private static float exploreYaw = Float.NaN;
 	private static int exploreFails;
+	/** Goals the strip-mine already tried (and the direction that just failed): pick fresh ground next. */
+	private static final Set<Long> exploreSeen = new HashSet<>();
+	private static float lastExploreFailYaw = Float.NaN;
 	private static PathFinder finder;
 	private static List<PathFinder.Step> path = List.of();
 	private static int stepIdx;
@@ -197,6 +201,8 @@ public final class AutoPilotController {
 		exploring = false;
 		exploreYaw = Float.NaN;
 		exploreFails = 0;
+		exploreSeen.clear();
+		lastExploreFailYaw = Float.NaN;
 		finder = null;
 		path = List.of();
 		mined = 0;
@@ -453,7 +459,10 @@ public final class AutoPilotController {
 	private static void doSearch(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		breakTarget = null;
 		fetchingDrops = false;
-		OreScanner.OreHit hit = pickTarget(client, p, s);
+		// pick only from a complete scan: choosing from half a map is how the bot ends up walking to the
+		// buried single ore while a whole open vein sits one chunk over
+		OreScanner.OreHit hit = scanner.hasFullPass() ? pickTarget(client, p, s) : null;
+		if (hit == null) missingTool = "";
 		if (hit != null) {
 			target = hit;
 			exploring = false;
@@ -470,25 +479,69 @@ public final class AutoPilotController {
 		}
 		// nothing in range → strip-mine forward to discover new chunks
 		target = null;
-		if (Float.isNaN(exploreYaw)) {
-			exploreYaw = Math.round(p.getYRot() / 90.0F) * 90.0F;
-		}
-		double rad = Math.toRadians(exploreYaw);
 		BlockPos f = feet(p);
+		if (Float.isNaN(exploreYaw)) exploreYaw = chooseExploreYaw(p, f, s);
+		exploreGoalPos = exploreGoal(f, exploreYaw, s);
+		exploring = true;
+		beginPlan(p, exploreGoalPos, s);
+	}
+
+	/** Where a strip-mine in {@code yaw} ends up: 20 blocks forward, at the wanted mining level. */
+	private static BlockPos exploreGoal(BlockPos f, float yaw, ClientStateSnapshot s) {
+		double rad = Math.toRadians(yaw);
 		int gy = Mth.clamp(f.getY(), s.apMinY + 1, Math.max(s.apMinY + 1, s.apMaxY - 1));
-		exploreGoalPos = new BlockPos(
+		return new BlockPos(
 				Mth.floor(f.getX() + 0.5 - Math.sin(rad) * 20.0),
 				gy,
 				Mth.floor(f.getZ() + 0.5 + Math.cos(rad) * 20.0));
-		exploring = true;
-		beginPlan(p, exploreGoalPos, s);
+	}
+
+	/**
+	 * Direction for the next strip: the one whose goal lies furthest from every goal we already tried, so the bot
+	 * pushes into fresh ground instead of re-mining the same corridor. The direction that just failed is skipped,
+	 * and with no history (or on a tie) the current facing wins.
+	 */
+	private static float chooseExploreYaw(LocalPlayer p, BlockPos f, ClientStateSnapshot s) {
+		float base = Math.round(p.getYRot() / 90.0F) * 90.0F;
+		float bestYaw = base;
+		double bestScore = Double.NEGATIVE_INFINITY;
+		for (int k = 0; k < 4; k++) {
+			float yaw = base + k * 90.0F;
+			if (!Float.isNaN(lastExploreFailYaw) && Mth.wrapDegrees(yaw - lastExploreFailYaw) == 0.0F) continue;
+			double score;
+			if (exploreSeen.isEmpty()) {
+				score = -k; // no history: keep the current facing first
+			} else {
+				score = Double.MAX_VALUE;
+				BlockPos g = exploreGoal(f, yaw, s);
+				for (long seen : exploreSeen) {
+					BlockPos v = BlockPos.of(seen);
+					double dx = v.getX() - g.getX(), dz = v.getZ() - g.getZ();
+					score = Math.min(score, Math.sqrt(dx * dx + dz * dz));
+				}
+				score -= k * 0.01; // on equal ground prefer the nearest turn
+			}
+			if (score > bestScore) {
+				bestScore = score;
+				bestYaw = yaw;
+			}
+		}
+		return bestYaw;
+	}
+
+	/** Remember an explore goal so later choices avoid that patch of ground. */
+	private static void rememberExploreGoal() {
+		if (exploreGoalPos == null) return;
+		if (exploreSeen.size() >= 512) exploreSeen.clear();
+		exploreSeen.add(exploreGoalPos.asLong());
 	}
 
 	private static OreScanner.OreHit pickTarget(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		Inventory inv = p.getInventory();
 		BlockPos f = feet(p);
-		OreScanner.OreHit best = null;
-		double bestScore = Double.MAX_VALUE;
+		List<OreScanner.OreHit> candidates = new ArrayList<>();
+		List<AutoPilotOre> ores = new ArrayList<>();
+		List<Double> costs = new ArrayList<>();
 		String missing = "";
 		for (List<OreScanner.OreHit> list : scanner.chunks()) {
 			for (OreScanner.OreHit h : list) {
@@ -504,18 +557,65 @@ public final class AutoPilotController {
 					continue;
 				}
 				if (lavaTouching(pos)) continue;
-				double dx = pos.getX() - f.getX(), dz = pos.getZ() - f.getZ();
-				double dy = pos.getY() - f.getY();
-				double score = Math.sqrt(dx * dx + dz * dz) + Math.abs(dy) * (dy > 0 ? 2.0 : 1.4);
-				if (ore.in(s.apPriorityMask)) score /= 3.0;
-				if (score < bestScore) {
-					bestScore = score;
-					best = h;
-				}
+				candidates.add(h);
+				ores.add(ore);
+				costs.add(approachCost(f, pos));
 			}
 		}
 		missingTool = missing;
+		OreScanner.OreHit best = null;
+		double bestScore = Double.MAX_VALUE;
+		for (int i = 0; i < candidates.size(); i++) {
+			double score = costs.get(i);
+			// finish a vein before moving on: a target surrounded by other known ores is worth a detour
+			BlockPos c = candidates.get(i).pos();
+			int neighbours = 0;
+			for (int j = 0; j < candidates.size(); j++) {
+				if (i == j) continue;
+				BlockPos q = candidates.get(j).pos();
+				double dx = q.getX() - c.getX(), dy = q.getY() - c.getY(), dz = q.getZ() - c.getZ();
+				if (dx * dx + dy * dy + dz * dz <= 36.0) neighbours++;
+			}
+			score -= neighbours * 1.5;
+			if (ores.get(i).in(s.apPriorityMask)) score /= 3.0;
+			if (score < bestScore) {
+				bestScore = score;
+				best = candidates.get(i);
+			}
+		}
 		return best;
+	}
+
+	/**
+	 * Rough cost of getting from the feet to an ore, measured in "walked blocks": horizontal distance, a climb
+	 * factor for every level of height difference, and the digging needed along the straight line to it (a block
+	 * in the way costs about its break time / 6). A fully open line of sight gets a small discount — the approach
+	 * itself is easy. This is what makes the bot walk around a thin wall or take the open vein over a buried one.
+	 */
+	private static double approachCost(BlockPos f, BlockPos pos) {
+		double dx = pos.getX() - f.getX(), dz = pos.getZ() - f.getZ();
+		double dy = pos.getY() - f.getY();
+		double d = Math.sqrt(dx * dx + dz * dz);
+		double sx = f.getX() + 0.5, sy = f.getY() + 0.5, sz = f.getZ() + 0.5;
+		double lx = pos.getX() + 0.5 - sx, ly = pos.getY() + 0.5 - sy, lz = pos.getZ() + 0.5 - sz;
+		double len = Math.sqrt(lx * lx + ly * ly + lz * lz);
+		int steps = (int) Math.min(48, Math.ceil(len));
+		double digTicks = 0;
+		int hard = 0;
+		for (int i = 1; i < steps; i++) {
+			double t = i / (double) steps;
+			int x = Mth.floor(sx + lx * t), y = Mth.floor(sy + ly * t), z = Mth.floor(sz + lz * t);
+			if (x == pos.getX() && y == pos.getY() && z == pos.getZ()) continue;
+			if (x == f.getX() && y == f.getY() && z == f.getZ()) continue;
+			if (model.isPassable(x, y, z)) continue;
+			if (model.isBreakable(x, y, z) && !model.isDangerousToBreak(x, y, z)) digTicks += model.breakTicks(x, y, z);
+			else hard++; // rock we will not dig through: pushes the target down the list
+		}
+		double cost = d * (digTicks == 0 && hard == 0 ? 0.9 : 1.0);
+		cost += Math.abs(dy) * (dy > 0 ? 1.8 : 1.3);
+		cost += digTicks / 6.0;
+		cost += hard * 4.0;
+		return cost;
 	}
 
 	private static String targetLabel() {
@@ -542,7 +642,7 @@ public final class AutoPilotController {
 
 	private static void beginPlan(LocalPlayer p, BlockPos goal, ClientStateSnapshot s) {
 		BlockPos f = feet(p);
-		if (!exploring && PathFinder.isGoalFor(goal, f)) {
+		if (!exploring && PathFinder.isGoalFor(model, goal, f)) {
 			setPhase(Phase.MINE);
 			return;
 		}
@@ -581,7 +681,9 @@ public final class AutoPilotController {
 			}
 			if (exploring) {
 				exploreFails++;
-				exploreYaw += 90.0F;
+				rememberExploreGoal();
+				lastExploreFailYaw = exploreYaw;
+				exploreYaw = Float.NaN; // next search picks a direction we have not tried yet
 				if (exploreFails >= 4) {
 					halt(client, "no reachable ores nearby");
 					return;
@@ -624,10 +726,12 @@ public final class AutoPilotController {
 		}
 		if (stepIdx >= path.size()) {
 			breakTarget = null;
-			if (!exploring && target != null && PathFinder.isGoalFor(target.pos(), f)) {
+			if (!exploring && target != null && PathFinder.isGoalFor(model, target.pos(), f)) {
 				setPhase(Phase.MINE);
 			} else if (exploring && exploreGoalPos != null && f.distManhattan(exploreGoalPos) <= 2) {
 				exploring = false;
+				rememberExploreGoal();
+				exploreYaw = Float.NaN;
 				if (fetchingDrops) {
 					fetchingDrops = false;
 					setPhase(Phase.COLLECT);
@@ -988,7 +1092,7 @@ public final class AutoPilotController {
 			setPhase(Phase.COLLECT);
 			return;
 		}
-		if (!PathFinder.isGoalFor(pos, feet(p))) {
+		if (!PathFinder.isGoalFor(model, pos, feet(p))) {
 			if (phaseTicks > 15) {
 				breakTarget = null;
 				restartRoute();

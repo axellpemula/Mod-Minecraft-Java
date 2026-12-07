@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 
 /**
  * Incremental weighted A* over "feet positions". Moves can walk, jump up one block, drop
@@ -168,7 +169,11 @@ final class PathFinder {
 
 	// ------------------------------------------------------------------ goal
 
-	/** Feet position from which the ore can be mined (adjacent at feet/head height, above head, or below feet). */
+	/**
+	 * Feet position from which the ore can be mined: adjacent at feet/head height, above head or below feet —
+	 * or a few blocks away with a clear line to it (mining range), so the bot does not walk right up to the face
+	 * when it can already reach it.
+	 */
 	boolean isGoal(int x, int y, int z) {
 		int ox = ore.getX(), oy = ore.getY(), oz = ore.getZ();
 		int adx = Math.abs(ox - x), adz = Math.abs(oz - z);
@@ -178,14 +183,37 @@ final class PathFinder {
 			// mining the block we stand on: only if we would land safely one block lower
 			return stand(x, y - 2, z) && !cache.nearLava(x, y - 1, z);
 		}
-		return false;
+		// never relax the "ore under our feet" case: standing on it while mining needs the safe-landing check above
+		if (adx + adz == 0 && oy == y - 1) return false;
+		return inMiningRange(w, ore, x, y, z);
 	}
 
-	static boolean isGoalFor(BlockPos ore, BlockPos feet) {
+	static boolean isGoalFor(WorldModel w, BlockPos ore, BlockPos feet) {
 		int adx = Math.abs(ore.getX() - feet.getX()), adz = Math.abs(ore.getZ() - feet.getZ());
 		int dy = ore.getY() - feet.getY();
 		if (adx + adz == 1 && (dy == 0 || dy == 1)) return true;
-		return adx + adz == 0 && (dy == 2 || dy == -1);
+		if (adx + adz == 0 && (dy == 2 || dy == -1)) return true;
+		return inMiningRange(w, ore, feet.getX(), feet.getY(), feet.getZ());
+	}
+
+	/**
+	 * The eye at this feet cell can reach the ore: within block interaction range and the straight line to its
+	 * centre passes only through open cells (the ore itself excluded). Half-block samples, so a one-block wall
+	 * cannot slip between them.
+	 */
+	private static boolean inMiningRange(WorldModel w, BlockPos ore, int x, int y, int z) {
+		double ex = x + 0.5, ey = y + 1.62, ez = z + 0.5;
+		double dx = ore.getX() + 0.5 - ex, dy = ore.getY() + 0.5 - ey, dz = ore.getZ() + 0.5 - ez;
+		double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if (len > 4.2 || len < 1.0E-6) return false;
+		int steps = (int) Math.ceil(len * 2.0);
+		for (int i = 1; i < steps; i++) {
+			double t = i / (double) steps;
+			int cx = Mth.floor(ex + dx * t), cy = Mth.floor(ey + dy * t), cz = Mth.floor(ez + dz * t);
+			if (cx == ore.getX() && cy == ore.getY() && cz == ore.getZ()) continue;
+			if (!w.isPassable(cx, cy, cz)) return false;
+		}
+		return true;
 	}
 
 	/** Horizontal distance (blocks) of a cell from the straight line start → ore. */
