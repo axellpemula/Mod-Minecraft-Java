@@ -202,6 +202,17 @@ lewat **keybind asli** (WASD, lompat, klik kiri/kanan, tombol 1–9, `E`) dan **
   tanpa overshoot. Saat combat, kamera tetap pakai profil responsif + feed-forward.
 - **Menambang sisi yang terlihat:** AI memilih sisi bijih yang benar-benar terlihat (dicek dengan raycast), bukan sisi yang terdekat.
   Contohnya, bijih di bawah langkan tidak lagi "ditambang" lewat atasnya yang tertutup.
+- **Pilihan target sadar biaya (`approachCost`):** skor = jarak horizontal + biaya naik/turun + waktu gali blok yang menghalangi
+  garis lurus ke bijih (blok terbuka memberi diskon). Bijih terkubur yang dekat tidak lagi menang hanya karena jarak.
+- **Selesaikan satu urat:** setiap bijih yang dikenal dalam radius 6 blok memberi bonus skor, jadi AI menghabiskan satu
+  urat / deretan bijih dulu sebelum berpindah tempat.
+- **Scan lengkap dulu:** target hanya dipilih setelah satu putaran penuh scanner — tidak lagi memilih dari setengah peta
+  (dulu bijih terkubur kadang menang karena vein di sebelahnya belum ter-scan).
+- **Berhenti saat sudah terjangkau:** kalau bijih terlihat lurus dari posisi kaki dan masih dalam jangkauan blok (~4 blok),
+  AI membuangnya dari situ, bukan berjalan sampai menempel ke mukanya. Rute berhenti lebih awal = jalan lebih sedikit,
+  dan bijih di dinding tidak perlu digali dulu hanya untuk berdiri di sebelahnya.
+- **Strip-mine ke arah segar:** kalau tidak ada bijih dalam radius, arah gali dipilih dari tujuan yang paling jauh dari
+  semua tujuan yang sudah dicoba; arah yang baru gagal dilewati. AI tidak menggali ulang koridor yang sama berulang kali.
 - Klik mouse kamu sendiri diabaikan selama AI bermain. Matikan toggle untuk berhenti. AI otomatis pause saat kamu membuka menu.
 
 </details>
