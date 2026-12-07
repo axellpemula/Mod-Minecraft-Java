@@ -118,13 +118,14 @@ final class MoveAudit {
 					}
 				}
 			}),
-			// safety: start submerged in a ringed pool with four seconds of air — surface first
+			// safety: submerged in an obsidian-ringed pool with four seconds of air — the ring has no path out
+			// (iron pickaxe cannot dig it and the floor is off-limits under water), so only swimming up works
 			new Course("safety", "drown", new int[][]{{8, 0, 0}}, 1, 90.0F, (level, o) -> {
 				for (int x = -3; x <= 3; x++) {
 					for (int z = -3; z <= 3; z++) {
 						boolean ring = Math.abs(x) == 3 || Math.abs(z) == 3;
 						for (int y = 0; y <= 2; y++) {
-							if (ring) set(level, o, x, y, z, Blocks.STONE.defaultBlockState());
+							if (ring) set(level, o, x, y, z, Blocks.OBSIDIAN.defaultBlockState());
 							else set(level, o, x, y, z, Blocks.WATER.defaultBlockState());
 						}
 					}
