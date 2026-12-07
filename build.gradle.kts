@@ -101,6 +101,7 @@ if (sc.current.parsed < "26.1") {
 		mods.from(tasks.named<AbstractArchiveTask>("remapJar").flatMap { it.archiveFile })
 		jvmArgs.add("-Dvoid.mixinAudit=true")
 		runDir.set(layout.projectDirectory.dir("run-prod"))
+		outputs.upToDateWhen { false } // the workflow starts it twice (relaunch with the saved HUD)
 	}
 }
 
