@@ -364,6 +364,19 @@ public final class AutoPilotController {
 			return;
 		}
 
+		// ---- 0.5 survival: drowning, on fire, swimming in lava — get out first, everything else waits
+		if (escapeDanger(p)) {
+			if (botScreen != null) {
+				workshop.interrupt();
+				closeBotScreen(client);
+				finishMaintenance();
+			}
+			stopEating(client);
+			breakTarget = null;
+			finishTick(client, p);
+			return;
+		}
+
 		// ---- 1. survival first: fight / flee (may pillar up / wall off with blocks)
 		combat.autoCrit = s.autoCritEnabled;
 		if (combat.tick(client, model, motor, blocks, s.apFight, s.apFleeHp)) {
@@ -638,6 +651,66 @@ public final class AutoPilotController {
 			if (WorldModel.isLavaLike(model.state(pos.relative(d)))) return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Emergency: swimming in lava, burning, or drowning. A player drops everything to get out — so does the bot.
+	 * Returns true while it is handling the danger; the normal phases (fighting, planning, mining) wait.
+	 */
+	private static boolean escapeDanger(LocalPlayer p) {
+		boolean inLava = p.isInLava();
+		boolean drowning = p.getAirSupply() < 100 && p.isInWater();
+		if (!inLava && !p.isOnFire() && !drowning) return false;
+		if (drowning) {
+			// in water the jump key swims; eyes up so the air refills the moment we break the surface
+			motor.clearKeys();
+			motor.jump = true;
+			motor.look(p.getYRot(), -80.0F, 24.0F);
+			status = "Drowning · surfacing";
+			return true;
+		}
+		BlockPos f = feet(p);
+		BlockPos safe = findSafeCell(model, f);
+		if (safe == null || safe.equals(f)) return false; // nowhere better (or already safe): usual behaviour
+		double dx = safe.getX() + 0.5 - p.getX(), dz = safe.getZ() + 0.5 - p.getZ();
+		motor.clearKeys();
+		motor.look(Motor.yawTo(dx, dz), 10.0F, 24.0F);
+		if (dx * dx + dz * dz > 0.09) motor.moveWorld(p, dx, dz);
+		if ((safe.getY() > f.getY() || p.horizontalCollision) && p.onGround()) motor.jump = true;
+		status = inLava ? "Escaping lava" : "Escaping fire";
+		return true;
+	}
+
+	/**
+	 * The nearest cell where the bot can stand with head room and dry feet, searched outward from {@code from}.
+	 * Floors only — {@code isStandable} already rejects lava, fire and other hurtful blocks as the floor, and
+	 * {@code isPassable} rejects them at feet/head height.
+	 */
+	private static BlockPos findSafeCell(WorldModel w, BlockPos from) {
+		if (w.isStandable(from.getX(), from.getY() - 1, from.getZ())
+				&& w.isPassable(from.getX(), from.getY(), from.getZ())
+				&& w.isPassable(from.getX(), from.getY() + 1, from.getZ())) {
+			return from; // already on safe ground (burning, maybe): nothing to walk to
+		}
+		BlockPos best = null;
+		double bestD = Double.MAX_VALUE;
+		for (int dy = -2; dy <= 4; dy++) {
+			for (int dx = -10; dx <= 10; dx++) {
+				for (int dz = -10; dz <= 10; dz++) {
+					if (dx == 0 && dz == 0 && dy == 0) continue;
+					int x = from.getX() + dx, y = from.getY() + dy, z = from.getZ() + dz;
+					if (!w.inWorld(y - 1) || !w.inWorld(y + 1)) continue;
+					if (!w.isStandable(x, y - 1, z)) continue; // a floor to stand on
+					if (!w.isPassable(x, y, z) || !w.isPassable(x, y + 1, z)) continue; // feet + head room
+					double d = Math.sqrt(dx * dx + dz * dz) + Math.abs(dy) * 2.0;
+					if (d < bestD) {
+						bestD = d;
+						best = new BlockPos(x, y, z);
+					}
+				}
+			}
+		}
+		return best;
 	}
 
 	private static Set<Long> avoidSet() {
