@@ -19,6 +19,7 @@ import com.axell.voidclient.client.render.BuilderPreviewWorldRenderer;
 import com.axell.voidclient.client.render.ShadowSoldierFeatureRenderer;
 import com.axell.voidclient.client.render.ShadowSoldierVisuals;
 import com.axell.voidclient.client.render.WaypointWorldRenderer;
+import com.axell.voidclient.client.meteor.VoidCore;
 import com.axell.voidclient.client.render.WheelOfAdaptationFeatureRenderer;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
@@ -104,7 +105,10 @@ public class VoidModClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		com.axell.voidclient.client.compat.MixinAudit.install(); // CI only (-Dvoid.mixinAudit=true)
 		GuiVectorRenderer.init();
+		// module system (Combat/Player/Movement/Render/World/Misc), ported from Meteor Client
+		VoidCore.init();
 
 		openDashboardKey = ClientCompat.registerKey("key.void_client.open_menu", GLFW.GLFW_KEY_H);
 
@@ -242,6 +246,9 @@ public class VoidModClient implements ClientModInitializer {
 					AutoPilotController.renderHud(ctx);
 				}
 		);
+
+		// Meteor account manager: "Accounts" button on the multiplayer screen
+		com.axell.voidclient.client.gui.MultiplayerAccountsButton.register();
 
 		// Auto Pilot's visible mouse cursor inside the menus it opens
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) ->

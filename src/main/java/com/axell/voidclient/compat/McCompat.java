@@ -15,13 +15,22 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import com.axell.voidclient.mixin.MerchantEntityAccessor;
+import com.axell.voidclient.mixin.ShapedRecipeAccessor;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import com.axell.voidclient.mixin.ShapelessRecipeAccessor;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
 //? if >=26.1 {
 /*import net.minecraft.core.Holder;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
 *///?}
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -77,6 +86,23 @@ public final class McCompat {
 	// ------------------------------------------------------------------ inventory
 
 	/** Selected hotbar slot 0–8. (1.21.5+: {@code getSelectedSlot()}; earlier: the {@code selectedSlot} field) */
+	/** ChunkPos x / z (26.1 turned ChunkPos into a record: x() / z()). */
+	public static int chunkX(ChunkPos pos) {
+		//? if >=26.1 {
+		/*return pos.x();
+		*///?} else {
+		return pos.x;
+		//?}
+	}
+
+	public static int chunkZ(ChunkPos pos) {
+		//? if >=26.1 {
+		/*return pos.z();
+		*///?} else {
+		return pos.z;
+		//?}
+	}
+
 	public static int selectedSlot(Inventory inventory) {
 		return inventory.getSelectedSlot();
 	}
@@ -94,6 +120,22 @@ public final class McCompat {
 		return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 		//?} else {
 		/*return player.hasPermissions(2);
+		*///?}
+	}
+
+	/** The vanilla permission level 0-4 of any player (client side too, e.g. /vc server). */
+	public static int permissionLevel(net.minecraft.world.entity.player.Player player) {
+		//? if >=1.21.11 {
+		if (player.permissions().hasPermission(Permissions.COMMANDS_OWNER)) return 4;
+		if (player.permissions().hasPermission(Permissions.COMMANDS_ADMIN)) return 3;
+		if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) return 2;
+		if (player.permissions().hasPermission(Permissions.COMMANDS_MODERATOR)) return 1;
+		return 0;
+		//?} else {
+		/*for (int level = 4; level > 0; level--) {
+			if (player.hasPermissions(level)) return level;
+		}
+		return 0;
 		*///?}
 	}
 
@@ -220,5 +262,33 @@ public final class McCompat {
 		*///?} else {
 		return !item.getCraftingRemainder().isEmpty();
 		//?}
+	}
+
+	/** Result of a shaped / shapeless crafting recipe as a new stack, EMPTY for other recipes. (26.1: stored as a template) */
+	public static ItemStack craftingResult(CraftingRecipe recipe) {
+		if (recipe instanceof ShapedRecipe shaped) {
+			//? if >=26.1 {
+			/*return ((ShapedRecipeAccessor) shaped).void$getResult().create();
+			*///?} else {
+			return ((ShapedRecipeAccessor) shaped).void$getResult().copy();
+			//?}
+		}
+		if (recipe instanceof ShapelessRecipe shapeless) {
+			//? if >=26.1 {
+			/*return ((ShapelessRecipeAccessor) shapeless).void$getResult().create();
+			*///?} else {
+			return ((ShapelessRecipeAccessor) shapeless).void$getResult().copy();
+			//?}
+		}
+		return ItemStack.EMPTY;
+	}
+
+	/** Refills a merchant's offers (1.21.10: updateTrades() takes no level). */
+	public static void updateTrades(AbstractVillager villager, ServerLevel level) {
+		//? if >=1.21.11 {
+		((MerchantEntityAccessor) villager).void$invokeFillRecipes(level);
+		//?} else {
+		/*((MerchantEntityAccessor) villager).void$invokeFillRecipes();
+		*///?}
 	}
 }

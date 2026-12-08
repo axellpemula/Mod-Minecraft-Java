@@ -23,6 +23,11 @@ final class Motor {
 	private float speedHint = 14.0F;
 	private boolean urgent;
 	private float yawVel, pitchVel;
+	/** Angular velocity of the aim point itself (deg/tick): the camera moves with it, feedback only fixes the error. */
+	private float ffYaw, ffPitch;
+	/** Angular acceleration (deg/tick²) per axis for the jerk-limited profile, and whether that profile is used. */
+	private float yawAcc, pitchAcc;
+	private boolean smooth;
 
 	void clearKeys() {
 		forward = back = left = right = jump = sneak = sprint = false;
@@ -32,6 +37,8 @@ final class Motor {
 		hasAim = false;
 		yawVel = 0.0F;
 		pitchVel = 0.0F;
+		yawAcc = 0.0F;
+		pitchAcc = 0.0F;
 	}
 
 	Input toPlayerInput() {
@@ -69,17 +76,34 @@ final class Motor {
 	}
 
 	void look(float yaw, float pitch, float speed) {
+		this.ffYaw = 0.0F;
+		this.ffPitch = 0.0F;
 		this.targetYaw = yaw;
 		this.targetPitch = Mth.clamp(pitch, -90.0F, 90.0F);
 		this.speedHint = speed;
 		this.urgent = false;
 		this.hasAim = true;
+		this.smooth = true;
+	}
+
+	/**
+	 * Look at a point that moves: {@code yawRate}/{@code pitchRate} (deg/tick) is how fast the direction to it
+	 * turns (see {@link CombatMath#angularRate}). Feed-forward + feedback: the camera turns at the point's own
+	 * rate and the eased controller only removes the remaining error, so a strafing mob stays under the crosshair
+	 * instead of always being a few degrees behind.
+	 */
+	void lookAtTracking(LocalPlayer p, Vec3 point, float yawRate, float pitchRate, float speed) {
+		lookAt(p, point, speed);
+		this.smooth = false; // tracking a mob: responsiveness first
+		this.ffYaw = Mth.clamp(yawRate, -25.0F, 25.0F);
+		this.ffPitch = Mth.clamp(pitchRate, -15.0F, 15.0F);
 	}
 
 	/** Emergency flick (MLG water bucket): fast, but still eased. */
 	void lookUrgent(float yaw, float pitch) {
 		look(yaw, pitch, 60.0F);
 		this.urgent = true;
+		this.smooth = false;
 	}
 
 	/** Remaining angle (degrees) between where we look and where we want to look. */
@@ -108,8 +132,19 @@ final class Motor {
 
 		float errY = Mth.wrapDegrees(targetYaw - p.getYRot());
 		float errP = targetPitch - p.getXRot();
-		yawVel = axis(errY, yawVel, cap, accel);
-		pitchVel = axis(errP, pitchVel, cap * 0.75F, accel * 0.8F);
+		if (smooth) {
+			float[] y = smoothAxis(errY, yawVel, yawAcc, cap, accel);
+			float[] q = smoothAxis(errP, pitchVel, pitchAcc, cap * 0.75F, accel * 0.8F);
+			yawVel = y[0];
+			yawAcc = y[1];
+			pitchVel = q[0];
+			pitchAcc = q[1];
+		} else {
+			yawAcc = 0.0F;
+			pitchAcc = 0.0F;
+			yawVel = axis(errY, yawVel, cap, accel, ffYaw);
+			pitchVel = axis(errP, pitchVel, cap * 0.75F, accel * 0.8F, ffPitch);
+		}
 		if (yawVel == 0.0F && pitchVel == 0.0F) return;
 
 		float ny = p.getYRot() + yawVel;
@@ -119,18 +154,58 @@ final class Motor {
 		p.setYHeadRot(ny);
 	}
 
-	/** Velocity for one axis: accelerate, cruise, brake just in time (v² = 2·a·d), rest when close. */
-	private static float axis(float err, float vel, float cap, float accel) {
+	/**
+	 * Velocity for one axis: accelerate, cruise, brake just in time (v² = 2·a·d), rest when close. {@code ff} is
+	 * the target's own angular velocity; the profile runs in the target's frame (relative velocity) and ff is added
+	 * back, so tracking a moving target has no steady-state lag and still never overshoots it.
+	 */
+	private static float axis(float err, float vel, float cap, float accel, float ff) {
 		float abs = Math.abs(err);
-		if (abs < 0.6F && Math.abs(vel) < 1.2F) {
+		if (abs < 0.6F && Math.abs(vel - ff) < 1.2F && Math.abs(ff) < 0.3F) {
 			return 0.0F; // close enough — a resting hand doesn't wobble
 		}
-		float desired = Math.signum(err) * Math.min(cap, (float) Math.sqrt(2.0F * accel * abs));
-		boolean braking = Math.abs(desired) < Math.abs(vel) || Math.signum(desired) != Math.signum(vel);
+		float rel = vel - ff;
+		float desired = abs < 0.6F ? 0.0F : Math.signum(err) * Math.min(cap, (float) Math.sqrt(2.0F * accel * abs));
+		boolean braking = Math.abs(desired) < Math.abs(rel) || Math.signum(desired) != Math.signum(rel);
 		float maxDv = braking ? accel * 1.6F : accel;
-		vel += Mth.clamp(desired - vel, -maxDv, maxDv);
-		if (Math.signum(vel) == Math.signum(err) && Math.abs(vel) > abs) vel = err; // never overshoot
-		return vel;
+		rel += Mth.clamp(desired - rel, -maxDv, maxDv);
+		if (Math.signum(rel) == Math.signum(err) && Math.abs(rel) > abs) rel = err; // never overshoot
+		return rel + ff;
+	}
+
+	/**
+	 * Jerk-limited (S-curve) version of {@link #axis}: the acceleration itself ramps up and down by at most
+	 * {@code jerk} per tick, the way a hand starts and stops a mouse (minimum-jerk movement), instead of jumping from
+	 * rest to full acceleration in one tick. The braking curve accounts for the ramp so it still never overshoots:
+	 * stopping from speed v takes v²/(2a) + v·a/(2j), so the allowed speed at distance d solves
+	 * v²/(2a) + v·a/(2j) = d. Compared with the plain profile: about half the peak jerk, ≤ 2 ticks slower.
+	 *
+	 * @return {velocity, acceleration}
+	 */
+	static float[] smoothAxis(float err, float vel, float acc, float cap, float accel) {
+		float abs = Math.abs(err);
+		if (abs < 0.6F && Math.abs(vel) < 1.2F) return new float[]{0.0F, 0.0F}; // resting hand
+		float jerk = Math.max(0.5F, accel * 0.5F);
+		float desired = 0.0F;
+		if (abs >= 0.6F) {
+			// braking curve with margin (0.6·a, braking jerk 1.6·j) and the distance still covered while a
+			// positive acceleration flips (~3 ticks); tuned offline: no overshoot / reversal for 2°..150° turns
+			double ab = accel * 0.6;
+			double b = ab / (2.0 * jerk * 1.6);
+			double d = Math.max(0.0, abs - Math.max(0.0, acc * Math.signum(err)) * 3.0);
+			double vAllowed = ab * (-b + Math.sqrt(b * b + 2.0 * d / ab));
+			desired = Math.signum(err) * (float) Math.min(cap, vAllowed);
+		}
+		boolean braking = Math.abs(desired) < Math.abs(vel) || Math.signum(desired) != Math.signum(vel);
+		float maxA = braking ? accel * 1.6F : accel;
+		float wantAcc = Mth.clamp(desired - vel, -maxA, maxA);
+		acc += Mth.clamp(wantAcc - acc, -jerk * (braking ? 1.6F : 1.0F), jerk * (braking ? 1.6F : 1.0F));
+		vel += acc;
+		if (Math.signum(vel) == Math.signum(err) && Math.abs(vel) > abs) { // never overshoot
+			vel = err;
+			acc = 0.0F;
+		}
+		return new float[]{vel, acc};
 	}
 
 	// ------------------------------------------------------------------ movement

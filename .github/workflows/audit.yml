@@ -1,0 +1,82 @@
+# Starts the real client (Xvfb + Mesa) on every version and applies every Void mixin (MixinAudit), with and without
+# Sodium. The build only compiles; a mixin whose injection target is missing for one version only fails at runtime.
+name: audit
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+  checks: write
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.21.10', '1.21.11', '26.1.2']
+        mode: ['plain', 'sodium', 'prod']
+        exclude:
+          - { version: '26.1.2', mode: 'prod' }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '25', distribution: 'microsoft', cache: 'gradle' }
+      - name: install xvfb + mesa
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 mesa-utils > /dev/null
+      - name: run client audit
+        env: { LIBGL_ALWAYS_SOFTWARE: '1' }
+        run: |
+          set +e
+          chmod +x ./gradlew
+          # an existing install: no accessibility onboarding, the game opens the title screen itself
+          for d in run run-prod; do mkdir -p "versions/${{ matrix.version }}/$d" && printf 'onboardAccessibility:false\npauseOnLostFocus:false\n' > "versions/${{ matrix.version }}/$d/options.txt"; done
+          if [ "${{ matrix.mode }}" = prod ]; then
+            # release jar + Fabric API + Sodium (runProductionClient starts its own xvfb-run on CI)
+            task=":${{ matrix.version }}:runProductionClient"; extra=""
+          else
+            task=":${{ matrix.version }}:runClient"; extra="-PvoidAudit=${{ matrix.mode }}"
+          fi
+          timeout 25m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --init-script gradle/maven-central-mirror.init.gradle \
+            "$task" $extra > run.log 2>&1
+          echo "exit $?" >> run.log
+          if [ "${{ matrix.mode }}" = prod ]; then
+            # relaunch with the HUD saved by the first run (loaded during client init)
+            timeout 10m xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --init-script gradle/maven-central-mirror.init.gradle \
+              "$task" $extra > run2.log 2>&1
+            echo "exit $?" >> run2.log
+          fi
+          {
+            echo "### ${{ matrix.version }} ${{ matrix.mode }}"
+            echo "### results"
+            grep -E "VOID-AUDIT (combat|move|plan|safety) ([a-z]+ result|total)" run.log | sed 's/.*VOID-AUDIT /VOID-AUDIT /'
+            echo "### log"
+            grep -E "VOID-AUDIT (targets|FAIL|  |done|screen|world|rbd|combat|move|plan|safety|hud (activate|add|editor|elements|relaunch))" run.log | grep -v "watchdog state" | head -c 30000
+            echo "### last hud steps"
+            grep -E "VOID-AUDIT hud " run.log | tail -n 15
+            grep -E "VOID-AUDIT screen watchdog" run.log | tail -n 3
+            if [ -f run2.log ]; then
+              echo "### relaunch"
+              grep -E "VOID-AUDIT (FAIL|  |done|hud relaunch)" run2.log | head -c 5000
+              grep -E "Exception|Caused by|exit [0-9]" run2.log | grep -v "VOID-AUDIT" | sort | uniq -c | sort -rn | head -20
+            fi
+            for f in versions/${{ matrix.version }}/run*/crash-reports/*.txt; do
+              [ -f "$f" ] && { echo "### crash report $f"; grep -v "^\s*$" "$f" | head -n 60; }
+            done
+            echo "### errors"
+            grep -E "ERROR|Mixin.*(fail|error)|InvalidInjection|InjectionError|MixinApplyError|Critical injection|Exception|Caused by|exit [0-9]" run.log | grep -v "VOID-AUDIT" | sort | uniq -c | sort -rn | head -80
+            echo "### tail"
+            tail -n 40 run.log
+          } > out.txt
+          cat out.txt
+          grep -q "VOID-AUDIT done failed=0" run.log || { echo "::error::mixin audit failed (${{ matrix.version }} ${{ matrix.mode }})"; exit 1; }
+          if [ -f run2.log ]; then
+            grep -q "VOID-AUDIT hud relaunch loaded" run2.log && grep -q "VOID-AUDIT done failed=0" run2.log || { echo "::error::relaunch with a saved HUD failed (${{ matrix.version }})"; exit 1; }
+          fi
+          # a mixin dropped while the config loads (e.g. an invalid @Shadow) never reaches the class-load audit
+          ! grep -E "ERROR.*void_client\.client\.mixins\.json:" run.log || { echo "::error::a Void mixin was rejected (${{ matrix.version }} ${{ matrix.mode }})"; exit 1; }
+      - name: publish
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          head -c 60000 out.txt > o.txt
+          jq -n --arg sha "${{ github.event.pull_request.head.sha || github.sha }}" --arg n "audit-${{ matrix.version }}-${{ matrix.mode }}" --rawfile text o.txt \
+            '{name: $n, head_sha: $sha, status: "completed", conclusion: "neutral", output: {title: $n, summary: "runtime mixin audit", text: $text}}' \
+            | gh api -X POST repos/${{ github.repository }}/check-runs --input - > /dev/null

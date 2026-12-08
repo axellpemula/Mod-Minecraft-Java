@@ -4,6 +4,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +22,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
@@ -35,23 +38,21 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Clearable;
+import net.minecraft.world.Container;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -59,6 +60,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -136,6 +138,7 @@ public final class ReturnByDeathFeature {
 			List<ItemStack> mainInv,
 			List<ItemStack> armorInv,
 			List<ItemStack> offHandInv,
+			List<ItemStack> enderInv,
 			List<MobEffectInstance> statusEffects,
 			long overworldTimeOfDay,
 			boolean raining,
@@ -173,6 +176,14 @@ public final class ReturnByDeathFeature {
 			double z,
 			CompoundTag entityNbt
 	) {
+	}
+
+	/** An entity added to the world (not loaded from disk) while a Return-by-Death observer was near. */
+	private record SpawnRecord(long tick, ResourceKey<Level> dimension) {
+	}
+
+	/** An item entity a player picked up (fully or partly): the stack it held before. */
+	private record ItemPickupRecord(long tick, UUID uuid, ResourceKey<Level> dimension, double x, double y, double z, ItemStack before) {
 	}
 
 	private record GhostScatteredDrop(
@@ -235,6 +246,14 @@ public final class ReturnByDeathFeature {
 	private static final Map<UUID, Deque<EntityTrackSample>> ENTITY_TRACKS = new HashMap<>();
 	private static final Map<UUID, Float> LAST_KNOWN_ENTITY_HP = new HashMap<>();
 	private static final Deque<EntityDeathRecord> ENTITY_DEATHS = new ArrayDeque<>();
+	/** Spawn order of entities added during the history window (insertion order = tick order). */
+	private static final LinkedHashMap<UUID, SpawnRecord> SPAWNED = new LinkedHashMap<>();
+	private static final Deque<ItemPickupRecord> ITEM_PICKUPS = new ArrayDeque<>();
+	/** Entities rewound away while their chunk was unloaded: discarded when they load again. */
+	private static final Set<UUID> PENDING_DISCARD = new HashSet<>();
+	private static final int MAX_SPAWNED = 20000;
+	private static final int MAX_ITEM_PICKUPS = 4000;
+	private static final int CONTAINER_SNAPSHOT_RADIUS = 8;
 
 	private ReturnByDeathFeature() {
 	}
@@ -242,9 +261,84 @@ public final class ReturnByDeathFeature {
 	public static void register() {
 		ServerTickEvents.END_SERVER_TICK.register(ReturnByDeathFeature::onServerTick);
 		ServerLivingEntityEvents.AFTER_DEATH.register(ReturnByDeathFeature::onLivingEntityDied);
+		ServerEntityEvents.ENTITY_LOAD.register(ReturnByDeathFeature::onEntityLoad);
+	}
+
+	/**
+	 * Entities removed by a rewind while unloaded, and ghost drops left over from a session that ended while their
+	 * chunk was unloaded (they are only a visual copy of the inventory the rewind gives back: keeping them dupes).
+	 */
+	private static void onEntityLoad(Entity entity, ServerLevel level) {
+		boolean ghost = entity instanceof ItemEntity && entity.getTags().contains(GHOST_DROP_TAG);
+		boolean pending = PENDING_DISCARD.remove(entity.getUUID());
+		if (!ghost && !pending) return;
+		// later (not while the entity manager is adding it; a fresh ghost drop's session is registered by then)
+		level.getServer().execute(() -> {
+			if (!entity.isRemoved() && (pending || !isActiveGhostDrop(entity.getUUID()))) entity.discard();
+		});
+	}
+
+	private static boolean isActiveGhostDrop(UUID uuid) {
+		for (ActiveRewindSession session : ACTIVE_REWINDS.values()) {
+			for (GhostScatteredDrop gd : session.ghostDrops) {
+				if (gd.entityUuid.equals(uuid)) return true;
+			}
+		}
+		return false;
+	}
+
+	/** WorldMixin-style hook (ServerLevel#addFreshEntity): remembers entities that did not exist before. */
+	public static void recordEntitySpawn(ServerLevel level, Entity entity) {
+		if (restoringWorld || entity == null || entity instanceof Player || entity.getTags().contains(GHOST_DROP_TAG)) return;
+		if (!hasActiveRbdObserverNear(level, entity.blockPosition())) return;
+		if (SPAWNED.size() >= MAX_SPAWNED) {
+			Iterator<UUID> it = SPAWNED.keySet().iterator();
+			it.next();
+			it.remove();
+		}
+		SPAWNED.put(entity.getUUID(), new SpawnRecord(level.getServer().getTickCount(), level.dimension()));
+	}
+
+	/** ItemEntity#playerTouch hook: the stack before a pickup, given back to the ground by a rewind. */
+	public static void recordItemPickup(ItemEntity item, ItemStack before) {
+		if (restoringWorld || !(McCompat.world(item) instanceof ServerLevel level)) return;
+		if (item.getTags().contains(GHOST_DROP_TAG) || !hasActiveRbdObserverNear(level, item.blockPosition())) return;
+		if (ITEM_PICKUPS.size() >= MAX_ITEM_PICKUPS) ITEM_PICKUPS.pollFirst();
+		ITEM_PICKUPS.addLast(new ItemPickupRecord(level.getServer().getTickCount(), item.getUUID(), level.dimension(),
+				item.getX(), item.getY(), item.getZ(), before.copy()));
+	}
+
+	/**
+	 * ServerPlayer#openMenu hook: snapshots the containers around the player (chests, barrels, furnaces, shulker
+	 * boxes, ...) before their contents change, so a rewind puts the items back where they were at the checkpoint.
+	 */
+	public static void recordContainersNear(ServerPlayer player) {
+		if (restoringWorld || player == null || !(McCompat.world(player) instanceof ServerLevel level)) return;
+		BlockPos center = player.blockPosition();
+		if (!hasActiveRbdObserverNear(level, center)) return;
+		long tick = level.getServer().getTickCount();
+		int r = CONTAINER_SNAPSHOT_RADIUS;
+		for (int cx = (center.getX() - r) >> 4; cx <= (center.getX() + r) >> 4; cx++) {
+			for (int cz = (center.getZ() - r) >> 4; cz <= (center.getZ() + r) >> 4; cz++) {
+				LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+				if (chunk == null) continue;
+				for (BlockEntity be : new ArrayList<>(chunk.getBlockEntities().values())) {
+					if (!(be instanceof Container) || be.getBlockPos().distSqr(center) > (double) r * r * 3) continue;
+					try {
+						CompoundTag nbt = be.saveWithFullMetadata(level.registryAccess());
+						if (BLOCK_JOURNAL.size() >= MAX_BLOCK_JOURNAL) BLOCK_JOURNAL.pollFirst();
+						BLOCK_JOURNAL.addLast(new BlockUndoEntry(tick, level.dimension(), be.getBlockPos().immutable(), be.getBlockState(), nbt));
+					} catch (Exception ignored) {
+					}
+				}
+			}
+		}
 	}
 
 	public static void clearAll() {
+		SPAWNED.clear();
+		ITEM_PICKUPS.clear();
+		PENDING_DISCARD.clear();
 		PLAYER_HISTORIES.clear();
 		ACTIVE_REWINDS.clear();
 		BLOCK_JOURNAL.clear();
@@ -263,6 +357,8 @@ public final class ReturnByDeathFeature {
 			if (!session.restoredFinalState) {
 				session.restoredFinalState = true;
 				player.setPose(Pose.STANDING);
+				// the world too, not only the inventory: placed blocks / stored items would be duplicated otherwise
+				rewindWorldSlice(server, player, session.targetTick);
 				restorePlayerFullCheckpoint(server, player, session.targetCheckpoint);
 			}
 		}
@@ -276,6 +372,7 @@ public final class ReturnByDeathFeature {
 				if (player != null && !session.restoredFinalState) {
 					session.restoredFinalState = true;
 					player.setPose(Pose.STANDING);
+					rewindWorldSlice(server, player, session.targetTick);
 					restorePlayerFullCheckpoint(server, player, session.targetCheckpoint);
 				}
 			}
@@ -1050,6 +1147,19 @@ public final class ReturnByDeathFeature {
 				if (w == null) continue;
 
 				BlockEntity currentBe = w.getBlockEntity(b.pos);
+				// container snapshot (same block): put the contents back in place, the block entity stays
+				if (currentBe != null && b.oldBlockEntityNbt != null && w.getBlockState(b.pos) == b.oldState) {
+					try {
+						if (currentBe instanceof Clearable clearable) {
+							clearable.clearContent();
+						}
+						currentBe.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, w.registryAccess(), b.oldBlockEntityNbt));
+						currentBe.setChanged();
+						w.sendBlockUpdated(b.pos, b.oldState, b.oldState, Block.UPDATE_CLIENTS);
+					} catch (Exception ignored) {
+					}
+					continue;
+				}
 				if (currentBe != null) {
 					if (currentBe instanceof Clearable clearable) {
 						clearable.clearContent();
@@ -1067,7 +1177,7 @@ public final class ReturnByDeathFeature {
 						}
 					}
 				}
-				if (particlesSpawned < 16 && w == McCompat.world(player)) {
+				if (particlesSpawned < 16 && player != null && w == McCompat.world(player)) {
 					particlesSpawned++;
 					w.sendParticles(
 							ParticleTypes.REVERSE_PORTAL,
@@ -1083,8 +1193,43 @@ public final class ReturnByDeathFeature {
 				}
 			}
 
+			Set<UUID> bornAfter = new HashSet<>();
+			if (!SPAWNED.isEmpty()) {
+				List<Map.Entry<UUID, SpawnRecord>> spawned = new ArrayList<>(SPAWNED.entrySet());
+				for (int i = spawned.size() - 1; i >= 0 && spawned.get(i).getValue().tick() > virtualTick; i--) {
+					UUID uuid = spawned.get(i).getKey();
+					SPAWNED.remove(uuid);
+					bornAfter.add(uuid);
+					ServerLevel w = server.getLevel(spawned.get(i).getValue().dimension());
+					Entity ent = w == null ? null : w.getEntity(uuid);
+					if (ent != null) {
+						if (!(ent instanceof Player)) ent.discard();
+					} else {
+						PENDING_DISCARD.add(uuid);
+					}
+				}
+			}
+
+			// items picked up after the virtual tick go back to the ground (unless they did not exist yet)
+			while (!ITEM_PICKUPS.isEmpty() && ITEM_PICKUPS.peekLast().tick() > virtualTick) {
+				ItemPickupRecord rec = ITEM_PICKUPS.pollLast();
+				if (bornAfter.contains(rec.uuid()) || PENDING_DISCARD.contains(rec.uuid())) continue;
+				ServerLevel w = server.getLevel(rec.dimension());
+				if (w == null) continue;
+				Entity existing = w.getEntity(rec.uuid());
+				if (existing instanceof ItemEntity item && item.isAlive()) {
+					item.setItem(rec.before().copy());
+				} else if (existing == null) {
+					ItemEntity item = new ItemEntity(w, rec.x(), rec.y(), rec.z(), rec.before().copy(), 0.0D, 0.0D, 0.0D);
+					item.setUUID(rec.uuid());
+					item.setDefaultPickUpDelay();
+					w.addFreshEntity(item);
+				}
+			}
+
 			while (!ENTITY_DEATHS.isEmpty() && ENTITY_DEATHS.peekLast().deathTick > virtualTick) {
 				EntityDeathRecord rec = ENTITY_DEATHS.pollLast();
+				if (bornAfter.contains(rec.uuid)) continue; // did not exist at the virtual tick
 				ServerLevel w = server.getLevel(rec.dimension);
 				if (w == null) continue;
 				Entity existing = w.getEntity(rec.uuid);
@@ -1110,20 +1255,11 @@ public final class ReturnByDeathFeature {
 				}
 			}
 
+			if (player == null) return;
 			ServerLevel pw = McCompat.world(player);
-			long serverNow = server.getTickCount();
 			AABB area = player.getBoundingBox().inflate(72.0D);
 			for (Entity ent : pw.getEntities(player, area, e -> e != null && !(e instanceof Player) && !(e instanceof EnderDragonPart))) {
 				if (ent.getTags().contains(GHOST_DROP_TAG)) {
-					continue;
-				}
-				long birthTick = serverNow - ent.tickCount;
-				boolean transientType = (ent instanceof ItemEntity)
-						|| (ent instanceof ExperienceOrb)
-						|| (ent instanceof Projectile)
-						|| (ent instanceof PrimedTnt);
-				if (birthTick > virtualTick && (transientType || !ENTITY_TRACKS.containsKey(ent.getUUID()))) {
-					ent.discard();
 					continue;
 				}
 
@@ -1200,6 +1336,10 @@ public final class ReturnByDeathFeature {
 			inv.setItem(Inventory.SLOT_OFFHAND, !cp.offHandInv.isEmpty() ? cp.offHandInv.get(0).copy() : ItemStack.EMPTY);
 			if (cp.selectedSlot >= 0 && cp.selectedSlot < 9) {
 				McCompat.setSelectedSlot(inv, cp.selectedSlot);
+			}
+			Container ender = player.getEnderChestInventory();
+			for (int i = 0; i < ender.getContainerSize(); i++) {
+				ender.setItem(i, i < cp.enderInv.size() ? cp.enderInv.get(i).copy() : ItemStack.EMPTY);
 			}
 			player.inventoryMenu.broadcastChanges();
 
@@ -1294,6 +1434,13 @@ public final class ReturnByDeathFeature {
 		}
 		ItemStack off = inv.getItem(Inventory.SLOT_OFFHAND);
 		List<ItemStack> offCopy = List.of(off.isEmpty() ? ItemStack.EMPTY : off.copy());
+		// ender chest too: items moved into it after the checkpoint would otherwise be duplicated by the rewind
+		Container ender = player.getEnderChestInventory();
+		List<ItemStack> enderCopy = new ArrayList<>(ender.getContainerSize());
+		for (int i = 0; i < ender.getContainerSize(); i++) {
+			ItemStack s = ender.getItem(i);
+			enderCopy.add(s.isEmpty() ? ItemStack.EMPTY : s.copy());
+		}
 
 		List<MobEffectInstance> effectsCopy = new ArrayList<>();
 		for (MobEffectInstance inst : player.getActiveEffects()) {
@@ -1326,6 +1473,7 @@ public final class ReturnByDeathFeature {
 				mainCopy,
 				armorCopy,
 				offCopy,
+				enderCopy,
 				effectsCopy,
 				sky,
 				rain,
@@ -1358,6 +1506,13 @@ public final class ReturnByDeathFeature {
 	}
 
 	private static void pruneWorldJournals(long minKeepTick) {
+		Iterator<SpawnRecord> spawnIt = SPAWNED.values().iterator();
+		while (spawnIt.hasNext() && spawnIt.next().tick() < minKeepTick) {
+			spawnIt.remove();
+		}
+		while (!ITEM_PICKUPS.isEmpty() && ITEM_PICKUPS.peekFirst().tick() < minKeepTick) {
+			ITEM_PICKUPS.pollFirst();
+		}
 		while (!BLOCK_JOURNAL.isEmpty() && BLOCK_JOURNAL.peekFirst().tick < minKeepTick) {
 			BLOCK_JOURNAL.pollFirst();
 		}

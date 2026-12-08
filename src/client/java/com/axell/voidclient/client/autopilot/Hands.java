@@ -41,6 +41,11 @@ public final class Hands {
 
 	// ------------------------------------------------------------------ taps
 
+	/** One real click on a feature keybind (Time Stop, …) — the same path as pressing the key. */
+	public static void tapFeature(KeyMapping key) {
+		if (key != null) tap(key);
+	}
+
 	private static void tap(KeyMapping key) {
 		KeyBindingAccessor acc = (KeyBindingAccessor) key;
 		acc.void$setTimesPressed(Math.min(1, acc.void$getTimesPressed() + 1));
@@ -51,7 +56,15 @@ public final class Hands {
 	}
 
 	/** Left click (vanilla doAttack hits whatever is under the crosshair). */
+	private static int attackTaps;
+
+	/** Left clicks the bot has made at entities so far (CI combat audit: swings vs. hits). */
+	public static int attackTaps() {
+		return attackTaps;
+	}
+
 	static void tapAttack(Minecraft c) {
+		attackTaps++;
 		botAttack = true;
 		tap(c.options.keyAttack);
 	}

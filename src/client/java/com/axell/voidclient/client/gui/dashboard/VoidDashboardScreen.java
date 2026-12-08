@@ -1,5 +1,8 @@
 package com.axell.voidclient.client.gui.dashboard;
 
+import com.axell.voidclient.client.meteor.systems.hud.Hud;
+import com.axell.voidclient.client.meteor.systems.hud.HudElement;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -10,6 +13,14 @@ import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.compat.GuiCompat;
 import com.axell.voidclient.client.gui.*;
+import com.axell.voidclient.client.meteor.VoidCore;
+import com.axell.voidclient.client.meteor.events.meteor.ModuleBindChangedEvent;
+import com.axell.voidclient.client.meteor.settings.KeybindSetting;
+import com.axell.voidclient.client.meteor.settings.Setting;
+import com.axell.voidclient.client.meteor.settings.StringSetting;
+import com.axell.voidclient.client.meteor.systems.modules.Module;
+import com.axell.voidclient.client.meteor.systems.modules.Modules;
+import com.axell.voidclient.client.meteor.utils.misc.Keybind;
 import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
@@ -34,31 +45,32 @@ public class VoidDashboardScreen extends Screen {
 	static final Identifier EMBLEM_TEX = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/emblem.png");
 	static final String MOD_VERSION = "v2.0.0";
 
-	record TabDef(String key, String fallback, Identifier icon) {
+	/** A Void page: sidebar category + label (no icons; the dashboard is text only). */
+	record TabDef(String key, String fallback, NavCategory cat) {
 	}
 
 	static final List<TabDef> TABS = List.of(
-			new TabDef("vc.java.tab.protection", "Protection", icon("immortal")),
-			new TabDef("vc.java.tab.vein", "Vein & Tree", icon("veinminer")),
-			new TabDef("vc.java.tab.sneak", "Sneak Grow", icon("sneakgrow")),
-			new TabDef("vc.java.tab.ore", "Ore Plus+", icon("oreplus")),
-			new TabDef("vc.java.tab.weapons", "Weapons", icon("weapons")),
-			new TabDef("vc.java.tab.enchant", "Enchants", icon("enchant")),
-			new TabDef("vc.java.tab.books", "Ench. Books", icon("book")),
-			new TabDef("vc.java.tab.repair", "Repair", icon("repair")),
-			new TabDef("vc.java.tab.upgrader", "Item Upgrader", icon("upgrader")),
-			new TabDef("vc.java.tab.uncraft", "Uncraft", icon("uncraft")),
-			new TabDef("vc.java.tab.effects", "Effects", icon("effects")),
-			new TabDef("vc.java.tab.xp", "XP Manager", icon("xp")),
-			new TabDef("vc.java.tab.teleport", "Teleport", icon("teleport")),
-			new TabDef("vc.java.tab.waypoints", "Waypoints", icon("waypoint")),
-			new TabDef("vc.java.tab.console", "Console", icon("command")),
-			new TabDef("vc.java.tab.adaptation", "Adaptation", icon("adaptation")),
-			new TabDef("vc.java.tab.system", "System Quest", icon("system_quest")),
-			new TabDef("vc.java.tab.builder", "House Builder", icon("builder")),
-			new TabDef("vc.java.tab.backpack", "Void Backpack", icon("backpack")),
-			new TabDef("vc.java.tab.merchant", "Merchant", icon("merchant")),
-			new TabDef("vc.java.tab.info", "Info", icon("info"))
+			new TabDef("vc.java.tab.protection", "Protection", NavCategory.COMBAT),
+			new TabDef("vc.java.tab.vein", "Vein & Tree", NavCategory.WORLD),
+			new TabDef("vc.java.tab.sneak", "Sneak Grow", NavCategory.WORLD),
+			new TabDef("vc.java.tab.ore", "Ore Plus+", NavCategory.WORLD),
+			new TabDef("vc.java.tab.weapons", "Weapons", NavCategory.COMBAT),
+			new TabDef("vc.java.tab.enchant", "Enchants", NavCategory.PLAYER),
+			new TabDef("vc.java.tab.books", "Ench. Books", NavCategory.PLAYER),
+			new TabDef("vc.java.tab.repair", "Repair", NavCategory.PLAYER),
+			new TabDef("vc.java.tab.upgrader", "Item Upgrader", NavCategory.PLAYER),
+			new TabDef("vc.java.tab.uncraft", "Uncraft", NavCategory.PLAYER),
+			new TabDef("vc.java.tab.effects", "Effects", NavCategory.PLAYER),
+			new TabDef("vc.java.tab.xp", "XP Manager", NavCategory.PLAYER),
+			new TabDef("vc.java.tab.teleport", "Teleport", NavCategory.MOVEMENT),
+			new TabDef("vc.java.tab.waypoints", "Waypoints", NavCategory.RENDER),
+			new TabDef("vc.java.tab.console", "Console", NavCategory.MISC),
+			new TabDef("vc.java.tab.adaptation", "Adaptation", NavCategory.COMBAT),
+			new TabDef("vc.java.tab.system", "System Quest", NavCategory.MISC),
+			new TabDef("vc.java.tab.builder", "House Builder", NavCategory.WORLD),
+			new TabDef("vc.java.tab.backpack", "Void Backpack", NavCategory.PLAYER),
+			new TabDef("vc.java.tab.merchant", "Merchant", NavCategory.WORLD),
+			new TabDef("vc.java.tab.info", "Info", NavCategory.MISC)
 	);
 
 	record NamedEntry(String id, String label) {
@@ -103,6 +115,34 @@ public class VoidDashboardScreen extends Screen {
 
 	EditBox primaryInput;
 	String searchQuery = "";
+
+	// sidebar search (all categories) and the category list / module settings
+	EditBox navSearchInput;
+	String navQuery = "";
+	/** true = a Void page is open, false = the category list is shown. Kept while the game runs. */
+	static boolean pageOpen = false;
+	static Module expandedModule;
+	/** HUD element whose settings are open on the HUD page. */
+	static HudElement expandedHudElement;
+	final ModuleListView listView = new ModuleListView(this);
+
+	// keybind capture (module bind or KeybindSetting)
+	Keybind bindingTarget;
+	Module bindingModule;
+	KeybindSetting bindingSetting;
+
+	// inline text editing of a StringSetting
+	EditBox stringInput;
+	/** Setting edited through stringInput (StringSetting, or any setting that parses text, e.g. BlockPosSetting). */
+	Setting<?> editingString;
+
+	/** True while a text field has the keyboard (GUIMove leaves movement keys alone then). */
+	public boolean isTyping() {
+		return editingString != null
+			|| (primaryInput != null && primaryInput.isFocused())
+			|| (navSearchInput != null && navSearchInput.isFocused())
+			|| (stringInput != null && stringInput.isFocused());
+	}
 	ItemStack hoveredTooltipStack = ItemStack.EMPTY;
 
 	// one view per sidebar entry, same order as TABS
@@ -135,8 +175,40 @@ public class VoidDashboardScreen extends Screen {
 		super(Component.literal("Void Client"));
 	}
 
-	static Identifier icon(String name) {
-		return Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/icons/" + name + ".png");
+	/** A dashboard opened on the category of {@code module}, with that module's settings expanded. */
+	public static VoidDashboardScreen forModule(Module module) {
+		for (NavCategory nav : NavCategory.values()) {
+			if (nav.modules != null && nav.modules == module.category) {
+				DashboardPrefs.category = nav;
+				DashboardPrefs.save();
+				break;
+			}
+		}
+		pageOpen = false;
+		expandedModule = module;
+		return new VoidDashboardScreen();
+	}
+
+	/** Screen shown again when the dashboard closes (Accounts button of the multiplayer screen), null = none. */
+	private Screen returnTo;
+
+	/** A dashboard opened on the Accounts page that returns to {@code parent} when closed. */
+	public static VoidDashboardScreen forAccounts(Screen parent) {
+		DashboardPrefs.category = NavCategory.ACCOUNTS;
+		DashboardPrefs.save();
+		pageOpen = false;
+		VoidDashboardScreen screen = new VoidDashboardScreen();
+		screen.returnTo = parent;
+		return screen;
+	}
+
+	/** A dashboard opened on the HUD page with the settings of {@code element} expanded (HUD editor right-click). */
+	public static VoidDashboardScreen forHudElement(HudElement element) {
+		DashboardPrefs.category = NavCategory.HUD;
+		DashboardPrefs.save();
+		pageOpen = false;
+		expandedHudElement = element;
+		return new VoidDashboardScreen();
 	}
 
 	@Override
@@ -159,7 +231,117 @@ public class VoidDashboardScreen extends Screen {
 		this.primaryInput.setBordered(false);
 		this.primaryInput.setTextColor(0xFFFFFFFF);
 		this.addWidget(this.primaryInput);
+
+		DashboardPrefs.load();
+		this.navSearchInput = new EditBox(this.font, panelX + 18, panelY + headerH + 10, sidebarW - 26, 12, Component.literal("Search"));
+		this.navSearchInput.setMaxLength(48);
+		this.navSearchInput.setBordered(false);
+		this.navSearchInput.setTextColor(0xFFFFFFFF);
+		this.navSearchInput.setHint(Component.literal("Search").withStyle(ChatFormatting.DARK_GRAY));
+		this.navSearchInput.setValue(this.navQuery);
+		this.navSearchInput.setResponder(val -> {
+			this.navQuery = val;
+			this.contentScroll = 0;
+			this.targetContentScroll = 0;
+			configureInputForActiveTab();
+		});
+
+		this.stringInput = new EditBox(this.font, 0, 0, 80, 10, Component.literal("Value"));
+		this.stringInput.setMaxLength(4096); // registry id lists can be long
+		this.stringInput.setBordered(false);
+		this.stringInput.setTextColor(0xFFFFFFFF);
 		configureInputForActiveTab();
+	}
+
+	/** A page is visible when one is open and the sidebar search is empty. */
+	boolean isPageShown() {
+		return pageOpen && this.navQuery.isEmpty();
+	}
+
+	void openPage(int tab) {
+		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+		if (!this.navQuery.isEmpty()) {
+			DashboardPrefs.category = TABS.get(tab).cat();
+			DashboardPrefs.save();
+			this.navQuery = "";
+			if (this.navSearchInput != null) {
+				this.navSearchInput.setValue("");
+				this.navSearchInput.setFocused(false);
+			}
+		}
+		s.activeTab = tab;
+		pageOpen = true;
+		this.contentScroll = 0;
+		this.targetContentScroll = 0;
+		this.searchQuery = "";
+		this.tabSwitchMs = System.currentTimeMillis();
+		configureInputForActiveTab();
+	}
+
+	void selectCategory(NavCategory cat) {
+		boolean changed = DashboardPrefs.category != cat || pageOpen || !this.navQuery.isEmpty();
+		DashboardPrefs.category = cat;
+		DashboardPrefs.save();
+		pageOpen = false;
+		if (!this.navQuery.isEmpty() && this.navSearchInput != null) {
+			this.navSearchInput.setValue("");
+		}
+		this.navQuery = "";
+		if (changed) {
+			this.contentScroll = 0;
+			this.targetContentScroll = 0;
+			this.tabSwitchMs = System.currentTimeMillis();
+		}
+		configureInputForActiveTab();
+	}
+
+	void startBinding(Keybind target, Module module, KeybindSetting setting) {
+		this.bindingTarget = target;
+		this.bindingModule = module;
+		this.bindingSetting = setting;
+	}
+
+	private void finishBinding() {
+		if (this.bindingModule != null) {
+			VoidCore.EVENT_BUS.post(ModuleBindChangedEvent.get(this.bindingModule));
+		}
+		if (this.bindingSetting != null) {
+			this.bindingSetting.onChanged();
+		}
+		this.bindingTarget = null;
+		this.bindingModule = null;
+		this.bindingSetting = null;
+	}
+
+	void beginStringEdit(StringSetting setting) {
+		beginTextEdit(setting, setting.get());
+	}
+
+	void beginTextEdit(Setting<?> setting, String initial) {
+		commitStringEdit();
+		this.editingString = setting;
+		this.stringInput.setValue(initial);
+		this.stringInput.setFocused(true);
+		this.setFocused(this.stringInput);
+	}
+
+	void placeStringInput(int x, int y, int w) {
+		this.stringInput.setX(x);
+		this.stringInput.setY(y);
+		this.stringInput.setWidth(w);
+	}
+
+	private void commitStringEdit() {
+		if (this.editingString != null) {
+			if (this.editingString instanceof StringSetting ss) ss.set(this.stringInput.getValue());
+			else this.editingString.parse(this.stringInput.getValue());
+		}
+		cancelStringEdit();
+	}
+
+	private void cancelStringEdit() {
+		this.editingString = null;
+		if (this.stringInput != null) this.stringInput.setFocused(false);
 	}
 
 	void configureInputForActiveTab() {
@@ -172,6 +354,12 @@ public class VoidDashboardScreen extends Screen {
 		this.primaryInput.setX(inputX);
 		this.primaryInput.setY(inputY);
 		this.primaryInput.setWidth(inputW);
+
+		if (!isPageShown()) {
+			this.primaryInput.setVisible(false);
+			this.primaryInput.setFocused(false);
+			return;
+		}
 
 		switch (tab) {
 			case 4 -> {
@@ -378,177 +566,79 @@ public class VoidDashboardScreen extends Screen {
 			}));
 		}
 
-		// Live Header Status Pills (Collision-Guarded against left title)
-		int minChipLeft = panelX + 38 + Math.max(this.font.width("VOID CLIENT"), this.font.width(subLine)) + 10;
-		int chipRight = swatchStartX - 8;
-		int chipY = panelY + 11;
+		// (no status pills in the header: Totem / Time Stop / Wheel / RBD / Immortal / Fullbright are shown on their own pages)
 
-		String totemChip = "Totem: " + s.totemCount;
-		int tw = this.font.width(totemChip) + 10;
-		if (chipRight - tw >= minChipLeft) {
-			chipRight -= tw;
-			CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, totemChip,
-					s.autoTotem ? 0x38FFB838 : CrimsonTheme.BG_INPUT,
-					s.autoTotem ? CrimsonTheme.GOLD : CrimsonTheme.BORDER_SUBTLE,
-					s.autoTotem ? CrimsonTheme.GOLD : CrimsonTheme.TEXT_SECONDARY);
-		}
-
-		if (s.timeStopActive || s.timeStopEnabled) {
-			String tsChip = s.timeStopActive ? "⏸ TIME STOPPED" : "⏸ TIME STOP";
-			int tsw = this.font.width(tsChip) + 10;
-			if (chipRight - (tsw + 4) >= minChipLeft) {
-				chipRight -= (tsw + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, tsChip,
-						s.timeStopActive ? 0x447DD3FC : CrimsonTheme.BG_INPUT,
-						s.timeStopActive ? 0xFF7DD3FC : CrimsonTheme.BORDER_SUBTLE,
-						s.timeStopActive ? 0xFFE0F2FE : CrimsonTheme.TEXT_SECONDARY);
-			}
-		}
-
-		if (s.wheelEquipped) {
-			String wheelChip = "☼ WHEEL";
-			int ww = this.font.width(wheelChip) + 10;
-			if (chipRight - (ww + 4) >= minChipLeft) {
-				chipRight -= (ww + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, wheelChip,
-						0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
-				clickZones.add(new ClickZone(chipRight, chipY, ww, 12, () -> {
-					s.activeTab = 15;
-					this.contentScroll = 0;
-					this.targetContentScroll = 0;
-					this.searchQuery = "";
-					this.tabSwitchMs = System.currentTimeMillis();
-					configureInputForActiveTab();
-				}));
-			}
-		}
-
-		if (s.returnByDeath) {
-			String rbdChip = s.returnByDeathCooldownLeft > 0
-					? ("⏪ " + s.returnByDeathCooldownLeft + "s")
-					: ("⏪ RBD -" + s.returnByDeathSeconds + "s");
-			int rw = this.font.width(rbdChip) + 10;
-			if (chipRight - (rw + 4) >= minChipLeft) {
-				chipRight -= (rw + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, rbdChip,
-						0x38C86BFF, CrimsonTheme.AMETHYST, CrimsonTheme.AMETHYST);
-			}
-		}
-
-		if (s.immortal) {
-			String immChip = "IMMORTAL";
-			int iw = this.font.width(immChip) + 10;
-			if (chipRight - (iw + 4) >= minChipLeft) {
-				chipRight -= (iw + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, immChip,
-						0x3823D17B, CrimsonTheme.EMERALD, CrimsonTheme.EMERALD);
-			}
-		}
-
-		if (s.fullbright) {
-			String fbChip = "☀ FULLBRIGHT";
-			int fw = this.font.width(fbChip) + 10;
-			if (chipRight - (fw + 4) >= minChipLeft) {
-				chipRight -= (fw + 4);
-				CrimsonTheme.drawBadge(ctx, this.font, chipRight, chipY, fbChip,
-						0x38FFB838, CrimsonTheme.GOLD, CrimsonTheme.GOLD);
-			}
-		}
-
-		// 2. Categorized Left Glass Sidebar with Smooth Sliding Selection Pill
+		// 2. Sidebar: search + categories (text only)
 		int sideX = panelX + 1;
 		int sideY = panelY + headerH + 1;
 		int sideH = panelH - headerH - 2;
 		CrimsonTheme.drawRoundedRect(ctx, sideX + 1, sideY + 1, sidebarW - 1, sideH - 2, 6.0F, CrimsonTheme.BG_SIDEBAR);
 		ctx.fill(sideX + sidebarW, sideY + 2, sideX + sidebarW + 1, sideY + sideH - 2, CrimsonTheme.BORDER_SUBTLE);
 
-		// Compute sidebar layout height dynamically including category headers
-		int catCount = 0;
-		for (int i = 0; i < TABS.size(); i++) {
-			if (sidebarCategoryTitle(i) != null) {
-				catCount++;
-			}
-		}
-		int totalSideH = TABS.size() * 22 + catCount * 12 + 10;
-		this.maxSidebarScroll = Math.max(0, totalSideH - sideH);
+		int rowX = sideX + 5;
+		int rowW = sidebarW - 10;
+		int rowH = 20;
+
+		// search box (fixed, above the category list)
+		int sbY = sideY + 5;
+		boolean searchFocused = this.navSearchInput.isFocused();
+		CrimsonTheme.drawRoundedRect(ctx, rowX, sbY, rowW, 18, 5.0F, CrimsonTheme.BG_INPUT);
+		CrimsonTheme.drawRoundedOutline(ctx, rowX, sbY, rowW, 18, 5.0F, 0.55F,
+				searchFocused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
+		ctx.drawString(this.font, "⌕", rowX + 5, sbY + 5, searchFocused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+		this.navSearchInput.setX(rowX + 15);
+		this.navSearchInput.setY(sbY + 5);
+		this.navSearchInput.setWidth(rowW - 19);
+		this.navSearchInput.render(ctx, mouseX, mouseY, delta);
+
+		int listY = sbY + 24;
+		int listH = sideY + sideH - listY;
+		NavCategory[] cats = NavCategory.values();
+		int totalSideH = cats.length * 22 + 6;
+		this.maxSidebarScroll = Math.max(0, totalSideH - listH);
 		this.sidebarScroll = Math.max(0.0, Math.min(this.maxSidebarScroll, this.sidebarScroll));
 
-		// Precompute relative Y of each tab so our sliding active pill glides smoothly!
-		int[] tabRelYs = new int[TABS.size()];
-		int cursorRelY = 5;
-		for (int i = 0; i < TABS.size(); i++) {
-			if (sidebarCategoryTitle(i) != null) {
-				cursorRelY += 12;
-			}
-			tabRelYs[i] = cursorRelY;
-			cursorRelY += 22;
-		}
-		float targetActiveRelY = tabRelYs[Math.max(0, Math.min(TABS.size() - 1, s.activeTab))];
+		boolean listMode = !this.navQuery.isEmpty();
+		int selIdx = DashboardPrefs.category.ordinal();
+		float targetActiveRelY = selIdx * 22;
 		if (this.animatedActiveTabRelY < 0.0F) {
 			this.animatedActiveTabRelY = targetActiveRelY;
 		} else {
 			this.animatedActiveTabRelY += (targetActiveRelY - this.animatedActiveTabRelY) * (1.0F - (float) Math.exp(-uiDt * 22.0F));
 		}
 
-		ctx.enableScissor(sideX, sideY, sideX + sidebarW, sideY + sideH);
+		ctx.enableScissor(sideX, listY, sideX + sidebarW, listY + listH);
+		if (!listMode) {
+			float animScreenY = listY + this.animatedActiveTabRelY - (float) this.sidebarScroll;
+			CrimsonTheme.drawRoundedGradient(ctx, rowX, animScreenY, rowW, rowH, 5.0F,
+					CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON, 105),
+					CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_DARK, 165));
+			CrimsonTheme.drawRoundedOutline(ctx, rowX, animScreenY, rowW, rowH, 5.0F, 0.55F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 200));
+			CrimsonTheme.drawRoundedRect(ctx, rowX + 1.8F, animScreenY + 4.5F, 1.3F, rowH - 9.0F, 0.65F, CrimsonTheme.CRIMSON_BRIGHT);
+		}
 
-		// Draw smooth sliding active pill behind active tab row
-		int rowX = sideX + 5;
-		int rowW = sidebarW - 10;
-		int rowH = 20;
-		float animScreenY = sideY + this.animatedActiveTabRelY - (float) this.sidebarScroll;
-		CrimsonTheme.drawRoundedGradient(ctx, rowX, animScreenY, rowW, rowH, 5.0F,
-				CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON, 105),
-				CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_DARK, 165));
-		CrimsonTheme.drawRoundedOutline(ctx, rowX, animScreenY, rowW, rowH, 5.0F, 0.55F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 200));
-		CrimsonTheme.drawRoundedRect(ctx, rowX + 1.8F, animScreenY + 4.5F, 1.3F, rowH - 9.0F, 0.65F, CrimsonTheme.CRIMSON_BRIGHT);
-
-		for (int i = 0; i < TABS.size(); i++) {
-			final int idx = i;
-			String cat = sidebarCategoryTitle(i);
-			int tabY = sideY + tabRelYs[i] - (int) Math.round(this.sidebarScroll);
-
-			if (cat != null) {
-				int catY = tabY - 10;
-				GuiCompat.push(ctx);
-				GuiCompat.translate(ctx, rowX + 3.0F, catY + 1.0F);
-				GuiCompat.scale(ctx, 0.72F, 0.72F);
-				ctx.drawString(this.font, cat, 0, 0, CrimsonTheme.TEXT_MUTED);
-				GuiCompat.pop(ctx);
-			}
-
-			TabDef tab = TABS.get(i);
-			boolean active = (s.activeTab == i);
-			boolean hovered = inRect(mouseX, mouseY, sideX, sideY, sidebarW, sideH) && inRect(mouseX, mouseY, rowX, tabY, rowW, rowH);
+		for (int i = 0; i < cats.length; i++) {
+			NavCategory cat = cats[i];
+			int catY = listY + i * 22 - (int) Math.round(this.sidebarScroll);
+			boolean active = !listMode && selIdx == i;
+			boolean hovered = inRect(mouseX, mouseY, sideX, listY, sidebarW, listH) && inRect(mouseX, mouseY, rowX, catY, rowW, rowH);
 
 			if (!active && hovered) {
-				CrimsonTheme.drawRoundedRect(ctx, rowX, tabY, rowW, rowH, 5.0F, CrimsonTheme.BG_CARD_HOVER);
-				CrimsonTheme.drawRoundedOutline(ctx, rowX, tabY, rowW, rowH, 5.0F, 0.5F, CrimsonTheme.BORDER_HOVER);
+				CrimsonTheme.drawRoundedRect(ctx, rowX, catY, rowW, rowH, 5.0F, CrimsonTheme.BG_CARD_HOVER);
+				CrimsonTheme.drawRoundedOutline(ctx, rowX, catY, rowW, rowH, 5.0F, 0.5F, CrimsonTheme.BORDER_HOVER);
+			}
+			String label = (cat == NavCategory.FAVORITES ? "★ " : "") + cat.label;
+			ctx.drawString(this.font, trimToWidth(label, rowW - 20), rowX + 9, catY + 6,
+					active || hovered ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+
+			if (cat != NavCategory.FAVORITES && ModuleListView.anyActive(s, cat)) {
+				CrimsonTheme.drawCircle(ctx, rowX + rowW - 5.5F, catY + 10.0F, 2.4F, CrimsonTheme.EMERALD);
 			}
 
-			// Render new 64x64 HD transparent icon cleanly at 15x15
-			ctx.blit(RenderPipelines.GUI_TEXTURED, tab.icon(), rowX + 6, tabY + 2, 0.0F, 0.0F, 15, 15, 64, 64, 64, 64);
-			String label = Component.translatableWithFallback(tab.key(), tab.fallback()).getString();
-			ctx.drawString(this.font, trimToWidth(label, rowW - 31), rowX + 25, tabY + 6,
-					active ? CrimsonTheme.TEXT_PRIMARY : (hovered ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY));
-
-			if (isTabFeatureActive(s, i)) {
-				CrimsonTheme.drawCircle(ctx, rowX + rowW - 5.5F, tabY + 10.0F, 2.4F, CrimsonTheme.EMERALD);
-			}
-
-			if (tabY + rowH > sideY && tabY < sideY + sideH) {
-				int clipY1 = Math.max(sideY, tabY);
-				int clipY2 = Math.min(sideY + sideH, tabY + rowH);
-				clickZones.add(new ClickZone(rowX, clipY1, rowW, clipY2 - clipY1, () -> {
-					if (s.activeTab != idx) {
-						s.activeTab = idx;
-						this.contentScroll = 0;
-						this.targetContentScroll = 0;
-						this.searchQuery = "";
-						this.tabSwitchMs = System.currentTimeMillis();
-						configureInputForActiveTab();
-					}
-				}));
+			if (catY + rowH > listY && catY < listY + listH) {
+				int clipY1 = Math.max(listY, catY);
+				int clipY2 = Math.min(listY + listH, catY + rowH);
+				clickZones.add(new ClickZone(rowX, clipY1, rowW, clipY2 - clipY1, () -> selectCategory(cat)));
 			}
 		}
 		ctx.disableScissor();
@@ -630,20 +720,6 @@ public class VoidDashboardScreen extends Screen {
 		} else if (!this.hoveredCustomTip.isEmpty()) {
 			ctx.setTooltipForNextFrame(this.font, Component.literal(this.hoveredCustomTip), mouseX, mouseY);
 		}
-	}
-
-	static String sidebarCategoryTitle(int tabIdx) {
-		return switch (tabIdx) {
-			case 0 -> "SURVIVAL";
-			case 1 -> "WORLD";
-			case 4 -> "GEAR & MAGIC";
-			case 12 -> "NAVIGATION";
-			case 15 -> "DIVINE";
-			case 17 -> "BUILDER & BAG";
-			case 19 -> "VILLAGE";
-			case 20 -> "INFO";
-			default -> null;
-		};
 	}
 
 	void renderPlayerShowcaseDock(GuiGraphics ctx, ClientStateSnapshot s, int dx, int dy, int dw, int dh, int mx, int my) {
@@ -745,8 +821,16 @@ public class VoidDashboardScreen extends Screen {
 
 	int renderActiveTabContent(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		int tab = s.activeTab;
-		if (tab < 0 || tab >= tabViews.length) return y;
-		return tabViews[tab].render(ctx, s, x, y, w, clipTop, clipBot, mx, my);
+		if (!isPageShown() || tab < 0 || tab >= tabViews.length) {
+			return listView.render(ctx, s, x, y, w, clipTop, clipBot, mx, my);
+		}
+		// "‹ Category" back link above the page
+		String back = "‹ " + DashboardPrefs.category.label;
+		int bw = this.font.width(back) + 4;
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, bw, 12);
+		ctx.drawString(this.font, back, x + 1, y + 2, hov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+		addClippedClick(x, y, bw, 12, clipTop, clipBot, () -> selectCategory(DashboardPrefs.category));
+		return tabViews[tab].render(ctx, s, x, y + 15, w, clipTop, clipBot, mx, my);
 	}
 
 	static String formatWeaponStat(double val) {
@@ -839,6 +923,16 @@ public class VoidDashboardScreen extends Screen {
 	@Override
 	public void onClose() {
 		UpgraderTab.closeRitualModal(ClientStateSnapshot.INSTANCE);
+		commitStringEdit();
+		this.bindingTarget = null;
+		if (ModuleListView.moduleSystemReady()) {
+			Modules.get().save();
+		}
+		if (ModuleListView.hudReady()) Hud.get().save();
+		if (this.returnTo != null && this.minecraft != null) {
+			this.minecraft.setScreen(this.returnTo);
+			return;
+		}
 		super.onClose();
 	}
 
@@ -879,6 +973,32 @@ public class VoidDashboardScreen extends Screen {
 			}
 			return true;
 		}
+
+		if (this.bindingTarget != null) {
+			// middle / side buttons can be bound; left or right click cancels
+			if (button > 1 && this.bindingTarget.canBindTo(false, button, 0)) {
+				this.bindingTarget.set(false, button, 0);
+			}
+			finishBinding();
+			return true;
+		}
+
+		if (this.editingString != null) {
+			if (this.stringInput.mouseClicked(click, doubled)) {
+				return true;
+			}
+			commitStringEdit();
+		}
+
+		int nsX = panelX + 6, nsY = panelY + headerH + 6;
+		if (inRect(mouseX, mouseY, nsX, nsY, sidebarW - 10, 18)) {
+			this.navSearchInput.mouseClicked(click, doubled);
+			this.navSearchInput.setFocused(true);
+			this.setFocused(this.navSearchInput);
+			if (this.primaryInput != null) this.primaryInput.setFocused(false);
+			return true;
+		}
+		this.navSearchInput.setFocused(false);
 
 		if (this.primaryInput != null && this.primaryInput.isVisible()) {
 			int ibX = panelX + sidebarW + 10;
@@ -983,6 +1103,54 @@ public class VoidDashboardScreen extends Screen {
 			return true;
 		}
 
+		if (this.bindingTarget != null) {
+			if (keyCode == 256) {
+				this.bindingTarget.set(Keybind.none());
+			} else if (this.bindingTarget.canBindTo(true, keyCode, input.modifiers())) {
+				this.bindingTarget.set(true, keyCode, input.modifiers());
+			} else {
+				return true; // lone modifier: wait for the real key
+			}
+			finishBinding();
+			return true;
+		}
+
+		if (this.editingString != null) {
+			if (keyCode == 256) {
+				cancelStringEdit();
+				return true;
+			}
+			if (keyCode == 257 || keyCode == 335) {
+				commitStringEdit();
+				return true;
+			}
+			this.stringInput.keyPressed(input);
+			return true;
+		}
+
+		if (this.navSearchInput != null && this.navSearchInput.isFocused()) {
+			if (keyCode == 256) {
+				this.navSearchInput.setFocused(false);
+				return true;
+			}
+			if (keyCode == 257 || keyCode == 335) {
+				// Enter opens the first result
+				List<ModuleListView.Entry> hits = ModuleListView.search(this.navQuery.trim().toLowerCase(Locale.ROOT));
+				if (!this.navQuery.isBlank() && !hits.isEmpty()) {
+					ModuleListView.Entry first = hits.get(0);
+					if (first.module() == null) {
+						openPage(first.tab());
+					} else {
+						expandedModule = first.module();
+					}
+				}
+				this.navSearchInput.setFocused(false);
+				return true;
+			}
+			this.navSearchInput.keyPressed(input);
+			return true;
+		}
+
 		if (this.primaryInput != null && this.primaryInput.isVisible() && this.primaryInput.isFocused()) {
 			if (keyCode == 256) { // ESC
 				this.primaryInput.setFocused(false);
@@ -1011,6 +1179,14 @@ public class VoidDashboardScreen extends Screen {
 	@Override
 	public boolean charTyped(CharacterEvent input) {
 		if (ClientStateSnapshot.INSTANCE.upgraderModalOpen) {
+			return true;
+		}
+		if (this.editingString != null) {
+			this.stringInput.charTyped(input);
+			return true;
+		}
+		if (this.navSearchInput != null && this.navSearchInput.isFocused()) {
+			this.navSearchInput.charTyped(input);
 			return true;
 		}
 		if (this.primaryInput != null && this.primaryInput.isVisible() && this.primaryInput.isFocused()) {

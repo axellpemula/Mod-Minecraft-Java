@@ -59,6 +59,15 @@ public final class TimeStopClientController {
 		return active;
 	}
 
+	/** Hits / damage stacked into the frozen world so far (the Auto Pilot reads them to know when to resume). */
+	public static int getStackedHits() {
+		return stackedHits;
+	}
+
+	public static float getStackedDamage() {
+		return stackedDamage;
+	}
+
 	public static void reset() {
 		active = false;
 		collapsing = false;

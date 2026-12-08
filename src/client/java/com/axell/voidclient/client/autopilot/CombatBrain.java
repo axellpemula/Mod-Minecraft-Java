@@ -11,6 +11,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
@@ -31,8 +32,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.render.ShadowSoldierVisuals;
 import com.axell.voidclient.compat.McCompat;
+import com.axell.voidclient.feature.CombatAimFeature;
 
 /**
  * Melee combat &amp; survival brain.
@@ -76,9 +79,14 @@ final class CombatBrain {
 	private boolean critJump;
 	private double nearestDist = Double.MAX_VALUE;
 	private String status = "";
-	private int targetLock;
+	/** Damage we take per tick (EMA, τ ≈ 200 ticks) and whether the fight is being lost (predictive flee). */
+	private double dmgRate;
+	private float lastHp = -1.0F;
+	private boolean losing;
 	private double fleeDirX, fleeDirZ;
 	private int fleeDirAge;
+	/** Total health of the threats we are fighting this tick (the Auto Pilot's Time Stop release check). */
+	private double relevantHp;
 	private int fleeRun;
 	private int rethink;
 	private int stuckTicks;
@@ -97,6 +105,9 @@ final class CombatBrain {
 	private int coverTicks;
 	private LivingEntity coverFrom;
 	private Minecraft mc;
+	/** α-β filtered position/velocity of every threat (lead aim, contact timing, spacing). */
+	private final CombatMath.Tracker tracker = new CombatMath.Tracker();
+	private final CombatMath.Spacing spacing = new CombatMath.Spacing();
 	/** Auto Critical is on: every hit crits anyway, no need to jump for it. */
 	boolean autoCrit;
 
@@ -122,7 +133,9 @@ final class CombatBrain {
 		fleeTicks = 0;
 		critJump = false;
 		nearestDist = Double.MAX_VALUE;
-		targetLock = 0;
+		dmgRate = 0.0;
+		lastHp = -1.0F;
+		losing = false;
 		fleeDirAge = 0;
 		rethink = 0;
 		stuckTicks = 0;
@@ -136,6 +149,8 @@ final class CombatBrain {
 		approachTicks = 0;
 		coverTicks = 0;
 		coverFrom = null;
+		tracker.clear();
+		spacing.reset();
 	}
 
 	/** No hostile mob close enough to interrupt eating / inventory work. */
@@ -227,8 +242,49 @@ final class CombatBrain {
 		return out;
 	}
 
-	private static Vec3 chest(LivingEntity e) {
-		return new Vec3(e.getX(), e.getY() + e.getBbHeight() * 0.6, e.getZ());
+	/**
+	 * Aims at a mob like a good player: at the point it will be at when the camera arrives (α-β velocity, lead grows
+	 * with the angle still to turn), with the angular-rate feed-forward so a strafing mob stays under the crosshair.
+	 */
+	private void aimAt(Motor motor, LocalPlayer p, LivingEntity e, double heightFrac, float speed) {
+		CombatMath.Track tr = tracker.observe(e);
+		if (tr.samples < 3) {
+			motor.lookAt(p, new Vec3(e.getX(), e.getY() + e.getBbHeight() * heightFrac, e.getZ()), speed);
+			return;
+		}
+		Vec3 selfV = p.getDeltaMovement();
+		double lead = 1.0 + Math.min(2.0, motor.aimError(p) / 10.0);
+		Vec3 aim = CombatMath.leadPoint(tr, e.getBbHeight() * heightFrac, e.onGround(), selfV, lead);
+		Vec3 rel = new Vec3(tr.vx - selfV.x, (e.onGround() ? 0.0 : tr.vy) - (p.onGround() ? 0.0 : selfV.y), tr.vz - selfV.z);
+		float[] rate = CombatMath.angularRate(p.getEyePosition(), aim, rel);
+		motor.lookAtTracking(p, aim, rate[0], rate[1], speed);
+	}
+
+	/** Damage per second a mob deals to us, weighted by how close it is. */
+	private static double threatDps(LivingEntity e, double dist) {
+		double dps;
+		double full;
+		if (e instanceof Creeper) {
+			dps = isHissing(e) ? 40.0 : 12.0;
+			full = 3.5;
+		} else if (isRanged(e)) {
+			dps = e.isUsingItem() ? 3.0 : 2.0;
+			full = 16.0;
+		} else {
+			double dmg = 3.0;
+			if (e.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE)) {
+				dmg = Math.max(1.0, e.getAttributeValue(Attributes.ATTACK_DAMAGE));
+			}
+			dps = dmg; // melee mobs swing about once a second
+			full = 3.0;
+		}
+		return dps * CombatMath.proximityWeight(dist, full);
+	}
+
+	/** Our damage per second with the held weapon (damage × swings per second at full charge). */
+	private static double ourDps(LocalPlayer p) {
+		double dmg = Math.max(1.0, p.getAttributeValue(Attributes.ATTACK_DAMAGE));
+		return dmg * 20.0 / Math.max(1.0F, p.getCurrentItemAttackStrengthDelay());
 	}
 
 	// ------------------------------------------------------------------ shield
@@ -280,7 +336,7 @@ final class CombatBrain {
 	/** Shield up toward {@code from}. */
 	private void block(Motor motor, LocalPlayer p, LivingEntity from) {
 		shieldWanted = true;
-		motor.lookAt(p, chest(from), 26.0F);
+		aimAt(motor, p, from, 0.6, 26.0F);
 	}
 
 	// ------------------------------------------------------------------ arrows
@@ -296,23 +352,21 @@ final class CombatBrain {
 		double bestT = Double.MAX_VALUE;
 		Vec3 bestV = null;
 		double offX = 0, offZ = 0;
+		Vec3 feet = p.position();
+		Vec3 selfV = new Vec3(p.getDeltaMovement().x, 0.0, p.getDeltaMovement().z);
+		double[] off = new double[2];
 		for (AbstractArrow a : client.level.getEntitiesOfClass(AbstractArrow.class, area,
 				a -> a.getOwner() != p)) {
 			Vec3 v = a.getDeltaMovement();
-			double vh2 = v.x * v.x + v.z * v.z;
-			if (vh2 < 0.04) continue; // stuck in a wall / lying around
-			double rx = px - a.getX(), rz = pz - a.getZ();
-			double t = (rx * v.x + rz * v.z) / vh2;
-			if (t < 0.0 || t > 14.0) continue;
-			double cx = rx - v.x * t, cz = rz - v.z * t;
-			if (cx * cx + cz * cz > 0.85 * 0.85) continue;
-			double ay = a.getY() + v.y * t - 0.025 * t * t;
-			if (ay < py - 0.4 || ay > py + 2.3) continue;
+			if (v.x * v.x + v.z * v.z < 0.04) continue; // stuck in a wall / lying around
+			// tick-by-tick flight (drag + gravity) against where our hitbox will be
+			int t = CombatMath.arrowImpact(a.position(), v, feet, selfV, p.getBbWidth() * 0.5, p.getBbHeight(), 16, off);
+			if (t < 0) continue;
 			if (t < bestT) {
 				bestT = t;
 				bestV = v;
-				offX = cx;
-				offZ = cz;
+				offX = off[0];
+				offZ = off[1];
 			}
 		}
 		if (bestV == null) return;
@@ -357,6 +411,12 @@ final class CombatBrain {
 		mc = client;
 		shieldWanted = false;
 		List<LivingEntity> threats = scan(client, p);
+		tracker.beginTick();
+		for (LivingEntity e : threats) tracker.observe(e);
+		float hpNow = p.getHealth();
+		// (τ ≈ 200 ticks: one unlucky burst must not look like a lost fight)
+		if (lastHp >= 0.0F) dmgRate = dmgRate * 0.995 + Math.max(0.0F, lastHp - hpNow) * 0.005;
+		lastHp = hpNow;
 		nearestDist = Double.MAX_VALUE;
 		for (LivingEntity e : threats) nearestDist = Math.min(nearestDist, p.distanceTo(e));
 
@@ -398,8 +458,14 @@ final class CombatBrain {
 		for (LivingEntity e : threats) {
 			double d = p.distanceTo(e);
 			boolean aiming = isRanged(e) && e.isUsingItem() && d <= 16.0;
-			if (d <= engage || (isHissing(e) && d < 8.0) || aiming) relevant.add(e);
+			// a mob that is chasing us (aggressive flag, synced to the client) stays a threat until it is dead or
+			// lost: walking off to explore while two husks follow us 12 blocks behind only drags the fight along
+			boolean chasing = e instanceof Mob m && m.isAggressive() && d <= 20.0;
+			if (d <= engage || (isHissing(e) && d < 8.0) || aiming || chasing) relevant.add(e);
 		}
+		relevantHp = 0.0;
+		for (LivingEntity e : relevant) relevantHp += e.getHealth() + e.getAbsorptionAmount();
+		if (!relevant.isEmpty()) alertTicks = Math.max(alertTicks, 60); // mid-fight: keep the wide radius
 
 		float hp = p.getHealth();
 		if (relevant.isEmpty()) {
@@ -434,14 +500,38 @@ final class CombatBrain {
 			double hd = p.distanceTo(hiss);
 			double ax = p.getX() - hiss.getX(), az = p.getZ() - hiss.getZ();
 			target = hiss;
-			if (shieldOk && (hd < 5.0 || stuckTicks > 2)) {
+			// where can we be when it blows (fuse left × run speed) and what would the blast do there?
+			double fuse = CombatMath.fuseLeft(((Creeper) hiss).getSwelling(1.0F));
+			double runSpeed = sprintOk(p) ? 0.26 : 0.19;
+			double escaped = hd + runSpeed * Math.max(0.0, fuse - 3.0); // ~3 ticks to turn and get going
+			double runDamage = CombatMath.afterArmor(CombatMath.blastDamage(escaped, CombatMath.CREEPER_POWER), p.getArmorValue());
+			// hit & run: a charged hit still fits in the fuse if, after it, there is time to get past the blast's
+			// safe radius (blastDamage(5.5, 3) ≈ 3); the hit's knockback also pushes it ~1.5 blocks back.
+			// Running away at the first hiss instead resets the fuse and the dance starts over — forever.
+			float cdNow = p.getAttackStrengthScale(0.5F);
+			double reachH = swingReach(p);
+			double eyeH = eyeToBox(p, hiss.getBoundingBox());
+			double escapeT = Math.max(0.0, 5.5 - hd - 1.5) / runSpeed + 4.0;
+			if (cdNow >= 0.92F && eyeH <= reachH + 0.3 && fuse > escapeT + 2.0 && !p.isUsingItem()) {
+				aimAt(motor, p, hiss, 0.5, 30.0F);
+				if (eyeH <= reachH && strike(client, p)) {
+					safeMove(w, motor, p, -ax, -az); // lean into the hit: sprint knockback
+					motor.sprint = sprintOk(p);
+				} else {
+					safeMove(w, motor, p, ax, az);   // back-pedal while the crosshair gets there
+				}
+				mode = Mode.FIGHT;
+				status = "Creeper! Hit & run";
+				return true;
+			}
+			if (shieldOk && (runDamage > 1.0 || stuckTicks > 2)) {
 				block(motor, p, hiss);
 				safeMove(w, motor, p, ax, az); // edge away behind the shield
 				mode = Mode.FIGHT;
 				status = "Creeper! Shield up";
 				return true;
 			}
-			if (canBuild && stuckTicks > 3 && hd < 4.5) {
+			if (canBuild && stuckTicks > 3 && runDamage > p.getHealth() * 0.5) {
 				List<BlockPos> cells = BlockSkills.barrierToward(w, p, -ax, -az, true);
 				if (!cells.isEmpty() && !cellsOccupied(client, cells)) {
 					blocks.queueBarrier(cells);
@@ -474,6 +564,19 @@ final class CombatBrain {
 		boolean lowHp = hp <= fleeHp;
 		boolean recovered = hp >= Math.min(p.getMaxHealth(), fleeHp + 6);
 		if (mode == Mode.FLEE && !recovered) lowHp = true;
+		// predictive flee (Lanchester-style race): at the damage rate we are really taking, do we die before we
+		// kill what is left? Leave before the HP threshold is reached instead of finding out at 4 hearts.
+		double left = 0.0;
+		for (LivingEntity e : relevant) if (!(e instanceof Creeper)) left += e.getHealth() + e.getAbsorptionAmount();
+		double winTicks = left / Math.max(0.05, ourDps(p) / 20.0) * 1.33 + 20.0; // ~75 % of swings land, + walking
+		double deathTicks = (hp - 1.0) / Math.max(1.0E-4, dmgRate);
+		if (!losing) losing = left > 0.0 && hp < p.getMaxHealth() * 0.6F && deathTicks < winTicks;
+		else if (deathTicks > winTicks * 2.0 || hp >= p.getMaxHealth() - 1.0F || left <= 0.0) losing = false;
+		if (losing) lowHp = true;
+		// the Auto Pilot's own Time Stop window: nothing can hurt us while the world is frozen — stand and
+		// finish the kills instead of running (the controller clicks the keybind back off when enough damage
+		// is stacked to kill what is left)
+		if (ClientStateSnapshot.INSTANCE.timeStopActive) lowHp = false;
 
 		boolean cornered = mode == Mode.FLEE && fleeTicks > 160 && nearestDist < 2.5;
 		LivingEntity archer = drawingArcher(relevant, p);
@@ -580,7 +683,7 @@ final class CombatBrain {
 			return false;
 		}
 		status = "On a pillar · healing";
-		double reach = Math.max(2.5, p.entityInteractionRange() - 0.25);
+		double reach = swingReach(p);
 		boolean swing = near != null && eyeToBox(p, near.getBoundingBox()) <= reach && p.getAttackStrengthScale(0.5F) >= 0.92F;
 		if (archer != null && !swing) {
 			block(motor, p, archer);
@@ -589,7 +692,7 @@ final class CombatBrain {
 		}
 		if (near != null) {
 			target = near;
-			motor.lookAt(p, new Vec3(near.getX(), near.getY() + near.getBbHeight() * 0.7, near.getZ()), 22.0F);
+			aimAt(motor, p, near, 0.7, 22.0F);
 			if (swing) strike(client, p);
 		}
 		return true;
@@ -599,27 +702,24 @@ final class CombatBrain {
 
 	private void fight(Minecraft client, WorldModel w, Motor motor, BlockSkills blocks, LocalPlayer p,
 			List<LivingEntity> relevant, boolean canBuild, boolean shieldOk, LivingEntity archer) {
-		// target choice: creeper > closest — but stay on the current target for a while so
-		// the camera doesn't flick back and forth between two mobs
+		// target choice (Smith's rule): kill first the mob with the highest threat ÷ (time to reach + time to
+		// kill) — that order minimises the damage taken over the whole fight. The current target gets +35 %
+		// (hysteresis), so the camera doesn't flick between two mobs that score about the same.
+		double ourDps = ourDps(p);
+		double reachNow = swingReach(p);
 		LivingEntity best = null;
-		double bestScore = Double.MAX_VALUE;
+		double bestPrio = -1.0;
 		for (LivingEntity e : relevant) {
 			double d = p.distanceTo(e);
-			double score = d;
-			if (e instanceof Creeper) score -= 2.0;
-			if (e == target) score -= 2.5;
-			if (score < bestScore) {
-				bestScore = score;
+			double reachTicks = Math.max(0.0, eyeToBox(p, e.getBoundingBox()) - reachNow) / 0.22;
+			double prio = CombatMath.killPriority(threatDps(e, d), e.getHealth() + e.getAbsorptionAmount(), ourDps, reachTicks);
+			if (e == target && target.isAlive()) prio *= 1.35;
+			if (prio > bestPrio) {
+				bestPrio = prio;
 				best = e;
 			}
 		}
-		boolean keep = target != null && target.isAlive() && relevant.contains(target) && targetLock < 30;
-		if (keep && best != target) {
-			best = target;
-		}
-		if (best != target) targetLock = 0;
-		else targetLock++;
-		if (targetLock >= 30 && best == target) targetLock = 0; // re-evaluate periodically
+		if (best != target) spacing.reset();
 		target = best;
 		if (target == null) return;
 
@@ -628,11 +728,10 @@ final class CombatBrain {
 			InventoryBrain.selectSlot(client, weapon, InventoryBrain.spareHotbarSlot(p.getInventory(), -1));
 		}
 
-		Vec3 aimPoint = chest(target);
-		motor.lookAt(p, aimPoint, 24.0F);
+		aimAt(motor, p, target, 0.6, 24.0F);
 
 		double dist = p.distanceTo(target);
-		double reach = Math.max(2.5, p.entityInteractionRange() - 0.25);
+		double reach = swingReach(p);
 		double eyeDist = eyeToBox(p, target.getBoundingBox());
 		float cooldown = p.getAttackStrengthScale(0.5F);
 		boolean ready = cooldown >= 0.9F;
@@ -648,8 +747,8 @@ final class CombatBrain {
 		}
 		double toTx = target.getX() - p.getX(), toTz = target.getZ() - p.getZ();
 
-		// aim first, click only when the crosshair is really on the mob
-		boolean canHit = eyeDist <= reach && Hands.lookingAt(p, target);
+		// aim first; click when the crosshair is on the mob, or (Aim Silent) when the feature would resolve the hit
+		boolean canHit = eyeDist <= reach && canSwingAt(p, target);
 
 		if (target instanceof Creeper) {
 			fightCreeper(client, w, motor, blocks, p, dist, canHit, ready, shieldOk, canBuild, toTx, toTz);
@@ -676,28 +775,49 @@ final class CombatBrain {
 			return;
 		}
 
+		// ---- geometry from the α-β track: hitbox gap, how fast it shrinks, when the mob can reach us
+		CombatMath.Track tr = tracker.observe(target);
+		Vec3 selfV = p.getDeltaMovement();
+		double rx = tr.x - p.getX(), rz = tr.z - p.getZ();
+		double rlen = Math.max(1.0E-3, Math.sqrt(rx * rx + rz * rz));
+		double ux = rx / rlen, uz = rz / rlen;
+		double relVx = tr.vx - selfV.x, relVz = tr.vz - selfV.z;
+		double gap = CombatMath.boxGap(rlen, p.getBbWidth(), target.getBbWidth());
+		double gapRate = rx / rlen * relVx + rz / rlen * relVz;            // < 0: closing in
+		double mobClosing = Math.max(0.0, -(tr.vx * ux + tr.vz * uz));     // the mob's own speed toward us
+		double contactR = CombatMath.MOB_ATTACK_REACH + (p.getBbWidth() + target.getBbWidth()) * 0.5;
+		double mobTtc = CombatMath.timeToContact(rx, rz, relVx, relVz, contactR + 0.15);
+		float delay = p.getCurrentItemAttackStrengthDelay();
+		double tReady = CombatMath.ticksUntilCharged(cooldown, 0.92F, delay);
+		// our hit reaches this gap; the mob's attack box (+ what it closes during our ~3-tick reaction) that one
+		double hitGap = Math.max(0.5, reach - p.getBbWidth() * 0.5 - 0.15);
+		double mobGap = CombatMath.MOB_ATTACK_REACH + 0.2 + mobClosing * 3.0;
+		boolean swingNow = canHit && cooldown >= 0.92F;
+
 		// what the shield should face while we wait for the next swing
 		LivingEntity blockFrom = null;
-		if (shieldOk && !(canHit && cooldown >= 0.92F)) {
-			if (!ranged && dist < 3.6 && crowd <= 2) blockFrom = target;                      // between swings
+		if (shieldOk && !swingNow) {
+			if (!ranged && crowd <= 2 && mobTtc < 6.0 && tReady > mobTtc) blockFrom = target; // it hits before we can
 			else if (archer != null && p.distanceTo(archer) > 3.0 && !meleeWithin(relevant, p, 4.0)) blockFrom = archer;
 			else if (crowd >= 2 && stuckTicks > 5) blockFrom = target;                         // pinned down
 		}
 
-		if (canHit && cooldown >= 0.92F) {
+		if (swingNow) {
 			// (the shield drops this tick; strike() waits until it is really down)
-			boolean crit = crowd <= 1 && p.onGround() && !p.isInWater() && eyeDist < reach - 0.4
-					&& target.getHealth() > 3.0F && !p.isUsingItem() && !autoCrit;
+			boolean crit = crowd <= 1 && p.onGround() && !p.isInWater()
+					&& eyeDist < Math.min(reach, vanillaReach(p)) - 0.4
+					&& target.getHealth() > 3.0F && !p.isUsingItem() && !autoCrit
+					&& (mobTtc > 8.0 || ranged); // a crit jump takes ~8 ticks: only when the mob can't hit us meanwhile
 			if (crit) {
 				motor.jump = true;
 				critJump = true;
-			} else if (strike(client, p)) {
-				retreatTicks = ranged ? 0 : (crowd >= 2 ? 14 : 8); // archers: stay in their face
+			} else {
+				strike(client, p);
 			}
 		} else if (blockFrom != null) {
 			block(motor, p, blockFrom);
 			retreatTicks = 0;
-			if (blockFrom == target && dist > reach - 0.3) {
+			if (blockFrom == target && gap > hitGap - 0.2) {
 				safeMove(w, motor, p, toTx, toTz); // keep closing in (slowly) behind the shield
 			} else if (crowd >= 2) {
 				safeMove(w, motor, p, ax, az);
@@ -705,20 +825,11 @@ final class CombatBrain {
 			status = blockFrom == archer ? "Blocking arrows" : "Shield up · " + target.getName().getString();
 			trackApproach(p, ranged, dist, relevant);
 			return;
-		} else if (retreatTicks > 0) {
-			retreatTicks--;
-			// back off away from the crowd while the cooldown recharges
-			double rx = crowd >= 2 ? ax : -toTx;
-			double rz = crowd >= 2 ? az : -toTz;
-			if (crowd >= 2) {
-				// circle-strafe a little so the group can't surround us
-				double px = -rz * 0.6 * strafeDir, pz = rx * 0.6 * strafeDir;
-				rx += px;
-				rz += pz;
-			}
-			safeMove(w, motor, p, rx, rz);
-		} else if (dist > reach - 0.3) {
-			if (ranged) {
+		}
+
+		if (ranged) {
+			// archers: still close all the way in — holding at Aim Silent range just eats arrows
+			if (dist > vanillaReach(p) - 0.3) {
 				// skeletons aim where we are, not where we will be: keep sliding sideways while
 				// the bow is drawn and only switch sides right after it shoots; sprint straight in
 				// while it reloads
@@ -728,13 +839,33 @@ final class CombatBrain {
 				double mz = toTz + toTx * side * strafeDir;
 				safeMove(w, motor, p, mx, mz);
 				motor.sprint = dist > 3.0 && sprintOk(p);
-			} else if (cooldown >= 0.7F || dist > 5.0) {
-				// only close in when the swing will be ready on arrival (timed approach)
-				safeMove(w, motor, p, toTx, toTz);
-				motor.sprint = dist > 4.5 && sprintOk(p);
+			} else if (crowd >= 2) {
+				safeMove(w, motor, p, ax, az);
 			}
-		} else if (crowd >= 2) {
-			safeMove(w, motor, p, ax, az);
+		} else {
+			// ---- spacing (PD on the hitbox gap): stay where our sword reaches but its arm doesn't; step in
+			// only when the swing will be charged on arrival, back off while it recharges
+			double want = tReady <= 2.0 ? hitGap - 0.45 : Math.max(mobGap, hitGap - 0.1);
+			int radial = spacing.command(gap, gapRate, want);
+			double mx = ux * radial, mz = uz * radial;
+			if (crowd >= 2) {
+				// potential field: 1/d² push from every other mob nearby + a circle-strafe, so they can't surround us
+				double px = 0.0, pz = 0.0;
+				for (LivingEntity e : relevant) {
+					if (e == target) continue;
+					double ex = p.getX() - e.getX(), ez = p.getZ() - e.getZ();
+					double d2 = Math.max(0.36, ex * ex + ez * ez);
+					if (d2 > 36.0) continue;
+					px += ex / d2 * 2.0;
+					pz += ez / d2 * 2.0;
+				}
+				mx += px - uz * 0.5 * strafeDir;
+				mz += pz + ux * 0.5 * strafeDir;
+			}
+			if (mx * mx + mz * mz > 0.04) {
+				safeMove(w, motor, p, mx, mz);
+				motor.sprint = radial > 0 && gap > hitGap + 1.5 && sprintOk(p);
+			}
 		}
 		if (!ranged && ++strafeTimer > 40) {
 			strafeTimer = 0;
@@ -800,9 +931,40 @@ final class CombatBrain {
 		status = "Fighting Creeper";
 	}
 
-	/** One real left click — only when the crosshair is on the target and the shield is down. */
+	/** Our vanilla swing reach (crosshair raycast range, minus a little slack). */
+	private static double vanillaReach(LocalPlayer p) {
+		return Math.max(2.5, p.entityInteractionRange() - 0.25);
+	}
+
+	/**
+	 * Swing reach with the player's features factored in: Aim Silent resolves the hit server-side out to
+	 * {@code aimMaxReach}, so when that feature is on the bot holds at sword's-length-plus instead of
+	 * face-hugging every mob — the spacing controller, the kill-priority clock and the creeper poke all
+	 * follow this number.
+	 */
+	private static double swingReach(LocalPlayer p) {
+		double r = vanillaReach(p);
+		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+		if (s.aimSilentEnabled) r = Math.max(r, s.aimMaxReach - 0.5);
+		return r;
+	}
+
+	/**
+	 * May we swing at {@code t} right now? Vanilla wants the crosshair exactly on the box; Aim Silent swings
+	 * whenever the feature itself would resolve a hit (weapon in hand, inside the FOV cone, line of sight) —
+	 * swinging without that gate would just mine the wall behind the mob.
+	 */
+	private static boolean canSwingAt(LocalPlayer p, LivingEntity t) {
+		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+		if (!s.aimSilentEnabled) return Hands.lookingAt(p, t);
+		CombatAimFeature.AimTargetResult best =
+				CombatAimFeature.findBestTarget(p, s.toAimConfig(), s.aimMaxReach, 1.0F);
+		return best != null && best.entity() == t;
+	}
+
+	/** One real left click — only when the swing would actually land and the shield is down. */
 	private boolean strike(Minecraft client, LocalPlayer p) {
-		if (target == null || !target.isAlive() || !Hands.lookingAt(p, target)) return false;
+		if (target == null || !target.isAlive() || !canSwingAt(p, target)) return false;
 		if (p.isUsingItem()) return false; // vanilla ignores clicks while the shield is up
 		Hands.tapAttack(client);
 		return true;
@@ -810,6 +972,11 @@ final class CombatBrain {
 
 	LivingEntity target() {
 		return target;
+	}
+
+	/** Total health left in the threats being fought this tick (Time Stop release check). */
+	double relevantHealth() {
+		return relevantHp;
 	}
 
 	// ------------------------------------------------------------------ flee

@@ -1,5 +1,6 @@
 package com.axell.voidclient.client.autopilot;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -11,6 +12,8 @@ import com.axell.voidclient.autopilot.AutoPilotOre;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.TimeStopCinematicController;
+import com.axell.voidclient.client.TimeStopClientController;
+import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
 import com.axell.voidclient.compat.McCompat;
@@ -39,7 +42,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 
@@ -74,16 +79,37 @@ public final class AutoPilotController {
 	private static boolean rescuePillar;
 	/** Walking down to drops that fell off a high ledge (uses the explore route machinery). */
 	private static boolean fetchingDrops;
+	/** Ore positions we broke without sweeping the drops yet — chain-mining goes on, one sweep collects all. */
+	private static final List<DropSpot> dropSpots = new ArrayList<>();
+	private static int collectStuckTicks;
+	private static BlockPos collectLastFeet;
+
+	private record DropSpot(BlockPos pos, long born) {
+	}
 
 	private static Phase phase = Phase.SEARCH;
 	private static int phaseTicks;
 	private static boolean wasInCombat;
+	// ---- Time Stop usage (stage 6): the AI clicks the real keybind when a fight turns critical
+	/** Ticks left to wait for the last Time Stop tap to take effect (wind-up + cinematic). */
+	private static int tsTapWait;
+	/** What the last tap asked for: the feature state we expect to reach. */
+	private static boolean tsTapActive;
+	/** We turned Time Stop on and are responsible for clicking it back off. */
+	private static boolean tsArmed;
+	/** Ticks spent inside our own freeze window. */
+	private static int tsHold;
+	/** Cooldown after a finished / failed window so the keybind cannot be machine-gunned. */
+	private static int tsCooldown;
 
 	// mining
 	private static OreScanner.OreHit target;
 	private static boolean exploring;
 	private static float exploreYaw = Float.NaN;
 	private static int exploreFails;
+	/** Goals the strip-mine already tried (and the direction that just failed): pick fresh ground next. */
+	private static final Set<Long> exploreSeen = new HashSet<>();
+	private static float lastExploreFailYaw = Float.NaN;
 	private static PathFinder finder;
 	private static List<PathFinder.Step> path = List.of();
 	private static int stepIdx;
@@ -129,6 +155,30 @@ public final class AutoPilotController {
 	}
 
 	// =================================================================== public hooks
+
+	/** What the bot is doing right now (HUD line; also printed by the CI combat audit). */
+	public static String statusText() {
+		return status;
+	}
+
+	/** CI counters (MoveAudit): route re-plans and stall events since the game started. */
+	public static int routeRestarts, stallEvents;
+
+	/** CI: checks the path-following geometry (null = all fine). */
+	public static String moveMathSelfTest() {
+		return PathFollower.selfTest();
+	}
+
+	/** CI: checks the combat formulas (null = all fine). */
+	public static String combatMathSelfTest() {
+		return CombatMath.selfTest();
+	}
+
+	/** CI: reports how many cliff-edge steps the planner's route takes over a dug pit ("ok …" or "FAIL …"). */
+	public static String hazardPathSelfTest(Minecraft mc) {
+		if (mc == null || mc.level == null || mc.player == null) return "FAIL no level";
+		return PathFinder.hazardSelfTest(mc.level, mc.player);
+	}
 
 	public static boolean isControlling() {
 		return running && !paused;
@@ -177,6 +227,11 @@ public final class AutoPilotController {
 		exploring = false;
 		exploreYaw = Float.NaN;
 		exploreFails = 0;
+		exploreSeen.clear();
+		lastExploreFailYaw = Float.NaN;
+		dropSpots.clear();
+		collectStuckTicks = 0;
+		collectLastFeet = null;
 		finder = null;
 		path = List.of();
 		mined = 0;
@@ -328,6 +383,22 @@ public final class AutoPilotController {
 			return;
 		}
 
+		// ---- 0.5 survival: drowning, on fire, swimming in lava — get out first, everything else waits
+		if (escapeDanger(p)) {
+			if (botScreen != null) {
+				workshop.interrupt();
+				closeBotScreen(client);
+				finishMaintenance();
+			}
+			stopEating(client);
+			breakTarget = null;
+			finishTick(client, p);
+			return;
+		}
+
+		// ---- 0.6 leverage what the player already enabled: Time Stop when the fight turns critical
+		tickTimeStop(client, p, s);
+
 		// ---- 1. survival first: fight / flee (may pillar up / wall off with blocks)
 		combat.autoCrit = s.autoCritEnabled;
 		if (combat.tick(client, model, motor, blocks, s.apFight, s.apFleeHp)) {
@@ -414,6 +485,7 @@ public final class AutoPilotController {
 	}
 
 	private static void restartRoute() {
+		routeRestarts++;
 		breakTarget = null;
 		finder = null;
 		path = List.of();
@@ -432,7 +504,10 @@ public final class AutoPilotController {
 	private static void doSearch(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		breakTarget = null;
 		fetchingDrops = false;
-		OreScanner.OreHit hit = pickTarget(client, p, s);
+		// pick only from a complete scan: choosing from half a map is how the bot ends up walking to the
+		// buried single ore while a whole open vein sits one chunk over
+		OreScanner.OreHit hit = scanner.hasFullPass() ? pickTarget(client, p, s) : null;
+		if (hit == null) missingTool = "";
 		if (hit != null) {
 			target = hit;
 			exploring = false;
@@ -449,25 +524,69 @@ public final class AutoPilotController {
 		}
 		// nothing in range → strip-mine forward to discover new chunks
 		target = null;
-		if (Float.isNaN(exploreYaw)) {
-			exploreYaw = Math.round(p.getYRot() / 90.0F) * 90.0F;
-		}
-		double rad = Math.toRadians(exploreYaw);
 		BlockPos f = feet(p);
+		if (Float.isNaN(exploreYaw)) exploreYaw = chooseExploreYaw(p, f, s);
+		exploreGoalPos = exploreGoal(f, exploreYaw, s);
+		exploring = true;
+		beginPlan(p, exploreGoalPos, s);
+	}
+
+	/** Where a strip-mine in {@code yaw} ends up: 20 blocks forward, at the wanted mining level. */
+	private static BlockPos exploreGoal(BlockPos f, float yaw, ClientStateSnapshot s) {
+		double rad = Math.toRadians(yaw);
 		int gy = Mth.clamp(f.getY(), s.apMinY + 1, Math.max(s.apMinY + 1, s.apMaxY - 1));
-		exploreGoalPos = new BlockPos(
+		return new BlockPos(
 				Mth.floor(f.getX() + 0.5 - Math.sin(rad) * 20.0),
 				gy,
 				Mth.floor(f.getZ() + 0.5 + Math.cos(rad) * 20.0));
-		exploring = true;
-		beginPlan(p, exploreGoalPos, s);
+	}
+
+	/**
+	 * Direction for the next strip: the one whose goal lies furthest from every goal we already tried, so the bot
+	 * pushes into fresh ground instead of re-mining the same corridor. The direction that just failed is skipped,
+	 * and with no history (or on a tie) the current facing wins.
+	 */
+	private static float chooseExploreYaw(LocalPlayer p, BlockPos f, ClientStateSnapshot s) {
+		float base = Math.round(p.getYRot() / 90.0F) * 90.0F;
+		float bestYaw = base;
+		double bestScore = Double.NEGATIVE_INFINITY;
+		for (int k = 0; k < 4; k++) {
+			float yaw = base + k * 90.0F;
+			if (!Float.isNaN(lastExploreFailYaw) && Mth.wrapDegrees(yaw - lastExploreFailYaw) == 0.0F) continue;
+			double score;
+			if (exploreSeen.isEmpty()) {
+				score = -k; // no history: keep the current facing first
+			} else {
+				score = Double.MAX_VALUE;
+				BlockPos g = exploreGoal(f, yaw, s);
+				for (long seen : exploreSeen) {
+					BlockPos v = BlockPos.of(seen);
+					double dx = v.getX() - g.getX(), dz = v.getZ() - g.getZ();
+					score = Math.min(score, Math.sqrt(dx * dx + dz * dz));
+				}
+				score -= k * 0.01; // on equal ground prefer the nearest turn
+			}
+			if (score > bestScore) {
+				bestScore = score;
+				bestYaw = yaw;
+			}
+		}
+		return bestYaw;
+	}
+
+	/** Remember an explore goal so later choices avoid that patch of ground. */
+	private static void rememberExploreGoal() {
+		if (exploreGoalPos == null) return;
+		if (exploreSeen.size() >= 512) exploreSeen.clear();
+		exploreSeen.add(exploreGoalPos.asLong());
 	}
 
 	private static OreScanner.OreHit pickTarget(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
 		Inventory inv = p.getInventory();
 		BlockPos f = feet(p);
-		OreScanner.OreHit best = null;
-		double bestScore = Double.MAX_VALUE;
+		List<OreScanner.OreHit> candidates = new ArrayList<>();
+		List<AutoPilotOre> ores = new ArrayList<>();
+		List<Double> costs = new ArrayList<>();
 		String missing = "";
 		for (List<OreScanner.OreHit> list : scanner.chunks()) {
 			for (OreScanner.OreHit h : list) {
@@ -483,18 +602,66 @@ public final class AutoPilotController {
 					continue;
 				}
 				if (lavaTouching(pos)) continue;
-				double dx = pos.getX() - f.getX(), dz = pos.getZ() - f.getZ();
-				double dy = pos.getY() - f.getY();
-				double score = Math.sqrt(dx * dx + dz * dz) + Math.abs(dy) * (dy > 0 ? 2.0 : 1.4);
-				if (ore.in(s.apPriorityMask)) score /= 3.0;
-				if (score < bestScore) {
-					bestScore = score;
-					best = h;
-				}
+				candidates.add(h);
+				ores.add(ore);
+				costs.add(approachCost(f, pos));
 			}
 		}
 		missingTool = missing;
+		OreScanner.OreHit best = null;
+		double bestScore = Double.MAX_VALUE;
+		for (int i = 0; i < candidates.size(); i++) {
+			double score = costs.get(i);
+			// finish a vein (or a run of ores along one side) before moving on: every known ore within
+			// 6 blocks is worth a 3-block detour, which keeps the bot from zig-zaging between two clusters
+			BlockPos c = candidates.get(i).pos();
+			int neighbours = 0;
+			for (int j = 0; j < candidates.size(); j++) {
+				if (i == j) continue;
+				BlockPos q = candidates.get(j).pos();
+				double dx = q.getX() - c.getX(), dy = q.getY() - c.getY(), dz = q.getZ() - c.getZ();
+				if (dx * dx + dy * dy + dz * dz <= 36.0) neighbours++;
+			}
+			score -= neighbours * 3.0;
+			if (ores.get(i).in(s.apPriorityMask)) score /= 3.0;
+			if (score < bestScore) {
+				bestScore = score;
+				best = candidates.get(i);
+			}
+		}
 		return best;
+	}
+
+	/**
+	 * Rough cost of getting from the feet to an ore, measured in "walked blocks": horizontal distance, a climb
+	 * factor for every level of height difference, and the digging needed along the straight line to it (a block
+	 * in the way costs about its break time / 6). A fully open line of sight gets a small discount — the approach
+	 * itself is easy. This is what makes the bot walk around a thin wall or take the open vein over a buried one.
+	 */
+	private static double approachCost(BlockPos f, BlockPos pos) {
+		double dx = pos.getX() - f.getX(), dz = pos.getZ() - f.getZ();
+		double dy = pos.getY() - f.getY();
+		double d = Math.sqrt(dx * dx + dz * dz);
+		double sx = f.getX() + 0.5, sy = f.getY() + 0.5, sz = f.getZ() + 0.5;
+		double lx = pos.getX() + 0.5 - sx, ly = pos.getY() + 0.5 - sy, lz = pos.getZ() + 0.5 - sz;
+		double len = Math.sqrt(lx * lx + ly * ly + lz * lz);
+		int steps = (int) Math.min(48, Math.ceil(len));
+		double digTicks = 0;
+		int hard = 0;
+		for (int i = 1; i < steps; i++) {
+			double t = i / (double) steps;
+			int x = Mth.floor(sx + lx * t), y = Mth.floor(sy + ly * t), z = Mth.floor(sz + lz * t);
+			if (x == pos.getX() && y == pos.getY() && z == pos.getZ()) continue;
+			if (x == f.getX() && y == f.getY() && z == f.getZ()) continue;
+			if (model.isPassable(x, y, z)) continue;
+			if (model.isBreakable(x, y, z) && !model.isDangerousToBreak(x, y, z)) digTicks += model.breakTicks(x, y, z);
+			else hard++; // rock we will not dig through: pushes the target down the list
+		}
+		double cost = d * (digTicks == 0 && hard == 0 ? 0.9 : 1.0);
+		cost += Math.abs(dy) * (dy > 0 ? 1.8 : 1.3);
+		cost += digTicks / 6.0;
+		cost += hard * 4.0;
+		return cost;
 	}
 
 	private static String targetLabel() {
@@ -506,6 +673,123 @@ public final class AutoPilotController {
 			if (WorldModel.isLavaLike(model.state(pos.relative(d)))) return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Emergency: swimming in lava, burning, or drowning. A player drops everything to get out — so does the bot.
+	 * Returns true while it is handling the danger; the normal phases (fighting, planning, mining) wait.
+	 */
+	private static boolean escapeDanger(LocalPlayer p) {
+		boolean inLava = p.isInLava();
+		boolean drowning = p.getAirSupply() < 100 && p.isInWater();
+		if (!inLava && !p.isOnFire() && !drowning) return false;
+		if (drowning) {
+			// in water the jump key swims; eyes up so the air refills the moment we break the surface
+			motor.clearKeys();
+			motor.jump = true;
+			motor.look(p.getYRot(), -80.0F, 24.0F);
+			status = "Drowning · surfacing";
+			return true;
+		}
+		BlockPos f = feet(p);
+		BlockPos safe = findSafeCell(model, f);
+		if (safe == null || safe.equals(f)) return false; // nowhere better (or already safe): usual behaviour
+		double dx = safe.getX() + 0.5 - p.getX(), dz = safe.getZ() + 0.5 - p.getZ();
+		motor.clearKeys();
+		motor.look(Motor.yawTo(dx, dz), 10.0F, 24.0F);
+		motor.applyRotation(p); // face the target right now: the movement keys are camera-relative
+		if (dx * dx + dz * dz > 0.09) motor.moveWorld(p, dx, dz);
+		motor.jump = true; // held every tick: swim up out of the lava and hop the ledge (no onGround gate —
+		// in lava you are rarely "on ground", and gating on it is exactly what stranded the bot before)
+		status = inLava ? "Escaping lava" : "Escaping fire";
+		return true;
+	}
+
+	/**
+	 * Use the player's Time Stop feature the way a player would: at critical HP during a fight, click the real
+	 * keybind (the same path as pressing V), spend the frozen window finishing the kills, then click it back to
+	 * normal once enough damage is stacked to kill what is left — or after a hard 15 s cap. Runs only when the
+	 * feature is ON in Protection; with it off nothing happens. The cinematic wind-ups pause this controller
+	 * (input lock), so the taps simply wait those out.
+	 */
+	private static void tickTimeStop(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
+		if (tsCooldown > 0) tsCooldown--;
+		if (tsTapWait > 0) {
+			tsTapWait--;
+			if (s.timeStopActive == tsTapActive) {
+				tsTapWait = 0;
+				if (tsTapActive) {
+					tsArmed = true;
+					tsHold = 0;
+				} else {
+					tsArmed = false;
+					tsHold = 0;
+					tsCooldown = 200; // 10 s before the next critical moment may trigger it again
+				}
+			} else if (tsTapWait == 0 && !tsTapActive) {
+				tsCooldown = 150; // the resume press was ignored (cinematic lock): back off and retry later
+			}
+		}
+
+		boolean frozen = s.timeStopActive;
+
+		// click it ON: we are losing a fight (HP at/below the flee threshold) and the feature is enabled
+		if (!frozen && !tsArmed && tsTapWait == 0 && tsCooldown == 0
+				&& s.timeStopEnabled && s.apFight && wasInCombat
+				&& p.getHealth() <= s.apFleeHp) {
+			Hands.tapFeature(VoidModClient.timeStopKey);
+			tsTapActive = true;
+			tsTapWait = 80;
+			return;
+		}
+
+		// click it OFF: enough stacked damage to kill what is left, the fight is over, or we held it too long
+		if (frozen && tsArmed && tsTapWait == 0) {
+			double left = combat.relevantHealth();
+			float stacked = TimeStopClientController.getStackedDamage();
+			boolean enough = left <= 0.0 || stacked >= left * 1.05;
+			boolean fightOver = !wasInCombat;
+			boolean tooLong = tsHold > 300; // 15 s hard cap
+			boolean switchedOff = !s.timeStopEnabled;
+			if (enough || fightOver || tooLong || switchedOff) {
+				Hands.tapFeature(VoidModClient.timeStopKey);
+				tsTapActive = false;
+				tsTapWait = 80;
+			}
+		}
+		if (frozen && tsArmed) tsHold++;
+	}
+
+	/**
+	 * The nearest cell where the bot can stand with head room and dry feet, searched outward from {@code from}.
+	 * Floors only — {@code isStandable} already rejects lava, fire and other hurtful blocks as the floor, and
+	 * {@code isPassable} rejects them at feet/head height.
+	 */
+	private static BlockPos findSafeCell(WorldModel w, BlockPos from) {
+		if (w.isStandable(from.getX(), from.getY() - 1, from.getZ())
+				&& w.isPassable(from.getX(), from.getY(), from.getZ())
+				&& w.isPassable(from.getX(), from.getY() + 1, from.getZ())) {
+			return from; // already on safe ground (burning, maybe): nothing to walk to
+		}
+		BlockPos best = null;
+		double bestD = Double.MAX_VALUE;
+		for (int dy = -2; dy <= 4; dy++) {
+			for (int dx = -10; dx <= 10; dx++) {
+				for (int dz = -10; dz <= 10; dz++) {
+					if (dx == 0 && dz == 0 && dy == 0) continue;
+					int x = from.getX() + dx, y = from.getY() + dy, z = from.getZ() + dz;
+					if (!w.inWorld(y - 1) || !w.inWorld(y + 1)) continue;
+					if (!w.isStandable(x, y - 1, z)) continue; // a floor to stand on
+					if (!w.isPassable(x, y, z) || !w.isPassable(x, y + 1, z)) continue; // feet + head room
+					double d = Math.sqrt(dx * dx + dz * dz) + Math.abs(dy) * 2.0;
+					if (d < bestD) {
+						bestD = d;
+						best = new BlockPos(x, y, z);
+					}
+				}
+			}
+		}
+		return best;
 	}
 
 	private static Set<Long> avoidSet() {
@@ -521,7 +805,7 @@ public final class AutoPilotController {
 
 	private static void beginPlan(LocalPlayer p, BlockPos goal, ClientStateSnapshot s) {
 		BlockPos f = feet(p);
-		if (!exploring && PathFinder.isGoalFor(goal, f)) {
+		if (!exploring && PathFinder.isGoalFor(model, goal, f)) {
 			setPhase(Phase.MINE);
 			return;
 		}
@@ -560,7 +844,9 @@ public final class AutoPilotController {
 			}
 			if (exploring) {
 				exploreFails++;
-				exploreYaw += 90.0F;
+				rememberExploreGoal();
+				lastExploreFailYaw = exploreYaw;
+				exploreYaw = Float.NaN; // next search picks a direction we have not tried yet
 				if (exploreFails >= 4) {
 					halt(client, "no reachable ores nearby");
 					return;
@@ -576,6 +862,7 @@ public final class AutoPilotController {
 			status = "Partial route → " + targetLabel();
 		}
 		stepIdx = 0;
+		lastAimIdx = -1;
 		resetStall();
 		setPhase(Phase.TRAVEL);
 	}
@@ -602,10 +889,12 @@ public final class AutoPilotController {
 		}
 		if (stepIdx >= path.size()) {
 			breakTarget = null;
-			if (!exploring && target != null && PathFinder.isGoalFor(target.pos(), f)) {
+			if (!exploring && target != null && PathFinder.isGoalFor(model, target.pos(), f)) {
 				setPhase(Phase.MINE);
 			} else if (exploring && exploreGoalPos != null && f.distManhattan(exploreGoalPos) <= 2) {
 				exploring = false;
+				rememberExploreGoal();
+				exploreYaw = Float.NaN;
 				if (fetchingDrops) {
 					fetchingDrops = false;
 					setPhase(Phase.COLLECT);
@@ -643,19 +932,36 @@ public final class AutoPilotController {
 		double dx = tx - p.getX(), dz = tz - p.getZ();
 		double hdist = Math.sqrt(dx * dx + dz * dz);
 
-		boolean straightNext = stepIdx + 1 < path.size()
-				&& path.get(stepIdx + 1).dx() == st.dx() && path.get(stepIdx + 1).dz() == st.dz();
-		if (f.getX() == st.to().getX() && f.getZ() == st.to().getZ() && Math.abs(p.getY() - st.to().getY()) < 0.6
-				&& (hdist < 0.42 || (straightNext && hdist < 0.8))
-				&& (p.onGround() || p.isInWater())) {
-			stepIdx++;
+		// step reached: feet in its cell (near the middle when a special move follows). Along a run of plain WALK
+		// steps any later cell counts too — the smoothed line cuts corners and may never enter the corner cells.
+		int reached = -1;
+		if (p.onGround() || p.isInWater()) {
+			for (int k = stepIdx; k < Math.min(path.size(), stepIdx + PathFollower.MAX_CHAIN); k++) {
+				PathFinder.Step sk = path.get(k);
+				if (k > stepIdx && (sk.type() != PathFinder.MoveType.WALK || path.get(k - 1).type() != PathFinder.MoveType.WALK)) break;
+				if (f.getX() != sk.to().getX() || f.getZ() != sk.to().getZ() || Math.abs(p.getY() - sk.to().getY()) >= 0.6) continue;
+				boolean nextWalk = k + 1 < path.size() && path.get(k + 1).type() == PathFinder.MoveType.WALK;
+				boolean straightNext = k + 1 < path.size() && path.get(k + 1).dx() == sk.dx() && path.get(k + 1).dz() == sk.dz();
+				double kx = sk.to().getX() + 0.5 - p.getX(), kz = sk.to().getZ() + 0.5 - p.getZ();
+				double kd = Math.sqrt(kx * kx + kz * kz);
+				if ((sk.type() == PathFinder.MoveType.WALK && nextWalk) || kd < 0.42 || (straightNext && kd < 0.8)) reached = k;
+			}
+		}
+		if (reached >= 0) {
+			stepIdx = reached + 1;
 			resetStall();
 			breakTarget = null;
 			doTravel(client, p, s);
 			return;
 		}
-		if (f.distManhattan(st.from()) > 3 && f.distManhattan(st.to()) > 3) {
-			restartRoute(); // knocked off the path (mob hit, water...)
+		// knocked off the path (mob hit, water...)? measured to the nearest cell of the stretch ahead, because the
+		// smoothed line legitimately leaves the cells when it cuts a corner
+		int offPath = f.distManhattan(st.from());
+		for (int k = stepIdx; k < Math.min(path.size(), stepIdx + PathFollower.MAX_CHAIN) && offPath > 3; k++) {
+			offPath = Math.min(offPath, f.distManhattan(path.get(k).to()));
+		}
+		if (offPath > 3) {
+			restartRoute();
 			return;
 		}
 
@@ -736,21 +1042,31 @@ public final class AutoPilotController {
 			return;
 		}
 
-		// 4. walk
-		float pitch = switch (st.type()) {
-			case ASCEND -> -5.0F;
-			case DESCEND, FALL -> 32.0F;
-			default -> 14.0F;
-		};
-		// right on top of the step point the angle to it is noise → follow the path direction instead
+		// 4. walk: pure pursuit along the smoothed route, eyes on the ground a few blocks ahead
+		PathFollower.Plan plan = PathFollower.plan(model, path, stepIdx, p.position(), p.onGround(), lastAimIdx,
+				step -> nextCellToClear(step) != null);
 		boolean vertical = st.dx() == 0 && st.dz() == 0;
 		if (vertical) {
 			// pillar / dig-down column: just side-step to its middle, camera stays calm
 			if (hdist > 0.12) motor.moveWorld(p, dx, dz);
 		} else {
-			float yaw = hdist < 0.6 ? Motor.yawTo(st.dx(), st.dz()) : Motor.yawTo(dx, dz);
+			double ax = plan.aim().x - p.getX(), az = plan.aim().z - p.getZ();
+			double ad = Math.sqrt(ax * ax + az * az);
+			// right on top of the aim point the angle to it is noise → follow the path direction instead
+			float yaw = ad < 0.6 ? Motor.yawTo(st.dx(), st.dz()) : Motor.yawTo(ax, az);
+			Vec3 eye = p.getEyePosition();
+			Vec3 g = plan.gaze();
+			double gx = g.x - eye.x, gz = g.z - eye.z;
+			float pitch = gx * gx + gz * gz < 1.0
+					? (st.type() == PathFinder.MoveType.ASCEND ? -5.0F : st.type() == PathFinder.MoveType.WALK ? 14.0F : 32.0F)
+					: Mth.clamp(Motor.pitchTo(gx, g.y - eye.y, gz), -25.0F, 45.0F);
 			motor.look(yaw, pitch, 20.0F);
-			if (motor.yawError(p) < 45.0F && hdist > 0.12) motor.forward = true;
+			// keys follow the world direction, so we keep walking while the camera is still turning (no stop at
+			// every corner); only a near about-turn waits for the camera
+			if (hdist > 0.12 && motor.yawError(p) < 100.0F) {
+				if (ad < 0.6) motor.moveWorld(p, dx, dz);
+				else motor.moveWorld(p, ax, az);
+			}
 		}
 		if (st.type() == PathFinder.MoveType.ASCEND && p.onGround() && hdist < 1.5 && p.getY() < st.to().getY() - 0.4) {
 			motor.jump = true;
@@ -759,14 +1075,26 @@ public final class AutoPilotController {
 		if (p.horizontalCollision && p.onGround() && st.type() == PathFinder.MoveType.WALK && stallTicks > 8) {
 			motor.jump = true;
 		}
-		motor.sprint = st.type() == PathFinder.MoveType.WALK && clearRunAhead(3);
+		motor.sprint = st.type() == PathFinder.MoveType.WALK && motor.forward && motor.yawError(p) < 25.0F
+				&& (plan.chainLen() >= 4.0 || clearRunAhead(3));
 		status = fetchingDrops ? "Collecting drops below" : exploring || target == null ? "Exploring" : ("Heading to " + targetLabel() + " · " + (int) Math.sqrt(p.distanceToSqr(Vec3.atCenterOf(target.pos()))) + "m");
 
-		double progress = hdist + Math.abs(p.getY() - st.to().getY());
+		// progress toward where we actually walk (the pursuit point), not the middle of a corner cell we skip
+		double progress;
+		if (!vertical && st.type() == PathFinder.MoveType.WALK) {
+			double px = plan.aim().x - p.getX(), pz = plan.aim().z - p.getZ();
+			progress = Math.sqrt(px * px + pz * pz);
+			// a new aim further along the route is progress; flipping back and forth is not
+			if (plan.aimIdx() > lastAimIdx) bestProgress = progress + 0.05;
+		} else {
+			progress = hdist + Math.abs(p.getY() - st.to().getY());
+		}
+		lastAimIdx = Math.max(lastAimIdx, plan.aimIdx());
 		if (progress < bestProgress - 0.04) {
 			bestProgress = progress;
 			stallTicks = 0;
 		} else if (++stallTicks == 30) {
+			stallEvents++;
 			motor.jump = true;
 		} else if (stallTicks > 70) {
 			if (f.equals(stallFeet)) {
@@ -825,10 +1153,7 @@ public final class AutoPilotController {
 			boolean heldIsTool = !held.isEmpty() && (held.isDamageableItem());
 			InventoryBrain.selectSlot(client, tool, heldIsTool ? sel : InventoryBrain.spareHotbarSlot(inv, -1));
 		}
-		Vec3 eye = p.getEyePosition();
-		Vec3 c = Vec3.atCenterOf(pos);
-		Direction side = Direction.getApproximateNearest(eye.x - c.x, eye.y - c.y, eye.z - c.z);
-		Vec3 face = c.add(side.getStepX() * 0.45, side.getStepY() * 0.45, side.getStepZ() * 0.45);
+		Vec3 face = visibleFacePoint(client, p, pos);
 		motor.lookAt(p, face, 16.0F);
 		breakTarget = pos;
 		// something else in front of the crosshair? a player would just mine through it
@@ -842,6 +1167,61 @@ public final class AutoPilotController {
 				}
 			}
 		}
+	}
+
+	/** Furthest path index aimed at on the current path (string-pulling hysteresis / progress). */
+	private static int lastAimIdx = -1;
+	private static BlockPos faceCachePos;
+	private static Vec3 faceCacheEye, faceCachePoint;
+
+	/**
+	 * A point on a face of the block that the eye can really see: the face must be open (air next to it) and the ray
+	 * from the eye must hit this block first. "The face nearest to the eye" is not enough — an ore at foot height
+	 * below a ledge has its top face nearest, but covered, and the crosshair would sit on the ledge forever. Among
+	 * the visible points the one closest to where we already look wins (smallest camera move).
+	 */
+	private static Vec3 visibleFacePoint(Minecraft client, LocalPlayer p, BlockPos pos) {
+		Vec3 eye = p.getEyePosition();
+		if (pos.equals(faceCachePos) && faceCacheEye != null && faceCacheEye.distanceToSqr(eye) < 0.01) return faceCachePoint;
+		Vec3 c = Vec3.atCenterOf(pos);
+		Vec3 look = p.getViewVector(1.0F);
+		double reach = p.blockInteractionRange() - 0.1;
+		Vec3 best = null;
+		double bestScore = Double.MAX_VALUE;
+		for (Direction d : Direction.values()) {
+			BlockPos n = pos.relative(d);
+			if (!model.isPassable(n.getX(), n.getY(), n.getZ())) continue;
+			// the face looks away from us (its normal points away from the eye): can't be seen
+			if ((eye.x - c.x) * d.getStepX() + (eye.y - c.y) * d.getStepY() + (eye.z - c.z) * d.getStepZ() <= 0.5) continue;
+			// face centre and four points inside the face (a face can be half covered)
+			Direction u = d.getAxis() == Direction.Axis.Y ? Direction.EAST : Direction.UP;
+			Direction v = d.getAxis() == Direction.Axis.Z ? Direction.EAST : Direction.SOUTH;
+			for (int i = 0; i < 5; i++) {
+				double ou = i == 1 ? 0.3 : i == 2 ? -0.3 : 0.0, ov = i == 3 ? 0.3 : i == 4 ? -0.3 : 0.0;
+				Vec3 pt = c.add(d.getStepX() * 0.49 + u.getStepX() * ou + v.getStepX() * ov,
+						d.getStepY() * 0.49 + u.getStepY() * ou + v.getStepY() * ov,
+						d.getStepZ() * 0.49 + u.getStepZ() * ou + v.getStepZ() * ov);
+				double dist = Math.sqrt(eye.distanceToSqr(pt));
+				if (dist > reach) continue;
+				BlockHitResult r = client.level.clip(new ClipContext(eye, pt.add(d.getStepX() * -0.06, d.getStepY() * -0.06, d.getStepZ() * -0.06),
+						ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+				if (r.getType() != HitResult.Type.BLOCK || !r.getBlockPos().equals(pos)) continue;
+				Vec3 dir = pt.subtract(eye).scale(1.0 / Math.max(1.0E-6, dist));
+				double score = 1.0 - dir.dot(look) + (i == 0 ? 0.0 : 0.02); // camera move, centres slightly preferred
+				if (score < bestScore) {
+					bestScore = score;
+					best = pt;
+				}
+			}
+		}
+		if (best == null) { // nothing visible (yet): the old guess, the crosshair code mines through what's in front
+			Direction side = Direction.getApproximateNearest(eye.x - c.x, eye.y - c.y, eye.z - c.z);
+			best = c.add(side.getStepX() * 0.45, side.getStepY() * 0.45, side.getStepZ() * 0.45);
+		}
+		faceCachePos = pos;
+		faceCacheEye = eye;
+		faceCachePoint = best;
+		return best;
 	}
 
 	/** @return false when a block refuses to break for far too long. */
@@ -872,10 +1252,22 @@ public final class AutoPilotController {
 				halt(client, "target reached ✓ (" + mined + " ores)");
 				return;
 			}
+			rememberDropSpot(pos);
+			// another ore is already within mining range: keep going. The drops stay inside the collect box
+			// behind us and one sweep picks everything up when the cluster is finished.
+			if (scanner.hasFullPass()) {
+				OreScanner.OreHit next = pickTarget(client, p, s);
+				if (next != null && PathFinder.isGoalFor(model, next.pos(), feet(p))) {
+					target = next;
+					exploring = false;
+					beginPlan(p, next.pos(), s);
+					return;
+				}
+			}
 			setPhase(Phase.COLLECT);
 			return;
 		}
-		if (!PathFinder.isGoalFor(pos, feet(p))) {
+		if (!PathFinder.isGoalFor(model, pos, feet(p))) {
 			if (phaseTicks > 15) {
 				breakTarget = null;
 				restartRoute();
@@ -901,6 +1293,10 @@ public final class AutoPilotController {
 	private static void doCollect(Minecraft client, LocalPlayer p) {
 		breakTarget = null;
 		status = "Collecting drops";
+		if (phaseTicks == 0) {
+			collectLastFeet = null;
+			collectStuckTicks = 0;
+		}
 		if (phaseTicks > 50) {
 			target = null;
 			setPhase(Phase.SEARCH);
@@ -910,6 +1306,7 @@ public final class AutoPilotController {
 		ItemEntity nearest = null;
 		double bestD = Double.MAX_VALUE;
 		for (ItemEntity it : client.level.getEntitiesOfClass(ItemEntity.class, box, e -> e.isAlive())) {
+			if (WorldModel.isLavaLike(client.level.getBlockState(it.blockPosition()))) continue; // no diving into lava for loot
 			double d = p.distanceToSqr(it);
 			if (Math.abs(it.getY() - p.getY()) > 1.6) continue;
 			if (d < bestD) {
@@ -920,12 +1317,15 @@ public final class AutoPilotController {
 		if (nearest == null) {
 			if (phaseTicks > 8) {
 				target = null;
-				// mined something high up? the drops fell down — go and get them
-				ItemEntity below = droppedBelow(client, p);
-				if (below != null && !fetchingDrops) {
+				// whatever lay inside the sweep box is gone (picked up or despawned)
+				BlockPos fp = feet(p);
+				dropSpots.removeIf(sp -> tick - sp.born() > 600 || sp.pos().distSqr(fp) <= 20);
+				// mined something high up (drops fell) or left loot behind on an earlier sweep — go and get it
+				BlockPos goal = pendingDropGoal(client, p);
+				if (goal != null && !fetchingDrops) {
 					fetchingDrops = true;
 					exploring = true;
-					exploreGoalPos = below.blockPosition();
+					exploreGoalPos = goal;
 					restartRoute();
 					return;
 				}
@@ -935,8 +1335,49 @@ public final class AutoPilotController {
 		}
 		double dx = nearest.getX() - p.getX(), dz = nearest.getZ() - p.getZ();
 		if (dx * dx + dz * dz < 0.25) return; // basically on it, the pickup will happen
+		// greedy walk; no progress for a second while still far away → plan a real route instead of bumping
+		BlockPos f = feet(p);
+		if (f.equals(collectLastFeet)) {
+			if (++collectStuckTicks >= 20 && bestD > 2.5) {
+				fetchingDrops = true;
+				exploring = true;
+				exploreGoalPos = nearest.blockPosition();
+				restartRoute();
+				return;
+			}
+		} else {
+			collectLastFeet = f;
+			collectStuckTicks = 0;
+		}
 		motor.look(Motor.yawTo(dx, dz), 30.0F, 18.0F);
 		if (motor.yawError(p) < 50.0F) CombatBrain.safeMove(model, motor, p, dx, dz);
+	}
+
+	/** Remember where loot is still lying so a later sweep can come back for it. */
+	private static void rememberDropSpot(BlockPos pos) {
+		for (DropSpot sp : dropSpots) {
+			if (sp.pos().equals(pos)) return;
+		}
+		dropSpots.add(new DropSpot(pos, tick));
+		if (dropSpots.size() > 8) dropSpots.remove(0);
+	}
+
+	/** A drop site we have not swept yet: below us, or further out — never in lava. */
+	private static BlockPos pendingDropGoal(Minecraft client, LocalPlayer p) {
+		ItemEntity below = droppedBelow(client, p);
+		if (below != null) return below.blockPosition();
+		BlockPos fp = feet(p);
+		BlockPos best = null;
+		double bestD = Double.MAX_VALUE;
+		for (DropSpot sp : dropSpots) {
+			if (WorldModel.isLavaLike(client.level.getBlockState(sp.pos()))) continue;
+			double d = sp.pos().distSqr(fp);
+			if (d > 20 && d < bestD) { // closer than that is handled by the normal sweep box
+				bestD = d;
+				best = sp.pos();
+			}
+		}
+		return best;
 	}
 
 	/** Item lying up to 12 blocks below us (fell from a wall / ceiling ore we just mined). */
