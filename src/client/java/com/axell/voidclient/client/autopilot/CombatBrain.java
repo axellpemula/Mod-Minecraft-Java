@@ -32,8 +32,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.render.ShadowSoldierVisuals;
 import com.axell.voidclient.compat.McCompat;
+import com.axell.voidclient.feature.CombatAimFeature;
 
 /**
  * Melee combat &amp; survival brain.
@@ -83,6 +85,8 @@ final class CombatBrain {
 	private boolean losing;
 	private double fleeDirX, fleeDirZ;
 	private int fleeDirAge;
+	/** Total health of the threats we are fighting this tick (the Auto Pilot's Time Stop release check). */
+	private double relevantHp;
 	private int fleeRun;
 	private int rethink;
 	private int stuckTicks;
@@ -459,6 +463,8 @@ final class CombatBrain {
 			boolean chasing = e instanceof Mob m && m.isAggressive() && d <= 20.0;
 			if (d <= engage || (isHissing(e) && d < 8.0) || aiming || chasing) relevant.add(e);
 		}
+		relevantHp = 0.0;
+		for (LivingEntity e : relevant) relevantHp += e.getHealth() + e.getAbsorptionAmount();
 		if (!relevant.isEmpty()) alertTicks = Math.max(alertTicks, 60); // mid-fight: keep the wide radius
 
 		float hp = p.getHealth();
@@ -503,7 +509,7 @@ final class CombatBrain {
 			// safe radius (blastDamage(5.5, 3) ≈ 3); the hit's knockback also pushes it ~1.5 blocks back.
 			// Running away at the first hiss instead resets the fuse and the dance starts over — forever.
 			float cdNow = p.getAttackStrengthScale(0.5F);
-			double reachH = Math.max(2.5, p.entityInteractionRange() - 0.25);
+			double reachH = swingReach(p);
 			double eyeH = eyeToBox(p, hiss.getBoundingBox());
 			double escapeT = Math.max(0.0, 5.5 - hd - 1.5) / runSpeed + 4.0;
 			if (cdNow >= 0.92F && eyeH <= reachH + 0.3 && fuse > escapeT + 2.0 && !p.isUsingItem()) {
@@ -567,6 +573,10 @@ final class CombatBrain {
 		if (!losing) losing = left > 0.0 && hp < p.getMaxHealth() * 0.6F && deathTicks < winTicks;
 		else if (deathTicks > winTicks * 2.0 || hp >= p.getMaxHealth() - 1.0F || left <= 0.0) losing = false;
 		if (losing) lowHp = true;
+		// the Auto Pilot's own Time Stop window: nothing can hurt us while the world is frozen — stand and
+		// finish the kills instead of running (the controller clicks the keybind back off when enough damage
+		// is stacked to kill what is left)
+		if (ClientStateSnapshot.INSTANCE.timeStopActive) lowHp = false;
 
 		boolean cornered = mode == Mode.FLEE && fleeTicks > 160 && nearestDist < 2.5;
 		LivingEntity archer = drawingArcher(relevant, p);
@@ -673,7 +683,7 @@ final class CombatBrain {
 			return false;
 		}
 		status = "On a pillar · healing";
-		double reach = Math.max(2.5, p.entityInteractionRange() - 0.25);
+		double reach = swingReach(p);
 		boolean swing = near != null && eyeToBox(p, near.getBoundingBox()) <= reach && p.getAttackStrengthScale(0.5F) >= 0.92F;
 		if (archer != null && !swing) {
 			block(motor, p, archer);
@@ -696,7 +706,7 @@ final class CombatBrain {
 		// kill) — that order minimises the damage taken over the whole fight. The current target gets +35 %
 		// (hysteresis), so the camera doesn't flick between two mobs that score about the same.
 		double ourDps = ourDps(p);
-		double reachNow = Math.max(2.5, p.entityInteractionRange() - 0.25);
+		double reachNow = swingReach(p);
 		LivingEntity best = null;
 		double bestPrio = -1.0;
 		for (LivingEntity e : relevant) {
@@ -721,7 +731,7 @@ final class CombatBrain {
 		aimAt(motor, p, target, 0.6, 24.0F);
 
 		double dist = p.distanceTo(target);
-		double reach = Math.max(2.5, p.entityInteractionRange() - 0.25);
+		double reach = swingReach(p);
 		double eyeDist = eyeToBox(p, target.getBoundingBox());
 		float cooldown = p.getAttackStrengthScale(0.5F);
 		boolean ready = cooldown >= 0.9F;
@@ -737,8 +747,8 @@ final class CombatBrain {
 		}
 		double toTx = target.getX() - p.getX(), toTz = target.getZ() - p.getZ();
 
-		// aim first, click only when the crosshair is really on the mob
-		boolean canHit = eyeDist <= reach && Hands.lookingAt(p, target);
+		// aim first; click when the crosshair is on the mob, or (Aim Silent) when the feature would resolve the hit
+		boolean canHit = eyeDist <= reach && canSwingAt(p, target);
 
 		if (target instanceof Creeper) {
 			fightCreeper(client, w, motor, blocks, p, dist, canHit, ready, shieldOk, canBuild, toTx, toTz);
@@ -794,7 +804,8 @@ final class CombatBrain {
 
 		if (swingNow) {
 			// (the shield drops this tick; strike() waits until it is really down)
-			boolean crit = crowd <= 1 && p.onGround() && !p.isInWater() && eyeDist < reach - 0.4
+			boolean crit = crowd <= 1 && p.onGround() && !p.isInWater()
+					&& eyeDist < Math.min(reach, vanillaReach(p)) - 0.4
 					&& target.getHealth() > 3.0F && !p.isUsingItem() && !autoCrit
 					&& (mobTtc > 8.0 || ranged); // a crit jump takes ~8 ticks: only when the mob can't hit us meanwhile
 			if (crit) {
@@ -817,7 +828,8 @@ final class CombatBrain {
 		}
 
 		if (ranged) {
-			if (dist > reach - 0.3) {
+			// archers: still close all the way in — holding at Aim Silent range just eats arrows
+			if (dist > vanillaReach(p) - 0.3) {
 				// skeletons aim where we are, not where we will be: keep sliding sideways while
 				// the bow is drawn and only switch sides right after it shoots; sprint straight in
 				// while it reloads
@@ -919,9 +931,40 @@ final class CombatBrain {
 		status = "Fighting Creeper";
 	}
 
-	/** One real left click — only when the crosshair is on the target and the shield is down. */
+	/** Our vanilla swing reach (crosshair raycast range, minus a little slack). */
+	private static double vanillaReach(LocalPlayer p) {
+		return Math.max(2.5, p.entityInteractionRange() - 0.25);
+	}
+
+	/**
+	 * Swing reach with the player's features factored in: Aim Silent resolves the hit server-side out to
+	 * {@code aimMaxReach}, so when that feature is on the bot holds at sword's-length-plus instead of
+	 * face-hugging every mob — the spacing controller, the kill-priority clock and the creeper poke all
+	 * follow this number.
+	 */
+	private static double swingReach(LocalPlayer p) {
+		double r = vanillaReach(p);
+		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+		if (s.aimSilentEnabled) r = Math.max(r, s.aimMaxReach - 0.5);
+		return r;
+	}
+
+	/**
+	 * May we swing at {@code t} right now? Vanilla wants the crosshair exactly on the box; Aim Silent swings
+	 * whenever the feature itself would resolve a hit (weapon in hand, inside the FOV cone, line of sight) —
+	 * swinging without that gate would just mine the wall behind the mob.
+	 */
+	private static boolean canSwingAt(LocalPlayer p, LivingEntity t) {
+		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
+		if (!s.aimSilentEnabled) return Hands.lookingAt(p, t);
+		CombatAimFeature.AimTargetResult best =
+				CombatAimFeature.findBestTarget(p, s.toAimConfig(), s.aimMaxReach, 1.0F);
+		return best != null && best.entity() == t;
+	}
+
+	/** One real left click — only when the swing would actually land and the shield is down. */
 	private boolean strike(Minecraft client, LocalPlayer p) {
-		if (target == null || !target.isAlive() || !Hands.lookingAt(p, target)) return false;
+		if (target == null || !target.isAlive() || !canSwingAt(p, target)) return false;
 		if (p.isUsingItem()) return false; // vanilla ignores clicks while the shield is up
 		Hands.tapAttack(client);
 		return true;
@@ -929,6 +972,11 @@ final class CombatBrain {
 
 	LivingEntity target() {
 		return target;
+	}
+
+	/** Total health left in the threats being fought this tick (Time Stop release check). */
+	double relevantHealth() {
+		return relevantHp;
 	}
 
 	// ------------------------------------------------------------------ flee

@@ -12,6 +12,8 @@ import com.axell.voidclient.autopilot.AutoPilotOre;
 import com.axell.voidclient.client.ClientStateSnapshot;
 import com.axell.voidclient.client.ReturnByDeathClientController;
 import com.axell.voidclient.client.TimeStopCinematicController;
+import com.axell.voidclient.client.TimeStopClientController;
+import com.axell.voidclient.client.VoidModClient;
 import com.axell.voidclient.client.gui.CrimsonTheme;
 import com.axell.voidclient.client.gui.VoidBackpackScreen;
 import com.axell.voidclient.compat.McCompat;
@@ -88,6 +90,17 @@ public final class AutoPilotController {
 	private static Phase phase = Phase.SEARCH;
 	private static int phaseTicks;
 	private static boolean wasInCombat;
+	// ---- Time Stop usage (stage 6): the AI clicks the real keybind when a fight turns critical
+	/** Ticks left to wait for the last Time Stop tap to take effect (wind-up + cinematic). */
+	private static int tsTapWait;
+	/** What the last tap asked for: the feature state we expect to reach. */
+	private static boolean tsTapActive;
+	/** We turned Time Stop on and are responsible for clicking it back off. */
+	private static boolean tsArmed;
+	/** Ticks spent inside our own freeze window. */
+	private static int tsHold;
+	/** Cooldown after a finished / failed window so the keybind cannot be machine-gunned. */
+	private static int tsCooldown;
 
 	// mining
 	private static OreScanner.OreHit target;
@@ -382,6 +395,9 @@ public final class AutoPilotController {
 			finishTick(client, p);
 			return;
 		}
+
+		// ---- 0.6 leverage what the player already enabled: Time Stop when the fight turns critical
+		tickTimeStop(client, p, s);
 
 		// ---- 1. survival first: fight / flee (may pillar up / wall off with blocks)
 		combat.autoCrit = s.autoCritEnabled;
@@ -687,6 +703,61 @@ public final class AutoPilotController {
 		// in lava you are rarely "on ground", and gating on it is exactly what stranded the bot before)
 		status = inLava ? "Escaping lava" : "Escaping fire";
 		return true;
+	}
+
+	/**
+	 * Use the player's Time Stop feature the way a player would: at critical HP during a fight, click the real
+	 * keybind (the same path as pressing V), spend the frozen window finishing the kills, then click it back to
+	 * normal once enough damage is stacked to kill what is left — or after a hard 15 s cap. Runs only when the
+	 * feature is ON in Protection; with it off nothing happens. The cinematic wind-ups pause this controller
+	 * (input lock), so the taps simply wait those out.
+	 */
+	private static void tickTimeStop(Minecraft client, LocalPlayer p, ClientStateSnapshot s) {
+		if (tsCooldown > 0) tsCooldown--;
+		if (tsTapWait > 0) {
+			tsTapWait--;
+			if (s.timeStopActive == tsTapActive) {
+				tsTapWait = 0;
+				if (tsTapActive) {
+					tsArmed = true;
+					tsHold = 0;
+				} else {
+					tsArmed = false;
+					tsHold = 0;
+					tsCooldown = 200; // 10 s before the next critical moment may trigger it again
+				}
+			} else if (tsTapWait == 0 && !tsTapActive) {
+				tsCooldown = 150; // the resume press was ignored (cinematic lock): back off and retry later
+			}
+		}
+
+		boolean frozen = s.timeStopActive;
+
+		// click it ON: we are losing a fight (HP at/below the flee threshold) and the feature is enabled
+		if (!frozen && !tsArmed && tsTapWait == 0 && tsCooldown == 0
+				&& s.timeStopEnabled && s.apFight && wasInCombat
+				&& p.getHealth() <= s.apFleeHp) {
+			Hands.tapFeature(VoidModClient.timeStopKey);
+			tsTapActive = true;
+			tsTapWait = 80;
+			return;
+		}
+
+		// click it OFF: enough stacked damage to kill what is left, the fight is over, or we held it too long
+		if (frozen && tsArmed && tsTapWait == 0) {
+			double left = combat.relevantHealth();
+			float stacked = TimeStopClientController.getStackedDamage();
+			boolean enough = left <= 0.0 || stacked >= left * 1.05;
+			boolean fightOver = !wasInCombat;
+			boolean tooLong = tsHold > 300; // 15 s hard cap
+			boolean switchedOff = !s.timeStopEnabled;
+			if (enough || fightOver || tooLong || switchedOff) {
+				Hands.tapFeature(VoidModClient.timeStopKey);
+				tsTapActive = false;
+				tsTapWait = 80;
+			}
+		}
+		if (frozen && tsArmed) tsHold++;
 	}
 
 	/**
