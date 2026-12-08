@@ -235,8 +235,12 @@ lewat **keybind asli** (WASD, lompat, klik kiri/kanan, tombol 1–9, `E`) dan **
   rute atau target dulu.
 - **Kebakaran di tanah:** menjauh ke sel aman terdekat; kalau ternyata sudah berdiri di tempat aman, tinggal menunggu
   api padam.
+- **A* menilai bahaya di setiap langkah:** sel yang berdampingan dengan jurang ≥ 4 blok kena biaya tambahan
+  (`EDGE_PENALTY`), jadi rute memilih menyusur satu blok lebih jauh dari tepi — jatuh karena terpukul balik
+  tidak lagi jadi risiko yang "gratis". Lava/api sudah punya penilaian sendiri (`LAVA_NEAR_PENALTY`).
 - Diuji di audit CI dengan dua kursus keselamatan (kolam lava tertutup + kolam air berudara 4 detik): keduanya
-  berakhir `ESCAPED` di semua mode build.
+  berakhir `ESCAPED` di semua mode build. Self-test jalur di CI: sebelum penilaian bahaya rute menepi 22 langkah
+  di tepi jurang, sesudahnya **0 langkah** (detour selebar satu blok).
 
 </details>
 
@@ -280,6 +284,14 @@ Memakai blok sampah (cobble, dirt, netherrack, deepslate…). Satu stack selalu 
 - **Kabur prediktif:** laju damage yang diterima dibandingkan dengan waktu untuk menghabisi sisa mob (ala Lanchester). Kalau AI akan kalah, ia kabur
   sebelum HP mencapai batas.
 - Mob yang sedang mengejar tetap jadi target walau tertinggal jauh, jadi AI tidak jalan-jalan menjelajah sambil dikejar.
+- **Pakai fitur yang sedang aktif — Aim Silent:** kalau Aim Silent menyala, AI menyerang dari jarak `aimMaxReach`
+  (default 6 blok) — jarak dipertahankan oleh pengendali spasi, bukan didekati. Pukulan dikirim lewat mekanik
+  silent asli (cone FOV + garis pandang dicek server), jadi tidak perlu menempel ke mob sama sekali.
+  Busur/panah tetap didekati sampai dekat — jarak jauh justru bikin kena panah.
+- **Pakai fitur yang sedang aktif — Time Stop:** saat darah kritis (≤ ambang kabur) di tengah fight dan fitur
+  Time Stop menyala di Protection, AI **menekan keybind aslinya** (jalur yang sama dengan menekan V), menghabisi
+  mob selama dunia beku (damage menumpuk), lalu **menekan keybind lagi** untuk kembali normal begitu damage
+  menumpuk cukup membunuh sisa mob — dengan batas keras 15 detik. Kalau fiturnya mati, tidak terjadi apa-apa.
 
 </details>
 
