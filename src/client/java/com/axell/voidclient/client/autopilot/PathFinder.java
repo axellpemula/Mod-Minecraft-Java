@@ -44,6 +44,8 @@ final class PathFinder {
 	static final double LINE_TIE = 0.4;
 	/** A lateral drop of this many blocks or more makes a cell a cliff edge (a knockback from a fatal fall). */
 	static final int CLIFF_DROP = 4;
+	/** Per-step cost of walking beside a {@link #CLIFF_DROP}-block drop: one block of detour is cheaper. */
+	static final double EDGE_PENALTY = 7.0;
 
 	/** One step of a finished path. {@code to} is the feet position after the move. */
 	record Step(BlockPos from, BlockPos to, MoveType type, int dx, int dz) {
@@ -329,7 +331,8 @@ final class PathFinder {
 				double c = cell(x, y + 2, z) + cell(cx, y + 1, cz) + cell(cx, y + 2, cz);
 				if (c < WorldModel.INF) {
 					if (cache.nearLava(cx, y + 1, cz)) lavaPen = LAVA_NEAR_PENALTY;
-					relax(n, cx, y + 1, cz, WALK_COST + JUMP_COST + c + lavaPen, MoveType.ASCEND, d[0], d[1]);
+					double edgePen = byCliff(w, cx, y + 1, cz) ? EDGE_PENALTY : 0.0;
+					relax(n, cx, y + 1, cz, WALK_COST + JUMP_COST + c + lavaPen + edgePen, MoveType.ASCEND, d[0], d[1]);
 				}
 			}
 
@@ -343,7 +346,8 @@ final class PathFinder {
 			// --- WALK: same level
 			if (stand(cx, y - 1, cz)) {
 				lavaPen = cache.nearLava(cx, y, cz) ? LAVA_NEAR_PENALTY : 0.0;
-				relax(n, cx, y, cz, WALK_COST + body + lavaPen, MoveType.WALK, d[0], d[1]);
+				double edgePen = byCliff(w, cx, y, cz) ? EDGE_PENALTY : 0.0;
+				relax(n, cx, y, cz, WALK_COST + body + lavaPen + edgePen, MoveType.WALK, d[0], d[1]);
 				continue;
 			}
 
@@ -361,7 +365,8 @@ final class PathFinder {
 				double c = cell(cx, y - 1, cz);
 				if (c < WorldModel.INF) {
 					lavaPen = cache.nearLava(cx, y - 1, cz) ? LAVA_NEAR_PENALTY : 0.0;
-					relax(n, cx, y - 1, cz, WALK_COST + 1.5 + body + c + lavaPen, MoveType.DESCEND, d[0], d[1]);
+					double edgePen = byCliff(w, cx, y - 1, cz) ? EDGE_PENALTY : 0.0;
+					relax(n, cx, y - 1, cz, WALK_COST + 1.5 + body + c + lavaPen + edgePen, MoveType.DESCEND, d[0], d[1]);
 				}
 				continue;
 			}
