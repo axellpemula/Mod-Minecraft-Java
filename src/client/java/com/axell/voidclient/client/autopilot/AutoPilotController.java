@@ -161,6 +161,12 @@ public final class AutoPilotController {
 		return CombatMath.selfTest();
 	}
 
+	/** CI: reports how many cliff-edge steps the planner's route takes over a dug pit ("ok …" or "FAIL …"). */
+	public static String hazardPathSelfTest(Minecraft mc) {
+		if (mc == null || mc.level == null || mc.player == null) return "FAIL no level";
+		return PathFinder.hazardSelfTest(mc.level, mc.player);
+	}
+
 	public static boolean isControlling() {
 		return running && !paused;
 	}

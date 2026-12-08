@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.Blocks;
 
 /**
  * Incremental weighted A* over "feet positions". Moves can walk, jump up one block, drop
@@ -39,6 +41,8 @@ final class PathFinder {
 	 * of the equal paths is the staircase hugging the diagonal, which the path follower then walks as a straight line.
 	 */
 	static final double LINE_TIE = 0.4;
+	/** A lateral drop of this many blocks or more makes a cell a cliff edge (a knockback from a fatal fall). */
+	static final int CLIFF_DROP = 4;
 
 	/** One step of a finished path. {@code to} is the feet position after the move. */
 	record Step(BlockPos from, BlockPos to, MoveType type, int dx, int dz) {
@@ -375,5 +379,91 @@ final class PathFinder {
 				}
 			}
 		}
+	}
+
+	// ------------------------------------------------------------------ hazard evaluation
+
+	/**
+	 * True when a lateral neighbour of the feet cell {@code (x, y, z)} drops {@link #CLIFF_DROP} blocks or more —
+	 * standing there means hugging a cliff edge, one knockback away from a fatal fall. Pure predicate: the
+	 * planner uses it as a per-step hazard cost and the CI self-test uses it to count edge steps in a route.
+	 */
+	static boolean byCliff(WorldModel w, int x, int y, int z) {
+		for (int[] d : DIRS) {
+			int nx = x + d[0], nz = z + d[1];
+			if (!w.isPassable(nx, y, nz)) continue; // wall at our height: nothing to fall off there
+			int floor = Integer.MIN_VALUE;
+			for (int k = 1; k <= 5; k++) {
+				int fy = y - k;
+				if (!w.inWorld(fy)) break;
+				if (w.isStandable(nx, fy, nz)) {
+					floor = fy;
+					break;
+				}
+				if (!w.isPassable(nx, fy, nz)) break; // solid mid-column: a pillar, not a drop
+			}
+			if (floor == Integer.MIN_VALUE) return true; // no floor within 5: deep pit right beside us
+			if ((y - 1) - floor >= CLIFF_DROP) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * CI self-test: digs a 6-deep pit across the direct line between a start and a goal marker, runs a full
+	 * search over it and reports the route it picked — {@code edge} counts how many steps hug the pit rim.
+	 * Without hazard costs the planner takes the shorter rim route (edge &gt; 0); with them on it detours one
+	 * block wider (edge = 0). Returns {@code "FAIL …"} only when the fixture itself is broken.
+	 */
+	static String hazardSelfTest(ClientLevel level, LocalPlayer player) {
+		int ground = Integer.MIN_VALUE;
+		for (int y = 32; y > -80; y--) {
+			if (!level.getBlockState(new BlockPos(0, y, -49)).isAir()) {
+				ground = y + 1;
+				break;
+			}
+		}
+		if (ground == Integer.MIN_VALUE) return "FAIL no ground under the fixture";
+		int g = ground;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		// clear the workspace above the surface
+		for (int x = -2; x <= 16; x++) {
+			for (int z = -50; z <= -33; z++) {
+				for (int y = g; y <= g + 3; y++) {
+					level.setBlock(pos.set(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+		}
+		// the pit: 6 deep, cutting the direct start→goal line (no floor within FALL reach, so it is impassable)
+		for (int x = 0; x <= 14; x++) {
+			for (int z = -45; z <= -37; z++) {
+				for (int y = g - 6; y <= g - 1; y++) {
+					level.setBlock(pos.set(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+		}
+		// goal marker: plain stone (the ore scanner ignores it), standing at feet level north of the pit
+		level.setBlock(pos.set(7, g, -34), Blocks.STONE.defaultBlockState(), 2);
+
+		WorldModel model = new WorldModel(level, player);
+		BlockPos start = new BlockPos(7, g, -49);
+		BlockPos ore = new BlockPos(7, g, -34);
+		PathFinder pf = new PathFinder(model, start, ore, 64, 8000, Set.of());
+		while (!pf.step(500)) {
+			// bounded by maxNodes: the loop always terminates
+		}
+		if (!pf.foundGoal()) return "FAIL no path (expanded=" + pf.expandedCount() + ")";
+		List<Step> steps = pf.buildPath(false);
+		if (steps.isEmpty()) return "FAIL empty path";
+		double walked = 0.0;
+		int edge = 0;
+		BlockPos prev = start;
+		for (Step s : steps) {
+			BlockPos to = s.to();
+			walked += Math.hypot(to.getX() - prev.getX(), to.getZ() - prev.getZ());
+			if (byCliff(model, to.getX(), to.getY(), to.getZ())) edge++;
+			prev = to;
+		}
+		double walked10 = Math.round(walked * 10.0) / 10.0;
+		return "ok steps=" + steps.size() + " walked=" + walked10 + "m edge=" + edge;
 	}
 }

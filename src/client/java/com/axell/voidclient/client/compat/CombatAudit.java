@@ -118,6 +118,7 @@ final class CombatAudit {
 			profile.apTrash = false;
 			profile.apCraft = false;
 			profile.apBackpack = false;
+			profile.aimSilentEnabled = true; // the user plays with Aim Silent on — audit that config
 			profile.autoPilot = true;
 			VoidNetworking.sendSyncState(p, "", true);
 			playerId = p.getUUID();
