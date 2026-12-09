@@ -14,7 +14,6 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -24,6 +23,8 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 
@@ -91,9 +92,8 @@ public class BlueprintScannerScreen extends Screen {
 		this.nameInput = new EditBox(this.font, nx, ny, nw, 12, Component.literal("Blueprint Name"));
 		this.nameInput.setMaxLength(42);
 		this.nameInput.setBordered(false);
-		this.nameInput.setTextColor(0xFFFFFFFF);
-		this.nameInput.setHint(Component.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...")
-				.withStyle(ChatFormatting.DARK_GRAY));
+		this.nameInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
+		this.nameInput.setHint(nameHint());
 		this.nameInput.setValue(this.blueprintName);
 		this.nameInput.setResponder(val -> this.blueprintName = val == null ? "" : val);
 		this.addWidget(this.nameInput);
@@ -114,6 +114,7 @@ public class BlueprintScannerScreen extends Screen {
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (CrimsonTheme.getActiveThemeIndex() != s.uiTheme) {
 			CrimsonTheme.applyTheme(s.uiTheme);
+			applyInputTheme();
 		}
 
 		try {
@@ -126,7 +127,7 @@ public class BlueprintScannerScreen extends Screen {
 					CrimsonTheme.withAlpha(CrimsonTheme.BORDER_OUTER, 200),
 					CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 140));
 
-			CrimsonTheme.drawCircle(ctx, panelX + 18, panelY + 16, 10.5F, 0x342AE4FF);
+			CrimsonTheme.drawCircle(ctx, panelX + 18, panelY + 16, 10.5F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 40));
 			ctx.renderItem(new ItemStack(VoidItems.BLUEPRINT_SCANNER), panelX + 10, panelY + 8);
 
 			String title = "BLUEPRINT SCANNER";
@@ -148,15 +149,14 @@ public class BlueprintScannerScreen extends Screen {
 			clickZones.add(new ClickZone(langX, btnY, langW, 18, () -> {
 				langIndonesian = !langIndonesian;
 				if (this.nameInput != null) {
-					this.nameInput.setHint(Component.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...")
-							.withStyle(ChatFormatting.DARK_GRAY));
+					this.nameInput.setHint(nameHint());
 				}
 			}));
 
 			String studioLbl = "Builder";
 			int studioW = this.font.width(studioLbl) + 14;
 			int studioX = langX - 4 - studioW;
-			CrimsonTheme.drawButton(ctx, this.font, studioX, btnY, studioW, 18, studioLbl, 0xFF19A96B,
+			CrimsonTheme.drawButton(ctx, this.font, studioX, btnY, studioW, 18, studioLbl, CrimsonTheme.CRIMSON,
 					inRect(mouseX, mouseY, studioX, btnY, studioW, 18));
 			clickZones.add(new ClickZone(studioX, btnY, studioW, 18, () -> {
 				s.builderInspectMode = false;
@@ -242,8 +242,8 @@ public class BlueprintScannerScreen extends Screen {
 
 		CrimsonTheme.drawRoundedRect(ctx, lx, inputBoxY, lw, 18, 4.5F, CrimsonTheme.BG_INPUT);
 		CrimsonTheme.drawRoundedOutline(ctx, lx, inputBoxY, lw, 18, 4.5F, 0.55F,
-				(nameInput != null && nameInput.isFocused()) ? 0xFF2AE4FF : CrimsonTheme.BORDER_SUBTLE);
-		ctx.drawString(this.font, "✎", lx + 5, inputBoxY + 5, 0xFF2AE4FF);
+				(nameInput != null && nameInput.isFocused()) ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
+		ctx.drawString(this.font, "✎", lx + 5, inputBoxY + 5, CrimsonTheme.TEXT_MUTED);
 		if (this.nameInput != null) {
 			this.nameInput.setX(lx + 16);
 			this.nameInput.setY(inputBoxY + 5);
@@ -252,7 +252,7 @@ public class BlueprintScannerScreen extends Screen {
 		}
 
 		String saveLbl = langIndonesian ? "💾 Simpan" : "💾 Save Blueprint";
-		int saveColor = sizeOk ? 0xFF0E9F6E : 0xFF2A3342;
+		int saveColor = sizeOk ? CrimsonTheme.EMERALD : 0xFF2A3342;
 		CrimsonTheme.drawButton(ctx, this.font, lx, saveY, lw, 19, saveLbl, saveColor,
 				inRect(mx, my, lx, saveY, lw, 19));
 		clickZones.add(new ClickZone(lx, saveY, lw, 19, () -> {
@@ -322,9 +322,9 @@ public class BlueprintScannerScreen extends Screen {
 				if (curY + rowH > listTop && curY < listBot) {
 					boolean selected = e.id.equals(s.builderStructureId);
 					CrimsonTheme.drawRoundedRect(ctx, rx, curY, rw, rowH, 4.5F,
-							selected ? 0x362AE4FF : CrimsonTheme.BG_CARD);
+							selected ? CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON, 54) : CrimsonTheme.BG_CARD);
 					CrimsonTheme.drawRoundedOutline(ctx, rx, curY, rw, rowH, 4.5F, 0.55F,
-							selected ? 0xFF2AE4FF : CrimsonTheme.BORDER_SUBTLE);
+							selected ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
 
 					int delW = 18;
 					int useW = 42;
@@ -336,7 +336,7 @@ public class BlueprintScannerScreen extends Screen {
 					GuiCompat.push(ctx);
 					GuiCompat.translate(ctx, rx + 7, curY + 16.5F);
 					GuiCompat.scale(ctx, 0.76F, 0.76F);
-					ctx.drawString(this.font, meta, 0, 0, 0xFF8CD8FF);
+					ctx.drawString(this.font, meta, 0, 0, CrimsonTheme.TEXT_SECONDARY);
 					GuiCompat.pop(ctx);
 
 					int delX = rx + rw - delW - 4;
@@ -344,7 +344,7 @@ public class BlueprintScannerScreen extends Screen {
 					int by = curY + 5;
 
 					String useLbl = langIndonesian ? "Pakai" : "Build";
-					CrimsonTheme.drawButton(ctx, this.font, useX, by, useW, 18, useLbl, 0xFF19A96B,
+					CrimsonTheme.drawButton(ctx, this.font, useX, by, useW, 18, useLbl, CrimsonTheme.EMERALD,
 							my >= listTop && my < listBot && inRect(mx, my, useX, by, useW, 18));
 					CrimsonTheme.drawSubtleButton(ctx, this.font, delX, by, delW, 18, "🗑", false,
 							my >= listTop && my < listBot && inRect(mx, my, delX, by, delW, 18));
@@ -405,11 +405,11 @@ public class BlueprintScannerScreen extends Screen {
 		int tw = this.font.width(s.toastText) + 22;
 		int tx = (this.width - tw) / 2;
 		int ty = Math.max(4, panelY - 21);
-		int border = s.toastOk ? CrimsonTheme.withAlpha(0xFF23D17B, a) : CrimsonTheme.withAlpha(0xFFFF4264, a);
-		CrimsonTheme.drawRoundedRect(ctx, tx, ty, tw, 17, 5.0F, CrimsonTheme.withAlpha(0xFF09131D, a));
+		int border = s.toastOk ? CrimsonTheme.withAlpha(CrimsonTheme.EMERALD, a) : CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, a);
+		CrimsonTheme.drawRoundedRect(ctx, tx, ty, tw, 17, 5.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_WINDOW, a));
 		CrimsonTheme.drawRoundedOutline(ctx, tx, ty, tw, 17, 5.0F, 0.6F, border);
 		ctx.drawString(this.font, s.toastText, tx + 11, ty + 4,
-				CrimsonTheme.withAlpha(s.toastOk ? 0xFFE6FFF4 : 0xFFFFE6EA, a));
+				CrimsonTheme.withAlpha(CrimsonTheme.TEXT_PRIMARY, a));
 	}
 
 	private void addClippedClick(int x, int y, int w, int h, int clipTop, int clipBot, Runnable action) {
@@ -490,6 +490,23 @@ public class BlueprintScannerScreen extends Screen {
 			return text;
 		}
 		return this.font.plainSubstrByWidth(text, maxW - 6) + "..";
+	}
+
+	/** EditBox placeholder hint styled to the active theme (same token as the dashboard). */
+	private static Style hintStyle() {
+		return Style.EMPTY.withColor(TextColor.fromRgb(CrimsonTheme.TEXT_MUTED & 0xFFFFFF));
+	}
+
+	private Component nameHint() {
+		return Component.literal(langIndonesian ? "Nama blueprint..." : "Blueprint name...").withStyle(hintStyle());
+	}
+
+	/** Re-apply theme colors to inputs after a palette change (keeps typed text). */
+	private void applyInputTheme() {
+		if (this.nameInput != null) {
+			this.nameInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
+			this.nameInput.setHint(nameHint());
+		}
 	}
 
 	private static boolean inRect(double mx, double my, int x, int y, int w, int h) {

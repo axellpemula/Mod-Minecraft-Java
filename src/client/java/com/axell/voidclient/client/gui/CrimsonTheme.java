@@ -65,15 +65,33 @@ public final class CrimsonTheme {
 					0xFFF5A322, 0xFF3D2E1B, 0xFF825D26,
 					0xFFFFFCF2, 0xFFD4C5A9, 0xFF948368
 			),
-			// 4: Arctic Sapphire (Clean Frosted Cyan)
-			new ThemePalette(
-					"Arctic Sapphire", 0xFF2EC4FF,
-					0xDF080E17, 0xF20C1E33, 0xEB081220, 0xE609121E,
-					0xCC101D2E, 0xE6172A42, 0xF0060B12,
-					0xFF1BA3E5, 0xFF38C8FF, 0xFF0D5680,
-					0xFF29B6F6, 0xFF1D334A, 0xFF2E6794,
-					0xFFF4FAFF, 0xFFB2C9DE, 0xFF7089A1
-			)
+		// 4: Arctic Sapphire (Clean Frosted Cyan)
+		new ThemePalette(
+				"Arctic Sapphire", 0xFF2EC4FF,
+				0xDF080E17, 0xF20C1E33, 0xEB081220, 0xE609121E,
+				0xCC101D2E, 0xE6172A42, 0xF0060B12,
+				0xFF1BA3E5, 0xFF38C8FF, 0xFF0D5680,
+				0xFF29B6F6, 0xFF1D334A, 0xFF2E6794,
+				0xFFF4FAFF, 0xFFB2C9DE, 0xFF7089A1
+		),
+		// 5: Stealth Emerald (Neutral near-black + emerald, APEXX-style)
+		new ThemePalette(
+				"Stealth Emerald", 0xFF10B981,
+				0xDF0A0B0C, 0xF2121316, 0xEB0D0E10, 0xE60C0D0F,
+				0xCC16171A, 0xE61E2024, 0xF01A1B1F,
+				0xFF10B981, 0xFF34D399, 0xFF065F46,
+				0xFF2B2D32, 0xFF282A2F, 0xFF41444B,
+				0xFFF4F4F5, 0xFFA1A1AA, 0xFF71717A
+		),
+		// 6: Stealth Light (Clean light neutral + deep emerald)
+		new ThemePalette(
+				"Stealth Light", 0xFFD4D4D8,
+				0xF2F4F4F6, 0xF7FFFFFF, 0xF2ECEEF1, 0xEBEDEFF2,
+				0xCCFFFFFF, 0xE6F1F2F5, 0xF0E9EAEE,
+				0xFF059669, 0xFF10B981, 0xFF047857,
+				0xFFD8DAE0, 0xFFE3E5EA, 0xFFC4C7CF,
+				0xFF18181B, 0xFF52525B, 0xFF8B8B93
+		)
 	};
 
 	private static int activeThemeIndex = 0;
@@ -234,7 +252,8 @@ public final class CrimsonTheme {
 		drawRoundedOutline(ctx, x, y, w, h, r, 0.6F, withAlpha(hovered ? brighten(accentColor, 52) : brighten(accentColor, 20), 195));
 		int tx = x + (w - font.width(label)) / 2;
 		int ty = y + (h - 8) / 2;
-		ctx.drawString(font, label, tx, ty, TEXT_PRIMARY);
+		// Always white on accent fills: readable in both dark and light palettes.
+		ctx.drawString(font, label, tx, ty, 0xFFFFFFFF);
 	}
 
 	public static void drawSubtleButton(GuiGraphics ctx, Font font, int x, int y, int w, int h, String label, boolean active, boolean hovered) {
@@ -246,7 +265,8 @@ public final class CrimsonTheme {
 		drawRoundedOutline(ctx, x, y, w, h, r, 0.55F, border);
 		int tx = x + (w - font.width(label)) / 2;
 		int ty = y + (h - 8) / 2;
-		ctx.drawString(font, label, tx, ty, active ? TEXT_PRIMARY : (hovered ? TEXT_PRIMARY : TEXT_SECONDARY));
+		// Active sits on the accent fill (white reads in every palette); idle follows the text tokens.
+		ctx.drawString(font, label, tx, ty, active ? 0xFFFFFFFF : (hovered ? TEXT_PRIMARY : TEXT_SECONDARY));
 	}
 
 	public static void drawSlider(GuiGraphics ctx, Font font, int x, int y, int w, String label, String badge, int value, int min, int max, boolean active) {

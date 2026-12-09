@@ -15,7 +15,6 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -27,6 +26,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
@@ -102,9 +103,8 @@ public class VoidBackpackScreen extends Screen {
 		this.searchInput = new EditBox(this.font, sx, sy, sw, 11, Component.literal("Search"));
 		this.searchInput.setMaxLength(64);
 		this.searchInput.setBordered(false);
-		this.searchInput.setTextColor(0xFFFFFFFF);
-		this.searchInput.setHint(Component.literal(langIndonesian ? "Cari..." : "Search...")
-				.withStyle(ChatFormatting.DARK_GRAY));
+		this.searchInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
+		this.searchInput.setHint(searchHint());
 		this.searchInput.setValue(this.searchQuery);
 		this.searchInput.setResponder(val -> this.searchQuery = val == null ? "" : val);
 		this.addWidget(this.searchInput);
@@ -119,6 +119,7 @@ public class VoidBackpackScreen extends Screen {
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (CrimsonTheme.getActiveThemeIndex() != s.uiTheme) {
 			CrimsonTheme.applyTheme(s.uiTheme);
+			applyInputTheme();
 		}
 
 		try {
@@ -131,7 +132,7 @@ public class VoidBackpackScreen extends Screen {
 					CrimsonTheme.withAlpha(CrimsonTheme.BORDER_OUTER, 200),
 					CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 140));
 
-			CrimsonTheme.drawCircle(ctx, panelX + 18, panelY + 15, 10.5F, 0x34A855F7);
+			CrimsonTheme.drawCircle(ctx, panelX + 18, panelY + 15, 10.5F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 40));
 			ctx.blit(RenderPipelines.GUI_TEXTURED, BACKPACK_ICON, panelX + 8, panelY + 5,
 					0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
 
@@ -155,8 +156,7 @@ public class VoidBackpackScreen extends Screen {
 			addLeftClick(langX, btnY, langW, 17, () -> {
 				langIndonesian = !langIndonesian;
 				if (this.searchInput != null) {
-					this.searchInput.setHint(Component.literal(langIndonesian ? "Cari..." : "Search...")
-							.withStyle(ChatFormatting.DARK_GRAY));
+					this.searchInput.setHint(searchHint());
 				}
 			});
 
@@ -228,7 +228,7 @@ public class VoidBackpackScreen extends Screen {
 			int w = (c == CAT_EN.length - 1) ? (lx + lw - cx) : cW;
 			boolean active = (s.backpackCategoryFilter == c);
 			boolean hov = inRect(mx, my, cx, curY, w, 12);
-			int bg = active ? 0xCC7E22CE : (hov ? CrimsonTheme.BG_CARD_HOVER : CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 180));
+			int bg = active ? CrimsonTheme.CRIMSON : (hov ? CrimsonTheme.BG_CARD_HOVER : CrimsonTheme.withAlpha(CrimsonTheme.BG_INPUT, 180));
 			CrimsonTheme.drawRoundedRect(ctx, cx, curY, w, 12, 3.0F, bg);
 			String cLbl = langIndonesian ? CAT_ID[c] : CAT_EN[c];
 			GuiCompat.push(ctx);
@@ -245,7 +245,7 @@ public class VoidBackpackScreen extends Screen {
 		// 3. Compact Search Bar
 		CrimsonTheme.drawRoundedRect(ctx, lx, curY, lw, 15, 4.0F, CrimsonTheme.BG_INPUT);
 		CrimsonTheme.drawRoundedOutline(ctx, lx, curY, lw, 15, 4.0F, 0.5F,
-				(searchInput != null && searchInput.isFocused()) ? 0xFFC084FC : CrimsonTheme.BORDER_SUBTLE);
+				(searchInput != null && searchInput.isFocused()) ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
 		ctx.drawString(this.font, "⌕", lx + 4, curY + 3, CrimsonTheme.TEXT_MUTED);
 		if (this.searchInput != null) {
 			this.searchInput.setX(lx + 14);
@@ -284,7 +284,7 @@ public class VoidBackpackScreen extends Screen {
 				}
 
 				boolean hov = inRect(mx, my, sx, sy, slotSize, slotSize);
-				drawSlotCell(ctx, sx, sy, slotSize, stack, hov, 0xFFA855F7);
+				drawSlotCell(ctx, sx, sy, slotSize, stack, hov, CrimsonTheme.CRIMSON);
 
 				if (hov && !stack.isEmpty()) {
 					this.hoveredTooltipStack = stack;
@@ -339,9 +339,9 @@ public class VoidBackpackScreen extends Screen {
 		// Row 2: [Match] [Deposit Bag]
 		String depMatch = langIndonesian ? "⬆ Cocok" : "⬆ Match";
 		String depAll = langIndonesian ? "⬆ Simpan Tas" : "⬆ Deposit Bag";
-		CrimsonTheme.drawButton(ctx, this.font, rx, curY, half, 16, depMatch, 0xFF6D28D9,
+		CrimsonTheme.drawButton(ctx, this.font, rx, curY, half, 16, depMatch, CrimsonTheme.CRIMSON,
 				inRect(mx, my, rx, curY, half, 16));
-		CrimsonTheme.drawButton(ctx, this.font, rx + half + 4, curY, rw - half - 4, 16, depAll, 0xFF4338CA,
+		CrimsonTheme.drawButton(ctx, this.font, rx + half + 4, curY, rw - half - 4, 16, depAll, CrimsonTheme.CRIMSON_DARK,
 				inRect(mx, my, rx + half + 4, curY, rw - half - 4, 16));
 		addLeftClick(rx, curY, half, 16, () -> {
 			JsonObject o = new JsonObject();
@@ -361,7 +361,7 @@ public class VoidBackpackScreen extends Screen {
 		String qsLbl = "📦 Quick-Stack";
 		String ovLbl = "Overflow: " + (s.backpackAutoOverflow ? "ON" : "OFF");
 
-		CrimsonTheme.drawButton(ctx, this.font, rx, curY, qsW, 16, qsLbl, 0xFF0F766E,
+		CrimsonTheme.drawButton(ctx, this.font, rx, curY, qsW, 16, qsLbl, CrimsonTheme.EMERALD,
 				inRect(mx, my, rx, curY, qsW, 16));
 		CrimsonTheme.drawSubtleButton(ctx, this.font, rx + qsW + 4, curY, ovW, 16, ovLbl, s.backpackAutoOverflow,
 				inRect(mx, my, rx + qsW + 4, curY, ovW, 16));
@@ -411,7 +411,7 @@ public class VoidBackpackScreen extends Screen {
 				int sy = curY + row * slotStep;
 				ItemStack stack = inv != null ? inv.getItem(invSlot) : ItemStack.EMPTY;
 				boolean hov = inRect(mx, my, sx, sy, slotSize, slotSize);
-				drawSlotCell(ctx, sx, sy, slotSize, stack, hov, 0xFF38BDF8);
+				drawSlotCell(ctx, sx, sy, slotSize, stack, hov, CrimsonTheme.EMERALD);
 
 				if (hov && !stack.isEmpty()) {
 					this.hoveredTooltipStack = stack;
@@ -514,11 +514,11 @@ public class VoidBackpackScreen extends Screen {
 		int tw = this.font.width(s.toastText) + 22;
 		int tx = (this.width - tw) / 2;
 		int ty = Math.max(4, panelY - 21);
-		int border = s.toastOk ? CrimsonTheme.withAlpha(0xFF23D17B, a) : CrimsonTheme.withAlpha(0xFFFF4264, a);
-		CrimsonTheme.drawRoundedRect(ctx, tx, ty, tw, 17, 5.0F, CrimsonTheme.withAlpha(0xFF09131D, a));
+		int border = s.toastOk ? CrimsonTheme.withAlpha(CrimsonTheme.EMERALD, a) : CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, a);
+		CrimsonTheme.drawRoundedRect(ctx, tx, ty, tw, 17, 5.0F, CrimsonTheme.withAlpha(CrimsonTheme.BG_WINDOW, a));
 		CrimsonTheme.drawRoundedOutline(ctx, tx, ty, tw, 17, 5.0F, 0.6F, border);
 		ctx.drawString(this.font, s.toastText, tx + 11, ty + 4,
-				CrimsonTheme.withAlpha(s.toastOk ? 0xFFE6FFF4 : 0xFFFFE6EA, a));
+				CrimsonTheme.withAlpha(CrimsonTheme.TEXT_PRIMARY, a));
 	}
 
 	private void addLeftClick(int x, int y, int w, int h, Runnable action) {
@@ -597,6 +597,23 @@ public class VoidBackpackScreen extends Screen {
 
 	private static boolean inRect(double mx, double my, int x, int y, int w, int h) {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
+	}
+
+	/** EditBox placeholder hint styled to the active theme (same token as the dashboard). */
+	private static Style hintStyle() {
+		return Style.EMPTY.withColor(TextColor.fromRgb(CrimsonTheme.TEXT_MUTED & 0xFFFFFF));
+	}
+
+	private Component searchHint() {
+		return Component.literal(langIndonesian ? "Cari..." : "Search...").withStyle(hintStyle());
+	}
+
+	/** Re-apply theme colors to inputs after a palette change (keeps typed text). */
+	private void applyInputTheme() {
+		if (this.searchInput != null) {
+			this.searchInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
+			this.searchInput.setHint(searchHint());
+		}
 	}
 
 	private static void sendAction(String action, JsonObject obj) {
