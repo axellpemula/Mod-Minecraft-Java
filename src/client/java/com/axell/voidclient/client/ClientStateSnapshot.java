@@ -153,7 +153,7 @@ public class ClientStateSnapshot {
 
 	// Persistent UI navigation state across sync packets
 	public int activeTab = 0;
-	public int uiTheme = 0;
+	public int uiTheme = 5;
 	public int customEnchantLevel = 25;
 	public int customBookLevel = 25;
 	public boolean showOnlyCompatibleEnchants = false;
@@ -587,7 +587,7 @@ public class ClientStateSnapshot {
 			}
 
 			if (r.has("uiTheme")) {
-				this.uiTheme = Math.max(0, Math.min(4, numInt(r, "uiTheme", this.uiTheme)));
+				this.uiTheme = Math.max(0, Math.min(CrimsonTheme.PALETTES.length - 1, numInt(r, "uiTheme", this.uiTheme)));
 				CrimsonTheme.applyTheme(this.uiTheme);
 			}
 

@@ -25,7 +25,6 @@ import com.axell.voidclient.network.VoidNetworking;
 import com.google.gson.JsonObject;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -37,6 +36,8 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
@@ -45,32 +46,32 @@ public class VoidDashboardScreen extends Screen {
 	static final Identifier EMBLEM_TEX = Identifier.fromNamespaceAndPath(VoidMod.MOD_ID, "textures/gui/emblem.png");
 	static final String MOD_VERSION = "v2.0.0";
 
-	/** A Void page: sidebar category + label (no icons; the dashboard is text only). */
-	record TabDef(String key, String fallback, NavCategory cat) {
+	/** A Void page: sidebar category + label + card description (no icons; the dashboard is text only). */
+	record TabDef(String key, String fallback, NavCategory cat, String desc) {
 	}
 
 	static final List<TabDef> TABS = List.of(
-			new TabDef("vc.java.tab.protection", "Protection", NavCategory.COMBAT),
-			new TabDef("vc.java.tab.vein", "Vein & Tree", NavCategory.WORLD),
-			new TabDef("vc.java.tab.sneak", "Sneak Grow", NavCategory.WORLD),
-			new TabDef("vc.java.tab.ore", "Ore Plus+", NavCategory.WORLD),
-			new TabDef("vc.java.tab.weapons", "Weapons", NavCategory.COMBAT),
-			new TabDef("vc.java.tab.enchant", "Enchants", NavCategory.PLAYER),
-			new TabDef("vc.java.tab.books", "Ench. Books", NavCategory.PLAYER),
-			new TabDef("vc.java.tab.repair", "Repair", NavCategory.PLAYER),
-			new TabDef("vc.java.tab.upgrader", "Item Upgrader", NavCategory.PLAYER),
-			new TabDef("vc.java.tab.uncraft", "Uncraft", NavCategory.PLAYER),
-			new TabDef("vc.java.tab.effects", "Effects", NavCategory.PLAYER),
-			new TabDef("vc.java.tab.xp", "XP Manager", NavCategory.PLAYER),
-			new TabDef("vc.java.tab.teleport", "Teleport", NavCategory.MOVEMENT),
-			new TabDef("vc.java.tab.waypoints", "Waypoints", NavCategory.RENDER),
-			new TabDef("vc.java.tab.console", "Console", NavCategory.MISC),
-			new TabDef("vc.java.tab.adaptation", "Adaptation", NavCategory.COMBAT),
-			new TabDef("vc.java.tab.system", "System Quest", NavCategory.MISC),
-			new TabDef("vc.java.tab.builder", "House Builder", NavCategory.WORLD),
-			new TabDef("vc.java.tab.backpack", "Void Backpack", NavCategory.PLAYER),
-			new TabDef("vc.java.tab.merchant", "Merchant", NavCategory.WORLD),
-			new TabDef("vc.java.tab.info", "Info", NavCategory.MISC)
+			new TabDef("vc.java.tab.protection", "Protection", NavCategory.COMBAT, "Totem, immortal & auto-respawn"),
+			new TabDef("vc.java.tab.vein", "Vein & Tree", NavCategory.WORLD, "Mine veins & fell trees in one hit"),
+			new TabDef("vc.java.tab.sneak", "Sneak Grow", NavCategory.WORLD, "Grow crops by sneaking nearby"),
+			new TabDef("vc.java.tab.ore", "Ore Plus+", NavCategory.WORLD, "Extra drops from every mined ore"),
+			new TabDef("vc.java.tab.weapons", "Weapons", NavCategory.COMBAT, "Weapon studio & aim assist"),
+			new TabDef("vc.java.tab.enchant", "Enchants", NavCategory.PLAYER, "Bypass vanilla enchant conflicts"),
+			new TabDef("vc.java.tab.books", "Ench. Books", NavCategory.PLAYER, "Craft any enchanted book"),
+			new TabDef("vc.java.tab.repair", "Repair", NavCategory.PLAYER, "Mend gear without XP cost"),
+			new TabDef("vc.java.tab.upgrader", "Item Upgrader", NavCategory.PLAYER, "Ritual upgrades with pity system"),
+			new TabDef("vc.java.tab.uncraft", "Uncraft", NavCategory.PLAYER, "Break items back into materials"),
+			new TabDef("vc.java.tab.effects", "Effects", NavCategory.PLAYER, "Infinite & custom potion effects"),
+			new TabDef("vc.java.tab.xp", "XP Manager", NavCategory.PLAYER, "Set your XP level instantly"),
+			new TabDef("vc.java.tab.teleport", "Teleport", NavCategory.MOVEMENT, "Warp to biomes, players & more"),
+			new TabDef("vc.java.tab.waypoints", "Waypoints", NavCategory.RENDER, "Save & manage teleport points"),
+			new TabDef("vc.java.tab.console", "Console", NavCategory.MISC, "Run client-side commands fast"),
+			new TabDef("vc.java.tab.adaptation", "Adaptation", NavCategory.COMBAT, "Auto-adapt to incoming damage"),
+			new TabDef("vc.java.tab.system", "System Quest", NavCategory.MISC, "Quests, holograms & shadow army"),
+			new TabDef("vc.java.tab.builder", "House Builder", NavCategory.WORLD, "Auto-build houses from blueprints"),
+			new TabDef("vc.java.tab.backpack", "Void Backpack", NavCategory.PLAYER, "270-slot portable storage"),
+			new TabDef("vc.java.tab.merchant", "Merchant", NavCategory.WORLD, "Overpowered villager trades"),
+			new TabDef("vc.java.tab.info", "Info", NavCategory.MISC, "Credits, keybinds & feature guide")
 	);
 
 	record NamedEntry(String id, String label) {
@@ -214,8 +215,8 @@ public class VoidDashboardScreen extends Screen {
 	@Override
 	protected void init() {
 		CrimsonTheme.applyTheme(ClientStateSnapshot.INSTANCE.uiTheme);
-		this.panelW = Math.max(348, Math.min(592, this.width - 20));
-		this.panelH = Math.max(228, Math.min(340, this.height - 18));
+		this.panelW = Math.max(348, Math.min(720, this.width - 20));
+		this.panelH = Math.max(228, Math.min(380, this.height - 18));
 		this.sidebarW = (this.panelW >= 510) ? 120 : 108;
 		this.dockW = (this.panelW >= 460) ? ((this.panelW >= 540) ? 110 : 92) : 0;
 		this.panelX = (this.width - this.panelW) / 2;
@@ -229,15 +230,16 @@ public class VoidDashboardScreen extends Screen {
 		this.primaryInput = new EditBox(this.font, inputX, inputY, inputW, 12, Component.literal("Input"));
 		this.primaryInput.setMaxLength(160);
 		this.primaryInput.setBordered(false);
-		this.primaryInput.setTextColor(0xFFFFFFFF);
+		this.primaryInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
 		this.addWidget(this.primaryInput);
 
 		DashboardPrefs.load();
-		this.navSearchInput = new EditBox(this.font, panelX + 18, panelY + headerH + 10, sidebarW - 26, 12, Component.literal("Search"));
+		int[] hs = headerSearchRect();
+		this.navSearchInput = new EditBox(this.font, hs[0] + 15, hs[1] + 5, Math.max(30, hs[2] - 32), 12, Component.literal("Search"));
 		this.navSearchInput.setMaxLength(48);
 		this.navSearchInput.setBordered(false);
-		this.navSearchInput.setTextColor(0xFFFFFFFF);
-		this.navSearchInput.setHint(Component.literal("Search").withStyle(ChatFormatting.DARK_GRAY));
+		this.navSearchInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
+		this.navSearchInput.setHint(navSearchHint());
 		this.navSearchInput.setValue(this.navQuery);
 		this.navSearchInput.setResponder(val -> {
 			this.navQuery = val;
@@ -249,7 +251,7 @@ public class VoidDashboardScreen extends Screen {
 		this.stringInput = new EditBox(this.font, 0, 0, 80, 10, Component.literal("Value"));
 		this.stringInput.setMaxLength(4096); // registry id lists can be long
 		this.stringInput.setBordered(false);
-		this.stringInput.setTextColor(0xFFFFFFFF);
+		this.stringInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
 		configureInputForActiveTab();
 	}
 
@@ -377,16 +379,16 @@ public class VoidDashboardScreen extends Screen {
 							}
 						}
 					});
-					this.primaryInput.setHint(Component.literal("Exact damage...").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setHint(Component.literal("Exact damage...").withStyle(hintStyle()));
 					this.primaryInput.setValue(formatWeaponStat(s.pendingBagDamage));
 				} else if (s.weaponStudioSubMode == 2) {
-					this.primaryInput.setHint(Component.literal("Search mobs...").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setHint(Component.literal("Search mobs...").withStyle(hintStyle()));
 					this.primaryInput.setValue(this.searchQuery);
 					this.primaryInput.setResponder(val -> {
 						this.searchQuery = val;
 					});
 				} else {
-					this.primaryInput.setHint(Component.literal("Search weapons...").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setHint(Component.literal("Search weapons...").withStyle(hintStyle()));
 					this.primaryInput.setValue(this.searchQuery);
 					this.primaryInput.setResponder(val -> {
 						this.searchQuery = val;
@@ -397,7 +399,7 @@ public class VoidDashboardScreen extends Screen {
 			}
 			case 5, 6, 15, 20 -> {
 				this.primaryInput.setVisible(true);
-				this.primaryInput.setHint(Component.translatable("vc.java.search").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setHint(Component.translatable("vc.java.search").withStyle(hintStyle()));
 				this.primaryInput.setValue(this.searchQuery);
 				this.primaryInput.setResponder(val -> {
 					this.searchQuery = val;
@@ -407,7 +409,7 @@ public class VoidDashboardScreen extends Screen {
 			}
 			case 8 -> {
 				this.primaryInput.setVisible(true);
-				this.primaryInput.setHint(Component.literal("Search target item...").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setHint(Component.literal("Search target item...").withStyle(hintStyle()));
 				this.primaryInput.setValue(this.searchQuery);
 				this.primaryInput.setResponder(val -> {
 					this.searchQuery = val;
@@ -417,7 +419,7 @@ public class VoidDashboardScreen extends Screen {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setResponder(val -> {
 				});
-				this.primaryInput.setHint(Component.literal("Target XP level...").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setHint(Component.literal("Target XP level...").withStyle(hintStyle()));
 				this.primaryInput.setValue(String.valueOf(ClientStateSnapshot.INSTANCE.xpLevel));
 			}
 			case 12 -> {
@@ -425,12 +427,12 @@ public class VoidDashboardScreen extends Screen {
 					this.primaryInput.setVisible(true);
 					this.primaryInput.setResponder(val -> {
 					});
-					this.primaryInput.setHint(Component.literal("X Y Z").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setHint(Component.literal("X Y Z").withStyle(hintStyle()));
 					ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 					this.primaryInput.setValue(((int) s.posX) + " " + ((int) s.posY) + " " + ((int) s.posZ));
 				} else {
 					this.primaryInput.setVisible(true);
-					this.primaryInput.setHint(Component.translatable("vc.java.search").withStyle(ChatFormatting.DARK_GRAY));
+					this.primaryInput.setHint(Component.translatable("vc.java.search").withStyle(hintStyle()));
 					this.primaryInput.setValue(this.searchQuery);
 					this.primaryInput.setResponder(val -> {
 						this.searchQuery = val;
@@ -443,14 +445,14 @@ public class VoidDashboardScreen extends Screen {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setResponder(val -> {
 				});
-				this.primaryInput.setHint(Component.literal("Waypoint name...").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setHint(Component.literal("Waypoint name...").withStyle(hintStyle()));
 				this.primaryInput.setValue("");
 			}
 			case 14 -> {
 				this.primaryInput.setVisible(true);
 				this.primaryInput.setResponder(val -> {
 				});
-				this.primaryInput.setHint(Component.literal("Enter command...").withStyle(ChatFormatting.DARK_GRAY));
+				this.primaryInput.setHint(Component.literal("Enter command...").withStyle(hintStyle()));
 				this.primaryInput.setValue("");
 			}
 			default -> {
@@ -501,6 +503,7 @@ public class VoidDashboardScreen extends Screen {
 		ClientStateSnapshot s = ClientStateSnapshot.INSTANCE;
 		if (CrimsonTheme.getActiveThemeIndex() != s.uiTheme) {
 			CrimsonTheme.applyTheme(s.uiTheme);
+			applyInputTheme();
 		}
 
 		if (s.upgraderModalOpen) {
@@ -525,7 +528,7 @@ public class VoidDashboardScreen extends Screen {
 		CrimsonTheme.drawCircle(ctx, panelX + 20, panelY + 17, 11.5F, CrimsonTheme.withAlpha(CrimsonTheme.CRIMSON_BRIGHT, 38));
 		ctx.blit(RenderPipelines.GUI_TEXTURED, EMBLEM_TEX, panelX + 10, panelY + 7, 0.0F, 0.0F, 20, 20, 64, 64, 64, 64);
 		ctx.drawString(this.font, "VOID CLIENT", panelX + 35, panelY + 8, CrimsonTheme.TEXT_PRIMARY);
-		String subLine = MOD_VERSION + " · " + CrimsonTheme.getActivePalette().name();
+		String subLine = MOD_VERSION;
 		ctx.drawString(this.font, subLine, panelX + 35, panelY + 19, CrimsonTheme.TEXT_MUTED);
 
 		// Close Button (Rightmost)
@@ -536,7 +539,7 @@ public class VoidDashboardScreen extends Screen {
 		clickZones.add(new ClickZone(closeX, closeY, 18, 18, this::onClose));
 
 		// 5 Live Color Theme Swatches
-		int swatchStep = 14;
+		int swatchStep = 13;
 		int swatchGroupW = CrimsonTheme.PALETTES.length * swatchStep + 6;
 		int swatchStartX = closeX - 8 - swatchGroupW;
 		int swatchCy = panelY + 17;
@@ -566,9 +569,21 @@ public class VoidDashboardScreen extends Screen {
 			}));
 		}
 
+		// Centered global search box (APEXX-style header)
+		int[] hs = headerSearchRect();
+		boolean searchFocused = this.navSearchInput.isFocused();
+		CrimsonTheme.drawRoundedRect(ctx, hs[0], hs[1], hs[2], hs[3], 5.0F, CrimsonTheme.BG_INPUT);
+		CrimsonTheme.drawRoundedOutline(ctx, hs[0], hs[1], hs[2], hs[3], 5.0F, 0.55F,
+				searchFocused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
+		ctx.drawString(this.font, "⌕", hs[0] + 5, hs[1] + 5, searchFocused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+		this.navSearchInput.setX(hs[0] + 15);
+		this.navSearchInput.setY(hs[1] + 5);
+		this.navSearchInput.setWidth(Math.max(30, hs[2] - 32));
+		this.navSearchInput.render(ctx, mouseX, mouseY, delta);
+
 		// (no status pills in the header: Totem / Time Stop / Wheel / RBD / Immortal / Fullbright are shown on their own pages)
 
-		// 2. Sidebar: search + categories (text only)
+		// 2. Sidebar: sectioned categories with entry-count badges (search lives in the header now)
 		int sideX = panelX + 1;
 		int sideY = panelY + headerH + 1;
 		int sideH = panelH - headerH - 2;
@@ -579,28 +594,24 @@ public class VoidDashboardScreen extends Screen {
 		int rowW = sidebarW - 10;
 		int rowH = 20;
 
-		// search box (fixed, above the category list)
-		int sbY = sideY + 5;
-		boolean searchFocused = this.navSearchInput.isFocused();
-		CrimsonTheme.drawRoundedRect(ctx, rowX, sbY, rowW, 18, 5.0F, CrimsonTheme.BG_INPUT);
-		CrimsonTheme.drawRoundedOutline(ctx, rowX, sbY, rowW, 18, 5.0F, 0.55F,
-				searchFocused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.BORDER_SUBTLE);
-		ctx.drawString(this.font, "⌕", rowX + 5, sbY + 5, searchFocused ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
-		this.navSearchInput.setX(rowX + 15);
-		this.navSearchInput.setY(sbY + 5);
-		this.navSearchInput.setWidth(rowW - 19);
-		this.navSearchInput.render(ctx, mouseX, mouseY, delta);
-
-		int listY = sbY + 24;
+		int listY = sideY + 6;
 		int listH = sideY + sideH - listY;
 		NavCategory[] cats = NavCategory.values();
-		int totalSideH = cats.length * 22 + 6;
+		// section labels above index 0 (PINNED), 1 (MODULES) and 7 (SYSTEM)
+		int[] rowRelY = new int[cats.length];
+		int sideRel = 0;
+		for (int i = 0; i < cats.length; i++) {
+			if (i == 0 || i == 1 || i == 7) sideRel += 15;
+			rowRelY[i] = sideRel;
+			sideRel += 22;
+		}
+		int totalSideH = sideRel + 6;
 		this.maxSidebarScroll = Math.max(0, totalSideH - listH);
 		this.sidebarScroll = Math.max(0.0, Math.min(this.maxSidebarScroll, this.sidebarScroll));
 
 		boolean listMode = !this.navQuery.isEmpty();
 		int selIdx = DashboardPrefs.category.ordinal();
-		float targetActiveRelY = selIdx * 22;
+		float targetActiveRelY = rowRelY[selIdx];
 		if (this.animatedActiveTabRelY < 0.0F) {
 			this.animatedActiveTabRelY = targetActiveRelY;
 		} else {
@@ -619,7 +630,18 @@ public class VoidDashboardScreen extends Screen {
 
 		for (int i = 0; i < cats.length; i++) {
 			NavCategory cat = cats[i];
-			int catY = listY + i * 22 - (int) Math.round(this.sidebarScroll);
+			int catY = listY + rowRelY[i] - (int) Math.round(this.sidebarScroll);
+
+			String section = switch (i) {
+				case 0 -> "PINNED";
+				case 1 -> "MODULES";
+				case 7 -> "SYSTEM";
+				default -> null;
+			};
+			if (section != null) {
+				ctx.drawString(this.font, section, rowX + 2, catY - 13, CrimsonTheme.TEXT_MUTED);
+			}
+
 			boolean active = !listMode && selIdx == i;
 			boolean hovered = inRect(mouseX, mouseY, sideX, listY, sidebarW, listH) && inRect(mouseX, mouseY, rowX, catY, rowW, rowH);
 
@@ -627,11 +649,18 @@ public class VoidDashboardScreen extends Screen {
 				CrimsonTheme.drawRoundedRect(ctx, rowX, catY, rowW, rowH, 5.0F, CrimsonTheme.BG_CARD_HOVER);
 				CrimsonTheme.drawRoundedOutline(ctx, rowX, catY, rowW, rowH, 5.0F, 0.5F, CrimsonTheme.BORDER_HOVER);
 			}
+			int count = ModuleListView.countFor(cat);
+			String cnt = count > 0 ? String.valueOf(count) : "";
+			int cntW = cnt.isEmpty() ? 0 : this.font.width(cnt);
+			boolean anyOn = ModuleListView.anyActive(s, cat);
 			String label = (cat == NavCategory.FAVORITES ? "★ " : "") + cat.label;
-			ctx.drawString(this.font, trimToWidth(label, rowW - 20), rowX + 9, catY + 6,
+			ctx.drawString(this.font, trimToWidth(label, rowW - cntW - 24), rowX + 9, catY + 6,
 					active || hovered ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
 
-			if (cat != NavCategory.FAVORITES && ModuleListView.anyActive(s, cat)) {
+			if (!cnt.isEmpty()) {
+				ctx.drawString(this.font, cnt, rowX + rowW - 8 - cntW, catY + 6,
+						anyOn ? CrimsonTheme.EMERALD : CrimsonTheme.TEXT_MUTED);
+			} else if (anyOn) {
 				CrimsonTheme.drawCircle(ctx, rowX + rowW - 5.5F, catY + 10.0F, 2.4F, CrimsonTheme.EMERALD);
 			}
 
@@ -674,11 +703,16 @@ public class VoidDashboardScreen extends Screen {
 			tabSlideOffset = t * t * 4.5F;
 		}
 
-		ctx.enableScissor(workX, workY, workX + workW, workY + workH);
-		int startY = workY + 6 - (int) Math.round(this.contentScroll) + Math.round(tabSlideOffset);
-		int endY = renderActiveTabContent(ctx, s, workX + 8, startY, workW - 18, workY, workY + workH, mouseX, mouseY);
+		// Fixed content header (title + stats + actions) — outside the scroll clip
+		int headH = renderContentHeader(ctx, s, workX + 8, workY + 2, workW - 18, mouseX, mouseY);
+		int listTop = workY + headH + 4;
+		int visibleH = (workY + workH) - listTop;
+
+		ctx.enableScissor(workX, listTop, workX + workW, workY + workH);
+		int startY = listTop + 4 - (int) Math.round(this.contentScroll) + Math.round(tabSlideOffset);
+		int endY = renderActiveTabContent(ctx, s, workX + 8, startY, workW - 18, listTop, workY + workH, mouseX, mouseY);
 		int totalWorkH = (endY - startY) + 12;
-		this.maxContentScroll = Math.max(0, totalWorkH - workH);
+		this.maxContentScroll = Math.max(0, totalWorkH - Math.max(1, visibleH));
 		if (this.contentScroll > this.maxContentScroll) {
 			this.contentScroll = this.maxContentScroll;
 		}
@@ -687,13 +721,14 @@ public class VoidDashboardScreen extends Screen {
 		}
 		ctx.disableScissor();
 
-		// Sleek Rounded Scrollbar Indicator
+		// Sleek Rounded Scrollbar Indicator (scoped to the list below the header)
 		if (this.maxContentScroll > 0) {
 			int sbX = workX + workW - 6;
-			CrimsonTheme.drawRoundedRect(ctx, sbX, workY + 4, 3.0F, workH - 8, 1.5F, CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 110));
-			int trackH = workH - 8;
-			int thumbH = Math.max(18, (int) ((workH / (double) totalWorkH) * trackH));
-			int thumbY = workY + 4 + (int) ((this.contentScroll / Math.max(1, this.maxContentScroll)) * (trackH - thumbH));
+			int trackY = listTop + 2;
+			int trackH = (workY + workH) - trackY - 4;
+			CrimsonTheme.drawRoundedRect(ctx, sbX, trackY, 3.0F, trackH, 1.5F, CrimsonTheme.withAlpha(CrimsonTheme.BORDER_SUBTLE, 110));
+			int thumbH = Math.max(18, (int) ((visibleH / (double) totalWorkH) * trackH));
+			int thumbY = trackY + (int) ((this.contentScroll / Math.max(1, this.maxContentScroll)) * (trackH - thumbH));
 			CrimsonTheme.drawRoundedRect(ctx, sbX, thumbY, 3.0F, thumbH, 1.5F, CrimsonTheme.CRIMSON_BRIGHT);
 		}
 
@@ -819,18 +854,61 @@ public class VoidDashboardScreen extends Screen {
 		}));
 	}
 
+	/**
+	 * Big content header (APEXX-style): 2× page/section title, stats line and a
+	 * back/favourite action button. Drawn outside the scroll clip so it stays
+	 * fixed; returns its height in pixels.
+	 */
+	int renderContentHeader(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int mx, int my) {
+		int tab = s.activeTab;
+		boolean pageShown = isPageShown() && tab >= 0 && tab < TABS.size();
+		String title;
+		String sub;
+		if (!this.navQuery.isEmpty()) {
+			title = "Search results";
+			int n = ModuleListView.search(this.navQuery.trim().toLowerCase(Locale.ROOT)).size();
+			sub = n + (n == 1 ? " result" : " results");
+		} else if (pageShown) {
+			TabDef def = TABS.get(tab);
+			title = Component.translatableWithFallback(def.key(), def.fallback()).getString();
+			sub = def.desc();
+		} else {
+			title = DashboardPrefs.category.label;
+			sub = ModuleListView.statsLine(s, DashboardPrefs.category);
+		}
+
+		// Action button: back to the category while a page is open, otherwise favourites
+		String btnLabel = pageShown ? ("‹ " + DashboardPrefs.category.label) : "★ Favourites";
+		int bw = this.font.width(btnLabel) + 16;
+		int bh = 16;
+		int bx = x + w - bw;
+		int by = y + 1;
+		boolean fav = DashboardPrefs.category == NavCategory.FAVORITES;
+		boolean hov = inRect(mx, my, bx, by, bw, bh);
+		CrimsonTheme.drawSubtleButton(ctx, this.font, bx, by, bw, bh, btnLabel, pageShown || fav, hov);
+		clickZones.add(new ClickZone(bx, by, bw, bh, pageShown
+				? () -> selectCategory(DashboardPrefs.category)
+				: () -> selectCategory(NavCategory.FAVORITES)));
+
+		// 2× title (kept clear of the button)
+		String clippedTitle = trimToWidth(title, Math.max(24, (w - bw - 16) / 2));
+		GuiCompat.push(ctx);
+		GuiCompat.translate(ctx, x, y);
+		GuiCompat.scale(ctx, 2.0F, 2.0F);
+		ctx.drawString(this.font, clippedTitle, 0, 0, CrimsonTheme.TEXT_PRIMARY);
+		GuiCompat.pop(ctx);
+
+		// Stats / description line
+		ctx.drawString(this.font, trimToWidth(sub, w - 4), x, y + 20, CrimsonTheme.TEXT_MUTED);
+		return 30;
+	}
+
 	int renderActiveTabContent(GuiGraphics ctx, ClientStateSnapshot s, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		int tab = s.activeTab;
 		if (!isPageShown() || tab < 0 || tab >= tabViews.length) {
 			return listView.render(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 		}
-		// "‹ Category" back link above the page
-		String back = "‹ " + DashboardPrefs.category.label;
-		int bw = this.font.width(back) + 4;
-		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, bw, 12);
-		ctx.drawString(this.font, back, x + 1, y + 2, hov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
-		addClippedClick(x, y, bw, 12, clipTop, clipBot, () -> selectCategory(DashboardPrefs.category));
-		return tabViews[tab].render(ctx, s, x, y + 15, w, clipTop, clipBot, mx, my);
+		return tabViews[tab].render(ctx, s, x, y, w, clipTop, clipBot, mx, my);
 	}
 
 	static String formatWeaponStat(double val) {
@@ -919,6 +997,34 @@ public class VoidDashboardScreen extends Screen {
 		}
 	}
 
+	/** Style used for EditBox placeholder hints (matches text fields on a dark theme). */
+	private static Style hintStyle() {
+		return Style.EMPTY.withColor(TextColor.fromRgb(CrimsonTheme.TEXT_MUTED & 0xFFFFFF));
+	}
+
+	/** Header search placeholder: styled so it reads as a hint, not typed text. */
+	private static Component navSearchHint() {
+		return Component.literal("Search modules...").withStyle(hintStyle());
+	}
+
+	/**
+	 * Re-applies theme colors to the input fields after a palette change, without
+	 * re-running {@link #configureInputForActiveTab()} (which would wipe waypoint /
+	 * command text the user is typing).
+	 */
+	private void applyInputTheme() {
+		if (navSearchInput != null) {
+			navSearchInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
+			navSearchInput.setHint(navSearchHint());
+		}
+		if (primaryInput != null) {
+			primaryInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
+		}
+		if (stringInput != null) {
+			stringInput.setTextColor(CrimsonTheme.TEXT_PRIMARY);
+		}
+	}
+
 	// ==================== INPUT & SCROLL EVENTS ====================
 	@Override
 	public void onClose() {
@@ -990,8 +1096,8 @@ public class VoidDashboardScreen extends Screen {
 			commitStringEdit();
 		}
 
-		int nsX = panelX + 6, nsY = panelY + headerH + 6;
-		if (inRect(mouseX, mouseY, nsX, nsY, sidebarW - 10, 18)) {
+		int[] hs = headerSearchRect();
+		if (inRect(mouseX, mouseY, hs[0], hs[1], hs[2], hs[3])) {
 			this.navSearchInput.mouseClicked(click, doubled);
 			this.navSearchInput.setFocused(true);
 			this.setFocused(this.navSearchInput);
@@ -1252,6 +1358,22 @@ public class VoidDashboardScreen extends Screen {
 			return text;
 		}
 		return this.font.plainSubstrByWidth(text, maxW - 6) + "..";
+	}
+
+	/**
+	 * Centered global search box in the header — shared by init(), render() and
+	 * mouseClicked() so the EditBox always sits in exactly the same rect.
+	 * Returns {x, y, w, h}.
+	 */
+	int[] headerSearchRect() {
+		// keep clear of the title on the left and the swatch row / close on the right
+		// (swatch bg starts at swatchStartX - 3 = panelX + panelW - 36 - groupW)
+		int swatchGroupW = CrimsonTheme.PALETTES.length * 13 + 6;
+		int left = panelX + 128;
+		int right = panelX + panelW - 40 - swatchGroupW;
+		int w = Math.max(70, Math.min(200, right - left));
+		int x = left + Math.max(0, (right - left - w) / 2);
+		return new int[]{x, panelY + 8, w, 18};
 	}
 
 	static String formatIdLabel(String raw) {

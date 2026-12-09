@@ -217,7 +217,7 @@ public class PlayerProfile {
 	public long penaltyEndTick = 0L;
 
 	// Misc & UI Theme
-	public int uiTheme = 0; // 0=Crimson Obsidian, 1=Witch's Amethyst, 2=Cyber Emerald, 3=Solar Gold, 4=Arctic Sapphire
+	public int uiTheme = 5; // 0=Crimson Obsidian, 1=Witch's Amethyst, 2=Cyber Emerald, 3=Solar Gold, 4=Arctic Sapphire, 5=Stealth Emerald, 6=Stealth Light
 	public boolean welcomed = false;
 	public WaypointEntry lastTeleportOrigin = null;
 	public List<WaypointEntry> waypoints = new ArrayList<>();
@@ -248,7 +248,7 @@ public class PlayerProfile {
 			return;
 		}
 		needsSanitize = false;
-		if (uiTheme < 0 || uiTheme > 4) uiTheme = 0;
+		if (uiTheme < 0 || uiTheme > 6) uiTheme = 5;
 		if (adaptationMode < 0 || adaptationMode > 2) adaptationMode = 1;
 		if (adaptationMaxSlots < 4) adaptationMaxSlots = 4;
 		if (adaptationMaxSlots > 24) adaptationMaxSlots = 24;

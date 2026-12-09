@@ -96,6 +96,8 @@ import static com.axell.voidclient.client.gui.dashboard.VoidDashboardScreen.*;
  */
 final class ModuleListView extends DashboardTab {
 	private static final int ROW_H = 20;
+	/** Height of a grid card in the category/search list (title + description rows). */
+	private static final int CARD_H = 30;
 
 	/** One row: either a Void page (tab index) or a module. */
 	record Entry(int tab, Module module) {
@@ -103,6 +105,13 @@ final class ModuleListView extends DashboardTab {
 			if (module != null) return module.title;
 			TabDef def = TABS.get(tab);
 			return Component.translatableWithFallback(def.key(), def.fallback()).getString();
+		}
+
+		/** Card description: module blurb, or the page's translated description (falls back to the built-in one). */
+		String desc() {
+			if (module != null) return module.description;
+			TabDef def = TABS.get(tab);
+			return Component.translatableWithFallback(def.key() + ".desc", def.desc()).getString();
 		}
 
 		boolean favorite() {
@@ -194,12 +203,54 @@ final class ModuleListView extends DashboardTab {
 		return out;
 	}
 
+	/** Number of entries shown for a category in the sidebar badge (special pages count their own items). */
+	static int countFor(NavCategory cat) {
+		if (cat == NavCategory.HUD) {
+			return hudReady() ? Hud.get().getElements().size() : 0;
+		}
+		if (cat == NavCategory.ACCOUNTS) {
+			return accountsReady() ? accountCount() : 0;
+		}
+		if (cat == NavCategory.BARITONE) {
+			return BaritoneUtils.IS_AVAILABLE ? 1 : entriesFor(cat).size();
+		}
+		return entriesFor(cat).size();
+	}
+
 	static boolean anyActive(ClientStateSnapshot s, NavCategory cat) {
 		if (cat == NavCategory.HUD) return hudReady() && Hud.get().active;
+		if (cat == NavCategory.BARITONE) return BaritoneUtils.IS_AVAILABLE;
 		for (Entry e : entriesFor(cat)) {
 			if (e.active(s)) return true;
 		}
 		return false;
+	}
+
+	private static int accountCount() {
+		int n = 0;
+		for (Account<?> ignored : Accounts.get()) n++;
+		return n;
+	}
+
+	/** Stats line under the big content header of a category (HUD/Accounts/Baritone report their own state). */
+	static String statsLine(ClientStateSnapshot s, NavCategory cat) {
+		if (cat == NavCategory.HUD) {
+			return hudReady()
+					? Hud.get().getElements().size() + " elements · " + (Hud.get().active ? "on" : "off")
+					: "HUD not loaded";
+		}
+		if (cat == NavCategory.ACCOUNTS) {
+			return accountsReady() ? accountCount() + " accounts" : "Accounts not loaded";
+		}
+		if (cat == NavCategory.BARITONE) {
+			return BaritoneUtils.IS_AVAILABLE ? "Pathing tools" : "Not installed";
+		}
+		List<Entry> es = entriesFor(cat);
+		int on = 0;
+		for (Entry e : es) {
+			if (e.active(s)) on++;
+		}
+		return es.size() + " features · " + on + " on";
 	}
 
 	// ------------------------------------------------------------------ list
@@ -209,9 +260,6 @@ final class ModuleListView extends DashboardTab {
 		String q = dash.navQuery.trim().toLowerCase(Locale.ROOT);
 		NavCategory cat = DashboardPrefs.category;
 		List<Entry> list = q.isEmpty() ? entriesFor(cat) : search(q);
-
-		CrimsonTheme.drawSectionHeader(ctx, textRenderer, x, y, w, q.isEmpty() ? cat.label.toUpperCase(Locale.ROOT) : "RESULTS");
-		y += 18;
 
 		if (q.isEmpty() && cat == NavCategory.HUD) return hudPanel(ctx, x, y, w, clipTop, clipBot, mx, my);
 		if (q.isEmpty() && cat == NavCategory.ACCOUNTS) return accountsPanel(ctx, x, y, w, clipTop, clipBot, mx, my);
@@ -223,57 +271,84 @@ final class ModuleListView extends DashboardTab {
 			return y + 14;
 		}
 
+		// APEXX-style card grid: 2 columns when there is room, 1 otherwise.
+		final int gap = 6;
+		int cols = w >= 300 ? 2 : 1;
+		int colW = (w - gap) / cols;
+		int rowY = y;   // top of the current row
+		int col = 0;
 		for (Entry e : list) {
-			y = e.module() != null
-					? moduleRow(ctx, s, e, x, y, w, clipTop, clipBot, mx, my)
-					: pageRow(ctx, s, e, x, y, w, clipTop, clipBot, mx, my);
+			boolean expanded = e.module() != null && e.module() == dash.expandedModule;
+			if (expanded) {
+				// An open settings card takes the whole row
+				if (col > 0) rowY += CARD_H + gap;
+				int bottom = moduleCard(ctx, s, e, x, rowY, w, clipTop, clipBot, mx, my);
+				rowY = bottom + gap;
+				col = 0;
+				continue;
+			}
+			int cx = x + col * (colW + gap);
+			int bottom = e.module() != null
+					? moduleCard(ctx, s, e, cx, rowY, colW, clipTop, clipBot, mx, my)
+					: pageCard(ctx, s, e, cx, rowY, colW, clipTop, clipBot, mx, my);
+			col++;
+			if (col >= cols) {
+				col = 0;
+				rowY = bottom + gap;
+			}
 		}
-		return y;
+		if (col > 0) rowY += CARD_H + gap;
+		return rowY;
 	}
 
-	private int pageRow(GuiGraphics ctx, ClientStateSnapshot s, Entry e, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
-		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
-		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov, e.active(s) ? CrimsonTheme.EMERALD : 0);
-		ctx.drawString(textRenderer, trimToWidth(e.name(), w - 46), x + 8, y + 6, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
-		ctx.drawString(textRenderer, "›", x + w - 11, y + 6, hov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
+	/** Void page card: name + description + chevron; opens the page. Returns the card's bottom edge. */
+	private int pageCard(GuiGraphics ctx, ClientStateSnapshot s, Entry e, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, CARD_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, CARD_H, hov, e.active(s) ? CrimsonTheme.EMERALD : 0);
+		ctx.drawString(textRenderer, trimToWidth(e.name(), w - 44), x + 8, y + 5, hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
+		ctx.drawString(textRenderer, trimToWidth(e.desc(), w - 44), x + 8, y + 16, CrimsonTheme.TEXT_MUTED);
+		ctx.drawString(textRenderer, "›", x + w - 11, y + 11, hov ? CrimsonTheme.CRIMSON_BRIGHT : CrimsonTheme.TEXT_MUTED);
 
-		addClippedClick(x, y, w, ROW_H, clipTop, clipBot, () -> dash.openPage(e.tab()));
+		addClippedClick(x, y, w, CARD_H, clipTop, clipBot, () -> dash.openPage(e.tab()));
 		drawStar(ctx, e, x + w - 28, y, hov, clipTop, clipBot, mx, my);
-		return y + ROW_H + 3;
+		return y + CARD_H;
 	}
 
-	private int moduleRow(GuiGraphics ctx, ClientStateSnapshot s, Entry e, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
+	/** Module card: title, keybind, toggle pill, description; click expands its settings. Returns the bottom edge (incl. settings). */
+	private int moduleCard(GuiGraphics ctx, ClientStateSnapshot s, Entry e, int x, int y, int w, int clipTop, int clipBot, int mx, int my) {
 		Module m = e.module();
 		boolean open = dash.expandedModule == m;
-		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, ROW_H);
-		CrimsonTheme.drawCard(ctx, x, y, w, ROW_H, hov || open, m.isActive() ? CrimsonTheme.CRIMSON : 0);
-		ctx.drawString(textRenderer, trimToWidth(m.title, w - 76), x + 8, y + 6,
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, x, y, w, CARD_H);
+		CrimsonTheme.drawCard(ctx, x, y, w, CARD_H, hov || open, m.isActive() ? CrimsonTheme.CRIMSON : 0);
+		String title = trimToWidth(m.title, w - 76);
+		ctx.drawString(textRenderer, title, x + 8, y + 5,
 				m.isActive() || hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_SECONDARY);
 		if (m.keybind.isSet()) {
 			String key = trimToWidth(m.keybind.toString(), 40);
 			int kw = textRenderer.width(key);
 			int kx = x + w - 62 - kw;
-			if (kx > x + 8 + textRenderer.width(m.title) + 6) ctx.drawString(textRenderer, key, kx, y + 6, CrimsonTheme.TEXT_MUTED);
+			if (kx > x + 8 + textRenderer.width(title) + 6) ctx.drawString(textRenderer, key, kx, y + 5, CrimsonTheme.TEXT_MUTED);
 		}
-		CrimsonTheme.drawPillSwitch(ctx, x + w - 36, y + 3, m.isActive(), hov);
+		CrimsonTheme.drawPillSwitch(ctx, x + w - 36, y + 8, m.isActive(), hov);
+		ctx.drawString(textRenderer, trimToWidth(m.description, w - 68), x + 8, y + 16, CrimsonTheme.TEXT_MUTED);
 		if (hov && !m.description.isEmpty()) dash.hoveredCustomTip = m.description;
 
-		addClippedClick(x, y, w, ROW_H, clipTop, clipBot, () -> dash.expandedModule = open ? null : m);
-		addClippedClick(x + w - 40, y, 40, ROW_H, clipTop, clipBot, m::toggle);
+		addClippedClick(x, y, w, CARD_H, clipTop, clipBot, () -> dash.expandedModule = open ? null : m);
+		addClippedClick(x + w - 40, y, 40, CARD_H, clipTop, clipBot, m::toggle);
 		drawStar(ctx, e, x + w - 54, y, hov, clipTop, clipBot, mx, my);
-		y += ROW_H + 3;
+		y += CARD_H;
 
-		if (open) y = settingsPanel(ctx, m, x + 8, y, w - 8, clipTop, clipBot, mx, my);
+		if (open) y = settingsPanel(ctx, m, x + 8, y + 4, w - 8, clipTop, clipBot, mx, my);
 		return y;
 	}
 
 	private void drawStar(GuiGraphics ctx, Entry e, int sx, int y, boolean rowHover, int clipTop, int clipBot, int mx, int my) {
 		boolean fav = e.favorite();
-		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, sx - 2, y, 14, ROW_H);
+		boolean hov = inClip(mx, my, clipTop, clipBot) && inRect(mx, my, sx - 2, y, 14, CARD_H);
 		if (fav || rowHover) {
-			ctx.drawString(textRenderer, fav ? "★" : "☆", sx, y + 6, fav ? CrimsonTheme.GOLD : (hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_MUTED));
+			ctx.drawString(textRenderer, fav ? "★" : "☆", sx, y + 11, fav ? CrimsonTheme.GOLD : (hov ? CrimsonTheme.TEXT_PRIMARY : CrimsonTheme.TEXT_MUTED));
 		}
-		addClippedClick(sx - 2, y, 14, ROW_H, clipTop, clipBot, e::toggleFavorite);
+		addClippedClick(sx - 2, y, 14, CARD_H, clipTop, clipBot, e::toggleFavorite);
 	}
 
 	// ------------------------------------------------------------------ settings
